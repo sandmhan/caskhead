@@ -30,7 +30,7 @@
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
 
 ### Changed
-- Run Linux and macOS Nix builds alongside Compose after Rust checks. All three must pass before integration.
+- Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
