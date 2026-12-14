@@ -161,7 +161,7 @@ fn quantities(text: &str, offset: usize, result: &mut LabelSuggestions) {
 
 fn exact_scaled(number: &str, scale: u64) -> Option<u64> {
     let (whole, fraction) = match number.split_once('.') {
-        Some((whole, fraction)) if !fraction.is_empty() => (whole, fraction),
+        Some((whole, fraction)) if !fraction.is_empty() => (whole, fraction.trim_end_matches('0')),
         Some(_) => return None,
         None => (number, ""),
     };
@@ -212,6 +212,20 @@ mod tests {
             vec![750, 750, 750]
         );
         assert_eq!(&text[result.volume[0].source.clone()], "0.75 L");
+    }
+
+    #[test]
+    fn trailing_zeros_do_not_overflow_exact_conversions_or_hide_precision() {
+        let text = "46.2500000000000000000% 0.7500000000000000000 L 1.000000000000000000001 ml";
+        let result = suggest_label(Some(text)).unwrap();
+        assert_eq!(result.abv.len(), 1);
+        assert_eq!(result.abv[0].value, 4625);
+        assert_eq!(result.volume.len(), 1);
+        assert_eq!(result.volume[0].value, 750);
+        assert_eq!(
+            &text[result.volume[0].source.clone()],
+            "0.7500000000000000000 L"
+        );
     }
 
     #[test]
