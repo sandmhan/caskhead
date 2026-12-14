@@ -1,5 +1,7 @@
 //! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
 
+mod backup;
+pub use backup::{backup_zip, restore_scratch};
 pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod metadata;
@@ -31,6 +33,12 @@ pub enum Error {
     /// SQLite could not open, back up or migrate the database.
     #[error("database operation failed; check disk space and stop other instances")]
     Database(#[from] sqlx::Error),
+    /// The complete collection does not fit in the supported archive format.
+    #[error("collection exceeds backup format limits; no archive created")]
+    BackupLimit,
+    /// Archive structure, inventory or image validation failed.
+    #[error("invalid or unsupported backup; keep the original and try a different copy")]
+    InvalidBackup,
     /// Not a supported Caskhead database.
     #[error("unrecognized database or failed integrity check; check --data-dir")]
     Invalid,
@@ -202,6 +210,11 @@ async fn inspect(db: &mut SqliteConnection, migrations: &[&'static str]) -> Resu
 }
 
 async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
+    check_integrity(db, applied).await?;
+    check_schema(db, applied).await
+}
+
+async fn check_integrity(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
     let version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&mut *db)
         .await?;
@@ -224,6 +237,10 @@ async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<()
     {
         return Err(Error::ForeignKey);
     }
+    Ok(())
+}
+
+async fn check_schema(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
     // Column names and integrity_check alone cannot prove that CHECK, key,
     // default and STRICT constraints match the claimed version. Compare all
     // application DDL with a fresh replay, independent of the on-disk header.
@@ -259,13 +276,42 @@ fn private_directory(dir: &Path, prefix: &str) -> io::Result<tempfile::TempDir> 
     builder.tempdir_in(dir)
 }
 
-async fn snapshot(
-    dir: &Path,
+/// Stage an owner-only copy of the current database and every referenced PNG
+/// under an existing, stable, private directory. Use a pool from [`open`].
+/// The copy includes committed WAL changes as of one SQLite read snapshot;
+/// later edits cannot replace a referenced file. The source is opened read-only.
+///
+/// This is temporary working space, not a durable backup or an archive reader.
+/// Drop the returned guard after use to remove the directory.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, scratch: &std::path::Path) -> Result<(), caskhead::storage::Error> {
+/// let stage = caskhead::storage::stage_snapshot(pool, scratch).await?;
+/// let copy = caskhead::storage::open(stage.path()).await?;
+/// copy.close().await;
+/// # Ok(()) }
+/// ```
+pub async fn stage_snapshot(pool: &SqlitePool, parent: &Path) -> Result<tempfile::TempDir, Error> {
+    let staging = private_directory(&fs::canonicalize(parent).await?, "snapshot-")?;
+    let path = staging.path().join("caskhead.sqlite3");
+    // Don't carry the live pool's WAL configuration over to the standalone copy.
+    let options = SqliteConnectOptions::new().filename(pool.connect_options().get_filename());
+    let mut copy = verified_copy(&path, &options, MIGRATIONS).await?;
+    let result = photos::stage_versions(pool, &mut copy, staging.path()).await;
+    copy.close().await?;
+    result?;
+    Ok(staging)
+}
+
+async fn verified_copy(
+    path: &Path,
     options: &SqliteConnectOptions,
     applied: &[&'static str],
-) -> Result<(), Error> {
-    let staging = private_directory(dir, "pre-upgrade-")?;
-    let path = staging.path().join("partial.sqlite3");
+) -> Result<SqliteConnection, Error> {
+    let mut create = fs::OpenOptions::new();
+    #[cfg(unix)]
+    create.mode(0o600);
+    create.write(true).create_new(true).open(path).await?;
     let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
     sqlx::query("VACUUM INTO ?")
         .bind(path.to_str().ok_or(Error::Invalid)?)
@@ -273,9 +319,22 @@ async fn snapshot(
         .await?;
     reader.close().await?;
     let mut copy =
-        SqliteConnection::connect_with(&options.clone().filename(&path).read_only(true)).await?;
+        SqliteConnection::connect_with(&options.clone().filename(path).read_only(true)).await?;
     check(&mut copy, applied).await?;
-    copy.close().await?;
+    Ok(copy)
+}
+
+async fn snapshot(
+    dir: &Path,
+    options: &SqliteConnectOptions,
+    applied: &[&'static str],
+) -> Result<(), Error> {
+    let staging = private_directory(dir, "pre-upgrade-")?;
+    let path = staging.path().join("partial.sqlite3");
+    verified_copy(&path, options, applied)
+        .await?
+        .close()
+        .await?;
     fs::OpenOptions::new()
         .write(true)
         .open(&path)
