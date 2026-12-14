@@ -89,15 +89,17 @@ impl Server {
         route: &str,
         headers: &str,
         mime: &str,
-        body: &str,
+        body: impl AsRef<[u8]>,
         status: u16,
     ) -> String {
+        let body = body.as_ref();
         // Only the deliberate handler timeout needs more than five seconds.
         let limit = if status == 408 { 8 } else { 5 };
         timeout(Duration::from_secs(limit), async {
             let mut conn = TcpStream::connect(self.addr).await.unwrap();
-            let request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", self.addr, body.len());
-            conn.write_all(request.as_bytes()).await.unwrap();
+            let mut request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", self.addr, body.len()).into_bytes();
+            request.extend_from_slice(body);
+            conn.write_all(&request).await.unwrap();
             let mut response = String::new();
             conn.read_to_string(&mut response).await.unwrap();
             assert!(response.starts_with(&format!("HTTP/1.1 {status} ")), "unexpected status: {}", response.lines().next().unwrap_or_default());
@@ -648,6 +650,420 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
         .request(POST, &headers, JSON, &entry.to_string(), 409)
         .await;
     pool.close().await;
+}
+
+#[tokio::test]
+async fn contents_correction_is_private_confirmed_and_revision_checked() {
+    const POST: &str = "POST /owner/contents";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,700,'sealed','First',9007199254740993,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'opened','Second',1,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"","tag":"","status":"","sort":"name","archived":true});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains("Second") && page.contains("First"));
+    assert_eq!(page.matches("Edit contents</button>").count(), 1);
+    assert!(page.contains(
+        r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/contents.js") && page.contains("Review changes"));
+    let script = server.send("GET /owner/contents.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    let change = serde_json::json!({"csrf":csrf,"confirm":true,"bottle":"0".repeat(32),"revision":"9007199254740993","capacity_ml":750,"remaining_ml":123,"status":"opened"});
+    let body = change.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", "incorrect".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "9007199254740992".into(), 409),
+        ("revision", "01".into(), 422),
+        ("bottle", "bad".into(), 422),
+        ("bottle", "a".repeat(32).into(), 404),
+        ("status", "unknown".into(), 422),
+        ("status", "sealed".into(), 422),
+        ("status", "finished".into(), 422),
+        ("remaining_ml", 0.into(), 422),
+        ("remaining_ml", 751.into(), 422),
+        ("capacity_ml", 0.into(), 422),
+        ("capacity_ml", 4294967296_u64.into(), 400),
+        ("location", "Changed".into(), 400),
+    ] {
+        let mut bad = change.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let mut archived = change.clone();
+    archived["bottle"] = "f".repeat(32).into();
+    archived["revision"] = "1".into();
+    server
+        .request(POST, &headers, JSON, archived.to_string(), 409)
+        .await;
+    let saved = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, JSON, &body, 409).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(
+        page.contains("Opened · 123 of 750 mL")
+            && page.contains("Archived · Opened · 500 of 500 mL")
+    );
+    let history: Vec<(i64,i64,String)> = sqlx::query_as("SELECT revision,remaining_ml,location FROM bottle_history WHERE bottle_id=zeroblob(16) UNION ALL SELECT revision,remaining_ml,location FROM bottle WHERE id=zeroblob(16) ORDER BY revision").fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        history,
+        [
+            (9007199254740993, 700, "First".into()),
+            (9007199254740994, 123, "First".into())
+        ]
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn photo_controls_distinguish_purchases_without_public_image_urls() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!empty.contains("/owner/photo.js") && !empty.contains("<dialog"));
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision) VALUES
+         (zeroblob(16),zeroblob(16),700,700,'sealed','<Shelf>',1),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'sealed','Other',9007199254740993);",
+    ).execute(&pool).await.unwrap();
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains(r#"<script type="module" src="/owner/photo.js"></script>"#));
+    assert_eq!(page.matches("<dialog").count(), 1);
+    assert!(page.contains(r#"<label for="photo-file""#));
+    assert!(page.contains(r#"type="file" accept="image/png""#));
+    assert!(page.contains(r#"id="photo-save" disabled"#));
+    assert!(page.contains(r#"<canvas role="img""#));
+    assert!(!page.contains("<img") && !page.contains("/owner/photo?"));
+    let cards: Vec<_> = page.split("<li>").skip(1).collect();
+    assert_eq!(cards.len(), 2);
+    for (index, card) in cards.into_iter().enumerate() {
+        let card = card.split_once("</li>").unwrap().0;
+        let (id, revision) = if card.contains("&lt;Shelf&gt;") {
+            (0, 1)
+        } else {
+            assert!(card.contains("Other"));
+            (u128::MAX, 9007199254740993_i64)
+        };
+        assert!(card.contains(&format!(
+            r#"data-bottle="{id:032x}" data-revision="{revision}""#
+        )));
+        assert!(card.contains(&format!(
+            r#"aria-labelledby="photo-{index} release-{index} details-{index}""#
+        )));
+        assert!(card.contains(&format!(r#"id="details-{index}""#)));
+    }
+    let script = server.send("GET /owner/photo.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn photo_read_returns_only_verified_current_png() {
+    const GET: &str = "GET /owner/photo";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+        VALUES(zeroblob(16),zeroblob(16),700,700,'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let target = format!("X-Caskhead-Bottle: {:032x}\r\n", 0);
+    let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n{target}");
+    for (bad, status) in [
+        (headers.replace(&cookie, ""), 401),
+        (headers.replace(csrf, "wrong"), 403),
+        (format!("{headers}X-Caskhead-Csrf: {csrf}\r\n"), 403),
+        (format!("{headers}{target}"), 400),
+        (headers.replace(&target, ""), 400),
+        (headers.replace(&"0".repeat(32), "../x"), 422),
+        (
+            headers.replace(&target, &format!("X-Caskhead-Bottle: {:032x}\r\n", 1)),
+            404,
+        ),
+    ] {
+        server.send(GET, &bad, "", status).await;
+    }
+    server
+        .send("GET /owner/photo?file=x", &headers, "", 400)
+        .await;
+    let empty = server.send(GET, &headers, "", 204).await;
+    assert!(empty.contains("x-caskhead-revision: 1\r\n"));
+    let mut png = Vec::new();
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[42])
+        .unwrap();
+    let upload = format!("{}{headers}X-Caskhead-Revision: 1\r\n", server.origin());
+    server
+        .request("POST /owner/photo", &upload, "image/png", &png, 303)
+        .await;
+    let expected =
+        caskhead::application::bottle_photo(&pool, caskhead::domain::BottleId([0; 16]), 2)
+            .await
+            .unwrap()
+            .unwrap();
+    let mut conn = TcpStream::connect(server.addr).await.unwrap();
+    let request = format!(
+        "{GET} HTTP/1.1\r\nHost: {}\r\n{headers}Connection: close\r\n\r\n",
+        server.addr
+    );
+    conn.write_all(request.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    timeout(Duration::from_secs(5), conn.read_to_end(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    let boundary = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+    let head = std::str::from_utf8(&response[..boundary]).unwrap();
+    assert!(head.starts_with("HTTP/1.1 200 "));
+    for header in [
+        "content-type: image/png",
+        "x-caskhead-revision: 2",
+        "cache-control: no-store",
+        "x-content-type-options: nosniff",
+    ] {
+        assert!(head.contains(&format!("{header}\r\n")));
+    }
+    assert!(!head.contains(csrf) && !head.contains("filename"));
+    assert_eq!(&response[boundary..], expected);
+    let file = std::fs::read_dir(server.dir.path().join("photos"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(file, b"private sample").unwrap();
+    let failed = server.send(GET, &headers, "", 500).await;
+    assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn photo_read_rechecks_logout_after_database_wait() {
+    let (server, started, resume) = paused_collection().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let headers = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\n",
+        0
+    );
+    let read = server.send("GET /owner/photo", &headers, "", 401);
+    let logout = async {
+        timeout(Duration::from_secs(3), started.notified())
+            .await
+            .unwrap();
+        server
+            .send(
+                "POST /owner/logout",
+                &format!("{}{cookie}", server.origin()),
+                &format!("csrf={csrf}"),
+                303,
+            )
+            .await;
+        resume.notify_one();
+    };
+    let (reply, ()) = tokio::join!(read, logout);
+    assert!(!reply.contains("x-caskhead-revision") && !reply.contains(csrf));
+}
+
+#[tokio::test]
+async fn photo_upload_checks_access_replay_and_restart() {
+    use caskhead::{
+        application::{bottle, bottle_photo},
+        domain::BottleId,
+        storage,
+    };
+    const POST: &str = "POST /owner/photo";
+    const PNG: &str = "image/png";
+    const ID: &str = "4216a803f80e46b18b70f45356a22103";
+    let id = BottleId(0x4216a803_f80e_46b1_8b70_f45356a22103_u128.to_be_bytes());
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+        VALUES(x'4216a803f80e46b18b70f45356a22103',zeroblob(16),700,700,'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 2, 1);
+    encoder
+        .add_text_chunk("Comment".into(), "private sample".into())
+        .unwrap();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&[1, 2])
+        .unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let origin = server.origin();
+    let target = format!("X-Caskhead-Bottle: {ID}\r\nX-Caskhead-Revision: 1\r\n");
+    let access = format!("{origin}{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let headers = format!("{access}{target}");
+    for (bad, code) in [
+        (format!("{origin}{target}"), 401),
+        (headers.replace(&origin, ""), 403),
+        (headers.replace(csrf, "invalid"), 403),
+        (format!("{headers}X-Caskhead-Csrf: {csrf}\r\n"), 403),
+        (format!("{headers}{target}"), 400),
+        (format!("{headers}Content-Encoding: gzip\r\n"), 415),
+        (headers.replace(ID, "../bad"), 422),
+        (headers.replace("Revision: 1", "Revision: 01"), 422),
+        (headers.replace(ID, &"0".repeat(32)), 404),
+    ] {
+        server.request(POST, &bad, PNG, &png, code).await;
+    }
+    server
+        .request(POST, &headers, "text/plain", &png, 415)
+        .await;
+    for bad in [b"<svg>private sample</svg>".as_slice(), &png[..24]] {
+        let reply = server.request(POST, &headers, PNG, bad, 422).await;
+        assert!(!reply.contains("private sample") && !reply.contains(csrf));
+    }
+    assert_eq!(bottle(&pool, id).await.unwrap().revision, 1);
+    let saved = server.request(POST, &headers, PNG, &png, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, PNG, &png, 409).await;
+    pool.close().await;
+    server.task.abort();
+    let pool = storage::open(server.dir.path()).await.unwrap();
+    assert_eq!(bottle(&pool, id).await.unwrap().revision, 2);
+    assert!(bottle_photo(&pool, id, 1).await.unwrap().is_none());
+    let image = bottle_photo(&pool, id, 2).await.unwrap().unwrap();
+    assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(
+        !image
+            .windows(b"private sample".len())
+            .any(|w| w == b"private sample")
+    );
+    pool.close().await;
+}
+
+async fn begin_upload(server: &Server, headers: &str, framing: &str) -> TcpStream {
+    let mut conn = TcpStream::connect(server.addr).await.unwrap();
+    let request = format!(
+        "POST /owner/photo HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: image/png\r\nExpect: 100-continue\r\n{framing}\r\nConnection: close\r\n\r\n",
+        server.addr
+    );
+    conn.write_all(request.as_bytes()).await.unwrap();
+    conn
+}
+
+async fn upload_response(mut conn: TcpStream, expected: u16) {
+    let mut response = String::new();
+    timeout(Duration::from_secs(7), conn.read_to_string(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        response.starts_with(&format!("HTTP/1.1 {expected} ")),
+        "expected {expected}, got {}",
+        response.lines().next().unwrap_or_default()
+    );
+    assert!(response.contains("cache-control: no-store"));
+}
+
+#[tokio::test]
+async fn photo_upload_limits_declared_and_streamed_bytes() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let headers = format!(
+        "{}{cookie}X-Caskhead-Csrf: {}\r\nX-Caskhead-Bottle: {:032x}\r\nX-Caskhead-Revision: 1\r\n",
+        server.origin(),
+        csrf_value(&page),
+        1
+    );
+    let limit = 10 * 1024 * 1024;
+    let length = format!("Content-Length: {}", limit + 1);
+    upload_response(begin_upload(&server, &headers, &length).await, 413).await;
+    for (size, expected) in [(limit, 422), (limit + 1, 413)] {
+        let mut conn = begin_upload(&server, &headers, "Transfer-Encoding: chunked").await;
+        wait_for_continue(&mut conn).await;
+        let mut chunk = format!("1\r\nA\r\n{:x}\r\n", size - 1).into_bytes();
+        chunk.resize(chunk.len() + size - 1, 0);
+        chunk.extend_from_slice(b"\r\n0\r\n\r\n");
+        conn.write_all(&chunk).await.unwrap();
+        upload_response(conn, expected).await;
+    }
+}
+
+async fn wait_for_continue(conn: &mut TcpStream) {
+    const EXPECTED: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
+    let mut response = [0; EXPECTED.len()];
+    timeout(Duration::from_secs(5), conn.read_exact(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&response, EXPECTED);
+}
+
+#[tokio::test]
+async fn photo_upload_reserves_before_buffering_and_rechecks_logout() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let access = format!("{}{cookie}", server.origin());
+    let headers = format!(
+        "{access}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\nX-Caskhead-Revision: 1\r\n",
+        1
+    );
+    let mut png = Vec::new();
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[0])
+        .unwrap();
+    let length = format!("Content-Length: {}", png.len());
+    upload_response(begin_upload(&server, &server.origin(), &length).await, 401).await;
+    upload_response(begin_upload(&server, &access, &length).await, 403).await;
+    let mut first = begin_upload(&server, &headers, &length).await;
+    // HTTP 100 confirms admission without races or sleeps. Hold the body back.
+    wait_for_continue(&mut first).await;
+    upload_response(begin_upload(&server, &headers, &length).await, 429).await;
+    server.send("GET /owner/photo", &headers, "", 429).await;
+    server
+        .send("POST /owner/logout", &access, &format!("csrf={csrf}"), 303)
+        .await;
+    first.write_all(&png).await.unwrap();
+    upload_response(first, 401).await;
 }
 
 fn csrf_value(page: &str) -> &str {

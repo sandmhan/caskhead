@@ -1,0 +1,16 @@
+<template id="photo-template">
+  <dialog aria-labelledby="photo-title" aria-describedby="photo-details">
+    <h2 id="photo-title">Bottle photo</h2>
+    <p id="photo-details"></p>
+    <button id="photo-close" type="button" autofocus>Close</button>
+    <p id="photo-status" role="status" tabindex="-1"></p>
+    <canvas role="img" width="0" aria-label="Current saved bottle photo" hidden></canvas>
+    <fieldset hidden>
+      <legend>Change photo</legend>
+      <label for="photo-file">Still PNG, up to 10 MiB and 20 million pixels</label>
+      <input id="photo-file" type="file" accept="image/png">
+      <p id="photo-error" role="alert"></p>
+      <button type="button" id="photo-save" disabled>Save photo</button>
+    </fieldset>
+  </dialog>
+</template>
