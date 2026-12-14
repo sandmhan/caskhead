@@ -72,6 +72,13 @@ Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases be
 - Reloaded and chose **Replace photo** with a 3 × 1 PNG. Simulated losing the response after the real redirect. **Save not confirmed** received focus. A scripted second click made no second POST. Reopening showed the current 3 × 1 photo; SQLite held just the two expected versions.
 - Delayed a GET until after closing. A simulated 500 on reopening showed no image or picker even after releasing the earlier response. Reopening again recovered. Advancing the synthetic bottle revision before confirmation rejected the stale replacement without another photo row. Logout, Back and shutdown passed. This does not qualify a platform file chooser or screen reader.
 
+A separate Linux WebKitGTK check used the native GTK 3 **Select File** dialog, not a scripted `File` assignment. At 200% page zoom (320 CSS px), open **Bottle photo** on the first result, then use Tab and Space from **Close** to open the chooser. With XTest keystrokes in an isolated X display:
+
+- Escape cancelled selection and left **Save photo** disabled. Choosing an SVG named `.png` and activating Save returned focus to the file input with an error link.
+- Choosing a synthetic 7 × 3 PNG still left zero photo rows. Tab and Enter on Save produced one 7 × 3 row, a visible preview and focused success status. Escape returned focus to the original card action. Paging and sign-out still worked.
+
+This exercises one Linux chooser, not a screen reader or other operating systems.
+
 ## Desktop release retirement
 
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner retirement` checks authentication, Origin, CSRF, logout during a paused read, strict confirmation, count including archived purchases, stale revision and count, replay, unchanged bottle revisions and history, and restoration of collection controls.
