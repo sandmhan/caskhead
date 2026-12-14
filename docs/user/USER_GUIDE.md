@@ -6,12 +6,20 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in and browse existing bottles. Adding and editing bottles in the browser are not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles and add a new release with one sealed bottle. Editing saved bottles in the browser is not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
 3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles. If you see **Invalid page number** or **Collection timed out**, choose **Try the first page**. If timeouts or **Collection unavailable** persist, return to your owner session and sign out. Keep your data directory intact.
 4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
+
+## Add a sealed bottle
+
+1. Check the collection first. **Add a sealed bottle** always creates a new release, even for a matching name. Adding another bottle to an existing release is still library-only.
+2. Enter a release name and the full capacity in whole mL (for example, `700`). Brand and location are optional. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet.
+3. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply.
+
+If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. Reloading starts a different draft.
 
 ## Finding bottles
 
@@ -43,7 +51,7 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 ## Bottle contents
 
-Inventory entry is currently a library feature, not a web page or CLI command. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+Beyond [sealed bottle entry](#add-a-sealed-bottle), these operations are currently library features, not web pages or CLI commands. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of an existing release, use `create_bottle` with the existing release ID and a new bottle ID.
 
