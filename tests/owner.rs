@@ -656,6 +656,114 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
 }
 
 #[tokio::test]
+async fn contents_correction_is_private_confirmed_and_revision_checked() {
+    const POST: &str = "POST /owner/contents";
+    const JSON: &str = "application/json";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let mut server = Server::with_pool(dir, pool.clone()).await;
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,700,'sealed','First',9007199254740993,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'opened','Second',1,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"","tag":"","status":"","sort":"name","archived":true});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains("Second") && page.contains("First"));
+    assert_eq!(page.matches("Edit contents</button>").count(), 1);
+    assert!(page.contains(
+        r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/contents.js") && page.contains("Review changes"));
+    let script = server.send("GET /owner/contents.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    let change = serde_json::json!({"csrf":csrf,"confirm":true,"bottle":"0".repeat(32),"revision":"9007199254740993","capacity_ml":750,"remaining_ml":123,"status":"opened"});
+    let body = change.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", "incorrect".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "9007199254740992".into(), 409),
+        ("revision", "01".into(), 422),
+        ("bottle", "bad".into(), 422),
+        ("bottle", "a".repeat(32).into(), 404),
+        ("status", "unknown".into(), 422),
+        ("status", "sealed".into(), 422),
+        ("status", "finished".into(), 422),
+        ("remaining_ml", 0.into(), 422),
+        ("remaining_ml", 751.into(), 422),
+        ("capacity_ml", 0.into(), 422),
+        ("capacity_ml", 4294967296_u64.into(), 400),
+        ("location", "Changed".into(), 400),
+    ] {
+        let mut bad = change.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let mut archived = change.clone();
+    archived["bottle"] = "f".repeat(32).into();
+    archived["revision"] = "1".into();
+    server
+        .request(POST, &headers, JSON, archived.to_string(), 409)
+        .await;
+    let saved = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, JSON, &body, 409).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(
+        page.contains("Opened · 123 of 750 mL")
+            && page.contains("Archived · Opened · 500 of 500 mL")
+    );
+    // Reopen the same store with a new owner session, not just another connection.
+    pool.close().await;
+    let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
+    drop(server);
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    let fresh = server.login().await;
+    let page = server.send("GET /owner/collection", &fresh, "", 200).await;
+    assert!(page.contains("Opened · 123 of 750 mL") && !page.contains("Second"));
+    assert!(page.contains(
+        r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740994""#
+    ));
+    let origin = server.origin();
+    server
+        .request(POST, &format!("{origin}{cookie}"), JSON, &body, 401)
+        .await;
+    let headers = format!("{origin}{fresh}");
+    server.request(POST, &headers, JSON, &body, 403).await;
+    let mut stale = change;
+    stale["csrf"] = csrf_value(&page).into();
+    server
+        .request(POST, &headers, JSON, stale.to_string(), 409)
+        .await;
+    let history: Vec<(i64,i64,String)> = sqlx::query_as("SELECT revision,remaining_ml,location FROM bottle_history WHERE bottle_id=zeroblob(16) UNION ALL SELECT revision,remaining_ml,location FROM bottle WHERE id=zeroblob(16) ORDER BY revision").fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        history,
+        [
+            (9007199254740993, 700, "First".into()),
+            (9007199254740994, 123, "First".into())
+        ]
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     let server = Server::start().await;
     let cookie = server.login().await;

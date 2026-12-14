@@ -106,21 +106,7 @@ pub(super) async fn save(
     headers: HeaderMap,
     body: Bytes,
 ) -> Reply {
-    let entry = {
-        let mut access = state.lock().map_err(|_| INTERNAL)?;
-        let now = Instant::now();
-        let owner = authenticate(&mut access, &headers, now)?;
-        // Serde also accepts positional arrays for structs. Require named fields.
-        if !body.trim_ascii_start().starts_with(b"{") {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-        let entry: Entry = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-        if !constant_time_eq(entry.csrf.as_bytes(), owner.csrf.as_bytes()) {
-            return Err(StatusCode::FORBIDDEN);
-        }
-        owner.last = now;
-        entry
-    };
+    let entry = owner_json(&state, &headers, &body, |e: &Entry| &e.csrf)?;
     if !entry.confirm || entry.location.contains(['\r', '\n']) {
         return Err(INVALID);
     }
@@ -160,11 +146,36 @@ pub(super) async fn save(
             .await
         }
     }
-    .map_err(|error| match error {
+    .map_err(save_error)?;
+    Ok(Redirect::to("/owner/collection").into_response())
+}
+
+pub(super) fn owner_json<T: serde::de::DeserializeOwned>(
+    state: &Shared,
+    headers: &HeaderMap,
+    body: &[u8],
+    csrf: impl FnOnce(&T) -> &str,
+) -> Result<T, StatusCode> {
+    let mut access = state.lock().map_err(|_| INTERNAL)?;
+    let now = Instant::now();
+    let owner = authenticate(&mut access, headers, now)?;
+    // Serde also accepts positional arrays for structs. Require named fields.
+    if !body.trim_ascii_start().starts_with(b"{") {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let value = serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !constant_time_eq(csrf(&value).as_bytes(), owner.csrf.as_bytes()) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    owner.last = now;
+    Ok(value)
+}
+
+pub(super) fn save_error(error: InventoryError) -> StatusCode {
+    match error {
         InventoryError::Conflict | InventoryError::Archived => StatusCode::CONFLICT,
         InventoryError::Missing => StatusCode::NOT_FOUND,
         InventoryError::Invalid(_) | InventoryError::Contents(_) => INVALID,
         _ => INTERNAL,
-    })?;
-    Ok(Redirect::to("/owner/collection").into_response())
+    }
 }

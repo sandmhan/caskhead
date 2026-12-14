@@ -62,6 +62,8 @@ In the same isolated WebKit session, fetched the current photo from the collecti
 
 ### Bottle photo dialog
 
+Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
+
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.
 
 Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases below and synthetic `File` inputs supplied via WebDriver:
@@ -95,6 +97,12 @@ At 320 CSS px in the WebKit setup below, submitting an empty release name initia
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner add_sealed` exercises cookie, Origin, CSRF, content type and size, invalid fields, confirmation, escaped collection result, replay conflict and logout. In the isolated WebKit setup below at 320 CSS px, zero capacity focused the field with a linked error. Reviewed `Sample <Rye>` as literal text, edited the location and verified the synthetic SQLite bottle count had not changed. After **Save bottle**, the status had focus and a read-only query found one sealed 700/700 mL bottle at the edited location. Filtering by that location returned that bottle. Back through `/owner/new` after logout showed neither sample data nor a CSRF input.
 
 `cargo test --locked --test owner another_bottle` exercises an existing release, authentication, invalid and mixed drafts, stale selection, replay and retirement. In the same WebKit setup at 320 CSS px, **Add another of this release** showed the escaped name and brand with an empty location. Changing the synthetic catalog revision after review prevented saving. Returning to the filtered list and selecting again allowed a separate 500 mL purchase. SQLite showed the same release ID for the two sealed bottles with distinct sizes and locations; the original location filter still showed just the first bottle.
+
+## Desktop contents correction
+
+F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner contents_correction` checks cookie, Origin, CSRF, JSON shape and size, explicit confirmation, invalid volumes, archived and missing bottles, replay, and history with a revision above JavaScript’s safe integer range. After closing the pool and restarting the loopback owner router on the same store, the correction and exact revision persist but the archived filter, old cookie and CSRF token do not. Resubmitting the stale revision with fresh credentials still conflicts without extra history.
+
+In the isolated WebKit setup below at 320 CSS px, filtered to the first of two purchases. **Edit contents** included the name, brand, volume and location in its computed label. A partial sealed bottle focused the remaining amount with a linked error. Review and edit made no write. Advancing the synthetic revision before confirmation produced a conflict. After reloading, saved 300 of 700 mL as opened. Then marked it finished and simulated response loss after the real redirect. **Save not confirmed** received focus and a second scripted click sent no request. The filtered collection showed 0 of 700 mL, and the other purchase remained at 500 mL, revision 1. Logout, Back and shutdown passed. This is not screen-reader qualification.
 
 ## Desktop collection smoke
 
