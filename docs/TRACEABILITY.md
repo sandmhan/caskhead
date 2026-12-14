@@ -225,7 +225,17 @@ F05, N03, N04 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9).
 
 F05, N03 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9). `cargo test --locked --lib cli::tests` checks the three required flags, canonical private IP and port, duplicates, help and default loopback. `cargo test --locked --test serve` checks incomplete opt-in and storage validation in the binary. See [launch and revocation](user/USER_GUIDE.md#pair-a-phone-native-preview).
 
-On Linux, build with `cargo build --locked`. In a fresh network namespace with only `lo` up, add `192.168.1.10/32` to `lo`. Use a private temporary directory for synthetic data. Run `caskhead serve --owner --port 0 --lan 192.168.1.10:8081 --accept-plaintext --data-dir PATH`:
+On Linux, build with `cargo build --locked`. Run the [native smoke test](../tests/lan-smoke.sh) with Bash, iproute2, Python 3, curl and unprivileged user namespaces. It checks the warning, separate desktop and phone routes, Host rejection, clean TERM, closed sockets and removal of the unused owner file. The private address below exists only on loopback inside the new namespace.
+
+```sh
+unshare -Urn bash -ec '
+  ip link set lo up
+  ip addr add 192.168.1.10/32 dev lo
+  bash tests/lan-smoke.sh "${CARGO_TARGET_DIR:-target}/debug/caskhead"
+'
+```
+
+For additional checks in the same isolated setup, use a private temporary directory for synthetic data. Run `caskhead serve --owner --port 0 --lan 192.168.1.10:8081 --accept-plaintext --data-dir PATH`:
 
 - Holding that phone socket open first caused exit 1 without creating an owner file or falling back. With the socket free, the warning preceded the phone URL. The phone served `/mobile` but rejected the desktop Host (403); owner, sign-in, collection, pairing script, backup and health URLs on that socket returned 404. The loopback owner served sign-in and health but not `/mobile`. TERM closed both listeners.
 - Repeat the [phone entry](#phone-entry) WebKitGTK pointer check against the two URLs printed by the binary. The confirmed purchase appeared on desktop, revocation denied another save and the outstanding PIN, and TERM exited 0. No request logs. This did not use a physical LAN, touch input or an Android/iOS browser.
