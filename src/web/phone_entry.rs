@@ -180,6 +180,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reopening_preserves_the_purchase_but_not_phone_access() {
+        let (dir, pool, address, sessions, headers) = fixture().await;
+        assert_eq!(
+            save(&address, &sessions, &pool, &headers, BODY).await,
+            StatusCode::CREATED
+        );
+        drop(sessions);
+        pool.close().await;
+
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let restarted = Mutex::new(PhoneSessions::default());
+        let mut fresh: serde_json::Value = serde_json::from_slice(BODY).unwrap();
+        fresh["draft"] = "0000000000004000800000000000000300000000000040008000000000000004".into();
+        let fresh = serde_json::to_vec(&fresh).unwrap();
+        assert_eq!(
+            save(&address, &restarted, &pool, &headers, &fresh).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(counts(&pool).await, (1, 1));
+        pool.close().await;
+    }
+
+    #[tokio::test]
     async fn denied_and_revoked_writes_create_nothing() {
         let (_dir, pool, address, sessions, headers) = fixture().await;
         for name in [
