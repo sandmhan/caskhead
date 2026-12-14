@@ -107,6 +107,78 @@ async fn explicit_equivalent_mappings_persist_once_without_editing_inventory() {
 }
 
 #[tokio::test]
+async fn saved_mapping_survives_backup_and_scratch_restore() {
+    let (_dir, pool) = setup().await;
+    add_release(&pool, FIRST).await;
+    let scanned = scanned_upc();
+    let selected = choice(FIRST, 750);
+    save_mapping(&pool, &mapping(&scanned, selected))
+        .await
+        .unwrap();
+
+    let scratch = tempfile::tempdir().unwrap();
+    let zip = scratch.path().join("collection.zip");
+    storage::backup_zip(&pool, &zip).await.unwrap();
+    pool.close().await;
+    let restored = storage::restore_scratch(&zip, scratch.path())
+        .await
+        .unwrap();
+    let copy = storage::open_current_read_only(restored.path())
+        .await
+        .unwrap();
+    assert_eq!(
+        lookup(&copy, &scanned).await.unwrap().matches,
+        CatalogMatches::Single(selected)
+    );
+    copy.close().await;
+}
+
+#[tokio::test]
+async fn schema_rejects_malformed_keys_invalid_volumes_and_missing_releases() {
+    let (_dir, pool) = setup().await;
+    add_release(&pool, FIRST).await;
+    let scanned = scanned_upc();
+    let insert = "INSERT INTO barcode (gtin14, release_id, package_ml) VALUES (?, ?, ?)";
+    for (key, volume) in [
+        ("0012000003455", 750_i64),
+        ("0001200000345x", 750),
+        ("00012000003455\0trailing", 750),
+        (scanned.gtin14(), 0),
+        (scanned.gtin14(), i64::from(u32::MAX) + 1),
+    ] {
+        let error = sqlx::query(insert)
+            .bind(key)
+            .bind(FIRST.0)
+            .bind(volume)
+            .execute(&pool)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().unwrap().code().as_deref(),
+            Some("275")
+        );
+    }
+    let error = sqlx::query(insert)
+        .bind(scanned.gtin14())
+        .bind(SECOND.0)
+        .bind(750_i64)
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .as_database_error()
+            .unwrap()
+            .is_foreign_key_violation()
+    );
+    assert_eq!(
+        lookup(&pool, &scanned).await.unwrap().matches,
+        CatalogMatches::Unknown
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn distinct_releases_and_package_sizes_are_all_choices_in_domain_order() {
     let (_dir, pool) = setup().await;
     add_release(&pool, FIRST).await;

@@ -496,7 +496,7 @@ async fn backup_zip_contains_only_hashed_snapshot_files() {
     let manifest: serde_json::Value =
         serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
     assert_eq!(manifest["format_version"], 1);
-    assert_eq!(manifest["schema_version"], 5);
+    assert_eq!(manifest["schema_version"], 6);
     assert_eq!(manifest["app_version"], env!("CARGO_PKG_VERSION"));
     let files = manifest["files"].as_array().unwrap();
     assert_eq!(files.len(), 3);
