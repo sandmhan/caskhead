@@ -164,8 +164,9 @@ fn obscuration_must_not_produce_a_different_code() {
 }
 
 #[test]
-fn malformed_and_oversized_rasters_are_rejected() {
-    let image = Image::from_modules(fixtures().next().unwrap().modules);
+fn rejects_malformed_rasters_and_enforces_the_pixel_limit() {
+    let fixture = fixtures().next().unwrap();
+    let image = Image::from_modules(fixture.modules);
     let w = image.width as u32;
     let h = image.height as u32;
     assert_eq!(decode_luma(0, h, &[]), None);
@@ -178,17 +179,24 @@ fn malformed_and_oversized_rasters_are_rejected() {
     extra.push(255);
     assert_eq!(decode_luma(w, h, &extra), None);
     assert_eq!(decode_luma(u32::MAX, u32::MAX, &[]), None);
-    // A decodable symbol in a correctly sized image just over 20 megapixels:
-    // rejection cannot be attributed to a mismatched length or blank image.
-    let mut row = vec![255; 5001];
+    // Check both sides of the limit with the same decodable symbol and a
+    // correctly sized buffer.
+    let mut row = vec![255; 5000];
     row[100..100 + image.width].copy_from_slice(&image.pixels[..image.width]);
-    let oversized = row.repeat(4000);
-    assert_eq!(decode_luma(5001, 4000, &oversized), None);
+    let within_limit = Image {
+        width: 5000,
+        height: 4000,
+        pixels: row.repeat(4000),
+    };
+    assert_expected(&within_limit, &fixture, "pixel limit");
+    drop(within_limit);
+    row.push(255);
+    assert_eq!(decode_luma(5001, 4000, &row.repeat(4000)), None);
 }
 
 #[test]
 fn blank_and_conflicting_stacked_codes_are_rejected() {
-    assert_eq!(decode_luma(160, 80, &vec![255; 160 * 80]), None);
+    assert_eq!(decode_luma(160, 80, &[255; 160 * 80]), None);
     let mut positive = fixtures().filter(|f| f.gtin != "reject");
     let top = Image::from_modules(positive.next().unwrap().modules);
     let bottom = Image::from_modules(positive.find(|f| f.format == "EAN_13").unwrap().modules);
@@ -200,4 +208,29 @@ fn blank_and_conflicting_stacked_codes_are_rejected() {
         decode_luma(top.width as u32, (HEIGHT * 2 + 20) as u32, &pixels),
         None
     );
+}
+
+#[test]
+fn equivalent_keys_with_different_observed_codes_are_ambiguous() {
+    let compact = fixtures().find(|f| f.digits == "01234505").unwrap();
+    // UPC-A 012000003455 represents the same GTIN as the compact UPC-E.
+    let expanded = concat!(
+        "101",
+        "000110100110010010011000110100011010001101",
+        "01010",
+        "111001011100101000010101110010011101001110",
+        "101"
+    );
+    assert_expected(
+        &Image::from_modules(expanded),
+        &Fixture {
+            format: "UPC_A",
+            digits: "012000003455",
+            gtin: compact.gtin,
+            modules: expanded,
+        },
+        "expanded code alone",
+    );
+    let both = format!("{}{}{expanded}", compact.modules, "0".repeat(24));
+    assert_eq!(Image::from_modules(&both).decode(), None);
 }

@@ -1,6 +1,6 @@
 # User guide
 
-The paired phone can [check typed codes](#check-a-barcode). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). Camera scanning is not available yet. The library can [save and look up barcode mappings](../architecture/BARCODE_PIPELINE.md) on the local database. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
+The paired phone can [check typed codes](#check-a-barcode). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). Camera scanning is not available yet. The library can [save and look up barcode mappings](../architecture/BARCODE_PIPELINE.md) on the local database. The library can also [decode barcodes from grayscale pixels](../architecture/BARCODE_PIPELINE.md#offline-grayscale-reader-library-only). This reader is tested with synthetic barcodes, not phone photos, and is not available through the app.
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). For a second bottle of an existing release, use the desktop collection. The form in the optional [phone preview](#pair-a-phone-native-preview) still creates a new release. See the [roadmap](../ROADMAP.md) for planned features.
 

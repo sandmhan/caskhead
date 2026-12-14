@@ -5,6 +5,7 @@ pub mod application;
 /// Business invariants, independent of HTTP and persistence.
 pub mod domain;
 pub mod media;
+pub mod retail;
 pub mod storage;
 
 pub mod cli;
