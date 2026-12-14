@@ -25,7 +25,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F13 | 04 | Pending | Planned |
 | F14 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8) [library CSV](architecture/decisions/0009-filtered-csv.md): [collection tests](../tests/collection.rs) `csv_exports_all_matching_current_bottles_in_collection_order`, `csv_raw_preserves_text_and_default_neutralizes_formulas`, `csv_keeps_one_snapshot_during_concurrent_archive`. UI, CLI, import preview, duplicate handling and round-trip pending. | In progress |
 | F15 | 05 | Pending | Planned |
-| F16 | 01, 05 | Pending | Planned |
+| F16 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F8-snapshot): `cargo test --locked --test bottles staged_snapshot` [scratch tests](../tests/bottles.rs) cover concurrent photo replacement, history, archive, empty and multiple batches, missing and damaged versions and independent reopen. [Temporary copy only](user/BACKUP_RESTORE.md#temporary-collection-copy-library-only); ZIP, manifest, restore and platform drills pending. | In progress |
 | F17 | 05 | Pending | Planned |
 | F18 | 04 | Pending | Planned |
 | N01 | 00, 06 | #4 `nix flake check` [package smoke](../tests/package-smoke.sh) in a loopback-only Linux sandbox; [Compose smoke](../tests/compose-smoke.sh) requires image health with `--network none`. Browser assets pending. | In progress |
@@ -42,7 +42,11 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https
 
 ## Photo persistence
 
-F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https://github.com/sandmhan/caskhead/pull/33), `68b78e72d6bebf23ee35b9aaa432d57e0084d70e`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49225316198) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test bottles photo` covers [synthetic replacements and failure cases](../tests/bottles.rs): `private_photos_follow_revisions_across_restart`, `competing_photos_publish_only_the_winning_file`, `photo_failure_leaves_no_history_or_files`. [Upgrade](../tests/storage.rs) `photo_upgrade_preserves_tags_and_v4_rollback_point`. [ADR 0008](architecture/decisions/0008-bottle-photos.md) describes commit ordering and limits. No F16 backup evidence yet.
+F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https://github.com/sandmhan/caskhead/pull/33), `68b78e72d6bebf23ee35b9aaa432d57e0084d70e`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49225316198) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test bottles photo` covers [synthetic replacements and failure cases](../tests/bottles.rs): `private_photos_follow_revisions_across_restart`, `competing_photos_publish_only_the_winning_file`, `photo_failure_leaves_no_history_or_files`. [Upgrade](../tests/storage.rs) `photo_upgrade_preserves_tags_and_v4_rollback_point`. [ADR 0008](architecture/decisions/0008-bottle-photos.md) describes commit ordering and limits. See F16 for separate snapshot staging tests.
+
+## Filtered CSV
+
+F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://github.com/sandmhan/caskhead/pull/34), `7b5e1f2b46c2b25b3b5eb1d4335187a3bf0addb8`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49227322224) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test collection csv` exercises filtered export, raw and spreadsheet-safe modes and consistent results during a concurrent archive. This covers the library, not desktop interaction or import.
 
 ## Decoder experiment
 
