@@ -1,0 +1,328 @@
+// Run with node --test tests/owner-photo.test.cjs. No server or dependencies.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
+
+const script = readFileSync(resolve(__dirname, '../src/web/owner/photo.js'), 'utf8');
+const purchases = [
+  {bottle: '1'.repeat(32), revision: '9007199254740992', archived: 'false'},
+  {bottle: '2'.repeat(32), revision: '9007199254740993', archived: 'false'},
+];
+const settle = () => new Promise(setImmediate);
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+  return {promise, resolve, reject};
+}
+function photo(revision, blob) {
+  const headers = new Headers({'X-Caskhead-Revision': revision});
+  if (blob) headers.set('Content-Type', 'image/png');
+  return {status: blob ? 200 : 204, headers, blob};
+}
+
+function setup() {
+  let active;
+  const dialogs = [], requests = [], decodes = [], draws = [];
+  class Control extends EventTarget {
+    constructor(id) { super(); this.id = id; this.attributes = {}; this.children = []; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    replaceChildren(...children) { this.children = children; }
+    focus() { if (!this.disabled) active = this; }
+    click() {
+      if (this.disabled || this.group?.hidden) return;
+      this.focus();
+      const event = new Event('click', {cancelable: true});
+      this.dispatchEvent(event);
+      return event;
+    }
+  }
+  function cloneDialog() {
+    // Mirror the initial state in src/web/owner/photo.html. Only the script's
+    // controls are simulated; this does not test browser layout or a real picker.
+    const fields = Object.assign(new Control(), {hidden: true});
+    const file = Object.assign(new Control('photo-file'), {group: fields, files: []});
+    Object.defineProperty(file, 'value', {set(value) { if (value === '') this.files = []; }});
+    const canvas = {
+      hidden: true, width: 0,
+      getContext: () => ({drawImage: image => draws.push(image.name)}),
+    };
+    const controls = {
+      canvas, fieldset: fields, input: file,
+      '#photo-close': new Control('photo-close'),
+      '#photo-status': new Control('photo-status'),
+      '#photo-details': new Control('photo-details'),
+      '#photo-error': new Control('photo-error'),
+      '#photo-save': Object.assign(new Control('photo-save'), {group: fields, disabled: true}),
+    };
+    let opener;
+    const dialog = Object.assign(new Control(), {
+      open: false,
+      querySelector: selector => controls[selector],
+      showModal() {
+        opener = active;
+        this.open = true;
+        controls['#photo-close'].focus();
+      },
+      close() {
+        // Native close clears open and restores focus before the close event.
+        this.open = false;
+        opener.focus();
+        setImmediate(() => this.dispatchEvent(new Event('close')));
+      },
+      remove() { dialogs.splice(dialogs.indexOf(this), 1); },
+      select(selected) {
+        assert.ok(this.open && !fields.hidden && !file.disabled, 'picker is usable');
+        file.files = [selected];
+        file.dispatchEvent(new Event('change'));
+      },
+    });
+    return dialog;
+  }
+  const cards = purchases.map((dataset, i) => Object.assign(new Control(), {
+    dataset,
+    closest: () => ({querySelectorAll: () => [{textContent: 'Same release'}, {textContent: `Shelf ${i + 1}`}]}),
+  }));
+  const document = {
+    querySelector: selector => ({
+      '#photo-template': {content: {querySelector: () => ({cloneNode: cloneDialog})}},
+      '[name=csrf]': {value: 'test-csrf'},
+    })[selector],
+    querySelectorAll: selector => selector === 'button[data-bottle]' ? cards : [],
+    createElement: () => new Control(),
+    body: {append: dialog => dialogs.push(dialog)},
+  };
+  const window = new EventTarget();
+  runInNewContext(script, {
+    document, window, AbortController, location: {origin: 'http://127.0.0.1'},
+    fetch(url, options) {
+      // Deliberately allow an already pending result to settle after abort.
+      const {promise, resolve, reject} = deferred();
+      requests.push({url, options, respond: resolve, fail: reject});
+      return promise;
+    },
+    createImageBitmap(image) { decodes.push(image.name); return image.decoded; },
+  });
+  return {
+    dialogs, requests, decodes, draws, active: () => active, cards,
+    leavePage: () => window.dispatchEvent(new Event('pagehide')),
+    open(i) {
+      assert.ok(dialogs.every(dialog => !dialog.open), 'close the modal before opening another purchase');
+      cards[i].click();
+      return dialogs.at(-1);
+    },
+  };
+}
+
+function bitmap(name) {
+  const decoded = {name, width: 2, height: 1, closed: false, close() { this.closed = true; }};
+  return {name, decoded};
+}
+
+test('a GET completing after native close does not start reading or decoding the image', async () => {
+  const ui = setup();
+  const dialog = ui.open(0);
+  const [read] = ui.requests;
+  const image = bitmap('closed purchase');
+  let reads = 0;
+  dialog.close(); // Same native close path as Escape; the close event is still queued.
+  read.respond(photo(purchases[0].revision, async () => { reads++; return image; }));
+  await settle();
+  assert.equal(read.options.signal.aborted, true);
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.active(), ui.cards[0]);
+  assert.equal(reads, 0);
+  assert.deepEqual(ui.decodes, []);
+  assert.deepEqual(ui.draws, []);
+});
+
+test('switching purchases during a photo body read preserves the new preview and exact save revision', async () => {
+  const ui = setup();
+  const first = ui.open(0);
+  const body = deferred();
+  let reading = false;
+  ui.requests[0].respond(photo(purchases[0].revision, () => { reading = true; return body.promise; }));
+  await settle();
+  assert.equal(reading, true);
+  first.querySelector('#photo-close').click();
+  await settle();
+  assert.equal(ui.requests[0].options.signal.aborted, true);
+
+  const second = ui.open(1);
+  const read = ui.requests[1];
+  assert.equal(read.options.headers['X-Caskhead-Bottle'], purchases[1].bottle);
+  assert.equal(read.options.signal.aborted, false);
+  assert.notEqual(read.options.signal, ui.requests[0].options.signal);
+  assert.equal(second.querySelector('fieldset').hidden, true, 'wait for the selected purchase to load');
+  read.respond(photo(purchases[1].revision, async () => bitmap('second purchase')));
+  await settle();
+  const replacement = {name: 'replacement.png', size: 100};
+  second.select(replacement);
+  body.resolve(bitmap('first purchase'));
+  await settle();
+  assert.deepEqual(ui.decodes, ['second purchase']);
+  assert.deepEqual(ui.draws, ['second purchase']);
+  assert.equal(second.querySelector('canvas').hidden, false);
+  assert.match(second.querySelector('#photo-details').textContent, /Shelf 2/);
+  assert.equal(ui.requests.length, 2, 'opening and picking a draft only read photos');
+
+  second.querySelector('#photo-save').click();
+  const save = ui.requests[2];
+  assert.equal(save.url, '/owner/photo');
+  assert.equal(save.options.method, 'POST');
+  assert.equal(save.options.headers['X-Caskhead-Bottle'], purchases[1].bottle);
+  assert.equal(save.options.headers['X-Caskhead-Revision'], purchases[1].revision);
+  assert.equal(save.options.body, replacement);
+  save.respond({type: 'opaqueredirect'});
+  await settle();
+  const check = ui.requests[3];
+  assert.equal(check.options.method, undefined, 'confirmation only reads back the saved photo');
+  assert.equal(check.options.headers['X-Caskhead-Bottle'], purchases[1].bottle);
+  check.respond(photo('9007199254740994', async () => bitmap('saved replacement')));
+  await settle();
+  assert.deepEqual(ui.draws, ['second purchase', 'saved replacement']);
+  assert.match(second.querySelector('#photo-status').textContent, /^Photo saved\./);
+  assert.equal(second.querySelector('fieldset').hidden, true);
+  assert.equal(ui.requests.length, 4);
+});
+
+for (const exit of ['close', 'pagehide']) {
+  test(`a bitmap already decoding at ${exit} is released without drawing`, async () => {
+    const ui = setup();
+    const dialog = ui.open(0);
+    const decoded = deferred();
+    const [read] = ui.requests;
+    read.respond(photo(purchases[0].revision, async () => ({name: 'pending', decoded: decoded.promise})));
+    await settle();
+    assert.deepEqual(ui.decodes, ['pending']);
+    if (exit === 'close') dialog.querySelector('#photo-close').click();
+    else ui.leavePage(); // Removal does not clear the dialog's open attribute.
+    const image = bitmap('pending').decoded;
+    decoded.resolve(image);
+    await settle();
+    assert.equal(read.options.signal.aborted, true);
+    assert.equal(image.closed, true);
+    assert.deepEqual(ui.draws, []);
+  });
+}
+
+async function startSave(ui) {
+  const dialog = ui.open(0);
+  ui.requests[0].respond(photo(purchases[0].revision));
+  await settle();
+  dialog.select({name: 'replacement.png', size: 100});
+  dialog.querySelector('#photo-save').click();
+  assert.equal(ui.requests[1].options.method, 'POST');
+  return dialog;
+}
+
+test('late save success after close cannot change the dialog or start a confirmation read', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  dialog.close();
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(dialog.querySelector('fieldset').hidden, false);
+  assert.equal(ui.active(), ui.cards[0]);
+});
+
+test('a save rejected after pagehide does not report an outcome or attempt to focus it', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  const status = dialog.querySelector('#photo-status');
+  let focusAttempts = 0;
+  status.focus = () => { focusAttempts++; };
+  ui.leavePage();
+  ui.requests[1].fail(new Error('request interrupted'));
+  await settle();
+  assert.equal(ui.requests[1].options.signal.aborted, true);
+  assert.equal(ui.requests.length, 2);
+  assert.equal(status.textContent, 'Saving…');
+  assert.equal(focusAttempts, 0);
+});
+
+test('closing during the confirmation read does not draw or try to focus the old outcome', async () => {
+  const ui = setup();
+  const first = await startSave(ui);
+  let focusAttempts = 0;
+  first.querySelector('#photo-status').focus = () => { focusAttempts++; };
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  const check = ui.requests[2];
+  assert.equal(check.options.method, undefined);
+  first.close();
+  await settle();
+  const next = ui.open(1);
+  check.respond(photo(purchases[1].revision, async () => bitmap('closed purchase')));
+  await settle();
+  assert.equal(check.options.signal.aborted, true);
+  assert.deepEqual(ui.decodes, []);
+  assert.equal(focusAttempts, 0);
+  assert.equal(ui.active(), next.querySelector('#photo-close'));
+});
+
+test('a current image at a different revision is visible but cannot be edited from the stale card', async () => {
+  const ui = setup();
+  const dialog = ui.open(0);
+  ui.requests[0].respond(photo(purchases[1].revision, async () => bitmap('updated purchase')));
+  await settle();
+  assert.deepEqual(ui.draws, ['updated purchase']);
+  assert.match(dialog.querySelector('#photo-status').textContent, /Bottle changed/);
+  assert.equal(dialog.querySelector('fieldset').hidden, true);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('invalid selections and upload rejection link and focus the picker; correction requires explicit save', async () => {
+  const ui = setup();
+  const dialog = ui.open(0);
+  ui.requests[0].respond(photo(purchases[0].revision));
+  await settle();
+  const file = dialog.querySelector('input'), error = dialog.querySelector('#photo-error');
+  const save = dialog.querySelector('#photo-save');
+  function assertLinkedError(message) {
+    const [link] = error.children;
+    assert.match(link.textContent, message);
+    assert.equal(link.href, '#' + file.id);
+    assert.equal(file.attributes['aria-invalid'], 'true');
+    assert.equal(file.attributes['aria-describedby'], error.id);
+    assert.equal(save.disabled, true);
+    assert.equal(ui.active(), file);
+    assert.equal(link.click().defaultPrevented, true);
+    assert.equal(ui.active(), file);
+  }
+
+  dialog.select({name: 'empty.png', size: 0});
+  assertLinkedError(/nonempty PNG/);
+  save.click();
+  assert.equal(ui.requests.length, 1, 'invalid draft makes no POST');
+
+  dialog.select({name: 'not-a-png.png', size: 100});
+  assert.equal(ui.requests.length, 1, 'selecting a file does not upload it');
+  save.click();
+  assert.equal(ui.requests[1].options.method, 'POST');
+  ui.requests[1].respond({status: 422});
+  await settle();
+  assertLinkedError(/still PNG/);
+  assert.match(dialog.querySelector('#photo-status').textContent, /Not saved/);
+
+  const corrected = {name: 'corrected.png', size: 170};
+  dialog.select(corrected);
+  assert.equal(error.children.length, 0);
+  assert.equal(file.attributes['aria-invalid'], undefined);
+  assert.equal(file.attributes['aria-describedby'], undefined);
+  assert.equal(save.disabled, false);
+  assert.equal(ui.requests.length, 2, 'correcting the draft does not retry the POST');
+  save.click();
+  assert.equal(ui.requests.length, 3);
+  assert.equal(ui.requests[2].options.method, 'POST');
+  assert.equal(ui.requests[2].options.body, corrected);
+  ui.requests[2].respond({type: 'opaqueredirect'});
+  await settle();
+  ui.requests[3].respond(photo(purchases[1].revision, async () => bitmap('corrected photo')));
+  await settle();
+  assert.match(dialog.querySelector('#photo-status').textContent, /^Photo saved\./);
+  assert.equal(ui.active(), dialog.querySelector('#photo-status'));
+});

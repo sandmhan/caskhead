@@ -42,6 +42,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Ignore late photo previews and save results after closing the bottle photo dialog.
 - Require fresh confirmation for each full desktop backup and reject downloads that fail the byte-count or basic ZIP structure checks.
 - Keep linked errors visible while correcting invalid filters, tags and custom fields. Changing a field’s type or resolving a duplicate name now updates the warning without moving focus.
 - Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
