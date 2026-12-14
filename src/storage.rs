@@ -1,0 +1,345 @@
+//! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
+
+use std::{io, path::Path, time::Duration};
+
+use sqlx::{
+    Connection, SqliteConnection, SqlitePool,
+    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
+};
+use tokio::fs;
+
+const APP_ID: i64 = 0x4341534b;
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_distillery.sql"),
+    include_str!("../migrations/002_origin.sql"),
+];
+
+/// Startup failures. Display messages deliberately omit paths and SQL details.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The data directory or snapshot could not be used.
+    #[error("check data directory permissions, path and available space")]
+    Filesystem(#[from] io::Error),
+    /// SQLite could not open, back up or migrate the database.
+    #[error("database operation failed; check disk space and stop other instances")]
+    Database(#[from] sqlx::Error),
+    /// Not a supported Caskhead database.
+    #[error("unrecognized database or failed integrity check; check --data-dir")]
+    Invalid,
+    /// At least one stored reference has no matching parent.
+    #[error("database contains invalid references; check your backup")]
+    ForeignKey,
+    /// Opening would require a downgrade.
+    #[error("database schema {0} is newer than supported; use a newer Caskhead")]
+    Newer(i64),
+}
+
+/// Open the owner's database before serving requests. Upgrades require a verified
+/// snapshot and run in one transaction. Close the pool on graceful shutdown.
+///
+/// ```no_run
+/// # async fn example() -> Result<(), caskhead::storage::Error> {
+/// let pool = caskhead::storage::open(std::path::Path::new("./data")).await?;
+/// pool.close().await;
+/// # Ok(()) }
+/// ```
+pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.recursive(true).create(dir).await?;
+    let dir = fs::canonicalize(dir).await?;
+    let file = dir.join("caskhead.sqlite3");
+    // SQLite can discard orphaned recovery data even on the first open.
+    // Inspect the set before creating a missing file or calling SQLite.
+    let size = regular_file_size(&file).await?;
+    for name in [
+        "caskhead.sqlite3-wal",
+        "caskhead.sqlite3-journal",
+        "caskhead.sqlite3-shm",
+    ] {
+        let sidecar = regular_file_size(&dir.join(name)).await?;
+        if size.unwrap_or(0) == 0 && sidecar.unwrap_or(0) > 0 {
+            return Err(Error::Invalid);
+        }
+    }
+    if size.is_none() {
+        let mut create = fs::OpenOptions::new();
+        #[cfg(unix)]
+        create.mode(0o600);
+        create.write(true).create_new(true).open(&file).await?;
+    }
+    let options = SqliteConnectOptions::new()
+        .filename(file)
+        .foreign_keys(true)
+        .busy_timeout(Duration::from_secs(5));
+    // Even an unused read-write connection can checkpoint a WAL on close.
+    // Read a consistent snapshot first; recheck under the writer lock below.
+    if size.is_some() {
+        preflight(&dir, &options).await?;
+    }
+    let mut db = SqliteConnection::connect_with(&options).await?;
+    let result = migrate(&mut db, &dir, &options, MIGRATIONS).await;
+    // Wait for SQLx's worker to finish rollback and close even on rejection.
+    db.close().await?;
+    result?;
+    Ok(SqlitePoolOptions::new()
+        .max_connections(4)
+        .connect_with(options.journal_mode(SqliteJournalMode::Wal))
+        .await?)
+}
+
+async fn regular_file_size(path: &Path) -> Result<Option<u64>, Error> {
+    match fs::symlink_metadata(path).await {
+        Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+        Ok(_) => Err(Error::Invalid),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn probe(options: &SqliteConnectOptions) -> Result<(), Error> {
+    let mut db = SqliteConnection::connect_with(options).await?;
+    let result = {
+        let mut tx = db.begin().await?;
+        inspect(&mut tx, MIGRATIONS).await
+    };
+    db.close().await?;
+    result?;
+    Ok(())
+}
+
+async fn preflight(dir: &Path, options: &SqliteConnectOptions) -> Result<(), Error> {
+    // SQLITE_READONLY_ROLLBACK: the committed header may exist only in a
+    // hot rollback journal. Don't give SQLite write access to the original
+    // until it has recovered a supported schema in a disposable directory.
+    match probe(&options.clone().read_only(true)).await {
+        Err(Error::Database(sqlx::Error::Database(e))) if e.code().as_deref() == Some("776") => (),
+        result => return result,
+    }
+    let wal = dir.join("caskhead.sqlite3-wal");
+    if fs::try_exists(&wal).await? {
+        return Err(Error::Invalid);
+    }
+    let staging = private_directory(dir, "recovery-")?;
+    for name in ["caskhead.sqlite3", "caskhead.sqlite3-journal"] {
+        let source = dir.join(name);
+        if !fs::symlink_metadata(&source).await?.is_file() {
+            return Err(Error::Invalid);
+        }
+        fs::copy(source, staging.path().join(name)).await?;
+    }
+    // The probe is never installed. Only SQLite recovers the original under
+    // its own locks, and migrate() checks the resulting database again.
+    probe(
+        &options
+            .clone()
+            .filename(staging.path().join("caskhead.sqlite3")),
+    )
+    .await?;
+    if fs::try_exists(wal).await? {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
+
+async fn migrate(
+    db: &mut SqliteConnection,
+    dir: &Path,
+    options: &SqliteConnectOptions,
+    migrations: &[&'static str],
+) -> Result<(), Error> {
+    // Reserve the writer before inspecting the version. No committed changes
+    // can slip between the snapshot on a second connection and the upgrade.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    let current = inspect(&mut tx, migrations).await?;
+    let (applied, pending) = migrations.split_at(current);
+    if !pending.is_empty() {
+        if !applied.is_empty() {
+            snapshot(dir, options, applied).await?;
+        }
+        for &sql in pending {
+            sqlx::raw_sql(sql).execute(&mut *tx).await?;
+        }
+        check(&mut tx, migrations).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn inspect(db: &mut SqliteConnection, migrations: &[&'static str]) -> Result<usize, Error> {
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *db)
+        .await?;
+    let app: i64 = sqlx::query_scalar("PRAGMA application_id")
+        .fetch_one(&mut *db)
+        .await?;
+    if version == 0 {
+        let empty: bool = sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema)")
+            .fetch_one(&mut *db)
+            .await?;
+        if app != 0 || !empty {
+            return Err(Error::Invalid);
+        }
+        return Ok(0);
+    }
+    if app != APP_ID || version < 0 {
+        return Err(Error::Invalid);
+    }
+    if version > migrations.len() as i64 {
+        return Err(Error::Newer(version));
+    }
+    check(db, &migrations[..version as usize]).await?;
+    Ok(version as usize)
+}
+
+async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut *db)
+        .await?;
+    let app: i64 = sqlx::query_scalar("PRAGMA application_id")
+        .fetch_one(&mut *db)
+        .await?;
+    if version != applied.len() as i64 || app != APP_ID {
+        return Err(Error::Invalid);
+    }
+    let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
+        .fetch_one(&mut *db)
+        .await?;
+    if integrity != "ok" {
+        return Err(Error::Invalid);
+    }
+    if sqlx::query("PRAGMA foreign_key_check")
+        .fetch_optional(&mut *db)
+        .await?
+        .is_some()
+    {
+        return Err(Error::ForeignKey);
+    }
+    // Column names and integrity_check alone cannot prove that CHECK, key,
+    // default and STRICT constraints match the claimed version. Compare all
+    // application DDL with a fresh replay, independent of the on-disk header.
+    let mut reference = SqliteConnection::connect("sqlite::memory:").await?;
+    for &sql in applied {
+        sqlx::raw_sql(sql).execute(&mut reference).await?;
+    }
+    const SCHEMA: &str = "SELECT type, name, tbl_name, replace(sql, char(13,10), char(10))
+        FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name LIMIT ?";
+    type Definition = (String, String, String, String);
+    let expected = sqlx::query_as::<_, Definition>(SCHEMA)
+        .bind(-1)
+        .fetch_all(&mut reference)
+        .await?;
+    let actual = sqlx::query_as::<_, Definition>(SCHEMA)
+        .bind(expected.len() as i64 + 1)
+        .fetch_all(db)
+        .await?;
+    if actual != expected {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
+
+fn private_directory(dir: &Path, prefix: &str) -> io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir_in(dir)
+}
+
+async fn snapshot(
+    dir: &Path,
+    options: &SqliteConnectOptions,
+    applied: &[&'static str],
+) -> Result<(), Error> {
+    let staging = private_directory(dir, "pre-upgrade-")?;
+    let path = staging.path().join("partial.sqlite3");
+    let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
+    sqlx::query("VACUUM INTO ?")
+        .bind(path.to_str().ok_or(Error::Invalid)?)
+        .execute(&mut reader)
+        .await?;
+    reader.close().await?;
+    let mut copy =
+        SqliteConnection::connect_with(&options.clone().filename(&path).read_only(true)).await?;
+    check(&mut copy, applied).await?;
+    copy.close().await?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .await?
+        .sync_all()
+        .await?;
+    fs::rename(path, staging.path().join("snapshot.sqlite3")).await?;
+    #[cfg(unix)]
+    for directory in [staging.path(), dir] {
+        fs::File::open(directory).await?.sync_all().await?;
+    }
+    let _ = staging.keep();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn foreign_key_check_rejects_orphans_in_matching_schema() {
+        let scripts = [
+            MIGRATIONS[0],
+            "CREATE TABLE child (parent BLOB REFERENCES distillery(id)); PRAGMA user_version=2",
+        ];
+        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        for script in scripts {
+            sqlx::raw_sql(script).execute(&mut db).await.unwrap();
+        }
+        check(&mut db, &scripts).await.unwrap();
+        sqlx::raw_sql("PRAGMA foreign_keys=OFF; INSERT INTO child VALUES (zeroblob(16)); PRAGMA foreign_keys=ON")
+            .execute(&mut db).await.unwrap();
+        assert!(matches!(
+            check(&mut db, &scripts).await,
+            Err(Error::ForeignKey)
+        ));
+        sqlx::query("DELETE FROM child")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        check(&mut db, &scripts).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn migration_failure_rolls_back_all_ddl() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = SqliteConnectOptions::new().filename(dir.path().join("caskhead.sqlite3"));
+        let mut db = SqliteConnection::connect_with(&options.clone().create_if_missing(true))
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../fixtures/storage-v1.sql"))
+            .execute(&mut db)
+            .await
+            .unwrap();
+        // Start with a valid v1, then inject a failure after real migration DDL.
+        let broken = [
+            MIGRATIONS[0],
+            MIGRATIONS[1],
+            "ALTER TABLE distillery ADD COLUMN region TEXT",
+        ];
+        let Err(Error::Database(error)) = migrate(&mut db, dir.path(), &options, &broken).await
+        else {
+            panic!("expected DDL conflict");
+        };
+        assert!(error.to_string().contains("duplicate column name: region"));
+        db.close().await.unwrap();
+        let mut reopened = SqliteConnection::connect_with(&options).await.unwrap();
+        check(&mut reopened, &MIGRATIONS[..1]).await.unwrap();
+        let row: (String, i64) = sqlx::query_as("SELECT name, revision FROM distillery")
+            .fetch_one(&mut reopened)
+            .await
+            .unwrap();
+        assert_eq!(row, ("Fixture".into(), 6));
+    }
+}
