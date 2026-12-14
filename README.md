@@ -42,7 +42,8 @@ For the same health check without Docker, run `nix run . -- serve` or, with curr
 - **Browse and find bottles:** search by release name or brand, combine filters for type, location, status, and tag, and sort by name, newest purchase, or least volume remaining.
 - **Manage purchases:** add a sealed bottle under a new or existing release, correct capacity and remaining volume, edit purchase date, price, currency, and location, or archive and restore individual bottles. Shared release edits show how many purchases they affect before you save.
 - **Add your own details:** edit tags and custom fields, and view, attach, or replace a still PNG photo on a bottle.
-- **Library only:** filtered CSV export, ZIP backup including photo history, and verification by restoring to a separate temporary directory. These are not browser controls or CLI commands.
+- **Export a selection:** apply filters, then choose **Download CSV** to save all matching bottles across pages. The file includes private costs, locations and release notes. Keep it private and never open the optional raw CSV in a spreadsheet.
+- **Library only:** ZIP backup including photo history and verification by restoring to a separate temporary directory. These are not browser controls or CLI commands.
 
 ## Owner access and data safety
 
@@ -59,7 +60,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Roadmap
 
-Planned work includes trusted-LAN phone pairing, offline barcode scanning and optional OCR, tasting notes, wishlists, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. User-facing import, export, and full backup and restore are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
+Planned work includes trusted-LAN phone pairing, offline barcode scanning and optional OCR, tasting notes, wishlists, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and user-facing backup and restore are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
 
 ## Contributing and license
 

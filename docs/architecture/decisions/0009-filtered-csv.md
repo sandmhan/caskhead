@@ -1,12 +1,18 @@
 # ADR 0009: Filtered owner CSV
 
-Accepted for #8 (F14), library only. No migration, new network surface or change to the [portability columns](../DATA_PORTABILITY.md).
+Accepted for #8 (F14), library and native owner download. No migration or change to the [portability columns](../DATA_PORTABILITY.md).
 
 ## Selection
 
 Use a single SQLite statement rather than calling the list operation page by page. Reuse its filter and ordering builder, but omit pagination. A concurrent archive cannot shift a later page. Join the optional distillery and aggregate only current tags, ordered by normalized tag, as a JSON array. A cleared set and an absent set both export as `[]`. An archived release does not hide its active bottles. Exporting archived bottles is opt-in; archive state itself is not one of the columns.
 
 SQLx streams rows to the [application](../../../src/application/export.rs), which encodes a record at a time and awaits the destination. Avoid buffering the entire export in Rust. SQLite may still need temporary storage for sorting. Slow readers can prolong a WAL snapshot; use a private local destination and discard partial output on failure or cancellation. No phone access. Future adapters must authorize the owner, bound resource use and warn before raw export.
+
+## Native download
+
+The [native owner](0011-desktop-owner.md) sends the cookie, CSRF header and the version of the applied filters captured together with the page query. Each successful apply or reset advances the version. Reject unapplied changes in the browser and stale tabs on the server. Recheck the session and version after staging, before sending private bytes. This chooses the current rows at export time, not a frozen copy of the page.
+
+A single transfer slot per router covers staging and the open response stream. Write at most 64 MiB to an anonymous temporary file in the private data directory. This trades local scratch space for bounded server memory, avoids keeping SQLite open during download and lets storage errors or the five-second handler deadline fail before any CSV headers. Closing the file on cancellation or completion discards the snapshot. Use a fixed filename, explicit content length and no-store. The browser checks the complete blob length before requesting a save, releases the object URL after 30 seconds, on replacement or on page exit, and requires a new raw opt-in per request. Downloads are outside app control: logout cannot recall a response already released or remove a saved file.
 
 ## Representation
 
