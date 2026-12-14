@@ -1,7 +1,7 @@
-//! One native owner per process. No inventory, bridge or LAN access.
+//! One native owner per process. No bridge or LAN access.
+mod collection;
 use std::{
     io::{self, Write},
-    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -66,16 +66,22 @@ type Reply = Result<Response, StatusCode>;
 
 /// Add native owner sign-in to the health router. Only serve this on the IPv4
 /// loopback listener returned by [`super::bind`], with its actual port and a
-/// private, already initialized data directory. Never attach to the Compose bridge.
+/// pool from [`crate::storage::open`] in a private directory. Never attach to the Compose bridge.
 ///
 /// ```no_run
-/// # async fn example(dir: &std::path::Path) -> std::io::Result<()> {
+/// # async fn example(pool: &sqlx::SqlitePool) -> std::io::Result<()> {
 /// let listener = caskhead::web::bind(0).await?;
-/// let router = caskhead::web::owner_router(listener.local_addr()?.port(), dir)?;
-/// axum::serve(listener, router).await
+/// let router = caskhead::web::owner_router(listener.local_addr()?.port(), pool)?;
+/// caskhead::web::serve(listener, router, std::future::pending()).await
 /// # }
 /// ```
-pub fn owner_router(port: u16, dir: &Path) -> io::Result<Router> {
+pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
+    let options = pool.connect_options();
+    let dir = options
+        .get_filename()
+        .parent()
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("expected a private data directory"))?;
     let token = secret()?;
     let mut file = tempfile::Builder::new()
         .prefix(&format!("owner-{port}-"))
@@ -96,8 +102,13 @@ pub fn owner_router(port: u16, dir: &Path) -> io::Result<Router> {
     let owner = Router::new()
         .route("/owner/login", get(login_page).post(login))
         .route("/owner", get(account))
+        .route("/owner/collection", get(collection::page))
+        .route("/owner/collection/{page}", get(collection::page))
+        .route("/owner/collection.css", get(collection::style))
+        .layer(axum::Extension(pool.clone()))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
+        .route("/owner/history.js", get(history_script))
         .with_state(state)
         .layer(DefaultBodyLimit::max(128))
         .layer(middleware::from_fn_with_state(host, guard));
@@ -111,6 +122,7 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
 }
 
 async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
+    let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let mut response = if unique(headers, header::HOST) != Some(host.as_str())
         || req.uri().query().is_some()
@@ -126,10 +138,23 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
     } else {
-        tokio::time::timeout(Duration::from_secs(5), next.run(req))
-            .await
-            .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+        let path = req.uri().path();
+        let collection_get =
+            is_get && (path == "/owner/collection" || path.starts_with("/owner/collection/"));
+        match tokio::time::timeout(Duration::from_secs(5), next.run(req)).await {
+            Ok(response) => response,
+            Err(_) if collection_get => collection::timed_out(),
+            Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+        }
     };
+    // A history reload after logout is a full page navigation, not a form submission.
+    if is_get && response.status() == StatusCode::UNAUTHORIZED {
+        response = (
+            StatusCode::UNAUTHORIZED,
+            Html(include_str!("signed-out.html")),
+        )
+            .into_response();
+    }
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -140,7 +165,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
     response
 }
 
@@ -222,6 +247,13 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
 async fn login_page() -> Html<&'static str> {
     Html(include_str!("login.html"))
 }
+async fn history_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("history.js"),
+    )
+}
+
 async fn form_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],

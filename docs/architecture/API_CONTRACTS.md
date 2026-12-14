@@ -13,7 +13,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
 | POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). Success sets HttpOnly cookie, 303 `/owner`. |
-| GET /owner | Current owner session only. Returns sign-out form with private CSRF value, no inventory. |
+| GET /owner | Current owner session only. Collection link and sign-out form with private CSRF value. Unauthenticated account and collection GETs return 401 with static sign-in instructions, never the form. |
+| GET /owner/collection, /owner/collection/:page | Native owner session only, otherwise 401. HTML, 25 unarchived bottles per page in release name and bottle ID order. Page defaults to 1; use a positive decimal u32 without leading zeroes, e.g. `/owner/collection/2`. Invalid numbers return 400. A valid page beyond the results returns 200 with an empty list. A failed collection read returns 500; exceeding the five-second handler deadline returns 408. All three error pages link back without reflecting the path or storage error. Sign-out during a read invalidates the result (401). Public static assets: `/owner/collection.css`, `/owner/history.js`. |
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
 
