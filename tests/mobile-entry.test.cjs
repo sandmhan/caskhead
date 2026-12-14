@@ -14,6 +14,7 @@ const controls = [
   ...fieldIds, ...fieldIds.map(field => `${field}-value`), 'edit', 'save', ...barcodeIds,
   'matches', 'choice', 'legend', 'reviewed-code',
 ];
+const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 
 function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0))} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
@@ -62,7 +63,8 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
-        const nodes = Object.fromEntries(controls.map(id => [id, new Element(prefix + id)]));
+        const nodes = Object.fromEntries([...controls, ...scanIds].map(id => [id, new Element(prefix + id)]));
+        nodes['scan-file'].files = [];
         nodes.choice = new Select(prefix + 'choice');
         nodes.review.hidden = nodes.matches.hidden = nodes['reviewed-code'].hidden = true;
         nodes.legend.textContent = 'New release and sealed bottle';
@@ -612,6 +614,308 @@ test('ambiguous sizes require selection (including manual) and code edits restor
   await turn();
   assert.equal(saves.length, 1);
   assert.equal(saves[0].package_ml, 750);
+  cleanup();
+});
+
+const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024});
+const decoded = {status: 200, ...originalCode, gtin14: GTIN};
+
+function scanner(nodes) {
+  const file = nodes['scan-file'];
+  const button = nodes['scan-button'];
+  return {
+    file, button, status: nodes['scan-status'],
+    choose(selected) {
+      file.files = selected ? [selected] : [];
+      file.value = selected ? selected.name : '';
+      file.fire('change');
+    },
+    scan() { button.fire('click'); },
+  };
+}
+
+test('only explicit Scan submits the selected PNG; a match flows into review but not Save', async () => {
+  const {mount, state} = setup();
+  const uploads = [];
+  const checks = [];
+  const writes = [];
+  let finishScan;
+  let finishCheck;
+  const cleanup = mount(() => assert.fail('not a new release'), payload => {
+    checks.push(structuredClone(payload));
+    return new Promise(resolve => { finishCheck = resolve; });
+  }, async payload => { writes.push(structuredClone(payload)); return 201; }, file => {
+    uploads.push(file);
+    return new Promise(resolve => { finishScan = resolve; });
+  });
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  const scan = scanner(nodes);
+  fill(nodes, {name: 'Manual rye', brand: 'Manual brand', capacity: '700', location: 'Shelf A'});
+  scan.choose(png);
+  review(nodes);
+  scan.scan(); // Hidden during review, even if a click is dispatched.
+  nodes.edit.fire('click');
+  assert.equal(uploads.length, 0);
+  assert.equal(checks.length, 0);
+
+  scan.button.focus();
+  scan.scan();
+  scan.scan();
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0], png);
+  assert.match(scan.status.textContent, /scanning/i);
+  finishScan(decoded);
+  await turn();
+  scan.scan(); // The scan still owns the pending lookup.
+  assert.equal(uploads.length, 1);
+  assert.deepEqual(checks, [originalCode]);
+  assert.equal(code.format.value, originalCode.format);
+  assert.equal(code.digits.value, originalCode.digits);
+  assert.equal(nodes.name.value, 'Manual rye');
+  finishCheck(matches(single));
+  await turn();
+  assert.equal(state.focused, scan.button, 'asynchronous feedback does not move focus');
+  assert.match(code.result.textContent, /one local match/i);
+  assert.equal(nodes.name.value, single.name);
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(writes.length, 0);
+
+  pick(nodes, '');
+  assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Manual rye', 'Manual brand', '700', 'Shelf A']);
+  pick(nodes, '0');
+  review(nodes);
+  assert.match(nodes['reviewed-code'].textContent, /UPC-E 00000116 \(GTIN-14: 00000100000016\)/);
+  assert.equal(writes.length, 0);
+  nodes.save.fire('click');
+  await turn();
+  assert.deepEqual(writes, [{
+    draft: 'c0c1c2c3c4c546c788c9cacbcccdcecf', confirm: true,
+    release: single.release, revision: single.revision, ...originalCode, package_ml: 750,
+    location: 'Shelf A',
+  }]);
+  assert.equal(scan.file.value, '', 'the previous image is cleared for the next bottle');
+  assert.equal(scan.status.textContent, '');
+  cleanup();
+});
+
+test('scanned ambiguity requires a choice; an unknown scan leaves the manual draft unchanged', async () => {
+  const {mount, state} = setup();
+  const other = {...single, package_ml: 700};
+  let response = matches(single, other);
+  const cleanup = mount(() => assert.fail('not saving'), async () => response,
+    () => assert.fail('not saving'), async () => decoded);
+  const {nodes} = state.mounted;
+  const scan = scanner(nodes);
+  fill(nodes, {name: 'Manual rye', brand: 'Manual brand', capacity: '375', location: 'Shelf B'});
+  scan.choose(png);
+  scan.scan();
+  await turn();
+  assert.equal(nodes.choice.selectedIndex, -1);
+  assert.equal(nodes.form.fire('submit'), true);
+  assert.equal(state.focused, nodes.choice);
+  assert.equal(nodes.review.hidden, true);
+  pick(nodes, '');
+  review(nodes);
+  assert.equal(nodes['reviewed-code'].hidden, true);
+  nodes.edit.fire('click');
+
+  response = matches();
+  scan.scan();
+  await turn();
+  assert.match(barcode(nodes).result.textContent, /no .*match.*manual/i);
+  assert.equal(nodes.matches.hidden, true);
+  assert.equal(nodes.name.readOnly, false);
+  assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Manual rye', 'Manual brand', '375', 'Shelf B']);
+  review(nodes);
+  assert.equal(nodes['reviewed-code'].hidden, true);
+  cleanup();
+});
+
+test('missing, empty, oversized and non-PNG selections are not sent and do not clear earlier choices', async () => {
+  const {mount, state} = setup();
+  let uploads = 0;
+  const cleanup = mount(() => assert.fail('not saving'), async () => matches(single), undefined,
+    async () => { uploads++; return decoded; });
+  const {nodes} = state.mounted;
+  const scan = scanner(nodes);
+  await lookup(nodes);
+  for (const [file, message] of [
+    [undefined, /choose.*PNG/i],
+    [{...png, size: 0}, /nonempty.*PNG/i],
+    [{...png, size: png.size + 1}, /10 MiB/i],
+    [{...png, type: 'image/jpeg'}, /PNG/i],
+  ]) {
+    scan.choose(file);
+    scan.scan();
+    assert.match(scan.status.textContent, message);
+    assert.match(scan.status.textContent, /manual/i);
+    assert.equal(nodes.choice.value, '0');
+    assert.equal(nodes.name.value, single.name);
+  }
+  assert.equal(uploads, 0);
+  cleanup();
+});
+
+test('scan failures explain recovery without clobbering typed code or a manual bottle draft', async () => {
+  const {mount, state} = setup();
+  let response;
+  let uploads = 0;
+  let checks = 0;
+  const cleanup = mount(() => assert.fail('not saving'), async () => { checks++; return matches(); }, undefined,
+    async () => { uploads++; if (response) return response; throw new Error('private failure'); });
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  const scan = scanner(nodes);
+  fill(nodes, {name: 'Manual rye', location: 'Shelf C'});
+  code.choose('EAN_8');
+  code.type('00000116');
+  scan.choose({...png, size: 1, name: 'private.png'});
+  const cases = [
+    [{status: 204}, /no .*barcode/i],
+    [{status: 403}, /pair again/i],
+    [{status: 413}, /smaller|limits/i],
+    [{status: 415}, /PNG/i],
+    [{status: 422}, /still PNG/i],
+    [{status: 429}, /busy/i],
+    [{status: 408}, /time/i],
+    [{status: 500}, /could not/i],
+    [{...decoded, format: 'bad'}, /could not/i],
+    [{...decoded, digits: 116}, /could not/i],
+    [{...decoded, digits: '0000116\n'}, /could not/i],
+    [{...decoded, gtin14: '0000010000001\n'}, /could not/i],
+    [null, /could not/i],
+  ];
+  for (const [reply, message] of cases) {
+    response = reply;
+    scan.scan();
+    await turn();
+    assert.match(scan.status.textContent, message);
+    assert.match(scan.status.textContent, /manual/i);
+    assert.doesNotMatch(scan.status.textContent, /private/);
+    assert.equal(code.format.value, 'EAN_8');
+    assert.equal(code.digits.value, '00000116');
+    assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Manual rye', '', '750', 'Shelf C']);
+    assert.equal(nodes.review.hidden, true);
+  }
+  assert.equal(uploads, cases.length, 'never retry a read automatically');
+  assert.equal(checks, 0, 'failures never look up the typed or malformed code');
+  review(nodes);
+  cleanup();
+});
+
+test('a mismatched GTIN from catalog lookup is not treated as a decoded match', async () => {
+  const {mount, state} = setup();
+  const cleanup = mount(() => assert.fail('not saving'), async () => ({...matches(single), text: '00000000000116'}),
+    undefined, async () => decoded);
+  const {nodes} = state.mounted;
+  fill(nodes);
+  const scan = scanner(nodes);
+  scan.choose(png);
+  scan.scan();
+  await turn();
+  assert.match(barcode(nodes).result.textContent, /could not be confirmed.*manual/i);
+  assert.equal(nodes.matches.hidden, true);
+  assert.equal(nodes.name.value, 'Cask sample');
+  review(nodes);
+  cleanup();
+});
+
+for (const phase of ['decoding', 'looking up']) {
+  test(`file replacement, typed edits, review and unmount make a scan stale while ${phase}`, async () => {
+    const {mount, state} = setup();
+    const scans = [];
+    const checks = [];
+    const cleanup = mount(() => assert.fail('not saving'), () => new Promise(resolve => checks.push(resolve)),
+      undefined, () => new Promise(resolve => scans.push(resolve)));
+    const {nodes} = state.mounted;
+    const code = barcode(nodes);
+    const scan = scanner(nodes);
+    fill(nodes);
+    scan.choose(png);
+
+    async function start() {
+      scan.scan();
+      if (phase === 'looking up') {
+        scans.at(-1)(decoded);
+        await turn();
+        assert.match(code.result.textContent, /checking/i);
+        return checks.at(-1);
+      }
+      return scans.at(-1);
+    }
+    const reply = phase === 'looking up' ? matches(single) : decoded;
+    let finish = await start();
+    scan.choose({...png}); // Even another file with the same name and size invalidates the result.
+    const replaced = await start();
+    finish(reply);
+    await turn();
+    assert.equal(nodes.matches.hidden, true);
+    assert.match((phase === 'looking up' ? code.result : scan.status).textContent, /checking|scanning/i);
+    assert.equal(scans.length, 2);
+
+    code.choose('EAN_8');
+    code.type('00000116');
+    replaced(reply);
+    await turn();
+    assert.equal(code.format.value, 'EAN_8');
+    assert.equal(code.digits.value, '00000116');
+    assert.equal(nodes.matches.hidden, true);
+    assert.equal(scan.status.textContent, '');
+
+    finish = await start();
+    nodes.name.value = 'Edited rye';
+    nodes.form.fire('input', nodes.name);
+    finish(reply);
+    await turn();
+    assert.equal(nodes.name.value, 'Edited rye');
+    assert.equal(nodes.matches.hidden, true);
+    assert.equal(scan.status.textContent, '');
+
+    finish = await start();
+    review(nodes);
+    nodes.edit.fire('click');
+    finish(reply);
+    await turn();
+    assert.equal(nodes.name.value, 'Edited rye');
+    assert.equal(nodes.matches.hidden, true);
+    assert.equal(scan.status.textContent, '');
+
+    finish = await start();
+    const pending = scan.status.textContent;
+    cleanup();
+    const next = mount(() => assert.fail('not saving'), undefined, undefined, () => assert.fail('not scanning'));
+    finish(reply);
+    await turn();
+    assert.equal(nodes.matches.hidden, true);
+    assert.equal(scan.status.textContent, pending);
+    assert.equal(scanner(state.mounted.nodes).status.textContent, '');
+    assert.equal(state.focused, state.mounted.nodes.title);
+    assert.equal(checks.length, phase === 'looking up' ? 5 : 0);
+    next();
+  });
+}
+
+test('explicit typed Check supersedes a pending scan even for the same code', async () => {
+  const {mount, state} = setup();
+  let finishScan;
+  let checks = 0;
+  const cleanup = mount(() => assert.fail('not saving'), async () => { checks++; return matches(single); },
+    undefined, () => new Promise(resolve => { finishScan = resolve; }));
+  const {nodes} = state.mounted;
+  const scan = scanner(nodes);
+  const code = barcode(nodes);
+  code.choose(originalCode.format);
+  code.type(originalCode.digits);
+  scan.choose(png);
+  scan.scan();
+  code.check();
+  await turn();
+  finishScan({status: 422});
+  await turn();
+  assert.equal(scan.status.textContent, '');
+  assert.equal(nodes.name.value, single.name);
+  assert.equal(checks, 1);
   cleanup();
 });
 
