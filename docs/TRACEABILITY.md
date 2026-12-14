@@ -1,5 +1,10 @@
 # Requirement traceability
-In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR #22](https://github.com/sandmhan/caskhead/pull/22), [CI](https://github.com/sandmhan/caskhead/actions/runs/49202614705). Storage: [PR #23](https://github.com/sandmhan/caskhead/pull/23), [CI](https://github.com/sandmhan/caskhead/actions/runs/49205718117), [storage tests](../tests/storage.rs). Nix: [PR #24](https://github.com/sandmhan/caskhead/pull/24), [CI](https://github.com/sandmhan/caskhead/actions/runs/49207921711), [provenance](development/CI_CD.md#nix-package-and-provenance). Compose: [issue #4 and linked PRs](https://github.com/sandmhan/caskhead/issues/4), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F4-compose), [provenance](development/CI_CD.md#compose-package-and-provenance).
+In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR #22](https://github.com/sandmhan/caskhead/pull/22), [CI](https://github.com/sandmhan/caskhead/actions/runs/49202614705). Storage: [PR #23](https://github.com/sandmhan/caskhead/pull/23), [CI](https://github.com/sandmhan/caskhead/actions/runs/49205718117), [storage tests](../tests/storage.rs).
+
+Packaging [#4](https://github.com/sandmhan/caskhead/issues/4) (N01, N02, N05):
+
+- Nix [PR #24](https://github.com/sandmhan/caskhead/pull/24), `ab2038fb4c209b14a45bbd5d85a7f9c6c084056d`: [CI](https://github.com/sandmhan/caskhead/actions/runs/49207921711) passed `nix build` and `nix run --offline . -- serve --help` on Ubuntu and macOS, plus Linux `nix flake check` with only loopback. [Build provenance](development/CI_CD.md#nix-package-and-provenance).
+- Compose [PR #25](https://github.com/sandmhan/caskhead/pull/25), `35858fdca995cb78e9a1911068331c88cfc2868a`: [Ubuntu 24.04 CI](https://github.com/sandmhan/caskhead/actions/runs/49209078559/job/151387428767) passed `bash tests/compose-smoke.sh` from the committed tree. The image served health on the loopback publication, rejected an untrusted Host, preserved a synthetic row across container recreation, then passed internal health, shutdown and SQLite checks with networking disabled. [Build provenance](development/CI_CD.md#compose-package-and-provenance).
 
 | ID | Phase(s) | Test/evidence | Status |
 |---|---|---|---|
@@ -8,7 +13,7 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 | F03 | 01 | Pending | Planned |
 | F04 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [domain](../src/domain.rs) `validates_volume_for_each_status`, `opening_and_pouring_are_one_way`, `correction_is_explicit_and_atomic`. [Acquisition](../src/domain/acquisition.rs) `purchase_dates_are_real_calendar_days`, `price_is_nonnegative_in_a_recognized_currency`, `shelf_is_bounded_in_bytes`. [SQLite constraints and restart](../tests/inventory.rs) and [bottle operations](../tests/bottles.rs). Web and CLI pending. | In progress |
 | F05 | 02 | Pending | Planned |
-| F06 | 02 | Pending | Planned |
+| F06 | 02 | [Phase 00 experiment](#decoder-experiment) only; capture, lookup and manual fallback pending. | Planned |
 | F07 | 02 | Pending | Planned |
 | F08 | 03 | Pending | Planned |
 | F09 | 03 | Pending | Planned |
@@ -22,9 +27,13 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 | F17 | 05 | Pending | Planned |
 | F18 | 04 | Pending | Planned |
 | N01 | 00, 06 | #4 `nix flake check` [package smoke](../tests/package-smoke.sh) in a loopback-only Linux sandbox; [Compose smoke](../tests/compose-smoke.sh) requires image health with `--network none`. Browser assets pending. | In progress |
-| N02 | 00, 06 | #4 Linux x86_64 `nix build`, `nix run --offline . -- serve`, packaged restart with synthetic SQLite row and integrity check. Linux and macOS hosted Nix builds passed. Compose CI checks loopback publication and recreation with a persistent bind mount. Full platform qualification pending. | In progress |
+| N02 | 00, 06 | #4 Linux x86_64 `nix build`, `nix run --offline . -- serve`, packaged restart with synthetic SQLite row and integrity check. Linux and macOS hosted Nix builds passed. Compose CI passed on Linux with a persistent bind mount. Docker Desktop and full platform qualification pending. | In progress |
 | N03 | 02, 06 | Pending | Planned |
 | N04 | 06 | Pending | Planned |
 | N05 | 00, 06 | #4 locked [flake](../flake.nix), development shell, four-system evaluation, digest-pinned [Dockerfile](../Dockerfile), `bridge_command_requires_container_build`. #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. #3 [unit rollback](../src/storage.rs) `migration_failure_rolls_back_all_ddl`, `rejects_incompatible_v1_before_upgrade`, `rejects_incompatible_v2_before_serving`, `rejects_partially_applied_migration_before_snapshot`, `foreign_key_check_rejects_orphans_in_matching_schema`, `rejects_existing_foreign_key_violations`, `recovers_interrupted_upgrade_before_migrating`, `leaves_newer_hot_journal_untouched`, `rejects_newer_schema_without_checkpointing_wal`, `rejects_newer_and_unrelated_databases_without_modification`, `serve_migrates_before_listening_and_refuses_downgrade`. | In progress |
 | N06 | 06 | Pending | Planned |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `refuses_orphaned_sidecars_without_touching_files`, `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). Independent backup pending. | In progress |
+
+## Decoder experiment
+
+N01, N05 — [#5](https://github.com/sandmhan/caskhead/issues/5), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F5-decoder): [offline_retail_codes](../tests/decoder.rs), [asset origins](../fixtures/README.md), [ADR 0004 and reproduction](architecture/decisions/0004-retail-decoder.md). Two decoders tested without networking on Linux x86_64. Synthetic UPC-A/E and EAN-8/13, rotations and invalid checksums; not platform sign-off or an F06 implementation.
