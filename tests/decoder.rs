@@ -38,7 +38,7 @@ fn mild_blur(pixels: &[u8], height: usize) -> Vec<u8> {
 fn partial_glare(pixels: &[u8], height: usize) -> Vec<u8> {
     let width = pixels.len() / height;
     let mut result = pixels.to_vec();
-    result[(height / 3) * width..(height / 2) * width].fill(255);
+    result[(height / 3) * width..(height / 2 + 1) * width].fill(255);
     result
 }
 
@@ -191,13 +191,14 @@ fn degraded_retail_codes_never_report_a_different_code() {
             Some(expected.clone()),
             "mild blur {digits}"
         );
-        for (name, pixels) in [
-            ("glare", partial_glare(&clear, HEIGHT)),
-            ("obscuration", partial_obscuration(&clear, HEIGHT)),
-        ] {
-            if let Some(actual) = decode(&pixels, HEIGHT) {
-                assert_eq!(actual, expected, "{name} {digits}");
-            }
+        // Glare destroys the central scanline but leaves other complete rows.
+        assert_eq!(
+            decode(&partial_glare(&clear, HEIGHT), HEIGHT),
+            Some(expected.clone()),
+            "glare {digits}"
+        );
+        if let Some(actual) = decode(&partial_obscuration(&clear, HEIGHT), HEIGHT) {
+            assert_eq!(actual, expected, "obscuration {digits}");
         }
     }
     assert_eq!(valid_cases, 7);
