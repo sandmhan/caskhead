@@ -117,6 +117,8 @@ F14, N03, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8).
 
 In isolated Linux WebKitGTK 2.52.6 at 320 CSS px, an unapplied location blocked the download without a request. The default file included 26 active purchases across two pages. Applied search, location, status and sort, opted into raw once and received one matching row. Both files in private temporary storage matched the browser blobs byte for byte and included the synthetic private release note. Checked focus, raw reset, stale version recovery message, sign-out and Back. Not screen-reader or platform qualification.
 
+Candidate regression for F14 and N04 — [Filter script tests](../tests/owner-filters.test.cjs) run `history.js` and `filters.js` with simulated controls. They check raw consent is used once even after failure, a stale filter version focuses reload guidance without saving, a short CSV body is not saved, and page exit revokes the previous object URL and prevents a late save. `node --test tests/*.test.cjs` passed all 47 tests on Node 24.20.0. This is not a browser download check. See [applied collection filters](#applied-collection-filters) for the pending loopback regression.
+
 ## Filtered CSV
 
 F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://github.com/sandmhan/caskhead/pull/34), `7b5e1f2b46c2b25b3b5eb1d4335187a3bf0addb8`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49227322224) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test collection csv` exercises filtered export, raw and spreadsheet-safe modes and consistent results during a concurrent archive. This covers the library, not desktop interaction or import.
@@ -197,6 +199,12 @@ With the synthetic bottle table temporarily renamed, applying a valid search pre
 F02, N04 (partial) — [Filter script tests](../tests/owner-filters.test.cjs): `node --test tests/owner-filters.test.cjs` checks that a linked error retains its focus target and ARIA attributes through still-invalid and unrelated edits, then clears for a valid or empty value. It also checks that **Clear filters** can discard an invalid draft and CSV waits for filters to be applied. The full script suite (`node --test tests/*.test.cjs`) passed on Node 22 and 24 using simulated controls.
 
 On an empty synthetic collection, Orca speech diagnostics during keyboard navigation in Linux WebKitGTK reported **Owner session**, **Skip to results** and **Add a sealed bottle** as links, followed by Search, Type, Location and Tag as entries, in order. This automated check did not cover error announcements, populated rows or human listening.
+
+### Applied collection filters
+
+F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). A standalone `rustc --test` harness using the [renderer](../src/web/owner/filters.rs) and collection defaults passed three checks: combined summary, escaped text and no summary for default filters on pages one and two. The Cargo unit suite, including the reset form case, was not run in candidate preparation.
+
+The added [owner loopback assertions](../tests/owner.rs) cover escaped filter text on an empty result and summary removal on clear (`private_filters_combine_persist_across_pages_and_clear`). For F14 ([#8](https://github.com/sandmhan/caskhead/issues/8)), `csv_download_matches_applied_filters_across_pages` checks for the same summary on both pages and uses page two’s rendered filter version to request all matching rows in the applied order. These assertions are pending execution. Browser checks are also pending for unchanged chips during draft edits, wrapping of long values at 320 CSS px and 200% zoom in light and dark modes, and how the labelled list is read by assistive technology.
 
 ## Desktop sign-in
 
