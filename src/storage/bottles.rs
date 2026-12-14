@@ -1,7 +1,74 @@
 use crate::domain::{
-    Acquisition, Bottle, BottleContents, BottleId, BottleStatus, Price, ReleaseId,
+    Acquisition, Bottle, BottleContents, BottleId, BottleStatus, CollectionItem, CollectionPage,
+    CollectionQuery, CollectionSort, Price, ReleaseId,
 };
-use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
+use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool, sqlite::SqliteRow};
+
+fn status_text(status: BottleStatus) -> &'static str {
+    match status {
+        BottleStatus::Sealed => "sealed",
+        BottleStatus::Opened => "opened",
+        BottleStatus::Finished => "finished",
+    }
+}
+
+pub(crate) async fn collection(
+    pool: &SqlitePool,
+    query: &CollectionQuery,
+) -> sqlx::Result<CollectionPage> {
+    let mut sql = QueryBuilder::<Sqlite>::new(
+        "SELECT b.*, r.name, r.brand, r.type, r.abv_bp
+         FROM bottle b JOIN release r ON r.id = b.release_id WHERE 1=1",
+    );
+    if !query.include_archived {
+        sql.push(" AND b.archive_at IS NULL");
+    }
+    if let Some(status) = query.status {
+        sql.push(" AND b.status = ").push_bind(status_text(status));
+    }
+    if let Some(kind) = &query.kind {
+        sql.push(" AND r.type COLLATE NOCASE = ").push_bind(kind);
+    }
+    if let Some(location) = &query.location {
+        sql.push(" AND b.location COLLATE NOCASE = ")
+            .push_bind(location);
+    }
+    if !query.search.is_empty() {
+        // instr, not LIKE: percent and underscore are literal label characters.
+        sql.push(" AND (instr(lower(r.name), lower(")
+            .push_bind(&query.search)
+            .push(")) > 0 OR instr(lower(r.brand), lower(")
+            .push_bind(&query.search)
+            .push(")) > 0)");
+    }
+    sql.push(" ORDER BY ").push(match query.sort {
+        CollectionSort::Name => "r.name COLLATE NOCASE",
+        CollectionSort::PurchaseNewest => "b.purchase_date DESC NULLS LAST",
+        CollectionSort::RemainingLeast => "b.remaining_ml",
+    });
+    // Read one extra row rather than counting all matches in a second snapshot.
+    let size = i64::from(query.page_size);
+    sql.push(", b.id LIMIT ")
+        .push_bind(size + 1)
+        .push(" OFFSET ")
+        .push_bind((i64::from(query.page) - 1) * size);
+    let mut rows = sql.build().fetch_all(pool).await?;
+    let has_more = rows.len() > usize::from(query.page_size);
+    rows.truncate(usize::from(query.page_size));
+    let items = rows
+        .into_iter()
+        .map(|row| {
+            Ok(CollectionItem {
+                name: row.try_get("name")?,
+                brand: row.try_get("brand")?,
+                kind: row.try_get("type")?,
+                abv_bp: row.try_get("abv_bp")?,
+                bottle: decode(BottleId(row.try_get("id")?), row)?,
+            })
+        })
+        .collect::<sqlx::Result<_>>()?;
+    Ok(CollectionPage { items, has_more })
+}
 
 pub(crate) async fn get(db: &mut SqliteConnection, id: BottleId) -> sqlx::Result<Option<Bottle>> {
     sqlx::query("SELECT * FROM bottle WHERE id=?")
@@ -89,11 +156,7 @@ pub(crate) async fn save(
             updated_at=CURRENT_TIMESTAMP, revision=revision+1 WHERE id=? AND revision=?",
         ),
     };
-    let status = match bottle.contents.status() {
-        BottleStatus::Sealed => "sealed",
-        BottleStatus::Opened => "opened",
-        BottleStatus::Finished => "finished",
-    };
+    let status = status_text(bottle.contents.status());
     let acquisition = &bottle.acquisition;
     let price = acquisition.cost.as_ref();
     let query = statement
