@@ -148,6 +148,7 @@ pub(super) async fn stage_versions(
     pool: &SqlitePool,
     copy: &mut SqliteConnection,
     destination: &Path,
+    mut remaining: u64,
 ) -> Result<(), super::Error> {
     check_revisions(copy).await?;
     let dir = destination.join("photos");
@@ -172,6 +173,9 @@ pub(super) async fn stage_versions(
             let image = Image { id, hash };
             let path = dir.join(image.filename());
             let bytes = read(pool, image).await?;
+            remaining = remaining
+                .checked_sub(bytes.len() as u64)
+                .ok_or(super::Error::BackupLimit)?;
             tokio::task::spawn_blocking(move || {
                 use std::os::unix::fs::OpenOptionsExt;
                 File::options()

@@ -1,0 +1,21 @@
+# ADR 0012: One in-memory phone pairing gate
+
+Status: accepted for the library only. No LAN listener or phone access is enabled.
+
+## Context
+
+A short PIN must be usable once and only for a limited time. Per-challenge lockout alone would allow a new budget after every replacement. A map keyed by every peer could grow without bound. This is separate from [desktop sign-in](0011-desktop-owner.md).
+
+## Decision
+
+Share one [PhonePairing](../../../src/application/pairing.rs) behind a single lock for the server lifetime. Sample monotonic time inside that lock. Only the authenticated desktop owner may request a new challenge. Issuance invalidates the old challenge even if the OS random generator fails. Rejection sampling from `getrandom` gives each eight-digit string equal probability. Show it to the owner only; no PIN in logs, URLs, QR codes, files or exports.
+
+Charge every admitted submission, even malformed attempts, successes and attempts between challenges. In a sliding 60 seconds allow five per transport peer IP and twenty in total. Keep at most twenty timestamp/address records; treat IPv4-mapped IPv6 as IPv4. Never use client-supplied forwarding headers. Denied requests do not extend the window or test a PIN. Replacing the challenge does not reset either limit.
+
+Compare fixed-length PINs with `constant_time_eq`. Five failures across peers lock the challenge. At five minutes it expires. Redemption consumes it before returning session timers. All refusals return `None`. Idle and absolute limits are 30 minutes and eight hours respectively, with no refresh on checks alone. Revocation is terminal. Drop all state on restart.
+
+## Consequences and verification
+
+Peers sharing an address share a quota. Repeated traffic can delay pairing. Suspend time may not count on every platform. This policy cannot protect plaintext HTTP from interception. Timers are not credentials. Before enabling LAN, implement and test the remaining [network controls](../NETWORK_SECURITY.md), including dedicated phone credentials and scope, origin and CSRF checks, revocation and explicit opt-in. Do not expose owner routes on the phone listener.
+
+`cargo test --locked --lib pairing` checks timing boundaries, replay, replacement, lockout, quota rotation, bounded state and revocation. No schema or dependency change; removal requires no data migration.

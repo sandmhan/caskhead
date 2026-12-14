@@ -83,7 +83,7 @@ fn ambiguous_prefix(prefix: &str) -> bool {
     prefix.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | ',' | '/' | '⁄'))
         || trimmed.ends_with(|c: char| c.is_numeric() || matches!(c, '-' | '+' | '−' | '–' | '—'))
         || trimmed
-            .strip_suffix(['/', '⁄'])
+            .strip_suffix(['/', '⁄', '.', ',', '\'', '’'])
             .is_some_and(|s| s.trim_end().ends_with(char::is_numeric))
 }
 
@@ -248,6 +248,22 @@ mod tests {
     fn never_turn_a_fraction_or_signed_suffix_into_a_quantity() {
         let text = "1/2 L −40% 40–45% 1 500 ml 1\u{202f}750ml ¼5cl 1 / 2 L 3 – 5 years - 40%";
         assert_eq!(suggest_label(Some(text)), Ok(LabelSuggestions::default()));
+    }
+
+    #[test]
+    fn grouped_and_split_numbers_do_not_offer_the_last_digits() {
+        for text in ["1'500 ml", "1’500 ml", "1, 500 ml", "46. 5%", "1 . 5 L"] {
+            assert_eq!(
+                suggest_label(Some(text)),
+                Ok(LabelSuggestions::default()),
+                "{text}"
+            );
+        }
+        let text = "12 years, 45%, 750 ml";
+        let result = suggest_label(Some(text)).unwrap();
+        assert_eq!(result.age_years[0].value, 12);
+        assert_eq!(result.abv[0].value, 4500);
+        assert_eq!(result.volume[0].value, 750);
     }
 
     #[test]
