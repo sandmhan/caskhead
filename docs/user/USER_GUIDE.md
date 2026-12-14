@@ -87,6 +87,8 @@ Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes fo
 2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
 3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
 
+If Caskhead rejects a replacement PNG and reports **Not saved**, your previous photo is still saved. Choose a valid file before trying again.
+
 If a save is interrupted or not confirmed, **do not resend it**. Closing the dialog does not undo a request already sent. Reopen **Bottle photo** to check what is saved. A failed check does not mean the photo is missing. If the bottle changed, reload the collection and review the purchase again.
 
 [PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB and 20 million pixels. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Resize the image or convert it locally to a smaller PNG if necessary. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
