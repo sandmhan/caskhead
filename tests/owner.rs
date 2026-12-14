@@ -8,6 +8,7 @@ use tokio::{
 
 struct Server {
     addr: SocketAddr,
+    router: axum::Router,
     task: tokio::task::JoinHandle<()>,
     dir: tempfile::TempDir,
     launch: String,
@@ -49,13 +50,15 @@ impl Server {
             .trim()
             .to_string();
         assert_eq!(launch.len(), 64);
+        let serving = router.clone();
         let task = tokio::spawn(async move {
-            caskhead::web::serve(listener, router, std::future::pending())
+            caskhead::web::serve(listener, serving, std::future::pending())
                 .await
                 .unwrap();
         });
         Self {
             addr,
+            router,
             task,
             dir,
             launch,
@@ -874,8 +877,9 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
 async fn contents_correction_is_private_confirmed_and_revision_checked() {
     const POST: &str = "POST /owner/contents";
     const JSON: &str = "application/json";
-    let server = Server::start().await;
-    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let mut server = Server::with_pool(dir, pool.clone()).await;
     sqlx::raw_sql(
         "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
          INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,archive_at) VALUES
@@ -944,6 +948,29 @@ async fn contents_correction_is_private_confirmed_and_revision_checked() {
         page.contains("Opened · 123 of 750 mL")
             && page.contains("Archived · Opened · 500 of 500 mL")
     );
+    // Reopen the same store with a new owner session, not just another connection.
+    pool.close().await;
+    let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
+    drop(server);
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    let fresh = server.login().await;
+    let page = server.send("GET /owner/collection", &fresh, "", 200).await;
+    assert!(page.contains("Opened · 123 of 750 mL") && !page.contains("Second"));
+    assert!(page.contains(
+        r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740994""#
+    ));
+    let origin = server.origin();
+    server
+        .request(POST, &format!("{origin}{cookie}"), JSON, &body, 401)
+        .await;
+    let headers = format!("{origin}{fresh}");
+    server.request(POST, &headers, JSON, &body, 403).await;
+    let mut stale = change;
+    stale["csrf"] = csrf_value(&page).into();
+    server
+        .request(POST, &headers, JSON, stale.to_string(), 409)
+        .await;
     let history: Vec<(i64,i64,String)> = sqlx::query_as("SELECT revision,remaining_ml,location FROM bottle_history WHERE bottle_id=zeroblob(16) UNION ALL SELECT revision,remaining_ml,location FROM bottle WHERE id=zeroblob(16) ORDER BY revision").fetch_all(&pool).await.unwrap();
     assert_eq!(
         history,
@@ -1001,6 +1028,10 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
 
 #[tokio::test]
 async fn photo_read_returns_only_verified_current_png() {
+    use caskhead::{
+        application::{BottleChange, bottle_photo, change_bottle, duplicate_bottle},
+        domain::BottleId,
+    };
     const GET: &str = "GET /owner/photo";
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
@@ -1046,14 +1077,85 @@ async fn photo_read_returns_only_verified_current_png() {
     server
         .request("POST /owner/photo", &upload, "image/png", &png, 303)
         .await;
-    let expected =
-        caskhead::application::bottle_photo(&pool, caskhead::domain::BottleId([0; 16]), 2)
-            .await
-            .unwrap()
-            .unwrap();
+    let first = BottleId([0; 16]);
+    let expected = bottle_photo(&pool, first, 2).await.unwrap().unwrap();
+    // Hold the actual response bytes in-process, independent of how fast a
+    // particular platform can drain its TCP buffers. The listener shares the
+    // router's transfer slot. A stale replay must not even reach revision checks.
+    let held = hold_download(&server, &cookie, csrf).await;
+    assert_eq!(held.as_ref(), expected.as_slice());
+    server.send(GET, &headers, "", 429).await;
+    server
+        .request("POST /owner/photo", &upload, "image/png", &png, 429)
+        .await;
+    drop(held);
+    assert_current_png(&server, &headers, csrf, 2, &expected).await;
+    server
+        .request("POST /owner/photo", &upload, "image/png", &png, 409)
+        .await;
+
+    // The photo belongs to a purchase, not its release. Opening the original
+    // advances its response revision even though the photo bytes do not change.
+    duplicate_bottle(&pool, first, 2, BottleId([1; 16]), Default::default())
+        .await
+        .unwrap();
+    let other = headers.replace(
+        &target,
+        &format!("X-Caskhead-Bottle: {}\r\n", "01".repeat(16)),
+    );
+    let empty = server.send(GET, &other, "", 204).await;
+    assert!(empty.contains("x-caskhead-revision: 1\r\n"));
+    change_bottle(&pool, first, 2, BottleChange::Open)
+        .await
+        .unwrap();
+    assert_current_png(&server, &headers, csrf, 3, &expected).await;
+    let file = std::fs::read_dir(server.dir.path().join("photos"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(file, b"private sample").unwrap();
+    let failed = server.send(GET, &headers, "", 500).await;
+    assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
+    pool.close().await;
+}
+
+async fn hold_download(server: &Server, cookie: &str, csrf: &str) -> axum::body::Bytes {
+    use axum::{body, http::Request};
+    use hyper::service::Service;
+    use hyper_util::service::TowerToHyperService;
+
+    let request = Request::get("/owner/photo")
+        .header("host", server.addr.to_string())
+        .header(
+            "cookie",
+            cookie.strip_prefix("Cookie: ").unwrap().trim_end(),
+        )
+        .header("x-caskhead-csrf", csrf)
+        .header("x-caskhead-bottle", "0".repeat(32))
+        .body(body::Body::empty())
+        .unwrap();
+    let response = TowerToHyperService::new(server.router.clone())
+        .call(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    body::to_bytes(response.into_body(), caskhead::media::MAX_PHOTO_BYTES)
+        .await
+        .unwrap()
+}
+
+async fn assert_current_png(
+    server: &Server,
+    headers: &str,
+    csrf: &str,
+    revision: i64,
+    expected: &[u8],
+) {
     let mut conn = TcpStream::connect(server.addr).await.unwrap();
     let request = format!(
-        "{GET} HTTP/1.1\r\nHost: {}\r\n{headers}Connection: close\r\n\r\n",
+        "GET /owner/photo HTTP/1.1\r\nHost: {}\r\n{headers}Connection: close\r\n\r\n",
         server.addr
     );
     conn.write_all(request.as_bytes()).await.unwrap();
@@ -1067,7 +1169,7 @@ async fn photo_read_returns_only_verified_current_png() {
     assert!(head.starts_with("HTTP/1.1 200 "));
     for header in [
         "content-type: image/png",
-        "x-caskhead-revision: 2",
+        &format!("x-caskhead-revision: {revision}"),
         "cache-control: no-store",
         "x-content-type-options: nosniff",
     ] {
@@ -1075,16 +1177,6 @@ async fn photo_read_returns_only_verified_current_png() {
     }
     assert!(!head.contains(csrf) && !head.contains("filename"));
     assert_eq!(&response[boundary..], expected);
-    let file = std::fs::read_dir(server.dir.path().join("photos"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    std::fs::write(file, b"private sample").unwrap();
-    let failed = server.send(GET, &headers, "", 500).await;
-    assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
-    pool.close().await;
 }
 
 #[tokio::test]
