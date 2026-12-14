@@ -1,7 +1,7 @@
 mod bottles;
 pub use bottles::{
-    BottleChange, bottle, bottle_metadata, bottle_revision, change_bottle, create_bottle,
-    duplicate_bottle,
+    BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,
+    create_bottle, duplicate_bottle, set_bottle_photo,
 };
 
 use crate::{
@@ -28,6 +28,9 @@ pub enum InventoryError {
     /// A physical transition or amount was invalid.
     #[error(transparent)]
     Contents(#[from] ContentsError),
+    /// Could not safely save or verify the private file.
+    #[error("photo storage operation failed")]
+    PhotoStorage,
     /// Storage failed. Keep details out of responses.
     #[error("inventory storage operation failed")]
     Storage(#[from] sqlx::Error),

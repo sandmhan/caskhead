@@ -13,7 +13,10 @@ container = []
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
+getrandom = "0.4.4"
 png = "0.18.1"
+rustix = { version = "1.1.6", features = ["fs"] }
+sha2 = { version = "0.11.3", default-features = false }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite-bundled"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"

@@ -3,7 +3,8 @@ use crate::{
     domain::{
         Acquisition, Bottle, BottleContents, BottleId, BottleMetadata, BottleStatus, ReleaseId,
     },
-    storage::{bottles, metadata},
+    media::Photo,
+    storage::{bottles, metadata, photos},
 };
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -123,6 +124,67 @@ async fn checked(
         return Err(InventoryError::Conflict);
     }
     Ok(current)
+}
+
+/// Set a private bottle photo, retaining earlier versions. Only accepts the
+/// output of [`crate::media::PhotoProcessor`]. Use the returned revision for
+/// subsequent edits. Never pass raw request bytes to storage.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, bottle: caskhead::domain::Bottle, photo: caskhead::media::Photo) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::application::{set_bottle_photo, bottle_photo};
+/// let saved = set_bottle_photo(pool, bottle.id, bottle.revision, photo).await?;
+/// assert!(bottle_photo(pool, saved.id, saved.revision).await?.is_some());
+/// # Ok(()) }
+/// ```
+pub async fn set_bottle_photo(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+    photo: Photo,
+) -> Result<Bottle, InventoryError> {
+    let (image, photo) = photos::prepare(photo)
+        .await
+        .map_err(|_| InventoryError::PhotoStorage)?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let current = checked(&mut tx, id, revision).await?;
+    if current.archived {
+        return Err(InventoryError::Archived);
+    }
+    if !bottles::save(&mut tx, &current, Some(revision)).await? {
+        return Err(InventoryError::Conflict);
+    }
+    let saved = load(&mut tx, id).await?;
+    photos::append(&mut tx, &saved, &image, photo.dimensions()).await?;
+    photos::write(pool, image, photo)
+        .await
+        .map_err(|_| InventoryError::PhotoStorage)?;
+    // The file must be durable before its reference becomes visible. A lost
+    // commit acknowledgement is not proof of rollback: never unlink here.
+    tx.commit().await?;
+    Ok(saved)
+}
+
+/// Return verified private PNG bytes for an exact bottle revision, or `None`
+/// if it had no photo. A missing or corrupt referenced file is an error.
+pub async fn bottle_photo(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+) -> Result<Option<Vec<u8>>, InventoryError> {
+    let mut tx = pool.begin().await?;
+    let bottle = bottles::revision(&mut tx, id, revision)
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    let image = photos::get(&mut tx, &bottle).await?;
+    tx.commit().await?;
+    match image {
+        Some(image) => photos::read(pool, image)
+            .await
+            .map(Some)
+            .map_err(|_| InventoryError::PhotoStorage),
+        None => Ok(None),
+    }
 }
 
 /// Add another sealed bottle of the same release and size. Supply a new ID
