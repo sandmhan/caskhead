@@ -34,11 +34,10 @@ pub(super) async fn page(
     }
     let page = match uri.path().strip_prefix("/owner/collection/") {
         None => 1,
-        Some(s) => s
-            .parse::<u32>()
-            .ok()
-            .filter(|n| *n > 0 && n.to_string() == s)
-            .ok_or(StatusCode::BAD_REQUEST)?,
+        Some(s) => match s.parse::<u32>() {
+            Ok(n) if n > 0 && n.to_string() == s => n,
+            _ => return Ok(problem(StatusCode::BAD_REQUEST, "Invalid page number")),
+        },
     };
     let query = CollectionQuery {
         page,
@@ -56,8 +55,26 @@ pub(super) async fn page(
     }
     match result {
         Ok(items) => Ok(Html(render(page, items)).into_response()),
-        Err(_) => Ok((StatusCode::INTERNAL_SERVER_ERROR, Html("<!doctype html><html lang=\"en\"><title>Collection unavailable</title><main><h1>Collection unavailable</h1><p>Try reloading the page or return to your <a href=\"/owner\">owner session</a>.</p></main></html>" )).into_response()),
+        Err(_) => Ok(problem(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Collection unavailable",
+        )),
     }
+}
+
+fn problem(status: StatusCode, title: &'static str) -> axum::response::Response {
+    let html = format!(
+        r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Caskhead</title>
+<link rel="stylesheet" href="/owner/collection.css"></head>
+<body><main class="session"><h1>{title}</h1>
+<p><a href="/owner/collection">Try the first page</a></p>
+<p><a href="/owner">Return to your owner session</a></p>
+</main></body></html>"#
+    );
+    (status, Html(html)).into_response()
 }
 
 // Database strings go exclusively in text nodes, never in markup or URLs.
