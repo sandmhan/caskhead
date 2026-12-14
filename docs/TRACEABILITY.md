@@ -74,6 +74,8 @@ Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases be
 
 ## Desktop release retirement
 
+Release retirement and restoration: [PR #53](https://github.com/sandmhan/caskhead/pull/53), `20f4e1869cfe170c0e1d3875c939d6a948b57674` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49312082500)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner retirement` checks authentication, Origin, CSRF, logout during a paused read, strict confirmation, count including archived purchases, stale revision and count, replay, unchanged bottle revisions and history, and restoration of collection controls.
 
 In isolated Linux WebKitGTK at 320 CSS px, filter two purchases to one card. Both action labels included the release, brand, contents and location. A stale read disabled confirmation. Cancelling left the revision unchanged. Adding a third, archived purchase before confirmation prevented retirement until a fresh review. Retirement kept the card visible but removed add and shared edit. Dropping the restore response after commit produced one POST and an uncertain result. Returning showed both actions again; all three purchases retained their revisions and the archived one stayed archived. Sign-out and Back did not restore private content. This is not screen-reader or platform qualification.
