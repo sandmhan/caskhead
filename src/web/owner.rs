@@ -144,9 +144,13 @@ fn build_owner(
         format!("127.0.0.1:{port}")
     };
     let downloads = export::Slot::default();
+    let pairing = sessions.is_some();
     let owner = Router::new()
         .route("/owner/login", get(login_page).post(login))
-        .route("/owner", get(account))
+        .route(
+            "/owner",
+            get(move |state, headers| account(state, headers, pairing)),
+        )
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/collection.css", get(collection::style))
@@ -226,6 +230,7 @@ fn build_owner(
     let owner = if let Some(sessions) = sessions {
         owner.merge(
             Router::new()
+                .route("/owner/pair.js", get(pair::script))
                 .route("/owner/pair/challenge", post(pair::challenge))
                 .route("/owner/pair/revoke", post(pair::revoke))
                 .layer(DefaultBodyLimit::max(pair::FORM_LIMIT))
@@ -394,14 +399,24 @@ fn authenticate<'a>(
     Ok(owner)
 }
 
-async fn account(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+async fn account(State(state): State<Shared>, headers: HeaderMap, pairing: bool) -> Reply {
     let mut access = state
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let now = Instant::now();
     let owner = authenticate(&mut access, &headers, now)?;
     owner.last = now;
-    Ok(Html(include_str!("account.html").replace("{csrf}", &owner.csrf)).into_response())
+    let controls = if pairing {
+        include_str!("owner/pair.html")
+    } else {
+        ""
+    };
+    Ok(Html(
+        include_str!("account.html")
+            .replace("{pairing}", controls)
+            .replace("{csrf}", &owner.csrf),
+    )
+    .into_response())
 }
 
 async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Reply {
