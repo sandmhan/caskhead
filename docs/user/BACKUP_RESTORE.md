@@ -14,7 +14,13 @@ Snapshots are retained until you remove them. They are not independent backups: 
 
 [`storage::stage_snapshot`](../../src/storage.rs) takes an open pool and a private, existing scratch directory. Allow space for the database, temporary files and **all** photo versions, including those of archived bottles. The result is a temporary folder with `caskhead.sqlite3` and `photos/`. You can open it separately with `storage::open` to check old and new revisions without the original directory. Close the scratch pool before dropping the temporary folder guard. Dropping it attempts to remove the copy; a crash can leave private data on disk.
 
-This is not a retained backup. The copy excludes unreferenced files and upgrade snapshots. Missing or damaged referenced images stop the operation; preserve the source and check your protected copies. There is no archive, restore command or automatic replacement yet.
+This is not a retained backup. The copy excludes unreferenced files and upgrade snapshots. Missing or damaged referenced images stop the operation; preserve the source and check your protected copies.
+
+## ZIP backup (library only)
+
+[`storage::backup_zip`](../../src/storage/backup.rs) takes an open pool and a **new** filename outside the data directory. Use an existing, private local folder with room for a complete scratch copy and an uncompressed archive. Use a different filename each time. The library never overwrites an existing backup. Keep multiple copies, including one on separate protected storage. Archives include private prices and historical photos and are **not encrypted**. Keep the destination stable until completion.
+
+The [format limits](../architecture/decisions/0010-backup-zip.md) apply to the entire collection. On error or interruption, keep the original and previous backups. A crash can leave private temporary files, and an error syncing the destination can leave a new archive whose durability is uncertain. Retry with a new filename. There is no archive reader, restore command or automatic replacement yet; do not extract untrusted archives into a data folder.
 
 ## Full backup and restore (planned)
 Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.
