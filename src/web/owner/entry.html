@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a sealed bottle · Caskhead</title>
+<script src="/owner/history.js"></script>
+<script defer src="/owner/new.js"></script>
+<link rel="stylesheet" href="/owner/collection.css"></head>
+<body><main class="session">
+<h1>Add a sealed bottle</h1>
+<p>This creates a new release, even if the name already exists. Check your collection first.</p>
+<form method="post" action="/owner/new" autocomplete="off">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="draft" value="{draft}">
+<fieldset><legend>New release and bottle</legend>
+<label>Release name<input name="name" id="release-name" required></label>
+<label>Brand (optional)<input name="brand" id="brand"></label>
+<label>Capacity in mL<input name="capacity_ml" id="capacity" inputmode="numeric" required></label>
+<label>Location (optional)<input name="location" id="location"></label>
+<button type="submit">Review bottle</button>
+</fieldset></form>
+<section id="review" hidden>
+<h2 tabindex="-1">Confirm new release and sealed bottle</h2>
+<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Location</dt><dd></dd></dl>
+<button id="edit">Edit</button> <button id="save">Save bottle</button>
+</section>
+<p id="error" role="alert"></p><p id="result" role="status" tabindex="-1"></p>
+<a href="/owner/collection">Return to collection</a>
+</main></body></html>

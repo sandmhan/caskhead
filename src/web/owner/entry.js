@@ -1,0 +1,91 @@
+const form = document.querySelector('form');
+const fields = form.querySelector('fieldset');
+const review = document.querySelector('#review');
+const edit = document.querySelector('#edit');
+const save = document.querySelector('#save');
+const error = document.querySelector('#error');
+const result = document.querySelector('#result');
+let draft;
+
+function clearError() {
+  const invalid = fields.querySelector('[aria-invalid]');
+  invalid?.removeAttribute('aria-invalid');
+  invalid?.removeAttribute('aria-describedby');
+  error.replaceChildren();
+}
+
+form.addEventListener('input', event => {
+  if (event.target.hasAttribute('aria-invalid')) clearError();
+});
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (fields.disabled) return;
+  clearError();
+  for (const input of fields.querySelectorAll('input')) {
+    const value = input.value;
+    const capacity = input.name === 'capacity_ml';
+    const valid = capacity ? /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295
+      : value.length <= 512 && !/^\p{White_Space}+$/u.test(value) && new TextEncoder().encode(value).length <= 512;
+    if (!input.validity.valid || !valid) {
+      const link = document.createElement('a');
+      link.href = '#' + input.id;
+      link.textContent = input.labels[0].textContent + (capacity
+        ? ': enter whole mL from 1 to 4294967295 without leading zeros.'
+        : input.required ? ': enter a name up to 512 UTF-8 bytes, not just spaces.'
+        : ': enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.');
+      link.addEventListener('click', e => { e.preventDefault(); input.focus(); });
+      error.append(link);
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', 'error');
+      input.focus();
+      return;
+    }
+  }
+  draft = Object.fromEntries(new FormData(form));
+  draft.capacity_ml = Number(draft.capacity_ml);
+  const values = [draft.name, draft.brand || 'Unknown', `${draft.capacity_ml} mL`, draft.location || 'Unknown'];
+  review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
+  fields.disabled = true;
+  fields.hidden = true;
+  review.hidden = false;
+  review.querySelector('h2').focus();
+});
+// Check native constraints above so empty required fields get the same linked
+// summary as other errors instead of a transient browser tooltip.
+form.noValidate = true;
+
+edit.addEventListener('click', () => {
+  review.hidden = true;
+  fields.disabled = false;
+  fields.hidden = false;
+  clearError();
+  fields.querySelector('input').focus();
+});
+
+save.addEventListener('click', async () => {
+  if (save.disabled || review.hidden) return;
+  edit.disabled = save.disabled = true;
+  result.textContent = 'Saving…';
+  const uncertain = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST', mode: 'same-origin', redirect: 'manual',
+      referrer: location.origin + '/', referrerPolicy: 'same-origin',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...draft, confirm: true}),
+    });
+    if (response.type === 'opaqueredirect') {
+      review.hidden = true;
+      result.textContent = 'Bottle saved. Return to the collection and clear filters if needed.';
+    } else if (response.status === 422) {
+      edit.disabled = save.disabled = false;
+      result.textContent = 'Not saved. Edit the bottle and check each field.';
+    } else if (response.status === 401) {
+      result.textContent = 'Session expired. Restart Caskhead to sign in.';
+    } else {
+      result.textContent = uncertain;
+    }
+  } catch {
+    result.textContent = uncertain;
+  }
+  result.focus();
+});
