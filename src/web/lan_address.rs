@@ -225,18 +225,15 @@ mod tests {
 
     #[test]
     fn entry_write_requires_one_host_one_origin_and_a_live_phone_with_csrf() {
-        use crate::application::{pairing::PhonePairing, phone_credentials::PhoneSessions};
+        use crate::application::phone_credentials::PhoneSessions;
         use axum::http::{HeaderMap, HeaderValue, header};
 
         let endpoint = LanAddress::parse("192.168.1.2", 8080).unwrap();
-        let mut pairing = PhonePairing::default();
-        let pin = pairing.issue().unwrap();
-        let peer = "192.168.1.3".parse().unwrap();
         let mut sessions = PhoneSessions::default();
-        let creds = sessions
-            .issue(pairing.redeem(peer, pin.digits()).unwrap())
-            .unwrap();
-        assert!(pairing.redeem(peer, pin.digits()).is_none());
+        let pin = sessions.challenge().unwrap();
+        let peer = "192.168.1.3".parse().unwrap();
+        let creds = sessions.redeem(peer, pin.digits()).unwrap();
+        assert!(sessions.redeem(peer, pin.digits()).is_none());
         let mut headers = HeaderMap::new();
         headers.insert(header::HOST, HeaderValue::from_static("192.168.1.2:8080"));
         headers.insert(

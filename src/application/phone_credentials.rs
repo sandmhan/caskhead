@@ -1,9 +1,9 @@
 //! Ephemeral credentials for one paired phone. No owner or transport authority.
 
-use crate::application::pairing::SessionPolicy;
+use crate::application::pairing::{PairingPin, PhonePairing, SessionPolicy};
 use constant_time_eq::constant_time_eq;
 use sha2::{Digest, Sha256};
-use std::time::Instant;
+use std::{net::IpAddr, time::Instant};
 
 const SECRET_LEN: usize = 32;
 
@@ -43,6 +43,7 @@ pub enum PhoneAccess<'a> {
 /// redemption cannot issue credentials after a newer pairing or revocation.
 #[derive(Default)]
 pub struct PhoneSessions {
+    pairing: PhonePairing,
     current: Option<PhoneSession>,
 }
 
@@ -53,10 +54,17 @@ struct PhoneSession {
 }
 
 impl PhoneSessions {
-    /// Consume the policy from a successful PIN redemption, retaining its original
-    /// timers. A new pairing invalidates the old session even if issuance fails.
-    /// `None` means no credentials were issued and no session remains active.
-    pub fn issue(&mut self, policy: SessionPolicy) -> Option<PhoneCredentials> {
+    /// Issue a replacement PIN for the authenticated owner to display. This does
+    /// not displace an active phone until the new PIN is successfully redeemed.
+    pub fn challenge(&mut self) -> Result<PairingPin, getrandom::Error> {
+        self.pairing.issue()
+    }
+
+    /// Redeem a PIN from the transport peer and issue credentials in one step.
+    /// Invalid submissions leave the active session alone. Successful redemption
+    /// invalidates the old session even if issuing new credentials fails.
+    pub fn redeem(&mut self, peer: IpAddr, pin: &[u8]) -> Option<PhoneCredentials> {
+        let policy = self.pairing.redeem(peer, pin)?;
         self.issue_at(policy, Instant::now(), |bytes| getrandom::fill(bytes).ok())
     }
 
@@ -80,9 +88,10 @@ impl PhoneSessions {
         Some(PhoneCredentials { token, csrf })
     }
 
-    /// Drop the current phone session, making all of its credentials unusable.
+    /// Cancel any pending PIN and drop the current phone session. Preserve quotas.
     /// The caller must first authorize the owner independently.
     pub fn revoke(&mut self) {
+        self.pairing.cancel();
         self.current = None;
     }
 
@@ -156,15 +165,11 @@ mod tests {
 
     #[test]
     fn redeemed_pin_can_issue_credentials_for_phone_entry() {
-        use crate::application::pairing::PhonePairing;
-
-        let mut pairing = PhonePairing::default();
-        let pin = pairing.issue().unwrap();
-        let policy = pairing
+        let mut sessions = PhoneSessions::default();
+        let pin = sessions.challenge().unwrap();
+        let creds = sessions
             .redeem("192.0.2.1".parse().unwrap(), pin.digits())
             .unwrap();
-        let mut sessions = PhoneSessions::default();
-        let creds = sessions.issue(policy).unwrap();
         assert!(sessions.check(creds.token(), PhoneAccess::Read));
         assert!(sessions.authorize(
             creds.token(),
@@ -172,6 +177,27 @@ mod tests {
                 csrf: Some(creds.csrf()),
             },
         ));
+    }
+
+    #[test]
+    fn owner_revocation_cancels_both_access_and_pending_pairing() {
+        let peer = "192.0.2.1".parse().unwrap();
+        let mut sessions = PhoneSessions::default();
+        let pin = sessions.challenge().unwrap();
+        let active = sessions.redeem(peer, pin.digits()).unwrap();
+        let pending = sessions.challenge().unwrap();
+        assert!(sessions.redeem(peer, b"invalid").is_none());
+        assert!(sessions.check(active.token(), PhoneAccess::Read));
+
+        sessions.revoke();
+        sessions.revoke();
+        assert!(!sessions.check(active.token(), PhoneAccess::Read));
+        assert!(sessions.redeem(peer, pending.digits()).is_none());
+
+        let fresh = sessions.challenge().unwrap();
+        let replacement = sessions.redeem(peer, fresh.digits()).unwrap();
+        assert!(sessions.check(replacement.token(), PhoneAccess::Read));
+        assert!(!sessions.check(active.token(), PhoneAccess::Read));
     }
 
     #[test]
