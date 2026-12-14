@@ -1,6 +1,24 @@
 (() => {
   'use strict';
 
+  function isChoice(choice) {
+    if (!choice || typeof choice !== 'object' || Object.keys(choice).length !== 5) return false;
+    const {release, revision, name, brand, package_ml} = choice;
+    // Compare decimal strings without rounding a revision beyond JS safe integers.
+    return typeof release === 'string' && /^[0-9a-f]{32}$/.test(release)
+      && typeof revision === 'string' && /^[1-9][0-9]{0,18}$/.test(revision)
+      && (revision.length < 19 || revision <= '9223372036854775807')
+      && typeof name === 'string' && (brand === null || typeof brand === 'string')
+      && Number.isInteger(package_ml) && package_ml >= 1 && package_ml <= 4294967295;
+  }
+
+  function isLookup(result) {
+    return result && typeof result === 'object' && Object.keys(result).length === 2
+      && typeof result.gtin14 === 'string' && /^[0-9]{14}$/.test(result.gtin14)
+      && Array.isArray(result.choices) && result.choices.length <= 256
+      && result.choices.every(isChoice);
+  }
+
   function mountPairing(doc, view) {
     const template = doc.getElementById('pairing-template');
     const form = template.content.querySelector('form');
@@ -28,20 +46,38 @@
     function startEntry() {
       const controller = new AbortController();
       entryRequest = controller;
-      function postJson(path, payload) {
+      async function postJson(path, payload) {
         if (controller.signal.aborted || !csrf) return;
-        return post(path, {
-          'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf,
-        }, JSON.stringify(payload), controller.signal);
+        try {
+          const response = await post(path, {
+            'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf,
+          }, JSON.stringify(payload), controller.signal);
+          if (!controller.signal.aborted) return response;
+        } catch (error) {
+          if (!controller.signal.aborted) throw error;
+        }
       }
       unmount = mountPhoneEntry(
         async draft => (await postJson('/bottles', draft))?.status ?? 403,
         async barcode => {
-          const response = await postJson('/scan', barcode);
-          if (!response || controller.signal.aborted) return {status: 403};
-          if (response.status !== 200) return {status: response.status};
-          const text = await response.text();
-          return controller.signal.aborted ? {status: 403} : {status: 200, text};
+          try {
+            const response = await postJson('/scan/choices', barcode);
+            if (!response || controller.signal.aborted) return {status: 403};
+            if (response.status !== 200) return {status: response.status};
+            const result = await response.json();
+            if (!controller.signal.aborted && isLookup(result)) {
+              return {status: 200, text: result.gtin14, choices: result.choices};
+            }
+          } catch {
+            // Network and parse failures are unavailable, not an empty lookup.
+          }
+          return {status: controller.signal.aborted ? 403 : 502};
+        },
+        async ({draft, confirm, release, revision, format, digits, package_ml, location}) => {
+          const response = await postJson('/bottles/mapped', {
+            draft, confirm, release, revision, format, digits, package_ml, location,
+          });
+          return response?.status ?? 403;
         },
       );
     }

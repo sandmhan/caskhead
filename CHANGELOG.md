@@ -9,7 +9,7 @@
 - Add library checks for single-use phone PINs, rate limits and matching Host, Origin and CSRF values on entry writes. Reject duplicate or malformed phone credentials in request headers. Revoking phone access also cancels any pending PIN. The library’s separate phone router serves a PIN entry page and exchanges a PIN for a session cookie and a separate CSRF token. On the opt-in loopback router, the signed-in owner can generate a PIN or revoke access from the account page. On the optional entry router, a paired phone can review, edit and explicitly save a new release and sealed bottle together. Native `serve --owner --lan IP:PORT --accept-plaintext` enables phone entry on trusted private Wi-Fi only. HTTP is unencrypted. The desktop stays on loopback and phone access is off by default.
 - Jump directly to collection results or page controls without tabbing through every filter and bottle action.
 - See which filters and non-default sort order are applied to the desktop collection and its CSV export, separately from edits you have not applied yet.
-- Review and save a barcode and package size for an active release from the desktop collection without changing any purchase. Phone scanning and catalog lookup in the browser are not available yet.
+- Review and save a barcode and package size for an active release from the desktop collection without changing any purchase.
 - Replay infinity-bottle additions and pours in the library to calculate the exact remaining blend and weighted strength.
 - Retire or restore a shared release in the desktop collection without hiding your bottles or changing their histories.
 - Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
@@ -20,11 +20,10 @@
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
 - Validate UPC-A, UPC-E, EAN-8 and EAN-13 in the library without losing leading zeros or guessing the format of eight-digit codes.
 - Decode axis-aligned UPC-A, UPC-E, EAN-8 and EAN-13 from grayscale pixels offline in the library. The app does not accept barcode photos yet.
-- Check typed UPC-A, UPC-E, EAN-8 and EAN-13 codes in the paired phone preview. The optional check shows a GTIN-14 without looking up or saving the barcode or changing the bottle draft.
-- Confirm a sealed bottle for an exact saved barcode choice through the paired phone API. The phone form does not offer this action yet.
+- Check typed UPC-A, UPC-E, EAN-8 and EAN-13 codes against the local catalog in the paired phone preview. Review a matching release and package size before saving a sealed bottle, or switch back to your manual draft.
 - Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Save confirmed barcode mappings in the local catalog and look them up offline in the library. Retiring a release hides its mappings without deleting them.
-- Look up active releases and package sizes for a typed code through the paired phone entry API. The desktop pairing page explains this access. The phone form still only checks the code; it does not show matches or change the draft.
+- Look up active releases and package sizes for a typed code through the paired phone entry API. The desktop pairing page explains this access.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
 - Add another sealed bottle from a collection card without copying the first bottle’s purchase details. A changed release requires a fresh selection.
