@@ -16,7 +16,7 @@ This preview lets you sign in, browse bottles and add a new release with one sea
 ## Add a sealed bottle
 
 1. Check the collection first. **Add a sealed bottle** always creates a new release, even for a matching name. Adding another bottle to an existing release is still library-only.
-2. Enter a release name and the full capacity in whole mL (for example, `700`). Brand and location are optional. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet.
+2. Enter a release name and the full capacity in whole mL (for example, `700`). Brand and location are optional. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet. If a field needs correction, follow the error link to return to it, edit it and review again.
 3. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. Reloading starts a different draft.
