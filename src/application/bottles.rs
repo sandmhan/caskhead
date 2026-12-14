@@ -50,6 +50,23 @@ pub async fn bottle_revision(
         .ok_or(InventoryError::Missing)
 }
 
+/// Load a replacement draft only for the selected live, active purchase.
+/// Check the revision and look up its metadata in the same snapshot.
+pub(crate) async fn editable_metadata(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+) -> Result<BottleMetadata, InventoryError> {
+    let mut tx = pool.begin().await?;
+    let selected = load(&mut tx, id).await?;
+    if selected.archived || selected.revision != revision {
+        return Err(InventoryError::Conflict);
+    }
+    let labels = metadata::get(&mut tx, id, revision).await?;
+    tx.commit().await?;
+    Ok(labels)
+}
+
 /// Read private tags and custom fields for an exact bottle revision. Existing
 /// revisions before the first metadata edit have an empty set. Owner only.
 pub async fn bottle_metadata(

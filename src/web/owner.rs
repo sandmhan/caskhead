@@ -1,7 +1,11 @@
 //! One native owner per process. No bridge or LAN access.
+mod acquisition;
+mod archive;
 mod collection;
+mod contents;
 mod entry;
 mod filters;
+mod metadata;
 mod photo;
 use std::{
     io::{self, Write},
@@ -116,6 +120,31 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/history.js", get(history_script))
         .layer(DefaultBodyLimit::max(128))
         .route("/owner/new.js", get(entry::script))
+        .route("/owner/acquisition.js", get(acquisition::script))
+        .route(
+            acquisition::PATH,
+            get(acquisition::current)
+                .post(acquisition::save)
+                .layer(DefaultBodyLimit::max(4096)),
+        )
+        .route("/owner/metadata.js", get(metadata::script))
+        .route(
+            metadata::PATH,
+            get(metadata::current)
+                .post(metadata::save)
+                // Up to 36 KiB of names and text, each byte escaped as \u00XX, plus framing.
+                .layer(DefaultBodyLimit::max(224 * 1024)),
+        )
+        .route("/owner/archive.js", get(archive::script))
+        .route(
+            archive::PATH,
+            post(archive::save).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/owner/contents.js", get(contents::script))
+        .route(
+            contents::PATH,
+            post(contents::save).layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/owner/photo.js", get(photo::script))
         .route(
             entry::PATH,
@@ -146,11 +175,49 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
     all.next().is_none().then_some(first)
 }
 
+// Private bottle reads and raw PNG requests keep their selectors out of URLs.
+fn target(state: &Shared, headers: &HeaderMap) -> Result<crate::domain::BottleId, StatusCode> {
+    let field = |name| unique(headers, HeaderName::from_static(name));
+    {
+        let mut access = state
+            .lock()
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let owner = authenticate(&mut access, headers, Instant::now())?;
+        let csrf = field("x-caskhead-csrf").ok_or(StatusCode::FORBIDDEN)?;
+        if !constant_time_eq(csrf.as_bytes(), owner.csrf.as_bytes()) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    entry::identifier(field("x-caskhead-bottle").ok_or(StatusCode::BAD_REQUEST)?)
+        .map(crate::domain::BottleId)
+}
+
+fn target_revision(headers: &HeaderMap) -> Result<i64, StatusCode> {
+    entry::version(
+        unique(headers, HeaderName::from_static("x-caskhead-revision"))
+            .ok_or(StatusCode::BAD_REQUEST)?,
+    )
+}
+
+fn recheck(state: &Shared, headers: &HeaderMap) -> Result<(), StatusCode> {
+    let mut access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let now = Instant::now();
+    authenticate(&mut access, headers, now)?.last = now;
+    Ok(())
+}
+
 async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let content_type = match req.uri().path() {
-        filters::PATH | entry::PATH => "application/json",
+        filters::PATH
+        | entry::PATH
+        | contents::PATH
+        | archive::PATH
+        | acquisition::PATH
+        | metadata::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };

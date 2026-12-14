@@ -1,0 +1,99 @@
+const csrf = document.querySelector('[name=csrf]').value;
+for (const button of document.querySelectorAll('button[data-contents]')) {
+  button.addEventListener('click', () => correct(button));
+}
+
+function correct(button) {
+  const {contents: bottle, revision, status, capacity, remaining} = button.dataset;
+  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const main = document.querySelector('main');
+  main.className = 'session';
+  main.replaceChildren(document.querySelector('#contents').content);
+  document.title = 'Edit contents · Caskhead';
+  main.querySelector('#current-bottle').textContent = details.join(' · ');
+  const form = main.querySelector('form');
+  const fields = form.querySelector('fieldset');
+  const size = fields.querySelector('#capacity');
+  const left = fields.querySelector('#remaining');
+  const state = fields.querySelector('#state');
+  size.value = capacity;
+  left.value = remaining;
+  state.value = status;
+  const error = form.querySelector('#contents-error');
+  const review = main.querySelector('#review');
+  const edit = review.querySelector('#edit');
+  const save = review.querySelector('#save');
+  const result = main.querySelector('#result');
+  main.querySelector('h1').focus();
+  let draft;
+
+  function invalid(input, message) {
+    const link = document.createElement('a');
+    link.href = '#' + input.id;
+    link.textContent = message;
+    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    error.replaceChildren(link);
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', error.id);
+    input.focus();
+  }
+
+  function clearError() {
+    const field = fields.querySelector('[aria-invalid]');
+    field?.removeAttribute('aria-invalid');
+    field?.removeAttribute('aria-describedby');
+    error.replaceChildren();
+  }
+  form.addEventListener('input', clearError);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    clearError();
+    const full = Number(size.value);
+    const amount = Number(left.value);
+    if (!/^[1-9][0-9]{0,9}$/.test(size.value) || full > 4294967295) {
+      return invalid(size, 'Capacity: enter 1 to 4294967295 whole mL without leading zeros.');
+    }
+    if (!/^(0|[1-9][0-9]{0,9})$/.test(left.value) || amount > full) {
+      return invalid(left, `Remaining: enter 0 to ${full} whole mL without leading zeros.`);
+    }
+    if (state.value === 'sealed' && amount !== full) return invalid(left, 'Remaining must equal capacity for a sealed bottle.');
+    if (state.value === 'finished' && amount !== 0) return invalid(left, 'Remaining must be 0 for a finished bottle.');
+    if (state.value === 'opened' && !amount) return invalid(left, 'Remaining must be at least 1 mL for an opened bottle.');
+    draft = {csrf, bottle, revision, capacity_ml: full, remaining_ml: amount, status: state.value};
+    review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
+    fields.disabled = fields.hidden = true;
+    review.hidden = false;
+    review.querySelector('h2').focus();
+  });
+  edit.addEventListener('click', () => {
+    review.hidden = true;
+    fields.disabled = fields.hidden = false;
+    size.focus();
+  });
+  save.addEventListener('click', async () => {
+    if (save.disabled || review.hidden) return;
+    edit.disabled = save.disabled = true;
+    result.textContent = 'Saving…';
+    const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST', mode: 'same-origin', redirect: 'manual',
+        referrer: location.origin + '/', referrerPolicy: 'same-origin',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...draft, confirm: true}),
+      });
+      if (response.type === 'opaqueredirect') {
+        result.textContent = 'Changes saved. Return to the collection and clear filters if needed.';
+      } else if ([404, 409].includes(response.status)) {
+        result.textContent = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
+      } else if (response.status === 401) {
+        result.textContent = 'Session expired. Restart Caskhead to sign in.';
+      } else {
+        result.textContent = uncertain;
+      }
+    } catch {
+      result.textContent = uncertain;
+    }
+    result.focus();
+  });
+}
