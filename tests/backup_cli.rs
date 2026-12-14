@@ -115,6 +115,124 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
 }
 
 #[tokio::test]
+async fn backup_rejects_missing_historical_photo_and_preserves_previous_zip() {
+    use caskhead::{
+        application::{
+            bottle_photo, bottle_revision, create_release_with_bottle, set_bottle_photo,
+        },
+        domain::{BottleContents, BottleId, BottleStatus, ReleaseDetails, ReleaseId},
+        media::{Photo, PhotoProcessor},
+    };
+
+    async fn picture(value: u8) -> Photo {
+        let mut input = Vec::new();
+        let mut writer = png::Encoder::new(&mut input, 2, 1).write_header().unwrap();
+        writer.write_image_data(&[0, value]).unwrap();
+        writer.finish().unwrap();
+        PhotoProcessor::default().prepare(input).await.unwrap()
+    }
+
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    let pool = storage::open(&live).await.unwrap();
+    let id = BottleId([1; 16]);
+    let initial = create_release_with_bottle(
+        &pool,
+        ReleaseId([2; 16]),
+        &ReleaseDetails {
+            name: "Synthetic".into(),
+            ..Default::default()
+        },
+        id,
+        BottleContents::new(750, 750, BottleStatus::Sealed).unwrap(),
+        Default::default(),
+    )
+    .await
+    .unwrap();
+    let photo = picture(7).await;
+    let first_png = photo.png().to_vec();
+    let first = set_bottle_photo(&pool, id, initial.revision, photo)
+        .await
+        .unwrap();
+    // Identify the only photo before the replacement introduces a second file.
+    let photos = live.join("photos");
+    let historical_file = fs::read_dir(&photos)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(fs::read(&historical_file).unwrap(), first_png);
+    let replacement = picture(99).await;
+    let current_png = replacement.png().to_vec();
+    let current = set_bottle_photo(&pool, id, first.revision, replacement)
+        .await
+        .unwrap();
+    assert_eq!((first.revision, current.revision), (2, 3));
+    assert_ne!(first_png, current_png);
+    pool.close().await;
+
+    let backup = |destination: &Path| {
+        run(
+            root.path(),
+            &live,
+            &[
+                "backup".as_ref(),
+                "--output".as_ref(),
+                destination.as_os_str(),
+            ],
+        )
+    };
+    let archive = root.path().join("private-backup.zip");
+    let output = backup(&archive);
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty());
+    assert_redacted(root.path(), &output);
+    let original = fs::read(&archive).unwrap();
+
+    fs::remove_file(historical_file).unwrap();
+    assert_eq!(fs::read_dir(&photos).unwrap().count(), 1);
+    let second = root.path().join("private-second.zip");
+    assert_failed(root.path(), &backup(&second), 1);
+    assert!(!second.exists());
+    assert_eq!(fs::read(&archive).unwrap(), original);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+
+    fs::remove_dir_all(&live).unwrap();
+    let preview = run(
+        root.path(),
+        &live,
+        &[
+            "restore".as_ref(),
+            archive.as_os_str(),
+            "--preview".as_ref(),
+        ],
+    );
+    assert!(preview.status.success(), "{preview:?}");
+    assert!(preview.stderr.is_empty());
+    assert!(String::from_utf8_lossy(&preview.stdout).contains("Backup verified"));
+    assert_redacted(root.path(), &preview);
+    assert_eq!(fs::read(&archive).unwrap(), original);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+
+    let scratch = storage::restore_scratch(&archive, root.path())
+        .await
+        .unwrap();
+    let copy = storage::open(scratch.path()).await.unwrap();
+    for (expected, png) in [(first, first_png), (current, current_png)] {
+        let revision = expected.revision;
+        assert_eq!(
+            bottle_revision(&copy, id, revision).await.unwrap(),
+            expected
+        );
+        assert_eq!(bottle_photo(&copy, id, revision).await.unwrap(), Some(png));
+    }
+    copy.close().await;
+    scratch.close().unwrap();
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
 async fn backup_leaves_existing_destination_and_dangling_symlink_unchanged() {
     let root = tempdir().unwrap();
     let live = root.path().join("private-live-dir");
