@@ -106,6 +106,8 @@ In the isolated WebKit setup below at 320 CSS px, filtered to one purchase. Both
 
 ## Desktop contents correction
 
+Contents correction: [PR #48](https://github.com/sandmhan/caskhead/pull/48), `a29568a99a4f6358097c796f3e4ea3f4dbd40d5d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49286415543)).
+
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner contents_correction` checks cookie, Origin, CSRF, JSON shape and size, explicit confirmation, invalid volumes, archived and missing bottles, replay, and history with a revision above JavaScript’s safe integer range. After closing the pool and restarting the loopback owner router on the same store, the correction and exact revision persist but the archived filter, old cookie and CSRF token do not. Resubmitting the stale revision with fresh credentials still conflicts without extra history.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to the first of two purchases. **Edit contents** included the name, brand, volume and location in its computed label. A partial sealed bottle focused the remaining amount with a linked error. Review and edit made no write. Advancing the synthetic revision before confirmation produced a conflict. After reloading, saved 300 of 700 mL as opened. Then marked it finished and simulated response loss after the real redirect. **Save not confirmed** received focus and a second scripted click sent no request. The filtered collection showed 0 of 700 mL, and the other purchase remained at 500 mL, revision 1. Logout, Back and shutdown passed. This is not screen-reader qualification.
