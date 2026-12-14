@@ -1,5 +1,7 @@
 mod acquisition;
 mod collection;
+/// Tentative, source-linked candidates from optional offline label text.
+pub mod label_suggestions;
 mod metadata;
 pub use acquisition::{Acquisition, Price};
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};

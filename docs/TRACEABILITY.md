@@ -16,7 +16,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F04 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [domain](../src/domain.rs) `validates_volume_for_each_status`, `opening_and_pouring_are_one_way`, `correction_is_explicit_and_atomic`. [Acquisition](../src/domain/acquisition.rs) `purchase_dates_are_real_calendar_days`, `price_is_nonnegative_in_a_recognized_currency`, `shelf_is_bounded_in_bytes`. [SQLite constraints and restart](../tests/inventory.rs) and [bottle operations](../tests/bottles.rs). [Desktop contents](#desktop-contents-correction) and [purchase details](#desktop-purchase-details). CLI pending. | In progress |
 | F05 | 02 | Pending | Planned |
 | F06 | 02 | [Phase 00 experiment](#decoder-experiment) only; capture, lookup and manual fallback pending. | Planned |
-| F07 | 02 | Pending | Planned |
+| F07 | 02 | #10 [label text review](architecture/BARCODE_PIPELINE.md#label-text-review): `cargo test --locked --lib label_suggestions` covers missing and oversized text, UTF-8 source spans, repeated and conflicting values, malformed numbers, fractions and exact conversions. Library only; offline OCR execution, editable confirmation and device tests pending. | In progress |
 | F08 | 03 | Pending | Planned |
 | F09 | 03 | Pending | Planned |
 | F10 | 03 | Pending | Planned |
