@@ -225,6 +225,61 @@ async fn backup_zip_contains_only_hashed_snapshot_files() {
 }
 
 #[tokio::test]
+async fn scratch_restore_validates_history_without_the_original() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    let archive = parent.path().join("cellar.zip");
+    change_bottle(&pool, FIRST, 1, BottleChange::Metadata(labels()))
+        .await
+        .unwrap();
+    for i in 2..=3 {
+        set_bottle_photo(&pool, FIRST, i, picture(i as u8).await)
+            .await
+            .unwrap();
+    }
+    storage::backup_zip(&pool, &archive).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    let copy = storage::restore_scratch(&archive, parent.path())
+        .await
+        .unwrap();
+    let photos = copy.path().join("photos");
+    let mut paths = vec![
+        copy.path().to_owned(),
+        copy.path().join("caskhead.sqlite3"),
+        photos.clone(),
+    ];
+    paths.extend(fs::read_dir(photos).unwrap().map(|e| e.unwrap().path()));
+    assert_eq!(paths.len(), 5);
+    for path in paths {
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+    }
+    let restored = storage::open(copy.path()).await.unwrap();
+    assert_eq!(
+        bottle(&restored, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    assert_eq!(
+        bottle_metadata(&restored, FIRST, 4).await.unwrap(),
+        labels()
+    );
+    for i in 2..=3 {
+        assert_eq!(
+            bottle_photo(&restored, FIRST, i + 1)
+                .await
+                .unwrap()
+                .unwrap(),
+            picture(i as u8).await.png()
+        );
+    }
+    restored.close().await;
+    drop(copy);
+    assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
 async fn backup_zip_never_overwrites_or_publishes_a_partial_copy() {
     use caskhead::application::set_bottle_photo;
     let (live, pool) = setup().await;

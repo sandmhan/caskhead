@@ -25,7 +25,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F13 | 04 | Pending | Planned |
 | F14 | 01, 05 | Pending | Planned |
 | F15 | 05 | Pending | Planned |
-| F16 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F8-snapshot): `cargo test --locked --test bottles staged_snapshot` [scratch tests](../tests/bottles.rs) cover concurrent photo replacement, history, archive, empty and multiple batches, missing and damaged versions and independent reopen. [ZIP writer](architecture/decisions/0010-backup-zip.md), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F8-backup-zip): `cargo test --locked --test bottles backup_zip` checks SHA-256, known-output scratch reopen and no overwrite; `rejects_size_overruns_and_changed_staging_bytes` checks payload limits and digest failure. Untrusted archive validation, restore and platform drills pending. | In progress |
+| F16 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F8-snapshot): `cargo test --locked --test bottles staged_snapshot` [scratch tests](../tests/bottles.rs) cover concurrent photo replacement, history, archive, empty and multiple batches, missing and damaged versions and independent reopen. [ZIP writer](architecture/decisions/0010-backup-zip.md), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F8-backup-zip): `cargo test --locked --test bottles backup_zip` checks SHA-256, known-output scratch reopen and no overwrite; `rejects_size_overruns_and_changed_staging_bytes` checks payload limits and digest failure. [Scratch restore](#scratch-restore). Live replacement and platform drills pending. | In progress |
 | F17 | 05 | Pending | Planned |
 | F18 | 04 | Pending | Planned |
 | N01 | 00, 06 | #4 `nix flake check` [package smoke](../tests/package-smoke.sh) in a loopback-only Linux sandbox; [Compose smoke](../tests/compose-smoke.sh) requires image health with `--network none`. Browser assets pending. | In progress |
@@ -43,6 +43,10 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [branch CI](ht
 ## Photo persistence
 
 F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F7-photo-storage). `cargo test --locked --test bottles photo` covers [synthetic replacements and failure cases](../tests/bottles.rs): `private_photos_follow_revisions_across_restart`, `competing_photos_publish_only_the_winning_file`, `photo_failure_leaves_no_history_or_files`. [Upgrade](../tests/storage.rs) `photo_upgrade_preserves_tags_and_v4_rollback_point`. [ADR 0008](architecture/decisions/0008-bottle-photos.md) describes commit ordering and limits. See F16 for separate snapshot staging tests.
+
+## Scratch restore
+
+F16, N03, N07 — [#8](https://github.com/sandmhan/caskhead/issues/8), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F8-scratch-restore). `cargo test --locked --test bottles scratch_restore` checks private file modes, metadata, price and historical images after deleting the synthetic source. `cargo test --locked --test restore` checks [invalid inventories, paths, headers, links, truncated files, schema, references and images](../tests/restore.rs). [Limitations](architecture/decisions/0010-backup-zip.md): current schema and canonical PNG only; no live replacement, cross-platform or large ZIP64 drill yet.
 
 ## Decoder experiment
 
