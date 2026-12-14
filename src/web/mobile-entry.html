@@ -1,0 +1,33 @@
+<template id="mobile-entry">
+  <section id="phone-entry" class="session" aria-labelledby="phone-entry-title">
+    <h2 id="phone-entry-title" tabindex="-1">Add a sealed bottle</h2>
+    <p>This creates a new release, even if the name already exists. Check your desktop collection first.</p>
+    <p id="phone-entry-result" role="status" tabindex="-1"></p>
+    <form id="phone-entry-form" method="post" autocomplete="off" novalidate>
+      <fieldset id="phone-entry-fields">
+        <legend>New release and sealed bottle</legend>
+        <p id="phone-entry-error" role="alert"><a id="phone-entry-error-link"></a></p>
+        <p><label for="phone-entry-name">Release name (required)</label>
+          <input id="phone-entry-name" name="name" type="text" required></p>
+        <p><label for="phone-entry-brand">Brand (optional)</label>
+          <input id="phone-entry-brand" name="brand" type="text"></p>
+        <p><label for="phone-entry-capacity">Capacity in mL (required)</label>
+          <input id="phone-entry-capacity" name="capacity_ml" type="text" inputmode="numeric" required></p>
+        <p><label for="phone-entry-location">Location (optional)</label>
+          <input id="phone-entry-location" name="location" type="text"></p>
+        <button type="submit">Review bottle</button>
+      </fieldset>
+    </form>
+    <section id="phone-entry-review" hidden aria-labelledby="phone-entry-review-title">
+      <h3 id="phone-entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h3>
+      <dl>
+        <dt>Release name</dt><dd id="phone-entry-name-value"></dd>
+        <dt>Brand</dt><dd id="phone-entry-brand-value"></dd>
+        <dt>Capacity</dt><dd id="phone-entry-capacity-value"></dd>
+        <dt>Location</dt><dd id="phone-entry-location-value"></dd>
+      </dl>
+      <button id="phone-entry-edit" type="button">Edit bottle</button>
+      <button id="phone-entry-save" type="button">Save bottle</button>
+    </section>
+  </section>
+</template>

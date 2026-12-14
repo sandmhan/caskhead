@@ -1,0 +1,190 @@
+(() => {
+  'use strict';
+  const { readFileSync } = require('node:fs');
+  const { runInNewContext } = require('node:vm');
+  const script = readFileSync(`${__dirname}/../src/web/mobile-pair.js`, 'utf8');
+  const test = require('node:test');
+  const assert = require('node:assert/strict');
+
+  function fixture(fetch, mountPhoneEntry) {
+    const events = {};
+    const pin = { value: '', focus() {}, setAttribute() {}, removeAttribute() {} };
+    const button = { disabled: false };
+    const status = { textContent: '', focus() {} };
+    const form = {
+      hidden: false,
+      querySelector: (selector) => ({ '#pairing-pin': pin, 'button': button }[selector]),
+      addEventListener: (name, handler) => { events[name] = handler; },
+    };
+    const elements = {
+      'pairing-template': {
+        content: { querySelector: () => form },
+        replaceWith: (element) => assert.equal(element, form),
+      },
+      'pairing-status': status,
+    };
+    runInNewContext(script, {
+      AbortController, mountPhoneEntry,
+      document: { getElementById: (id) => elements[id] },
+      window: {
+        location: { origin: 'http://192.168.1.10:8080' },
+        fetch,
+        addEventListener: (name, handler) => { events[name] = handler; },
+      },
+    });
+    return {
+      pin, button, status, form,
+      submit(value) {
+        pin.value = value;
+        let prevented = false;
+        const done = events.submit({ preventDefault() { prevented = true; } });
+        assert.equal(prevented, true);
+        return done;
+      },
+      pagehide: () => events.pagehide(),
+    };
+  }
+
+  test('PIN controls are inert without JavaScript and have a label and live outcome', () => {
+    const html = readFileSync(`${__dirname}/../src/web/mobile-pair.html`, 'utf8');
+    const template = html.match(/<template id="pairing-template">([\s\S]*?)<\/template>/);
+    assert.ok(template);
+    assert.match(template[1], /<form method="post" autocomplete="off" novalidate>/);
+    assert.match(template[1], /<label for="pairing-pin">/);
+    assert.match(template[1], /<input[^>]*id="pairing-pin"[^>]*inputmode="numeric"/);
+    assert.doesNotMatch(template[1], /\b(?:name|action|formaction)=/);
+    assert.doesNotMatch(html.replace(template[0], ''), /<(?:form|input)\b/);
+    assert.match(html, /id="pairing-status"[^>]*role="status"/);
+    assert.match(html, /trusted[^<]*Wi-Fi/i);
+  });
+
+  test('only eight ASCII digits produce one exact same-origin POST, with no token in the outcome', async () => {
+    const requests = [];
+    let reply;
+    const page = fixture((target, options) => {
+      requests.push({ target, options });
+      return new Promise((resolve) => { reply = resolve; });
+    });
+    for (const invalid of ['1234567', '012345678', '０1234567', '01234567\n']) {
+      await page.submit(invalid);
+      assert.equal(page.pin.value, '');
+      assert.match(page.status.textContent, /eight digits/i);
+    }
+    assert.equal(requests.length, 0);
+
+    const done = page.submit('01234567');
+    assert.equal(page.pin.value, '');
+    assert.equal(page.button.disabled, true);
+    await page.submit('01234567');
+    assert.equal(page.pin.value, '');
+    assert.equal(requests.length, 1);
+    const { target, options } = requests[0];
+    assert.equal(target, '/pair/redeem');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.referrer, 'http://192.168.1.10:8080/');
+    assert.equal(options.referrerPolicy, 'same-origin');
+    assert.deepEqual({ ...options.headers }, { 'Content-Type': 'text/plain' });
+    assert.equal(options.body, '01234567');
+
+    const token = 'a9'.repeat(32);
+    reply({ status: 200, text: async () => token });
+    await done;
+    assert.equal(page.form.hidden, true);
+    assert.match(page.status.textContent, /Phone paired/);
+    assert.match(page.status.textContent, /entry is not available/);
+    assert.ok(!page.status.textContent.includes(token));
+    assert.ok(!page.status.textContent.includes(options.body));
+    await page.submit('01234567');
+    assert.equal(requests.length, 1);
+
+    page.pagehide();
+    assert.equal(page.form.hidden, false);
+    assert.equal(page.button.disabled, false);
+    assert.match(page.status.textContent, /fresh PIN/);
+    const freshAttempt = page.submit('02345678');
+    assert.equal(requests.length, 2);
+    reply({ status: 401 });
+    await freshAttempt;
+  });
+
+  test('the current paired page alone can send a confirmed draft with its CSRF', async () => {
+    const writes = [];
+    const csrf = 'ca'.repeat(32);
+    const draft = { draft: 'synthetic', confirm: true, name: 'New purchase' };
+    let save;
+    let removed = 0;
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
+      writes.push({ target, options });
+      return { status: 201 };
+    }, callback => { save = callback; return () => removed++; });
+    assert.equal(save, undefined);
+    await page.submit('00012345');
+    assert.equal(typeof save, 'function');
+    assert.equal(writes.length, 0);
+    assert.equal(await save(draft), 201);
+    const { target, options } = writes[0];
+    assert.equal(target, '/bottles');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.referrer, 'http://192.168.1.10:8080/');
+    assert.equal(options.referrerPolicy, 'same-origin');
+    assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
+    assert.deepEqual(JSON.parse(options.body), draft);
+    const stale = save;
+    page.pagehide();
+    assert.equal(removed, 1);
+    assert.equal(options.signal.aborted, true);
+    await page.submit('00012346');
+    assert.equal(await stale(draft), 403);
+    assert.equal(writes.length, 1);
+  });
+
+  test('denial, malformed success, and network loss allow a manual retry only', async () => {
+    const replies = [
+      () => ({ status: 401, text: () => assert.fail('Read a rejection body') }),
+      () => ({ status: 200, text: async () => 'a'.repeat(64) + '\n' }),
+      () => { throw new Error('not for display'); },
+    ];
+    let requests = 0;
+    const page = fixture(async () => replies[requests++]());
+    for (const outcome of [/declined/, /could not be confirmed/, /could not be confirmed/]) {
+      const previous = requests;
+      await page.submit('01234567');
+      assert.equal(requests, previous + 1);
+      assert.equal(page.pin.value, '');
+      assert.equal(page.button.disabled, false);
+      assert.equal(page.form.hidden, false);
+      assert.match(page.status.textContent, outcome);
+      assert.doesNotMatch(page.status.textContent, /not for display|01234567/);
+    }
+  });
+
+  test('pagehide clears PIN and ignores a late pairing response', async () => {
+    let finish;
+    let signal;
+    const page = fixture((target, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    page.pin.value = '0123';
+    page.pagehide();
+    assert.equal(page.pin.value, '');
+    const done = page.submit('01234567');
+    page.pagehide();
+    assert.equal(signal.aborted, true);
+    assert.equal(page.pin.value, '');
+    finish({ status: 200, text: async () => 'a'.repeat(64) });
+    await done;
+    assert.equal(page.form.hidden, false);
+    assert.equal(page.button.disabled, false);
+    assert.doesNotMatch(page.status.textContent, /Phone paired/);
+  });
+})();

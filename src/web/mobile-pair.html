@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pair this phone · Caskhead</title>
+  <!--entry-assets-->
+  <script defer src="/mobile-pair.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Pair this phone with Caskhead</h1>
+    <p><strong>Use only trusted, private Wi-Fi.</strong> This connection is not encrypted.</p>
+    <p id="pairing-hint">Enter the eight digits shown on the Caskhead owner's screen, including any leading zeros.</p>
+    <template id="pairing-template">
+      <form method="post" autocomplete="off" novalidate>
+        <p><label for="pairing-pin">Pairing PIN</label><br>
+          <input id="pairing-pin" type="password" inputmode="numeric" size="10" autocomplete="off" required aria-describedby="pairing-hint">
+        </p>
+        <p><button type="submit">Pair phone</button></p>
+      </form>
+    </template>
+    <p id="pairing-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">Pairing requires JavaScript.</p>
+    <!--entry-form-->
+  </main>
+</body>
+</html>

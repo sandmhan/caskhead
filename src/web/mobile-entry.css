@@ -1,0 +1,21 @@
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 32rem;
+  font: 100%/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+fieldset { min-inline-size: 0; }
+label { display: block; }
+input, button {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: .5rem;
+  font: inherit;
+}
+input { width: 100%; }
+button { margin-bottom: .5rem; }
+:focus-visible { outline: .2rem solid currentColor; outline-offset: .15rem; }
+dt { font-weight: bold; }
+dd { margin: 0 0 .75rem; white-space: pre-wrap; }

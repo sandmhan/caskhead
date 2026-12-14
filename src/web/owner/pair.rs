@@ -15,6 +15,13 @@ use tokio::sync::Mutex;
 /// Set `DefaultBodyLimit::max(FORM_LIMIT)` on both native owner POST routes.
 pub(super) const FORM_LIMIT: usize = 128;
 
+pub(super) async fn script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("pair.js"),
+    )
+}
+
 enum Action {
     Challenge,
     Revoke,

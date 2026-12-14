@@ -1,0 +1,158 @@
+// The phone page calls this after pairing. Only its save callback owns transport
+// and credentials. Call cleanup before mounting again; it does not undo a write.
+function mountPhoneEntry(save) {
+  if (document.getElementById('phone-entry')) throw new Error('Phone entry is already mounted');
+  const template = document.getElementById('mobile-entry');
+  const entry = template.content.cloneNode(true).firstElementChild;
+  const get = id => entry.querySelector(`#phone-entry-${id}`);
+  const form = get('form');
+  const fields = get('fields');
+  const errorLink = get('error-link');
+  const result = get('result');
+  const review = get('review');
+  const edit = get('edit');
+  const submit = get('save');
+  const [name, brand, capacity, location] = ['name', 'brand', 'capacity', 'location'].map(get);
+  const encoder = new TextEncoder();
+  const listeners = new AbortController();
+  const {signal} = listeners;
+  let invalidField;
+  let draft;
+
+  function clearError() {
+    if (!invalidField) return;
+    invalidField.removeAttribute('aria-invalid');
+    invalidField.removeAttribute('aria-describedby');
+    invalidField = undefined;
+    errorLink.removeAttribute('href');
+    errorLink.textContent = '';
+  }
+
+  function invalid(input, message) {
+    invalidField = input;
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', 'phone-entry-error');
+    errorLink.setAttribute('href', `#${input.id}`);
+    errorLink.textContent = message;
+    input.focus();
+  }
+
+  function validText(value) {
+    return value.length <= 512 && !/^\p{White_Space}*$/u.test(value)
+      && !/[\0\r\n\p{Surrogate}]/u.test(value) && encoder.encode(value).length <= 512;
+  }
+
+  function draftId() {
+    // getRandomValues works on trusted-LAN HTTP even without a secure context.
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    for (const offset of [0, 16]) {
+      bytes[offset + 6] = (bytes[offset + 6] & 0x0f) | 0x40;
+      bytes[offset + 8] = (bytes[offset + 8] & 0x3f) | 0x80;
+    }
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function showFields() {
+    draft = undefined;
+    review.hidden = true;
+    fields.disabled = fields.hidden = false;
+    edit.disabled = submit.disabled = false;
+    for (const id of ['name', 'brand', 'capacity', 'location']) get(`${id}-value`).textContent = '';
+  }
+
+  form.addEventListener('input', event => {
+    if (event.target === invalidField) clearError();
+  }, {signal});
+
+  errorLink.addEventListener('click', event => {
+    event.preventDefault();
+    invalidField?.focus();
+  }, {signal});
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    clearError();
+    result.textContent = '';
+
+    if (!validText(name.value)) {
+      return invalid(name, 'Release name: enter a name of up to 512 UTF-8 bytes, not just spaces.');
+    }
+    if (brand.value !== '' && !validText(brand.value)) {
+      return invalid(brand, 'Brand: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.');
+    }
+    const capacityMl = Number(capacity.value);
+    if (!/^[1-9][0-9]{0,9}$/.test(capacity.value) || capacityMl > 4294967295) {
+      return invalid(capacity, 'Capacity: enter whole mL from 1 to 4294967295 without leading zeros.');
+    }
+    if (location.value !== '' && !validText(location.value)) {
+      return invalid(location, 'Location: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.');
+    }
+    let id;
+    try {
+      id = draftId();
+    } catch {
+      result.textContent = 'Could not prepare the bottle for saving. Nothing was sent.';
+      result.focus();
+      return;
+    }
+    draft = {
+      draft: id,
+      confirm: true,
+      name: name.value,
+      brand: brand.value,
+      capacity_ml: capacityMl,
+      location: location.value,
+    };
+    get('name-value').textContent = draft.name;
+    get('brand-value').textContent = draft.brand || 'Not specified';
+    get('capacity-value').textContent = `${draft.capacity_ml} mL`;
+    get('location-value').textContent = draft.location || 'Not specified';
+    fields.disabled = fields.hidden = true;
+    review.hidden = false;
+    get('review-title').focus();
+  }, {signal});
+
+  edit.addEventListener('click', () => {
+    if (edit.disabled || review.hidden) return;
+    showFields();
+    name.focus();
+  }, {signal});
+
+  submit.addEventListener('click', async () => {
+    if (submit.disabled || review.hidden || !draft) return;
+    const confirmed = draft;
+    draft = undefined;
+    edit.disabled = submit.disabled = true;
+    result.textContent = 'Saving…';
+    result.focus();
+    if (signal.aborted) return;
+    let status;
+    try {
+      status = await save(confirmed);
+    } catch {
+      // A lost response does not tell us whether the write happened.
+    }
+    if (signal.aborted) return;
+    if (status === 201) {
+      form.reset();
+      showFields();
+      result.textContent = 'Bottle saved. You can add another bottle.';
+    } else if (status === 403) {
+      result.textContent = 'Phone access was denied. Pair again before adding a bottle.';
+    } else if (status === 409) {
+      result.textContent = 'This draft conflicts with the collection. Check the desktop before adding this bottle again.';
+    } else {
+      result.textContent = 'Save not confirmed. Check the desktop collection before adding this bottle again.';
+    }
+  }, {signal});
+
+  template.after(entry);
+  get('title').focus();
+  return () => {
+    listeners.abort();
+    draft = undefined;
+    entry.remove();
+  };
+}
