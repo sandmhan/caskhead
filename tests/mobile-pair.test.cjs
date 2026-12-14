@@ -163,6 +163,33 @@
     await freshAttempt;
   });
 
+  const code = { format: 'EAN_8', digits: '00000116' };
+  const gtin14 = '00000000000116';
+  const choice = {
+    release: '00000000000000000000000000000001', revision: '9007199254740993',
+    name: 'Sample <Rye>', brand: null, package_ml: 750,
+  };
+  const mappedDraft = {
+    draft: '00000000000040008000000000000002', confirm: true,
+    release: choice.release, revision: choice.revision, ...code,
+    package_ml: choice.package_ml, location: ' Shelf A',
+  };
+
+  function assertEntryPost(request, path, body, csrf) {
+    const { target, options } = request;
+    assert.equal(target, path);
+    assert.equal(options.method, 'POST');
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.referrer, 'http://192.168.1.10:8080/');
+    assert.equal(options.referrerPolicy, 'same-origin');
+    assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
+    assert.deepEqual(JSON.parse(options.body), body);
+    assert.equal(options.signal.aborted, false);
+  }
+
   test('the current paired page alone can send a confirmed draft with its CSRF', async () => {
     const writes = [];
     const csrf = 'ca'.repeat(32);
@@ -179,17 +206,8 @@
     assert.equal(typeof save, 'function');
     assert.equal(writes.length, 0);
     assert.equal(await save(draft), 201);
-    const { target, options } = writes[0];
-    assert.equal(target, '/bottles');
-    assert.equal(options.method, 'POST');
-    assert.equal(options.mode, 'same-origin');
-    assert.equal(options.credentials, 'same-origin');
-    assert.equal(options.redirect, 'error');
-    assert.equal(options.cache, 'no-store');
-    assert.equal(options.referrer, 'http://192.168.1.10:8080/');
-    assert.equal(options.referrerPolicy, 'same-origin');
-    assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
-    assert.deepEqual(JSON.parse(options.body), draft);
+    assertEntryPost(writes[0], '/bottles', draft, csrf);
+    const { options } = writes[0];
     const stale = save;
     page.pagehide();
     assert.equal(removed, 1);
@@ -199,71 +217,151 @@
     assert.equal(writes.length, 1);
   });
 
-  test('the paired check posts exact barcode JSON with the same protections as a save', async () => {
+  test('paired lookup preserves empty, single and multiple choices; only explicit save posts the exact mapped draft', async () => {
     const requests = [];
     const csrf = 'ca'.repeat(32);
+    const second = { ...choice, package_ml: 4294967295 };
+    const matches = [[], [choice], [choice, second]];
+    const errors = [422, 403, 409, 500];
     const replies = [
-      { status: 200, text: async () => '00000000000116' },
-      { status: 422, text: () => assert.fail('Read a rejection body') },
-      { status: 403, text: () => assert.fail('Read a denial body') },
+      ...matches.map(choices => Response.json({ gtin14, choices })),
+      ...errors.map(status => ({ status, json() { assert.fail('Read an error body'); } })),
+      { status: 201, json() { assert.fail('Read a save body'); } },
+      { status: 409, json() { assert.fail('Read a save body'); } },
     ];
-    const code = { format: 'EAN_8', digits: '00000116' };
+    const lostSave = new Error('save response lost');
     let check;
+    let saveMapped;
     const page = fixture(async (target, options) => {
       if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
       requests.push({ target, options });
+      if (!replies.length) throw lostSave;
       return replies.shift();
-    }, (_save, callback) => { check = callback; return () => {}; });
+    }, (_save, lookup, writeMapped) => {
+      check = lookup;
+      saveMapped = writeMapped;
+      return () => {};
+    });
     assert.equal(check, undefined);
+    assert.equal(saveMapped, undefined);
     await page.submit('00012345');
     assert.equal(typeof check, 'function');
-    assert.equal(requests.length, 0, 'pairing alone never submits a check');
-    for (const outcome of [{ status: 200, text: '00000000000116' }, { status: 422 }, { status: 403 }]) {
-      assert.deepEqual(structuredClone(await check(code)), outcome);
+    assert.equal(typeof saveMapped, 'function');
+    assert.equal(requests.length, 0, 'pairing alone sends no lookup or save');
+    for (const choices of matches) {
+      const before = requests.length;
+      assert.deepEqual(structuredClone(await check(code)), { status: 200, text: gtin14, choices });
+      assert.equal(requests.length, before + 1, 'lookup never saves or sends a follow-up request');
     }
-    assert.equal(requests.length, 3);
-    for (const { target, options } of requests) {
-      assert.equal(target, '/scan');
-      assert.equal(options.method, 'POST');
-      assert.equal(options.mode, 'same-origin');
-      assert.equal(options.credentials, 'same-origin');
-      assert.equal(options.redirect, 'error');
-      assert.equal(options.cache, 'no-store');
-      assert.equal(options.referrer, 'http://192.168.1.10:8080/');
-      assert.equal(options.referrerPolicy, 'same-origin');
-      assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
-      assert.deepEqual(JSON.parse(options.body), code);
-      assert.equal(options.signal.aborted, false);
+    for (const status of errors) {
+      const before = requests.length;
+      assert.deepEqual(structuredClone(await check(code)), { status });
+      assert.equal(requests.length, before + 1, 'lookup never retries');
+    }
+    for (const request of requests) assertEntryPost(request, '/scan/choices', code, csrf);
+
+    // Only transport fields go on the wire: labels and the normalized key are not selectors.
+    const draft = { ...mappedDraft, package_ml: second.package_ml };
+    const before = requests.length;
+    assert.equal(await saveMapped({ ...draft, gtin14, name: second.name, brand: second.brand }), 201);
+    assert.equal(requests.length, before + 1);
+    assertEntryPost(requests[before], '/bottles/mapped', draft, csrf);
+    assert.equal(requests[before].options.signal, requests[0].options.signal);
+    assert.equal(await saveMapped(draft), 409);
+    assert.equal(requests.length, before + 2, 'a conflict never retries');
+    assertEntryPost(requests[before + 1], '/bottles/mapped', draft, csrf);
+    await assert.rejects(saveMapped(draft), lostSave);
+    assert.equal(requests.length, before + 3, 'an uncertain save never retries');
+  });
+
+  test('malformed lookup successes and connection loss are unavailable, never an unknown code', async () => {
+    const badChoices = [
+      null,
+      { ...choice, release: 'F'.repeat(32) },
+      { ...choice, revision: 1 },
+      { ...choice, revision: '01' },
+      { ...choice, revision: '9223372036854775808' },
+      { ...choice, name: null },
+      { ...choice, brand: 0 },
+      { ...choice, package_ml: '750' },
+      { ...choice, package_ml: 1.5 },
+      { ...choice, package_ml: 0 },
+      { ...choice, package_ml: 4294967296 },
+    ];
+    const replies = [
+      () => { throw new Error('network lost'); },
+      () => new Response('{', { status: 200 }),
+      ...[
+        null, { gtin14 }, { gtin14, choices: {} },
+        { gtin14: `${gtin14}\n`, choices: [] },
+        { gtin14, choices: Array(257).fill(choice) },
+        ...badChoices.map(bad => ({ gtin14, choices: [choice, bad] })),
+      ].map(body => () => Response.json(body)),
+    ];
+    let check;
+    let requests = 0;
+    const page = fixture(async target => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => 'ca'.repeat(32) };
+      assert.equal(target, '/scan/choices');
+      return replies[requests++]();
+    }, (_save, lookup) => { check = lookup; return () => {}; });
+    await page.submit('00012345');
+    for (let i = 0; i < replies.length; i++) {
+      assert.deepEqual(structuredClone(await check(code)), { status: 502 }, `reply ${i}`);
+      assert.equal(requests, i + 1);
     }
   });
 
-  test('pagehide aborts an in-flight check and a stale callback cannot use a later PIN', async () => {
+  test('pagehide aborts lookup and mapped save and old callbacks cannot use replacement credentials', async () => {
     let check;
-    let finish;
-    let scan;
+    let saveMapped;
+    let finishLookup;
+    let finishSave;
+    const requests = [];
     let token = 'ca'.repeat(32);
-    const code = { format: 'UPC_E', digits: '00000116' };
     const page = fixture(async (target, options) => {
       if (target === '/pair/redeem') return { status: 200, text: async () => token };
-      assert.equal(target, '/scan');
-      assert.equal(scan, undefined, 'old callback sent another check');
-      scan = options;
-      return { status: 200, text: () => new Promise(resolve => { finish = resolve; }) };
-    }, (_save, callback) => { check = callback; return () => {}; });
+      requests.push({ target, options });
+      if (target === '/scan/choices') {
+        return { status: 200, json: () => new Promise(resolve => { finishLookup = resolve; }) };
+      }
+      assert.equal(target, '/bottles/mapped');
+      return new Promise(resolve => { finishSave = resolve; });
+    }, (_save, lookup, writeMapped) => {
+      check = lookup;
+      saveMapped = writeMapped;
+      return () => {};
+    });
     await page.submit('00012345');
-    const stale = check;
-    assert.equal(typeof stale, 'function');
-    const pending = stale(code);
+    const staleCheck = check;
+    const staleSave = saveMapped;
+    assert.equal(typeof staleCheck, 'function');
+    assert.equal(typeof staleSave, 'function');
+    const lookup = staleCheck(code);
+    const write = staleSave(mappedDraft);
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(typeof finish, 'function');
+    assert.equal(typeof finishLookup, 'function');
+    assert.equal(typeof finishSave, 'function');
+    assert.equal(requests.length, 2);
     page.pagehide();
-    assert.equal(scan.signal.aborted, true);
+    assert.ok(requests.every(({ options }) => options.signal.aborted));
     token = 'cb'.repeat(32);
     await page.submit('00012346');
-    assert.notEqual(check, stale);
-    finish('00000100000016');
-    assert.deepEqual(structuredClone(await pending), { status: 403 });
-    assert.deepEqual(structuredClone(await stale(code)), { status: 403 });
+    assert.notEqual(check, staleCheck);
+    assert.notEqual(saveMapped, staleSave);
+    finishLookup({ gtin14, choices: [choice] });
+    finishSave({ status: 201 });
+    assert.deepEqual(structuredClone(await lookup), { status: 403 });
+    assert.equal(await write, 403);
+    assert.deepEqual(structuredClone(await staleCheck(code)), { status: 403 });
+    assert.equal(await staleSave(mappedDraft), 403);
+    assert.equal(requests.length, 2);
+
+    const current = saveMapped(mappedDraft);
+    assert.equal(requests.length, 3);
+    assertEntryPost(requests[2], '/bottles/mapped', mappedDraft, token);
+    finishSave({ status: 201 });
+    assert.equal(await current, 201);
   });
 
   test('denial, malformed success, and network loss allow a manual retry only', async () => {

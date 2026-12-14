@@ -46,7 +46,7 @@ pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) ->
 /// Opt into the `/mobile` entry form and the entry API in addition to
 /// [`phone_router`] pairing. A paired phone may create a new release with one
 /// sealed bottle (`POST /bottles`) or confirm a sealed bottle for an exact,
-/// reviewed barcode choice (`POST /bottles/mapped`, API only). Neither route
+/// reviewed barcode choice (`POST /bottles/mapped`). Neither route
 /// lets the phone edit or list the catalog. Share the session lock with the
 /// loopback owner controls. No listener is opened.
 ///
