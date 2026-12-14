@@ -107,6 +107,8 @@ pub(super) async fn apply(State(state): State<Shared>, headers: HeaderMap, body:
     let owner = authenticate(&mut access, &headers, now)?;
     let form: Form = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
     owner.filters = form.query(&owner.csrf)?;
+    // Even a reset invalidates export controls in other tabs.
+    owner.filter_version += 1;
     owner.last = now;
     Ok(Redirect::to("/owner/collection").into_response())
 }

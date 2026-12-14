@@ -9,7 +9,7 @@
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
 - Archive and restore individual bottles in the native collection without changing other purchases of the same release.
 - Review and correct a bottle’s capacity, remaining volume and status in the native collection. A stale edit cannot overwrite a newer change.
-- Export all matching bottles from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
+- Download all matching bottles from the native collection or export from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
@@ -29,6 +29,9 @@
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
+
+### Changed
+- Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
