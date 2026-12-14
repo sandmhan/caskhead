@@ -1,16 +1,16 @@
 //! Entry-side pairing. The owner endpoints belong on a separate listener.
 use super::{
     lan_address::LanAddress,
-    phone_response::{pairing_response, refusal},
+    phone_response::{pairing_response, protect, refusal},
 };
 use crate::application::phone_credentials::PhoneSessions;
 use axum::{
     Router,
     body::to_bytes,
     extract::{ConnectInfo, Request, State},
-    http::{StatusCode, header},
-    response::Response,
-    routing::post,
+    http::{HeaderValue, StatusCode, header},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
 };
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;
@@ -21,7 +21,8 @@ struct Phone {
     sessions: Arc<Mutex<PhoneSessions>>,
 }
 
-/// Build only `POST /pair/redeem` for direct HTTP. Does not bind a socket.
+/// Build the public `/mobile` PIN page, its script and `POST /pair/redeem`
+/// for direct HTTP. No inventory routes. Does not bind a socket.
 /// Use the configured address for Host and Origin, and [`super::serve`] for
 /// transport peer identity. Never mount owner routes on this router. Share
 /// one session lock with authenticated owner challenge and revocation actions.
@@ -34,8 +35,42 @@ struct Phone {
 /// ```
 pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) -> Router {
     Router::new()
+        .route("/mobile", get(asset))
+        .route("/mobile-pair.js", get(asset))
         .route("/pair/redeem", post(redeem))
         .with_state(Phone { address, sessions })
+}
+
+async fn asset(State(phone): State<Phone>, request: Request) -> Response {
+    let uri = request.uri();
+    if uri.authority().is_some() || uri.query().is_some() {
+        return refusal(StatusCode::BAD_REQUEST);
+    }
+    let hosts = request.headers().get_all(header::HOST);
+    if !phone
+        .address
+        .matches_host(hosts.iter().map(HeaderValue::as_bytes))
+    {
+        return refusal(StatusCode::FORBIDDEN);
+    }
+    match uri.path() {
+        "/mobile" => {
+            let mut page = protect(Html(include_str!("mobile-pair.html")).into_response());
+            // Only this public page needs a local script and same-origin fetch.
+            page.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
+                "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+            ));
+            page
+        }
+        "/mobile-pair.js" => protect(
+            (
+                [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                include_str!("mobile-pair.js"),
+            )
+                .into_response(),
+        ),
+        _ => refusal(StatusCode::NOT_FOUND),
+    }
 }
 
 async fn redeem(State(phone): State<Phone>, request: Request) -> Response {

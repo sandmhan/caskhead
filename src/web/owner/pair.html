@@ -1,0 +1,22 @@
+<section aria-labelledby="owner-pair-title">
+  <h2 id="owner-pair-title">Phone pairing</h2>
+  <p id="owner-pair-warning">Use phone pairing only on <strong>trusted private Wi-Fi</strong>. HTTP is plaintext: someone on the network could read the PIN or intercept and change traffic. Pairing does not encrypt the connection. Never use it on public Wi-Fi or expose it to the internet.</p>
+  <p>Generating a PIN cancels the previous PIN. Pairing a new phone disconnects the previous one. Signing out does not revoke phone access. To disconnect a phone or cancel a PIN, revoke access before signing out or stop Caskhead.</p>
+  <fieldset id="owner-pair-controls" disabled>
+    <legend>Phone access controls</legend>
+    <label class="archive">
+      <input id="owner-pair-confirm" type="checkbox" autocomplete="off" aria-describedby="owner-pair-warning">
+      I’m on trusted private Wi-Fi and accept the plaintext risk
+    </label>
+    <button id="owner-pair-button" type="button" disabled>Generate a one-time PIN</button>
+    <label class="archive">
+      <input id="owner-revoke-confirm" type="checkbox" autocomplete="off">
+      Cancel any unused PIN and disconnect the paired phone
+    </label>
+    <button id="owner-revoke-button" type="button" disabled>Revoke phone access</button>
+  </fieldset>
+  <noscript><p>JavaScript is required to manage phone pairing.</p></noscript>
+  <p id="owner-pair-status" role="status" tabindex="-1"></p>
+  <p id="owner-pair-pin" hidden>Pairing PIN: <strong id="owner-pair-value"></strong></p>
+</section>
+<script defer src="/owner/pair.js"></script>

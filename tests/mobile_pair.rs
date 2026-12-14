@@ -1,0 +1,74 @@
+//! Public pairing assets are served only for the configured phone Host.
+use caskhead::web::{self, lan_address::LanAddress};
+use std::net::SocketAddr;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
+
+async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    let (head, body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(
+        head.starts_with(&format!("HTTP/1.1 {status} ")),
+        "expected {status}"
+    );
+    assert!(!head.contains("set-cookie:"));
+    assert!(!head.contains("access-control-allow-origin:"));
+    for required in [
+        "cache-control: no-store",
+        "referrer-policy: no-referrer",
+        "x-content-type-options: nosniff",
+        "default-src 'none'",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+    ] {
+        assert!(head.contains(required), "missing {required}");
+    }
+    if status == 200 {
+        if path == "/mobile" {
+            assert!(head.contains("content-type: text/html"));
+            assert!(head.contains("script-src 'self'"));
+            assert!(head.contains("connect-src 'self'"));
+            assert!(!head.contains("unsafe-inline"));
+        } else {
+            assert!(head.contains("content-type: text/javascript"));
+        }
+    } else {
+        assert!(body.is_empty());
+    }
+    body.to_owned()
+}
+
+#[tokio::test]
+async fn pairing_assets_are_host_bound_and_public_without_granting_access() {
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let host = address.host();
+    let router = web::phone_router(address.clone(), Default::default());
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    for path in ["/mobile", "/mobile-pair.js"] {
+        get(addr, path, "untrusted.invalid", 403).await;
+        get(addr, path, &format!("{host}\r\nHost: {host}"), 403).await;
+        get(addr, &format!("{path}?pin=x"), host, 400).await;
+        get(addr, &format!("http://{host}{path}"), host, 400).await;
+    }
+    let page = get(addr, "/mobile", host, 200).await;
+    assert!(page.contains("src=\"/mobile-pair.js\""));
+    assert!(page.contains("<template id=\"pairing-template\">"));
+    assert!(!page.contains("/owner"));
+    let script = get(addr, "/mobile-pair.js", host, 200).await;
+    assert!(script.contains("/pair/redeem"));
+    assert!(!script.contains("node:test"));
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+}

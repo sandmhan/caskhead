@@ -38,7 +38,7 @@ pub(super) fn refusal(status: StatusCode) -> Response {
     protect(status.into_response())
 }
 
-fn protect(mut response: Response) -> Response {
+pub(super) fn protect(mut response: Response) -> Response {
     let headers = response.headers_mut();
     for (name, value) in [
         (header::CACHE_CONTROL, "no-store"),
