@@ -1849,8 +1849,9 @@ async fn owner_barcode_save_is_confirmed_revision_checked_and_persistent() {
         ("digits", "012000003456".into(), 422),
         ("digits", "123".into(), 422),
         ("package_ml", 0.into(), 422),
-        ("package_ml", (-1).into(), 400),
-        ("package_ml", 4_294_967_296u64.into(), 400),
+        ("package_ml", (-1).into(), 422),
+        ("package_ml", 750.5.into(), 422),
+        ("package_ml", 4_294_967_296u64.into(), 422),
         ("extra", true.into(), 400),
     ] {
         let mut bad = valid.clone();
