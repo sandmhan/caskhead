@@ -1,7 +1,7 @@
 use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
-    cli::{Cli, Command},
+    cli::{Cli, Command, ExportFormat, export_collection_csv},
     config, storage, web,
 };
 use clap::Parser;
@@ -41,6 +41,15 @@ async fn main() -> ExitCode {
     if let Command::Backup { output } = cli.command {
         return backup(&dir, &output).await;
     }
+    if let Command::Export {
+        format: ExportFormat::Csv,
+        output,
+        tag,
+        include_archived,
+    } = cli.command
+    {
+        return export_collection_csv(&dir, &output, tag, include_archived).await;
+    }
     let pool = match storage::open(&dir).await {
         Ok(pool) => pool,
         Err(error) => {
@@ -61,8 +70,8 @@ async fn main() -> ExitCode {
 }
 
 fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'static str> {
-    // Skip global option values, which could themselves be named backup or
-    // restore. If malformed leading arguments hide the command, fail closed.
+    // Skip global option values, which could themselves be command names.
+    // If malformed leading arguments hide the command, fail closed.
     let mut arg = args.next()?;
     let general = Some("invalid arguments; use --help");
     loop {
@@ -78,6 +87,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     }
     match arg.as_encoded_bytes() {
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
+        b"export" => Some("invalid export arguments; use export --help"),
         b"restore" => Some("invalid restore arguments; use restore FILE --preview"),
         b"serve" => None,
         #[cfg(feature = "container")]
@@ -167,8 +177,8 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             }
             (web::bind(port).await?, owner, lan)
         }
-        Command::Backup { .. } | Command::Restore { .. } => {
-            unreachable!("backup and restore do not use the serving opener")
+        Command::Backup { .. } | Command::Export { .. } | Command::Restore { .. } => {
+            unreachable!("file commands do not use the serving opener")
         }
         #[cfg(feature = "container")]
         Command::ContainerServe => {

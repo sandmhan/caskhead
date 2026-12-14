@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Export spreadsheet-safe CSV to a new private file with `caskhead export --format csv --output FILE`. Optionally filter by a current tag or include archived bottles.
 - Create an unencrypted ZIP with `caskhead backup --output FILE` without upgrading the collection or overwriting an existing backup.
 - Verify a backup ZIP with `caskhead restore FILE --preview` without replacing the live collection.
 - Add library checks for single-use phone PINs, rate limits and matching Host, Origin and CSRF values on entry writes. Reject duplicate or malformed phone credentials in request headers. Revoking phone access also cancels any pending PIN. The library’s separate phone router serves a PIN entry page and exchanges a PIN for a session cookie and a separate CSRF token. On the opt-in loopback router, the signed-in owner can generate a PIN or revoke access from the account page. On the optional entry router, a paired phone can review, edit and explicitly save a new release and sealed bottle together. Native `serve --owner --lan IP:PORT --accept-plaintext` enables phone entry on trusted private Wi-Fi only. HTTP is unencrypted. The desktop stays on loopback and phone access is off by default.
@@ -44,6 +45,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Reject CSV and ZIP destinations reached through a second mount of the collection directory, including folders below that mount.
 - Keep desktop bottle, purchase, contents and shared release errors linked until corrected. Changing the currency or bottle capacity updates related warnings without moving focus or opening the review.
 - Keep phone PIN format and bottle-entry errors linked to their fields until corrected. Correcting a field does not pair the phone or save a bottle.
 - Refuse hard-linked SQLite database files and sidecars on Unix so opening a collection cannot rewrite another file through a shared-memory link.

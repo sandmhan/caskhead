@@ -141,6 +141,22 @@ async fn database_size(dir: &Path) -> Result<Option<u64>, Error> {
     Ok(size)
 }
 
+/// Check a canonical destination parent before staging a retained file. The
+/// owner must keep both directory trees stable until publication. A bind mount
+/// of the live directory has a different canonical path but the same identity.
+pub(crate) fn check_output_parent(parent: &Path, live: &Path) -> io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+
+    let live = std::fs::metadata(live)?;
+    for ancestor in parent.ancestors() {
+        let dir = std::fs::metadata(ancestor)?;
+        if (dir.dev(), dir.ino()) == (live.dev(), live.ino()) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+    }
+    Ok(())
+}
+
 async fn regular_file_size(path: &Path) -> Result<Option<u64>, Error> {
     match fs::symlink_metadata(path).await {
         Ok(meta) if meta.is_file() => {
@@ -411,6 +427,25 @@ async fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_checks_directory_identity_not_just_path_prefixes() {
+        let root = tempfile::tempdir().unwrap();
+        let root_path = root.path().canonicalize().unwrap();
+        let live = root_path.join("live");
+        let nested = live.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        // A second name for the same directory, without requiring mount access.
+        let alias = root_path.join("alias");
+        std::os::unix::fs::symlink(&live, &alias).unwrap();
+        for parent in [&live, &nested] {
+            assert_eq!(
+                check_output_parent(parent, &alias).unwrap_err().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
+        check_output_parent(&root_path, &alias).unwrap();
+    }
 
     #[tokio::test]
     async fn foreign_key_check_rejects_orphans_in_matching_schema() {
