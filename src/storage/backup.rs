@@ -51,6 +51,12 @@ struct Entry {
 /// ```
 pub async fn backup_zip(pool: &SqlitePool, destination: &Path) -> Result<(), Error> {
     let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
+    // Path::file_name strips trailing separators and `/.`. Rebuilding the
+    // path below must not turn a directory request into a new regular file.
+    let raw = destination.as_os_str().as_encoded_bytes();
+    if raw.ends_with(b"/") || raw.ends_with(b"/.") {
+        return Err(invalid().into());
+    }
     let name = destination.file_name().ok_or_else(invalid)?;
     let parent = destination.parent().ok_or_else(invalid)?;
     let parent = if parent.as_os_str().is_empty() {

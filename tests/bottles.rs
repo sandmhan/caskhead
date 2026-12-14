@@ -141,6 +141,51 @@ async fn private_photos_follow_revisions_across_restart() {
 }
 
 #[tokio::test]
+async fn backup_zip_rejects_directory_syntax_without_creating_a_file() {
+    let (_live, pool) = setup().await;
+    let destination = tempfile::tempdir().unwrap();
+    for directory in ["missing/", "another/."] {
+        let result = storage::backup_zip(&pool, &destination.path().join(directory)).await;
+        assert!(
+            matches!(result, Err(storage::Error::Filesystem(e)) if e.kind() == std::io::ErrorKind::InvalidInput)
+        );
+    }
+    assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn backup_zip_reopens_a_completely_empty_collection() {
+    use caskhead::{application::collection, domain::CollectionQuery};
+    let live = tempfile::tempdir().unwrap();
+    let pool = storage::open(live.path()).await.unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("empty.zip");
+    storage::backup_zip(&pool, &path).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(zip.len(), 2);
+    let manifest: serde_json::Value =
+        serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
+    assert_eq!(manifest["files"].as_array().unwrap().len(), 1);
+    assert_eq!(manifest["files"][0]["path"], "caskhead.sqlite3");
+    let scratch = tempfile::tempdir().unwrap();
+    let mut db = std::fs::File::create(scratch.path().join("caskhead.sqlite3")).unwrap();
+    let size = std::io::copy(&mut zip.by_name("caskhead.sqlite3").unwrap(), &mut db).unwrap();
+    assert!(size > 0);
+    assert_eq!(manifest["files"][0]["size"], size);
+    drop(db);
+    let copy = storage::open(scratch.path()).await.unwrap();
+    let page = collection(&copy, &CollectionQuery::default())
+        .await
+        .unwrap();
+    assert!(page.items.is_empty());
+    copy.close().await;
+}
+
+#[tokio::test]
 async fn backup_zip_contains_only_hashed_snapshot_files() {
     use caskhead::application::{bottle_photo, set_bottle_photo};
     use sha2::{Digest, Sha256};
@@ -226,7 +271,10 @@ async fn backup_zip_contains_only_hashed_snapshot_files() {
 
 #[tokio::test]
 async fn scratch_restore_validates_history_without_the_original() {
-    use caskhead::application::{bottle_photo, set_bottle_photo};
+    use caskhead::{
+        application::{CsvMode, bottle_photo, export_csv, set_bottle_photo},
+        domain::CollectionQuery,
+    };
     use std::{fs, os::unix::fs::PermissionsExt};
     let (live, pool) = setup().await;
     let parent = tempfile::tempdir().unwrap();
@@ -239,6 +287,23 @@ async fn scratch_restore_validates_history_without_the_original() {
             .await
             .unwrap();
     }
+    let second = duplicate_bottle(&pool, FIRST, 4, SECOND, purchase(7200))
+        .await
+        .unwrap();
+    let query = CollectionQuery {
+        tag: Some("gift".into()),
+        ..Default::default()
+    };
+    let mut before = Vec::new();
+    export_csv(&pool, &query, CsvMode::default(), &mut before)
+        .await
+        .unwrap();
+    let mut csv = csv::Reader::from_reader(before.as_slice());
+    let mut rows = csv.records();
+    let row = rows.next().unwrap().unwrap();
+    assert_eq!(&row[0], "3216a803-f80e-46b1-8b70-f45356a22101");
+    assert_eq!(&row[15], "3400");
+    assert!(rows.next().is_none());
     storage::backup_zip(&pool, &archive).await.unwrap();
     pool.close().await;
     live.close().unwrap();
@@ -257,6 +322,12 @@ async fn scratch_restore_validates_history_without_the_original() {
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
     }
     let restored = storage::open(copy.path()).await.unwrap();
+    let mut after = Vec::new();
+    export_csv(&restored, &query, CsvMode::default(), &mut after)
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+    assert_eq!(bottle(&restored, SECOND).await.unwrap(), second);
     assert_eq!(
         bottle(&restored, FIRST).await.unwrap().acquisition,
         purchase(3400)
