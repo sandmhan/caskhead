@@ -26,7 +26,7 @@ This is not a retained backup. The copy excludes unreferenced files and upgrade 
 
 ## Create a backup from the command line
 
-Use an existing collection and a private local backup folder **outside** its data directory. Allow room there for both the ZIP and a temporary copy of the database and photos. Substitute your own paths and choose a new filename each time:
+Use an existing collection and a private local backup folder **outside** its data directory. Do not use a separate mount of any collection subfolder as the backup folder. Allow room there for both the ZIP and a temporary copy of the database and photos. Substitute your own paths and choose a new filename each time:
 
 ```sh
 caskhead backup --data-dir "/private/cellar" --output "/private/backups/cellar-01.zip"

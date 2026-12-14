@@ -84,11 +84,7 @@ fn destination(output: &Path, live: &Path) -> io::Result<(PathBuf, PathBuf)> {
     } else {
         parent
     })?;
-    // The read-only opener already canonicalized the database's parent.
-    // Checking the resolved destination parent catches aliases into live data.
-    if parent.starts_with(live) {
-        return Err(invalid());
-    }
+    storage::check_output_parent(&parent, live)?;
     let target = parent.join(name);
     match fs::symlink_metadata(&target) {
         // Reject even a dangling symlink. Publication checks again atomically.

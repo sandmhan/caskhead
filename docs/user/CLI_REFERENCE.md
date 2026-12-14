@@ -40,7 +40,7 @@ Use `--tag TAG` to match one current tag exactly (ASCII case-insensitive, ignori
 
 The command uses the same data directory precedence as `serve`, but requires an existing, valid database with the current schema. It reads committed data and never initializes or upgrades the collection. SQLite may still use `-wal` and `-shm` coordination files; leave them alone.
 
-Choose a new filename in an existing private, writable folder outside the data directory. The complete CSV is staged there before publication (64 MiB maximum, including the header); existing files and symlinks are not overwritten. The CSV is **unencrypted** and can contain private costs, locations and release notes. Keep it private, and avoid putting sensitive tags in command arguments that may be visible in shell history or process listings.
+Choose a new filename in an existing private, writable folder outside the data directory. Keep the folder stable. Do not use a separate mount of any collection subfolder as your destination. The complete CSV is staged there before publication (64 MiB maximum, including the header); existing files and symlinks are not overwritten. The CSV is **unencrypted** and can contain private costs, locations and release notes. Keep it private, and avoid putting sensitive tags in command arguments that may be visible in shell history or process listings.
 
 The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) protects formula-like text by prefixing it with an apostrophe. There is no raw mode in this command. CSV does not preserve photos, custom fields or history and is not a backup.
 

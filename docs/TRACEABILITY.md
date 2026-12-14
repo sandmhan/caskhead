@@ -131,6 +131,10 @@ F14, F17 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8), [#17
 
 In a separate Linux loopback check with a private temporary filesystem, ran the CLI while `serve` was active and a writer held an uncommitted release-name change. Export saw the committed name, protected a formula-like brand, preserved a multiline note and returned 27 active purchases, 28 with archives, 26 with one current tag and just the header for an absent tag. Reusing the filename and exporting through a directory symlink into live data both failed. The first CSV, database and WAL bytes were unchanged.
 
+Repeated with `backup --output` during the uncommitted change. After stopping the server and moving the source aside, `restore FILE --preview` verified the ZIP. Copied just `caskhead.sqlite3` from this newly created synthetic ZIP into an empty private folder. The four command-line CSV files exported from that copy were byte-identical to the originals. This checks the database payload, not live replacement.
+
+F14, F16, N07 (partial) — With the data directory opened through a Linux bind mount, CSV previously succeeded inside the original directory. After the fix, `cargo test --locked --offline --lib output_checks_directory_identity` passed. Ran `bash tests/output-alias-smoke.sh "$PWD/target/debug/caskhead"` after a native build. In a private mount and network namespace, [both commands](../tests/output-alias-smoke.sh) succeeded outside the collection and refused output in the collection and a child directory, with either the source or destination reached through the bind mount.
+
 ## Filtered CSV
 
 F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://github.com/sandmhan/caskhead/pull/34), `7b5e1f2b46c2b25b3b5eb1d4335187a3bf0addb8`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49227322224) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test collection csv` exercises filtered export, raw and spreadsheet-safe modes and consistent results during a concurrent archive. This covers the library, not desktop interaction or import.

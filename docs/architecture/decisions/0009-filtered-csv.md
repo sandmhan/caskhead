@@ -18,7 +18,7 @@ A single transfer slot per router covers staging and the open response stream. W
 
 The [local command](../../user/CLI_REFERENCE.md#export-bottles-as-csv) relies on OS access to the collection. It opens the current database read-only, uses the shared collection query with the optional current tag and archive flag, and always chooses spreadsheet-safe mode. It starts no server and does not write CSV bytes to stdout.
 
-Stage up to 64 MiB in a private temporary file beside the destination in an existing, trusted folder. Reject destination parents that resolve into live data. Sync the complete file, publish without replacing an existing entry, then sync the parent directory. A directory sync error may leave a complete file; unsuccessful staging does not publish partial output. Diagnostics omit paths and collection text.
+Stage up to 64 MiB in a private temporary file beside the destination in an existing, trusted folder. As for ZIP backups, resolve the destination folder and check each ancestor against the live directory by device and inode before staging. This detects a second mount of the live directory even when the paths differ. The owner must keep the paths stable and not separately mount a subtree of the collection as an output folder; its visible ancestors need not include the live directory. Sync the complete file, publish without replacing an existing entry, then sync the parent directory. A directory sync error may leave a complete file; unsuccessful staging does not publish partial output. Diagnostics omit paths and collection text.
 
 ## Representation
 
