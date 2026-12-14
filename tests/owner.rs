@@ -540,6 +540,30 @@ async fn backup_download_requires_confirmation_and_restores_private_history() {
             303,
         )
         .await;
+    let other_metadata = BottleMetadata::new(
+        vec!["travel".into()],
+        vec![
+            ("Count".into(), FieldValue::Integer(7)),
+            ("Note".into(), FieldValue::Text("別の購入".into())),
+            ("Signed".into(), FieldValue::Flag(true)),
+        ],
+    )
+    .unwrap();
+    let other_edit = serde_json::json!({
+        "csrf": csrf, "confirm": true, "bottle": "aa".repeat(16), "revision": "1",
+        "tags": ["Travel"],
+        "fields": [["Count", "integer", "7"], ["Note", "text", "別の購入"],
+                   ["Signed", "flag", "true"]]
+    });
+    server
+        .request(
+            "POST /owner/metadata",
+            &headers,
+            "application/json",
+            other_edit.to_string(),
+            303,
+        )
+        .await;
     let mut png = Vec::new();
     let mut writer = png::Encoder::new(&mut png, 2, 1).write_header().unwrap();
     writer.write_image_data(&[1, 2]).unwrap();
@@ -621,6 +645,10 @@ async fn backup_download_requires_confirmation_and_restores_private_history() {
     assert_eq!(
         bottle_metadata(&restored, other, 1).await.unwrap(),
         BottleMetadata::default()
+    );
+    assert_eq!(
+        bottle_metadata(&restored, other, 2).await.unwrap(),
+        other_metadata
     );
     assert_eq!(
         bottle_photo(&restored, id, 3).await.unwrap().unwrap(),

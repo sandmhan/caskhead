@@ -103,6 +103,20 @@ impl LanAddress {
     ) -> bool {
         use super::phone_headers::{phone_csrf, phone_token};
         use crate::application::phone_credentials::PhoneAccess;
+
+        self.matches_mutation(headers)
+            && phone_token(headers).is_some_and(|token| {
+                let csrf = phone_csrf(headers);
+                sessions.authorize(
+                    &token,
+                    PhoneAccess::Write {
+                        csrf: csrf.as_ref().map(|v| v.as_slice()),
+                    },
+                )
+            })
+    }
+
+    pub(super) fn matches_mutation(&self, headers: &axum::http::HeaderMap) -> bool {
         use axum::http::{HeaderValue, header};
 
         self.matches_host(
@@ -115,15 +129,7 @@ impl LanAddress {
                 .get_all(header::ORIGIN)
                 .iter()
                 .map(HeaderValue::as_bytes),
-        ) && phone_token(headers).is_some_and(|token| {
-            let csrf = phone_csrf(headers);
-            sessions.authorize(
-                &token,
-                PhoneAccess::Write {
-                    csrf: csrf.as_ref().map(|v| v.as_slice()),
-                },
-            )
-        })
+        )
     }
 
     fn matches_authority(&self, value: &[u8]) -> bool {
