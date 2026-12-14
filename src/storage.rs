@@ -50,26 +50,32 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
     builder.recursive(true).create(dir).await?;
     let dir = fs::canonicalize(dir).await?;
     let file = dir.join("caskhead.sqlite3");
-    let mut create = fs::OpenOptions::new();
-    #[cfg(unix)]
-    create.mode(0o600);
-    let existing = match create.write(true).create_new(true).open(&file).await {
-        Ok(_) => false,
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            if !fs::symlink_metadata(&file).await?.is_file() {
-                return Err(Error::Invalid);
-            }
-            true
+    // SQLite can discard orphaned recovery data even on the first open.
+    // Inspect the set before creating a missing file or calling SQLite.
+    let size = regular_file_size(&file).await?;
+    for name in [
+        "caskhead.sqlite3-wal",
+        "caskhead.sqlite3-journal",
+        "caskhead.sqlite3-shm",
+    ] {
+        let sidecar = regular_file_size(&dir.join(name)).await?;
+        if size.unwrap_or(0) == 0 && sidecar.unwrap_or(0) > 0 {
+            return Err(Error::Invalid);
         }
-        Err(e) => return Err(e.into()),
-    };
+    }
+    if size.is_none() {
+        let mut create = fs::OpenOptions::new();
+        #[cfg(unix)]
+        create.mode(0o600);
+        create.write(true).create_new(true).open(&file).await?;
+    }
     let options = SqliteConnectOptions::new()
         .filename(file)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
     // Even an unused read-write connection can checkpoint a WAL on close.
     // Read a consistent snapshot first; recheck under the writer lock below.
-    if existing {
+    if size.is_some() {
         preflight(&dir, &options).await?;
     }
     let mut db = SqliteConnection::connect_with(&options).await?;
@@ -81,6 +87,15 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
         .max_connections(4)
         .connect_with(options.journal_mode(SqliteJournalMode::Wal))
         .await?)
+}
+
+async fn regular_file_size(path: &Path) -> Result<Option<u64>, Error> {
+    match fs::symlink_metadata(path).await {
+        Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+        Ok(_) => Err(Error::Invalid),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 
 async fn probe(options: &SqliteConnectOptions) -> Result<(), Error> {

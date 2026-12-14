@@ -381,6 +381,34 @@ async fn rejects_newer_schema_without_checkpointing_wal() {
 }
 
 #[tokio::test]
+async fn refuses_orphaned_sidecars_without_touching_files() {
+    for suffix in ["-wal", "-journal", "-shm"] {
+        for empty_file in [false, true] {
+            let dir = tempdir().unwrap();
+            let db = dir.path().join("caskhead.sqlite3");
+            if empty_file {
+                std::fs::File::create(&db).unwrap();
+            }
+            let sidecar = dir.path().join(format!("caskhead.sqlite3{suffix}"));
+            let original = b"synthetic recovery data";
+            std::fs::write(&sidecar, original).unwrap();
+            assert!(
+                matches!(
+                    storage::open(dir.path()).await,
+                    Err(storage::Error::Invalid)
+                ),
+                "{suffix} empty={empty_file}"
+            );
+            assert_eq!(std::fs::read(sidecar).unwrap(), original);
+            assert_eq!(db.exists(), empty_file);
+            if empty_file {
+                assert_eq!(db.metadata().unwrap().len(), 0);
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn rejects_newer_and_unrelated_databases_without_modification() {
     for sql in [
         "PRAGMA application_id=0x4341534b; PRAGMA user_version=99",
