@@ -99,8 +99,9 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         ""
     };
     let can_edit = results.items.iter().any(|item| !item.bottle.archived);
-    let contents_script = if can_edit {
-        r#"<script type="module" src="/owner/contents.js"></script>"#
+    let edit_scripts = if can_edit {
+        r#"<script type="module" src="/owner/contents.js"></script>
+<script type="module" src="/owner/acquisition.js"></script>"#
     } else {
         ""
     };
@@ -116,7 +117,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
-<script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{contents_script}
+<script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
@@ -165,6 +166,10 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                     r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} release-{index} details-{index}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
                     item.bottle.revision, status.to_ascii_lowercase(), contents.capacity_ml(), contents.remaining_ml()
                 ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="purchase-{index}" aria-labelledby="purchase-{index} release-{index} details-{index}" data-purchase="{bottle:032x}" data-revision="{}">Edit purchase</button>"#,
+                    item.bottle.revision
+                ));
             }
             html.push_str(&format!(
                 r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
@@ -185,6 +190,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         html.push_str(include_str!("archive.html"));
         if can_edit {
             html.push_str(include_str!("contents.html"));
+            html.push_str(&super::acquisition::form());
         }
         if can_add {
             html.push_str(
