@@ -29,7 +29,7 @@ async fn main() -> ExitCode {
         }
     };
 
-    let result = serve(cli.command).await;
+    let result = serve(cli.command, &dir).await;
     pool.close().await;
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -40,15 +40,18 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve(command: Command) -> io::Result<()> {
-    let listener = match command {
-        Command::Serve { port } => web::bind(port).await?,
+async fn serve(command: Command, dir: &std::path::Path) -> io::Result<()> {
+    let (listener, owner) = match command {
+        Command::Serve { port, owner } => (web::bind(port).await?, owner),
         #[cfg(feature = "container")]
         Command::ContainerServe => {
             eprintln!(
                 "Container bridge: publish only on host 127.0.0.1:8080; never use host networking"
             );
-            tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 8080)).await?
+            (
+                tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 8080)).await?,
+                false,
+            )
         }
     };
     let address = listener.local_addr()?;
@@ -63,8 +66,19 @@ async fn serve(command: Command) -> io::Result<()> {
         #[cfg(not(unix))]
         let _ = signal::ctrl_c().await;
     };
-    eprintln!("Listening on http://127.0.0.1:{}/healthz", address.port());
-    axum::serve(listener, web::router(address.port()))
+    let port = address.port();
+    let router = if owner {
+        web::owner_router(port, dir)?
+    } else {
+        web::router(port)
+    };
+    eprintln!("Listening on http://127.0.0.1:{port}/healthz");
+    if owner {
+        eprintln!(
+            "Sign in at http://127.0.0.1:{port}/owner/login with the newest owner-{port}-*.txt in your private data directory (5 minutes)."
+        );
+    }
+    axum::serve(listener, router)
         .with_graceful_shutdown(shutdown)
         .await
 }

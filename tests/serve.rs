@@ -81,6 +81,39 @@ fn bridge_command_requires_container_build() {
     assert_eq!(output.status.code(), Some(expected));
 }
 
+#[tokio::test]
+async fn health_accepts_implicit_port_only_for_http_default() {
+    // Exercise the configured authority without binding a privileged port.
+    for port in [80, 8080] {
+        let listener = caskhead::web::bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, caskhead::web::router(port))
+                .await
+                .unwrap();
+        });
+        for name in ["127.0.0.1", "localhost"] {
+            let status = if port == 80 { 200 } else { 400 };
+            assert!(
+                request(addr, "GET", name)
+                    .await
+                    .starts_with(&format!("HTTP/1.1 {status} "))
+            );
+            assert!(
+                request(addr, "GET", &format!("{name}:{port}"))
+                    .await
+                    .starts_with("HTTP/1.1 200 ")
+            );
+            assert!(
+                request(addr, "GET", &format!("{name}:81"))
+                    .await
+                    .starts_with("HTTP/1.1 400 ")
+            );
+        }
+        server.abort();
+    }
+}
+
 #[test]
 fn lan_is_not_available() {
     let status = Command::new(env!("CARGO_BIN_EXE_caskhead"))

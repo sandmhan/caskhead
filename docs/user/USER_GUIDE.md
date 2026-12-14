@@ -4,6 +4,14 @@ Scanning is not available in the server yet. The [offline decoder trial](../arch
 
 Add a release and bottle from Collection; reuse release for duplicates. Use scan from paired phone to identify existing catalog entry; unknown barcode requires manual confirmation. Edit remaining volume/status and record tastings. Wishlist converts to owned bottle. Flights select opened bottles and reveal after scoring. Infinity ledger tracks estimated blend under perfect mixing. Sets track slots. Filter collection and export CSV or print; full backup includes photos. Settings controls units, currency, theme and LAN access. No online metadata or automatic prices. See installation and backup guide.
 
+## Desktop sign-in (native only)
+
+This preview lets you sign in and out, not view your collection yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+
+1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
+2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
+3. Choose **Sign out** before leaving the computer. Your session also ends on server restart, after 30 idle minutes or after eight hours. Restart with `--owner` for a fresh code after signing out or if sign-in expires. Old codes cannot be reused, even if a file remains after a crash.
+
 ## Finding bottles (library only)
 
 Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
