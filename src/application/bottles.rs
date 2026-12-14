@@ -72,9 +72,14 @@ async fn insert(
     release_id: ReleaseId,
     contents: BottleContents,
     acquisition: Acquisition,
+    expected_release: Option<i64>,
 ) -> Result<Bottle, InventoryError> {
     acquisition.validate().map_err(InventoryError::Invalid)?;
-    if super::load(db, release_id).await?.archived {
+    let release = super::load(db, release_id).await?;
+    if expected_release.is_some_and(|expected| expected != release.revision) {
+        return Err(InventoryError::Conflict);
+    }
+    if release.archived {
         return Err(InventoryError::Archived);
     }
     let new = Bottle {
@@ -114,7 +119,7 @@ pub async fn create_release_with_bottle(
 ) -> Result<Bottle, InventoryError> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     super::save(&mut tx, release_id, details, None).await?;
-    let new = insert(&mut tx, id, release_id, contents, acquisition).await?;
+    let new = insert(&mut tx, id, release_id, contents, acquisition, None).await?;
     tx.commit().await?;
     Ok(new)
 }
@@ -138,7 +143,42 @@ pub async fn create_bottle(
     acquisition: Acquisition,
 ) -> Result<Bottle, InventoryError> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    let new = insert(&mut tx, id, release_id, contents, acquisition).await?;
+    let new = insert(&mut tx, id, release_id, contents, acquisition, None).await?;
+    tx.commit().await?;
+    Ok(new)
+}
+
+/// Add a new purchase to the exact release reviewed by the owner. Use the
+/// version from the collection snapshot, not a fresh lookup at save time.
+/// Checking it under the same writer reservation as the insert prevents a
+/// concurrent catalog change from silently changing the selection.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, id: caskhead::domain::BottleId, item: &caskhead::domain::CollectionItem) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::{application::create_bottle_at_revision, domain::*};
+/// let full = BottleContents::new(700, 700, BottleStatus::Sealed)?;
+/// create_bottle_at_revision(pool, id, item.bottle.release_id, item.release_revision,
+///                           full, Acquisition::default()).await?;
+/// # Ok(()) }
+/// ```
+pub async fn create_bottle_at_revision(
+    pool: &SqlitePool,
+    id: BottleId,
+    release_id: ReleaseId,
+    revision: i64,
+    contents: BottleContents,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let new = insert(
+        &mut tx,
+        id,
+        release_id,
+        contents,
+        acquisition,
+        Some(revision),
+    )
+    .await?;
     tx.commit().await?;
     Ok(new)
 }
@@ -232,7 +272,15 @@ pub async fn duplicate_bottle(
     }
     let capacity = original.contents.capacity_ml();
     let contents = BottleContents::new(capacity, capacity, BottleStatus::Sealed)?;
-    let new = insert(&mut tx, new_id, original.release_id, contents, acquisition).await?;
+    let new = insert(
+        &mut tx,
+        new_id,
+        original.release_id,
+        contents,
+        acquisition,
+        None,
+    )
+    .await?;
     tx.commit().await?;
     Ok(new)
 }
