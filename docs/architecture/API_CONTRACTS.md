@@ -13,7 +13,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
 | POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). Success sets HttpOnly cookie, 303 `/owner`. |
-| GET /owner | Current owner session only. Collection link and sign-out form with private CSRF value. |
+| GET /owner | Current owner session only. Collection link and sign-out form with private CSRF value. Unauthenticated account and collection GETs return 401 with static sign-in instructions, never the form. |
 | GET /owner/collection, /owner/collection/:page | Native owner session only, otherwise 401. HTML, 25 bottles per page using current session filters (default: unarchived by release name, then bottle ID). Page defaults to 1; use a positive decimal u32 without leading zeroes, e.g. `/owner/collection/2`. Invalid numbers return 400. Public static styles at `/owner/collection.css`. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |

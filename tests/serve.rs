@@ -91,6 +91,29 @@ async fn reject_excess_headers_before_routing_and_still_serve_health() {
     server.abort();
 }
 
+#[tokio::test]
+async fn listener_closes_after_one_request_even_with_a_pipeline() {
+    let listener = caskhead::web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(caskhead::web::serve(
+        listener,
+        caskhead::web::router(addr.port()),
+        std::future::pending(),
+    ));
+    let mut socket = TcpStream::connect(addr).await.unwrap();
+    let get = format!("GET /healthz HTTP/1.1\r\nHost: {addr}\r\nConnection: keep-alive\r\n\r\n");
+    socket.write_all(get.repeat(2).as_bytes()).await.unwrap();
+    let mut response = String::new();
+    timeout(Duration::from_secs(5), socket.read_to_string(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(headers.starts_with("HTTP/1.1 200 "));
+    assert_eq!(body, "ok\n");
+    server.abort();
+}
+
 #[test]
 fn invalid_data_directory_fails_before_startup() {
     let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
@@ -120,9 +143,13 @@ async fn health_accepts_implicit_port_only_for_http_default() {
         let listener = caskhead::web::bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
-            axum::serve(listener, caskhead::web::router(port))
-                .await
-                .unwrap();
+            caskhead::web::serve(
+                listener,
+                caskhead::web::router(port),
+                std::future::pending(),
+            )
+            .await
+            .unwrap();
         });
         for name in ["127.0.0.1", "localhost"] {
             let status = if port == 80 { 200 } else { 400 };

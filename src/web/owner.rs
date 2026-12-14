@@ -131,6 +131,7 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
 }
 
 async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
+    let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let content_type = if req.uri().path() == filters::PATH {
         "application/json"
@@ -155,6 +156,14 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
             .await
             .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
     };
+    // A history reload after logout is a full page navigation, not a form submission.
+    if is_get && response.status() == StatusCode::UNAUTHORIZED {
+        response = (
+            StatusCode::UNAUTHORIZED,
+            Html(include_str!("signed-out.html")),
+        )
+            .into_response();
+    }
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(

@@ -11,7 +11,7 @@ This preview lets you sign in and browse existing bottles. Adding and editing bo
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
 3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles.
-4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. Restart with `--owner` for a fresh code after signing out or if sign-in expires. Old codes cannot be reused, even if a file remains after a crash.
+4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
 
 ## Finding bottles
 
