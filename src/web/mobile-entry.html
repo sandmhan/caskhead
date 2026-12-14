@@ -1,11 +1,11 @@
 <template id="mobile-entry">
   <section id="phone-entry" class="session" aria-labelledby="phone-entry-title">
     <h2 id="phone-entry-title" tabindex="-1">Add a sealed bottle</h2>
-    <p>This creates a new release, even if the name already exists. Check your desktop collection first.</p>
+    <p>Choose an existing release from barcode matches, or enter a new release manually. Manual entry creates a new release even if the name already exists; check your desktop collection first. Review before saving.</p>
     <p id="phone-entry-result" role="status" tabindex="-1"></p>
     <fieldset id="phone-entry-barcode">
       <legend>Check a barcode (optional)</legend>
-      <p id="phone-entry-barcode-hint">Choose the format shown on the label and include any leading zeros. The barcode is only checked, not saved or looked up. You can enter the bottle without it.</p>
+      <p id="phone-entry-barcode-hint">Choose the format shown on the label and include any leading zeros. Check the code against the local catalog; checking does not save a bottle. You can always enter a new release manually without a barcode.</p>
       <p id="phone-entry-barcode-error" role="alert"><a id="phone-entry-barcode-error-link"></a></p>
       <p><label for="phone-entry-barcode-format">Barcode format</label>
         <select id="phone-entry-barcode-format" aria-describedby="phone-entry-barcode-hint">
@@ -19,10 +19,14 @@
         <input id="phone-entry-barcode-digits" type="text" inputmode="numeric" autocomplete="off" aria-describedby="phone-entry-barcode-hint"></p>
       <button id="phone-entry-barcode-check" type="button">Check barcode</button>
       <p id="phone-entry-barcode-result" role="status"></p>
+      <div id="phone-entry-matches" hidden>
+        <label for="phone-entry-choice">Existing release and package size, or manual entry</label>
+        <select id="phone-entry-choice"></select>
+      </div>
     </fieldset>
     <form id="phone-entry-form" method="post" autocomplete="off" novalidate>
       <fieldset id="phone-entry-fields">
-        <legend>New release and sealed bottle</legend>
+        <legend id="phone-entry-legend">New release and sealed bottle</legend>
         <p id="phone-entry-error" role="alert"><a id="phone-entry-error-link"></a></p>
         <p><label for="phone-entry-name">Release name (required)</label>
           <input id="phone-entry-name" name="name" type="text" required></p>
@@ -37,6 +41,7 @@
     </form>
     <section id="phone-entry-review" hidden aria-labelledby="phone-entry-review-title">
       <h3 id="phone-entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h3>
+      <p id="phone-entry-reviewed-code" hidden></p>
       <dl>
         <dt>Release name</dt><dd id="phone-entry-name-value"></dd>
         <dt>Brand</dt><dd id="phone-entry-brand-value"></dd>
