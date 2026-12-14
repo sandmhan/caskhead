@@ -70,13 +70,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
     // Even an unused read-write connection can checkpoint a WAL on close.
     // Read a consistent snapshot first; recheck under the writer lock below.
     if existing {
-        let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
-        let result = {
-            let mut tx = reader.begin().await?;
-            inspect(&mut tx, MIGRATIONS).await
-        };
-        reader.close().await?;
-        result?;
+        preflight(&dir, &options).await?;
     }
     let mut db = SqliteConnection::connect_with(&options).await?;
     let result = migrate(&mut db, &dir, &options, MIGRATIONS).await;
@@ -87,6 +81,51 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
         .max_connections(4)
         .connect_with(options.journal_mode(SqliteJournalMode::Wal))
         .await?)
+}
+
+async fn probe(options: &SqliteConnectOptions) -> Result<(), Error> {
+    let mut db = SqliteConnection::connect_with(options).await?;
+    let result = {
+        let mut tx = db.begin().await?;
+        inspect(&mut tx, MIGRATIONS).await
+    };
+    db.close().await?;
+    result?;
+    Ok(())
+}
+
+async fn preflight(dir: &Path, options: &SqliteConnectOptions) -> Result<(), Error> {
+    // SQLITE_READONLY_ROLLBACK: the committed header may exist only in a
+    // hot rollback journal. Don't give SQLite write access to the original
+    // until it has recovered a supported schema in a disposable directory.
+    match probe(&options.clone().read_only(true)).await {
+        Err(Error::Database(sqlx::Error::Database(e))) if e.code().as_deref() == Some("776") => (),
+        result => return result,
+    }
+    let wal = dir.join("caskhead.sqlite3-wal");
+    if fs::try_exists(&wal).await? {
+        return Err(Error::Invalid);
+    }
+    let staging = private_directory(dir, "recovery-")?;
+    for name in ["caskhead.sqlite3", "caskhead.sqlite3-journal"] {
+        let source = dir.join(name);
+        if !fs::symlink_metadata(&source).await?.is_file() {
+            return Err(Error::Invalid);
+        }
+        fs::copy(source, staging.path().join(name)).await?;
+    }
+    // The probe is never installed. Only SQLite recovers the original under
+    // its own locks, and migrate() checks the resulting database again.
+    probe(
+        &options
+            .clone()
+            .filename(staging.path().join("caskhead.sqlite3")),
+    )
+    .await?;
+    if fs::try_exists(wal).await? {
+        return Err(Error::Invalid);
+    }
+    Ok(())
 }
 
 async fn migrate(
@@ -186,19 +225,23 @@ async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<()
     Ok(())
 }
 
-async fn snapshot(
-    dir: &Path,
-    options: &SqliteConnectOptions,
-    applied: &[&'static str],
-) -> Result<(), Error> {
+fn private_directory(dir: &Path, prefix: &str) -> io::Result<tempfile::TempDir> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix("pre-upgrade-");
+    builder.prefix(prefix);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(std::fs::Permissions::from_mode(0o700));
     }
-    let staging = builder.tempdir_in(dir)?;
+    builder.tempdir_in(dir)
+}
+
+async fn snapshot(
+    dir: &Path,
+    options: &SqliteConnectOptions,
+    applied: &[&'static str],
+) -> Result<(), Error> {
+    let staging = private_directory(dir, "pre-upgrade-")?;
     let path = staging.path().join("partial.sqlite3");
     let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
     sqlx::query("VACUUM INTO ?")

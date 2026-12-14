@@ -284,6 +284,69 @@ async fn rejects_incompatible_v2_before_serving() {
     reject_incompatible(include_str!("../migrations/002_origin.sql")).await;
 }
 
+// Capture an interrupted upgrade at a real cache spill. The only writer is
+// paused with an uncommitted transaction; no clean shutdown in the fixture.
+async fn interrupted_upgrade(newer: bool) -> tempfile::TempDir {
+    let source = tempdir().unwrap();
+    let mut db = old_database(source.path()).await;
+    if newer {
+        sqlx::query("PRAGMA user_version=99")
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(
+        "PRAGMA journal_mode=DELETE; PRAGMA cache_size=3; PRAGMA cache_spill=ON;
+                   BEGIN IMMEDIATE; UPDATE distillery SET revision=999;",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/002_origin.sql"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE spill(data BLOB); INSERT INTO spill VALUES(zeroblob(262144));")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let crash = tempdir().unwrap();
+    for name in ["caskhead.sqlite3", "caskhead.sqlite3-journal"] {
+        std::fs::copy(source.path().join(name), crash.path().join(name)).unwrap();
+    }
+    db.close().await.unwrap();
+    crash
+}
+
+#[tokio::test]
+async fn recovers_interrupted_upgrade_before_migrating() {
+    let dir = interrupted_upgrade(false).await;
+    let pool = storage::open(dir.path()).await.unwrap();
+    let row: (String, i64, Option<String>) =
+        sqlx::query_as("SELECT name, revision, region FROM distillery")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("Fixture".into(), 6, None));
+    assert!(!dir.path().join("caskhead.sqlite3-journal").exists());
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn leaves_newer_hot_journal_untouched() {
+    let dir = interrupted_upgrade(true).await;
+    let db = dir.path().join("caskhead.sqlite3");
+    let journal = dir.path().join("caskhead.sqlite3-journal");
+    let before = std::fs::read(&db).unwrap();
+    let undo = std::fs::read(&journal).unwrap();
+    assert!(matches!(
+        storage::open(dir.path()).await,
+        Err(storage::Error::Newer(99))
+    ));
+    assert!(std::fs::read(db).unwrap() == before);
+    assert!(std::fs::read(journal).unwrap() == undo);
+}
+
 #[tokio::test]
 async fn rejects_newer_schema_without_checkpointing_wal() {
     let source = tempdir().unwrap();
