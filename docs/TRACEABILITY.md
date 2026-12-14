@@ -80,6 +80,8 @@ In isolated Linux WebKitGTK at 320 CSS px, filter two purchases to one card. Bot
 
 ## Desktop shared release
 
+Shared release edits: [PR #52](https://github.com/sandmhan/caskhead/pull/52), `afe8dfc08e8fa24b952b08b5d13e3791b6940eaf` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49303900945)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner shared_release` covers authentication, Origin, CSRF, logout during a paused read, selected revision beyond JS safe integers, maximum escaped text, invalid and missing fields, archival, competing additions, retained distillery, replay and unchanged bottle history. `cargo test --locked --test catalog` covers the underlying release operations.
 
 In isolated Linux WebKitGTK at 320 CSS px, **Edit shared release** included name, brand, volume and location in its computed label. One filtered card led to two affected purchases. A stale load blocked editing. Adding an archived third purchase after review caused a conflict. Reopening showed three purchases both before editing and beside Save. A linked error rejected 100.01% ABV. Review and re-edit made no write. Saving 45.20% preserved CRLF notes and both original purchases. A simulated lost response after setting 0% issued one POST and directed the owner to check the result. Filters persisted; Back after sign-out showed no private collection. Not screen-reader or platform qualification.
