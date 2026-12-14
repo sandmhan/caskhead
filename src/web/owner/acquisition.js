@@ -1,0 +1,134 @@
+const csrf = document.querySelector('[name=csrf]').value;
+for (const button of document.querySelectorAll('button[data-purchase]')) {
+  button.addEventListener('click', () => purchase(button));
+}
+
+function describe(list, details) {
+  list.replaceChildren();
+  const price = details.cost_minor && `${details.cost_minor} ${details.currency} (minor units)`;
+  for (const [name, value] of [['Purchase date', details.purchase_date], ['Price', price], ['Location', details.location]]) {
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = name;
+    description.textContent = value || 'Unknown';
+    list.append(term, description);
+  }
+}
+
+async function purchase(button) {
+  const {purchase: bottle, revision} = button.dataset;
+  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const main = document.querySelector('main');
+  main.className = 'session';
+  main.replaceChildren(document.querySelector('#purchase-editor').content);
+  document.title = 'Edit purchase · Caskhead';
+  const get = id => main.querySelector('#' + id);
+  get('selected').textContent = details.join(' · ');
+  main.querySelector('h1').focus();
+  const form = main.querySelector('form');
+  const fields = form.querySelector('fieldset');
+  const date = get('purchased'), amount = get('amount'), currency = get('currency'), shelf = get('shelf');
+  const review = get('review'), save = get('save'), edit = get('edit');
+  const result = get('result'), error = get('purchase-error');
+  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
+  const options = {mode: 'same-origin', cache: 'no-store'};
+  let original;
+  try {
+    const response = await fetch(form.action, {...options, redirect: 'error', headers: {
+      'X-Caskhead-Csrf': csrf, 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision,
+    }});
+    if (response.status !== 200) {
+      if (response.status === 401) result.textContent = expired;
+      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      else throw new Error();
+      return;
+    }
+    original = await response.json();
+    if (![original.purchase_date, original.cost_minor, original.currency, original.location].every(v => typeof v === 'string')) throw new Error();
+    date.value = original.purchase_date;
+    amount.value = original.cost_minor;
+    currency.value = original.currency;
+    shelf.value = original.location;
+    if (currency.value !== original.currency) throw new Error();
+  } catch {
+    result.textContent = 'Cannot load this purchase. Return to the collection to try again.';
+    return;
+  }
+  // Textareas normalize line endings. Preserve the stored bytes on unrelated edits.
+  const initialShelf = shelf.value;
+  let draft;
+  function invalid(input, message) {
+    const link = document.createElement('a');
+    link.href = '#' + input.id;
+    link.textContent = message;
+    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    error.replaceChildren(link);
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', error.id);
+    input.focus();
+  }
+  function clearError() {
+    const field = fields.querySelector('[aria-invalid]');
+    field?.removeAttribute('aria-invalid');
+    field?.removeAttribute('aria-describedby');
+    amount.setAttribute('aria-describedby', 'price-help');
+    error.replaceChildren();
+  }
+  form.addEventListener('input', event => {
+    if (event.target.hasAttribute('aria-invalid')) clearError();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    clearError();
+    const day = date.value;
+    if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000') ||
+        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day)) {
+      return invalid(date, 'Enter a real date as YYYY-MM-DD or leave it blank.');
+    }
+    const price = amount.value;
+    if (price && (!/^(0|[1-9][0-9]{0,18})$/.test(price) || BigInt(price) > 9223372036854775807n)) {
+      return invalid(amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.');
+    }
+    if (price && !currency.value) return invalid(currency, 'Choose a currency for this price.');
+    if (!price && currency.value) return invalid(amount, 'Enter a price or choose Unknown for currency.');
+    const location = shelf.value === initialShelf ? original.location : shelf.value;
+    if (location && (!location.trim() || location.includes('\0') || new TextEncoder().encode(location).length > 512)) {
+      return invalid(shelf, 'Enter a location up to 512 UTF-8 bytes, not just spaces, or leave it blank.');
+    }
+    draft = {purchase_date: day, cost_minor: price, currency: currency.value, location};
+    describe(get('before'), original);
+    describe(get('after'), draft);
+    fields.disabled = fields.hidden = true;
+    review.hidden = false;
+    review.querySelector('h2').focus();
+  });
+  edit.addEventListener('click', () => {
+    review.hidden = true;
+    fields.disabled = fields.hidden = false;
+    date.focus();
+  });
+  save.addEventListener('click', async () => {
+    if (save.disabled || review.hidden) return;
+    edit.disabled = save.disabled = true;
+    result.textContent = 'Saving…';
+    const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.';
+    try {
+      const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
+        referrer: location.origin + '/', referrerPolicy: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...draft, csrf, bottle, revision, confirm: true}),
+      });
+      if (response.type === 'opaqueredirect') result.textContent = 'Purchase saved. Return to the collection and clear filters if needed.';
+      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      else if (response.status === 401) result.textContent = expired;
+      else result.textContent = uncertain;
+    } catch {
+      result.textContent = uncertain;
+    }
+    result.focus();
+  });
+  result.textContent = '';
+  fields.disabled = fields.hidden = false;
+}

@@ -739,6 +739,138 @@ async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
 }
 
 #[tokio::test]
+async fn acquisition_is_private_lossless_and_revision_checked() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/acquisition";
+    const POST: &str = "POST /owner/acquisition";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,purchase_date,cost_minor,currency,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened','First',9007199254740993,'2024-02-29',9223372036854775807,'USD',NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed','Other',1,NULL,NULL,NULL,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("9223372036854775807") && !page.contains("2024-02-29"));
+    assert!(page.contains("Edit purchase</button>"));
+    assert!(page.contains(r#"aria-labelledby="purchase-0 release-0 details-0""#));
+    assert!(page.contains(
+        r#"data-purchase="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/acquisition.js") && page.contains("<option>JPY</option>"));
+    let script = server.send("GET /owner/acquisition.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "wrong"), 403),
+        (format!("{read}X-Caskhead-Revision: 1\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"a".repeat(32)), 404),
+        (read.replace(&id, &"f".repeat(32)).replace(rev, "1"), 409),
+    ] {
+        let reply = server.send(GET, &headers, "", code).await;
+        assert!(!reply.contains("2024-02-29"));
+    }
+    let details = |reply: &str| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let loaded = server.send(GET, &read, "", 200).await;
+    assert_eq!(
+        details(&loaded),
+        json!({"purchase_date":"2024-02-29","cost_minor":"9223372036854775807","currency":"USD","location":"First"})
+    );
+    let headers = format!("{}{cookie}", server.origin());
+    let edit = json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":rev,
+        "purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf"});
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(4097), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", "incorrect".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "1".into(), 409),
+        ("purchase_date", "2023-02-29".into(), 422),
+        ("cost_minor", 0.into(), 400),
+        ("cost_minor", "".into(), 422),
+        ("cost_minor", "-1".into(), 422),
+        ("cost_minor", "01".into(), 422),
+        ("cost_minor", "9223372036854775808".into(), 422),
+        ("currency", "".into(), 422),
+        ("currency", "ZZZ".into(), 422),
+        ("location", "é".repeat(257).into(), 422),
+        ("notes", "bad".into(), 400),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let mut incomplete = edit.clone();
+    incomplete.as_object_mut().unwrap().remove("location");
+    server
+        .request(POST, &headers, JSON, incomplete.to_string(), 400)
+        .await;
+    let mut other = edit.clone();
+    other["bottle"] = "f".repeat(32).into();
+    other["revision"] = "1".into();
+    server
+        .request(POST, &headers, JSON, other.to_string(), 409)
+        .await;
+    server.request(POST, &headers, JSON, &body, 303).await;
+    server.request(POST, &headers, JSON, &body, 409).await;
+    server.send(GET, &read, "", 409).await;
+    let next = "9007199254740994";
+    let saved = server.send(GET, &read.replace(rev, next), "", 200).await;
+    assert_eq!(
+        details(&saved),
+        json!({"purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf"})
+    );
+    let blanks = json!({"purchase_date":"","cost_minor":"","currency":"","location":""});
+    let mut clear = blanks.clone();
+    for field in ["csrf", "confirm", "bottle"] {
+        clear[field] = edit[field].clone();
+    }
+    clear["revision"] = next.into();
+    server
+        .request(POST, &headers, JSON, clear.to_string(), 303)
+        .await;
+    let empty = server
+        .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+        .await;
+    assert_eq!(details(&empty), blanks);
+    let rows: Vec<(i64, i64, Option<String>)> =
+        sqlx::query_as("SELECT revision,remaining_ml,location FROM bottle ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (9007199254740995, 500, None),
+            (1, 600, Some("Other".into()))
+        ]
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn contents_correction_is_private_confirmed_and_revision_checked() {
     const POST: &str = "POST /owner/contents";
     const JSON: &str = "application/json";
@@ -759,6 +891,7 @@ async fn contents_correction_is_private_confirmed_and_revision_checked() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("Second") && page.contains("First"));
     assert_eq!(page.matches("Edit contents</button>").count(), 1);
+    assert_eq!(page.matches("Edit purchase</button>").count(), 1);
     assert!(page.contains(
         r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740993""#
     ));
@@ -956,6 +1089,15 @@ async fn photo_read_returns_only_verified_current_png() {
 
 #[tokio::test]
 async fn photo_read_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/photo", "").await;
+}
+
+#[tokio::test]
+async fn acquisition_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/acquisition", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+async fn logout_during_bottle_read(route: &str, extra: &str) {
     let (server, started, resume) = paused_collection().await;
     let cookie = server.login().await;
     let page = server.send("GET /owner", &cookie, "", 200).await;
@@ -964,7 +1106,8 @@ async fn photo_read_rechecks_logout_after_database_wait() {
         "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\n",
         0
     );
-    let read = server.send("GET /owner/photo", &headers, "", 401);
+    let headers = format!("{headers}{extra}");
+    let read = server.send(route, &headers, "", 401);
     let logout = async {
         timeout(Duration::from_secs(3), started.notified())
             .await
@@ -981,6 +1124,7 @@ async fn photo_read_rechecks_logout_after_database_wait() {
     };
     let (reply, ()) = tokio::join!(read, logout);
     assert!(!reply.contains("x-caskhead-revision") && !reply.contains(csrf));
+    assert!(!reply.contains("purchase_date"));
 }
 
 #[tokio::test]
