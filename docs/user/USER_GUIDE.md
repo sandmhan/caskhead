@@ -1,6 +1,6 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can [look up typed barcodes](#check-a-barcode) in your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. Camera scanning is not available yet. The [grayscale barcode reader](../architecture/BARCODE_PIPELINE.md#offline-grayscale-reader-library-only) is a library feature tested with synthetic barcodes, not phone photos.
+Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can [look up typed barcodes](#check-a-barcode) in your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. Camera scanning is not available yet. The [PNG scanner](../architecture/BARCODE_PIPELINE.md#offline-png-scan-library-only) and [grayscale reader](../architecture/BARCODE_PIPELINE.md#offline-grayscale-reader-library-only) are library features tested with synthetic barcodes, not phone photos.
 
 ## Desktop sign-in (native only)
 

@@ -238,21 +238,32 @@ fn append_luma(pixels: &mut Vec<u8>, color: png::ColorType, row: &[u8]) -> Resul
     use png::ColorType::{Grayscale, GrayscaleAlpha, Indexed, Rgb, Rgba};
     match color {
         Grayscale => pixels.extend_from_slice(row),
-        GrayscaleAlpha => pixels.extend(row.chunks_exact(2).map(|p| over_white(p[0], p[1]))),
-        Rgb => pixels.extend(row.chunks_exact(3).map(rgb_luma)),
-        Rgba => pixels.extend(row.chunks_exact(4).map(|p| over_white(rgb_luma(p), p[3]))),
+        GrayscaleAlpha => pixels.extend(
+            row.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[gray, a]| over_white(gray, a)),
+        ),
+        Rgb => pixels.extend(
+            row.as_chunks::<3>()
+                .0
+                .iter()
+                .map(|&[r, g, b]| rgb_luma(r, g, b)),
+        ),
+        Rgba => pixels.extend(
+            row.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[r, g, b, a]| over_white(rgb_luma(r, g, b), a)),
+        ),
         Indexed => return Err(PhotoError::Invalid), // Normalization expands palettes.
     }
     Ok(())
 }
 
-fn rgb_luma(pixel: &[u8]) -> u8 {
+fn rgb_luma(r: u8, g: u8, b: u8) -> u8 {
     // BT.601 luma, rounded to the nearest byte.
-    let (r, g, b) = (
-        u32::from(pixel[0]),
-        u32::from(pixel[1]),
-        u32::from(pixel[2]),
-    );
+    let (r, g, b) = (u32::from(r), u32::from(g), u32::from(b));
     ((299 * r + 587 * g + 114 * b + 500) / 1000) as u8
 }
 
