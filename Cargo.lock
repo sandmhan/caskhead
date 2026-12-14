@@ -192,6 +192,8 @@ dependencies = [
  "csv",
  "dirs",
  "getrandom",
+ "hyper",
+ "hyper-util",
  "png",
  "rustix",
  "rxing",

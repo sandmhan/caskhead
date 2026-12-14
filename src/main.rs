@@ -78,7 +78,5 @@ async fn serve(command: Command, dir: &std::path::Path) -> io::Result<()> {
             "Sign in at http://127.0.0.1:{port}/owner/login with the newest owner-{port}-*.txt in your private data directory (5 minutes)."
         );
     }
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown)
-        .await
+    web::serve(listener, router, shutdown).await
 }

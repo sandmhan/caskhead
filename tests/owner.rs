@@ -42,7 +42,9 @@ impl Server {
             .to_string();
         assert_eq!(launch.len(), 64);
         let task = tokio::spawn(async move {
-            axum::serve(listener, router).await.unwrap();
+            caskhead::web::serve(listener, router, std::future::pending())
+                .await
+                .unwrap();
         });
         Self {
             addr,

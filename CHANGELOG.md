@@ -18,3 +18,6 @@
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
+
+### Security
+- Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server.
