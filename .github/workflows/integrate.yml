@@ -67,13 +67,28 @@ jobs:
             grep -Fq "| $id |" docs/TRACEABILITY.md
             grep -Fq "| $id |" docs/PRODUCT_REQUIREMENTS.md
           done
-          if git cat-file -e origin/develop:Cargo.toml 2>/dev/null || [[ -d src ]]; then test -s Cargo.toml; fi
-      - name: Rust gates once scaffolded
-        if: hashFiles('Cargo.toml') != ''
+          test -s Cargo.toml
+          test -s Cargo.lock
+      - name: Locked Rust build and checks
         run: |
+          rustc -Vv
+          cargo -V
           cargo fmt --all -- --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+          cargo build --locked
+      - name: Check binary startup, CLI precedence and shutdown
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          CASKHEAD_DATA_DIR='' target/debug/caskhead serve --data-dir "$RUNNER_TEMP/caskhead" &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          response=$(curl --noproxy '*' --fail --silent --show-error --max-time 3 --retry 3 --retry-connrefused http://127.0.0.1:8080/healthz)
+          test "$response" = ok
+          kill -TERM "$server"
+          wait "$server"
+          trap - EXIT
   integrate:
     needs: [record, verify]
     concurrency:

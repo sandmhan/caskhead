@@ -1,5 +1,5 @@
 # Requirement traceability
-All requirements are initially planned, not implemented. Update test identifiers and PR/CI evidence as work lands.
+In progress means partial coverage, not phase sign-off. [Issue #2](https://github.com/sandmhan/caskhead/issues/2) tracks the Rust foundation and its linked PR; [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F2-rust-health) records verification.
 
 | ID | Phase(s) | Test/evidence | Status |
 |---|---|---|---|
@@ -25,6 +25,6 @@ All requirements are initially planned, not implemented. Update test identifiers
 | N02 | 00, 06 | Pending | Planned |
 | N03 | 02, 06 | Pending | Planned |
 | N04 | 06 | Pending | Planned |
-| N05 | 00, 06 | Pending | Planned |
+| N05 | 00, 06 | #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. Migrations pending. | In progress |
 | N06 | 06 | Pending | Planned |
-| N07 | 00, 06 | Pending | Planned |
+| N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. Persistence and backup pending. | In progress |

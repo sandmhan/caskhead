@@ -1,0 +1,35 @@
+//! Loopback HTTP transport.
+
+use axum::{
+    Router,
+    http::{HeaderMap, StatusCode, header},
+    response::IntoResponse,
+    routing::get,
+};
+use std::{io, net::Ipv4Addr};
+use tokio::net::TcpListener;
+
+/// Bind IPv4 loopback only. Port zero requests a free port for tests.
+pub async fn bind(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await
+}
+
+/// Routes for the given listener port.
+pub fn router(port: u16) -> Router {
+    let allowed = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    Router::new().route(
+        "/healthz",
+        get(move |headers: HeaderMap| async move {
+            let mut hosts = headers.get_all(header::HOST).iter();
+            let valid = hosts.next().is_some_and(|value| {
+                allowed
+                    .iter()
+                    .any(|host| value.as_bytes().eq_ignore_ascii_case(host.as_bytes()))
+            });
+            if !valid || hosts.next().is_some() {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+            ([(header::CACHE_CONTROL, "no-store")], "ok\n").into_response()
+        }),
+    )
+}
