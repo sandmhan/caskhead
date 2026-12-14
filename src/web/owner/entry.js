@@ -36,25 +36,31 @@ function clearError() {
   error.replaceChildren();
 }
 
-form.addEventListener('input', event => {
-  if (event.target.hasAttribute('aria-invalid')) clearError();
+function inputError(input) {
+  const {value} = input;
+  if (input.name === 'capacity_ml') {
+    if (input.validity.valid && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295) return;
+    return 'enter whole mL from 1 to 4294967295 without leading zeros.';
+  }
+  if (input.validity.valid && value.length <= 512 && !/^\p{White_Space}+$/u.test(value)
+      && new TextEncoder().encode(value).length <= 512) return;
+  return input.required ? 'enter a name up to 512 UTF-8 bytes, not just spaces.'
+    : 'enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.';
+}
+
+form.addEventListener('input', ({target}) => {
+  if (target.hasAttribute('aria-invalid') && !inputError(target)) clearError();
 });
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (fields.disabled) return;
   clearError();
   for (const input of fields.querySelectorAll('input')) {
-    const value = input.value;
-    const capacity = input.name === 'capacity_ml';
-    const valid = capacity ? /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295
-      : value.length <= 512 && !/^\p{White_Space}+$/u.test(value) && new TextEncoder().encode(value).length <= 512;
-    if (!input.validity.valid || !valid) {
+    const message = inputError(input);
+    if (message) {
       const link = document.createElement('a');
       link.href = '#' + input.id;
-      link.textContent = input.labels[0].textContent + (capacity
-        ? ': enter whole mL from 1 to 4294967295 without leading zeros.'
-        : input.required ? ': enter a name up to 512 UTF-8 bytes, not just spaces.'
-        : ': enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.');
+      link.textContent = input.labels[0].textContent + ': ' + message;
       link.addEventListener('click', e => { e.preventDefault(); input.focus(); });
       error.append(link);
       input.setAttribute('aria-invalid', 'true');
