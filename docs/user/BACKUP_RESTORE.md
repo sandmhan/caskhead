@@ -10,5 +10,11 @@ For database rollback, stop all instances and keep the entire original folder un
 
 Snapshots are retained until you remove them. They are not independent backups: keep a protected copy elsewhere and remember that photos and other files are not included. Never copy a live database file alone.
 
+## Temporary collection copy (library only)
+
+[`storage::stage_snapshot`](../../src/storage.rs) takes an open pool and a private, existing scratch directory. Allow space for the database, temporary files and **all** photo versions, including those of archived bottles. The result is a temporary folder with `caskhead.sqlite3` and `photos/`. You can open it separately with `storage::open` to check old and new revisions without the original directory. Close the scratch pool before dropping the temporary folder guard. Dropping it attempts to remove the copy; a crash can leave private data on disk.
+
+This is not a retained backup. The copy excludes unreferenced files and upgrade snapshots. Missing or damaged referenced images stop the operation; preserve the source and check your protected copies. There is no archive, restore command or automatic replacement yet.
+
 ## Full backup and restore (planned)
 Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.
