@@ -2,7 +2,8 @@
 use caskhead::{
     application::{
         BottleChange, InventoryError, ReleaseChange, bottle, bottle_metadata, bottle_revision,
-        change_bottle, change_release, create_bottle, create_release, duplicate_bottle,
+        change_bottle, change_release, create_bottle, create_release, create_release_with_bottle,
+        duplicate_bottle, release,
     },
     domain::{
         Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, ContentsError,
@@ -45,6 +46,79 @@ async fn setup() -> (tempfile::TempDir, sqlx::SqlitePool) {
     assert_eq!(saved.acquisition, purchase(3400));
     assert_eq!(saved.contents, contents);
     (dir, pool)
+}
+
+#[tokio::test]
+async fn manual_entry_saves_both_or_neither_across_restart() {
+    let (dir, pool) = setup().await;
+    let new_id = ReleaseId(0x4216a803_f80e_46b1_8b70_f45356a22104_u128.to_be_bytes());
+    let details = ReleaseDetails {
+        name: "Another sample".into(),
+        abv_bp: Some(4300),
+        ..Default::default()
+    };
+    let contents = BottleContents::new(700, 500, BottleStatus::Opened).unwrap();
+    let enter = |release_id, bottle_id, minor| {
+        create_release_with_bottle(
+            &pool,
+            release_id,
+            &details,
+            bottle_id,
+            contents,
+            purchase(minor),
+        )
+    };
+    assert!(matches!(
+        enter(new_id, SECOND, -1).await,
+        Err(InventoryError::Invalid("cost_minor"))
+    ));
+    assert!(matches!(
+        release(&pool, new_id).await,
+        Err(InventoryError::Missing)
+    ));
+    // The second INSERT fails after the new release passed validation.
+    assert!(matches!(
+        enter(new_id, FIRST, 200).await,
+        Err(InventoryError::Conflict)
+    ));
+    assert!(matches!(
+        release(&pool, new_id).await,
+        Err(InventoryError::Missing)
+    ));
+    assert!(matches!(
+        enter(PRODUCT, SECOND, 200).await,
+        Err(InventoryError::Conflict)
+    ));
+    assert!(matches!(
+        bottle(&pool, SECOND).await,
+        Err(InventoryError::Missing)
+    ));
+
+    let (a, b) = tokio::join!(enter(new_id, SECOND, 200), enter(new_id, SECOND, 200));
+    let saved = match (a, b) {
+        (Ok(saved), Err(InventoryError::Conflict)) | (Err(InventoryError::Conflict), Ok(saved)) => {
+            saved
+        }
+        _ => panic!("expected one save and one replay conflict"),
+    };
+    assert_eq!(saved.revision, 1);
+    assert_eq!(saved.release_id, new_id);
+    assert_eq!(saved.contents, contents);
+    assert_eq!(saved.acquisition, purchase(200));
+    pool.close().await;
+
+    let pool = storage::open(dir.path()).await.unwrap();
+    assert_eq!(release(&pool, new_id).await.unwrap().details, details);
+    assert_eq!(bottle(&pool, SECOND).await.unwrap(), saved);
+    assert_eq!(
+        release(&pool, PRODUCT).await.unwrap().details.name,
+        "Sample"
+    );
+    assert_eq!(
+        bottle(&pool, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    pool.close().await;
 }
 
 async fn picture(value: u8) -> caskhead::media::Photo {

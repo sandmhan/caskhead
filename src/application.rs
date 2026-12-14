@@ -2,7 +2,7 @@ mod bottles;
 mod export;
 pub use bottles::{
     BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,
-    create_bottle, duplicate_bottle, set_bottle_photo,
+    create_bottle, create_release_with_bottle, duplicate_bottle, set_bottle_photo,
 };
 pub use export::{CsvError, CsvMode, export_csv};
 

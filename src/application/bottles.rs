@@ -1,7 +1,8 @@
 use super::InventoryError;
 use crate::{
     domain::{
-        Acquisition, Bottle, BottleContents, BottleId, BottleMetadata, BottleStatus, ReleaseId,
+        Acquisition, Bottle, BottleContents, BottleId, BottleMetadata, BottleStatus,
+        ReleaseDetails, ReleaseId,
     },
     media::Photo,
     storage::{bottles, metadata, photos},
@@ -87,6 +88,34 @@ async fn insert(
     if !bottles::save(db, &new, None).await? {
         return Err(InventoryError::Conflict);
     }
+    Ok(new)
+}
+
+/// Save a new catalog entry and its first bottle in one transaction. Use
+/// [`create_bottle`] instead when the release already exists. Allocate both
+/// UUIDs once per draft: reuse of either ID returns [`InventoryError::Conflict`]
+/// rather than attaching to or overwriting an existing record.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, release: caskhead::domain::ReleaseId, bottle: caskhead::domain::BottleId) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::{application::create_release_with_bottle, domain::*};
+/// let draft = ReleaseDetails { name: "Example rye".into(), ..Default::default() };
+/// let full = BottleContents::new(700, 700, BottleStatus::Sealed)?;
+/// create_release_with_bottle(pool, release, &draft, bottle, full, Acquisition::default()).await?;
+/// # Ok(()) }
+/// ```
+pub async fn create_release_with_bottle(
+    pool: &SqlitePool,
+    release_id: ReleaseId,
+    details: &ReleaseDetails,
+    id: BottleId,
+    contents: BottleContents,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    super::save(&mut tx, release_id, details, None).await?;
+    let new = insert(&mut tx, id, release_id, contents, acquisition).await?;
+    tx.commit().await?;
     Ok(new)
 }
 
