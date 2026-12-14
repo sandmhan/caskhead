@@ -36,7 +36,9 @@ function clearError() {
   error.replaceChildren();
 }
 
-form.addEventListener('input', clearError);
+form.addEventListener('input', event => {
+  if (event.target.hasAttribute('aria-invalid')) clearError();
+});
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (fields.disabled) return;
@@ -46,12 +48,13 @@ form.addEventListener('submit', event => {
     const capacity = input.name === 'capacity_ml';
     const valid = capacity ? /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295
       : value.length <= 512 && !/^\p{White_Space}+$/u.test(value) && new TextEncoder().encode(value).length <= 512;
-    if (!valid) {
+    if (!input.validity.valid || !valid) {
       const link = document.createElement('a');
       link.href = '#' + input.id;
       link.textContent = input.labels[0].textContent + (capacity
         ? ': enter whole mL from 1 to 4294967295 without leading zeros.'
-        : ': enter up to 512 UTF-8 bytes, not just spaces.');
+        : input.required ? ': enter a name up to 512 UTF-8 bytes, not just spaces.'
+        : ': enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.');
       link.addEventListener('click', e => { e.preventDefault(); input.focus(); });
       error.append(link);
       input.setAttribute('aria-invalid', 'true');
@@ -72,6 +75,9 @@ form.addEventListener('submit', event => {
   review.hidden = false;
   review.querySelector('h2').focus();
 });
+// Check native constraints above so empty required fields get the same linked
+// summary as other errors instead of a transient browser tooltip.
+form.noValidate = true;
 
 edit.addEventListener('click', () => {
   review.hidden = true;

@@ -50,11 +50,15 @@ F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://gi
 
 ## Desktop bottle entry
 
+At 320 CSS px in the WebKit setup below, submitting an empty release name initially bypassed the linked error summary. After routing required-field validation through the same summary, submitting a blank name and then a blank capacity focused each field with `aria-invalid` and `aria-describedby`. Both links returned focus without changing the URL. Entering the name cleared its error; editing Brand did not clear the capacity error. Neither invalid draft reached review.
+
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner add_sealed` exercises cookie, Origin, CSRF, content type and size, invalid fields, confirmation, escaped collection result, replay conflict and logout. In the isolated WebKit setup below at 320 CSS px, zero capacity focused the field with a linked error. Reviewed `Sample <Rye>` as literal text, edited the location and verified the synthetic SQLite bottle count had not changed. After **Save bottle**, the status had focus and a read-only query found one sealed 700/700 mL bottle at the edited location. Filtering by that location returned that bottle. Back through `/owner/new` after logout showed neither sample data nor a CSRF input.
 
 `cargo test --locked --test owner another_bottle` exercises an existing release, authentication, invalid and mixed drafts, stale selection, replay and retirement. In the same WebKit setup at 320 CSS px, **Add another of this release** showed the escaped name and brand with an empty location. Changing the synthetic catalog revision after review prevented saving. Returning to the filtered list and selecting again allowed a separate 500 mL purchase. SQLite showed the same release ID for the two sealed bottles with distinct sizes and locations; the original location filter still showed just the first bottle.
 
 ## Desktop collection smoke
+
+Private filters and recovery: [PR #41](https://github.com/sandmhan/caskhead/pull/41), `04c5dd8818ef438e7633e1897d0a75a7f3621ad9` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49253888774)).
 
 Collection pages and recovery: [PR #40](https://github.com/sandmhan/caskhead/pull/40), `0fdd954b29eb3e8425593358ee14674246be5bd1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49249307830)).
 
