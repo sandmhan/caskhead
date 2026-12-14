@@ -194,6 +194,8 @@ On the same setup, `A & B` plus `Shelf <26>`, Opened and least remaining showed 
 
 With the synthetic bottle table temporarily renamed, applying a valid search previously showed “Cannot apply filters” with stale rows despite updating the session. The browser now navigates once on the POST redirect. WebKit showed **Collection unavailable** without stale rows. After restoring the table, **Try the first page** showed 25 rows with the new search still selected.
 
+Filter and metadata error recovery: [PR #76](https://github.com/sandmhan/caskhead/pull/76), `a5edce8148d351c53006a6488c0aa0bb93f1b81f` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49382094324)).
+
 F02, N04 (partial) — [Filter script tests](../tests/owner-filters.test.cjs): `node --test tests/owner-filters.test.cjs` checks that a linked error retains its focus target and ARIA attributes through still-invalid and unrelated edits, then clears for a valid or empty value. It also checks that **Clear filters** can discard an invalid draft and CSV waits for filters to be applied. The full script suite (`node --test tests/*.test.cjs`) passed on Node 22 and 24 using simulated controls.
 
 On an empty synthetic collection, Orca speech diagnostics during keyboard navigation in Linux WebKitGTK reported **Owner session**, **Skip to results** and **Add a sealed bottle** as links, followed by Search, Type, Location and Tag as entries, in order. This automated check did not cover error announcements, populated rows or human listening.
