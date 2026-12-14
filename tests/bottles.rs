@@ -44,6 +44,418 @@ async fn setup() -> (tempfile::TempDir, sqlx::SqlitePool) {
     (dir, pool)
 }
 
+async fn picture(value: u8) -> caskhead::media::Photo {
+    let mut input = Vec::new();
+    let mut writer = png::Encoder::new(&mut input, 2, 1).write_header().unwrap();
+    writer.write_image_data(&[0, value]).unwrap();
+    writer.finish().unwrap();
+    caskhead::media::PhotoProcessor::default()
+        .prepare(input)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn private_photos_follow_revisions_across_restart() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    let (dir, pool) = setup().await;
+    let first = picture(7).await;
+    let expected = first.png().to_vec();
+    let saved = set_bottle_photo(&pool, FIRST, 1, first).await.unwrap();
+    assert_eq!(saved.revision, 2);
+    assert!(matches!(
+        set_bottle_photo(&pool, FIRST, 1, picture(2).await).await,
+        Err(InventoryError::Conflict)
+    ));
+    duplicate_bottle(&pool, FIRST, 2, SECOND, purchase(500))
+        .await
+        .unwrap();
+    let replacement = picture(99).await;
+    let latest = replacement.png().to_vec();
+    set_bottle_photo(&pool, FIRST, 2, replacement)
+        .await
+        .unwrap();
+    change_bottle(&pool, FIRST, 3, BottleChange::Archive)
+        .await
+        .unwrap();
+    assert!(matches!(
+        set_bottle_photo(&pool, FIRST, 4, picture(3).await).await,
+        Err(InventoryError::Archived)
+    ));
+    pool.close().await;
+
+    let pool = storage::open(dir.path()).await.unwrap();
+    assert_eq!(bottle_photo(&pool, FIRST, 1).await.unwrap(), None);
+    assert_eq!(bottle_photo(&pool, SECOND, 1).await.unwrap(), None);
+    assert_eq!(
+        bottle_photo(&pool, FIRST, 2).await.unwrap(),
+        Some(expected.clone())
+    );
+    assert_eq!(bottle_photo(&pool, FIRST, 4).await.unwrap(), Some(latest));
+    assert!(matches!(
+        bottle_photo(&pool, FIRST, 5).await,
+        Err(InventoryError::Missing)
+    ));
+    let path: String = sqlx::query_scalar("SELECT relative_path FROM photo WHERE revision=2 AND width=2 AND height=1 AND mime='image/png' AND length(sha256)=32").fetch_one(&pool).await.unwrap();
+    assert!(path.starts_with("photos/") && path.ends_with(".png"));
+    let file = dir.path().join(path);
+    assert_eq!(std::fs::read(&file).unwrap(), expected);
+    assert_eq!(
+        std::fs::read_dir(file.parent().unwrap()).unwrap().count(),
+        2
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        assert_eq!(file.metadata().unwrap().permissions().mode() & 0o077, 0);
+        assert_eq!(
+            file.parent()
+                .unwrap()
+                .metadata()
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o077,
+            0
+        );
+        let copy = dir.path().join("other");
+        std::fs::rename(&file, &copy).unwrap();
+        symlink(copy, &file).unwrap();
+        assert!(matches!(
+            bottle_photo(&pool, FIRST, 2).await,
+            Err(InventoryError::PhotoStorage)
+        ));
+        std::fs::remove_file(&file).unwrap();
+    }
+    std::fs::write(&file, vec![0; expected.len()]).unwrap();
+    assert!(matches!(
+        bottle_photo(&pool, FIRST, 2).await,
+        Err(InventoryError::PhotoStorage)
+    ));
+    std::fs::remove_file(file).unwrap();
+    assert!(matches!(
+        bottle_photo(&pool, FIRST, 2).await,
+        Err(InventoryError::PhotoStorage)
+    ));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn backup_zip_contains_only_hashed_snapshot_files() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    use sha2::{Digest, Sha256};
+    use std::{fs, io::Read, os::unix::fs::PermissionsExt};
+
+    let (live, pool) = setup().await;
+    let mut photos = Vec::new();
+    for revision in 1..=2 {
+        let image = picture(revision as u8).await;
+        photos.push(image.png().to_vec());
+        set_bottle_photo(&pool, FIRST, revision, image)
+            .await
+            .unwrap();
+    }
+    fs::write(live.path().join("photos/orphan.png"), b"private").unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("collection.zip");
+    storage::backup_zip(&pool, &path).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 1);
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+    let mut zip = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(zip.len(), 4);
+    let manifest: serde_json::Value =
+        serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
+    assert_eq!(manifest["format_version"], 1);
+    assert_eq!(manifest["schema_version"], 5);
+    assert_eq!(manifest["app_version"], env!("CARGO_PKG_VERSION"));
+    let files = manifest["files"].as_array().unwrap();
+    assert_eq!(files.len(), 3);
+    let scratch = tempfile::tempdir().unwrap();
+    fs::create_dir(scratch.path().join("photos")).unwrap();
+    for entry in files {
+        let name = entry["path"].as_str().unwrap();
+        let target = if name == "caskhead.sqlite3" {
+            scratch.path().join(name)
+        } else {
+            let id = name
+                .strip_prefix("photos/")
+                .unwrap()
+                .strip_suffix(".png")
+                .unwrap();
+            assert!(
+                id.len() == 32
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            );
+            scratch.path().join("photos").join(format!("{id}.png"))
+        };
+        let mut input = zip.by_name(name).unwrap();
+        assert_eq!(input.compression(), zip::CompressionMethod::Stored);
+        let mut bytes = Vec::new();
+        input.read_to_end(&mut bytes).unwrap();
+        assert_eq!(entry["size"], bytes.len());
+        let hash = entry["sha256"].as_str().unwrap();
+        assert_eq!(hash.len(), 64);
+        for (pair, byte) in hash
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(Sha256::digest(&bytes))
+        {
+            assert_eq!(pair, format!("{byte:02x}").as_bytes());
+        }
+        fs::write(target, bytes).unwrap();
+    }
+    let copy = storage::open(scratch.path()).await.unwrap();
+    assert_eq!(
+        bottle(&copy, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    for (offset, expected) in photos.into_iter().enumerate() {
+        assert_eq!(
+            bottle_photo(&copy, FIRST, offset as i64 + 2).await.unwrap(),
+            Some(expected)
+        );
+    }
+    copy.close().await;
+}
+
+#[tokio::test]
+async fn backup_zip_never_overwrites_or_publishes_a_partial_copy() {
+    use caskhead::application::set_bottle_photo;
+    let (live, pool) = setup().await;
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("backup.zip");
+    std::fs::write(&path, b"keep").unwrap();
+    assert!(storage::backup_zip(&pool, &path).await.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep");
+    std::fs::remove_file(&path).unwrap();
+    let alias = destination.path().join("alias");
+    std::os::unix::fs::symlink(live.path(), &alias).unwrap();
+    assert!(
+        storage::backup_zip(&pool, &alias.join("backup.zip"))
+            .await
+            .is_err()
+    );
+    assert!(!live.path().join("backup.zip").exists());
+    std::fs::remove_file(alias).unwrap();
+    set_bottle_photo(&pool, FIRST, 1, picture(99).await)
+        .await
+        .unwrap();
+    std::fs::remove_dir_all(live.path().join("photos")).unwrap();
+    assert!(storage::backup_zip(&pool, &path).await.is_err());
+    assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn staged_snapshot_reopens_without_live_wal_or_photo_directory() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    let (live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    change_bottle(&pool, FIRST, 1, BottleChange::Metadata(labels()))
+        .await
+        .unwrap();
+    let mut images = Vec::new();
+    for value in [7, 8] {
+        let photo = picture(value).await;
+        images.push(photo.png().to_vec());
+        set_bottle_photo(&pool, FIRST, 1 + images.len() as i64, photo)
+            .await
+            .unwrap();
+    }
+    std::fs::write(live.path().join("photos/orphan.png"), b"not referenced").unwrap();
+    let last = picture(9).await;
+    images.push(last.png().to_vec());
+    let (stage, edit) = tokio::join!(
+        storage::stage_snapshot(&pool, parent.path()),
+        set_bottle_photo(&pool, FIRST, 4, last)
+    );
+    assert_eq!(edit.unwrap().revision, 5);
+    let stage = stage.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    assert_eq!(
+        stage.path().parent().unwrap(),
+        parent.path().canonicalize().unwrap()
+    );
+    assert_eq!(std::fs::read_dir(stage.path()).unwrap().count(), 2);
+    let scratch = storage::open(stage.path()).await.unwrap();
+    let saved = bottle(&scratch, FIRST).await.unwrap();
+    assert!(matches!(saved.revision, 4 | 5));
+    assert_eq!(saved.acquisition, purchase(3400));
+    assert_eq!(
+        bottle_metadata(&scratch, FIRST, saved.revision)
+            .await
+            .unwrap(),
+        labels()
+    );
+    let versions = (saved.revision - 2) as usize;
+    assert_eq!(
+        std::fs::read_dir(stage.path().join("photos"))
+            .unwrap()
+            .count(),
+        versions
+    );
+    for (i, expected) in images.into_iter().take(versions).enumerate() {
+        assert_eq!(
+            bottle_photo(&scratch, FIRST, i as i64 + 3).await.unwrap(),
+            Some(expected)
+        );
+    }
+    scratch.close().await;
+    drop(stage);
+    assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn staged_snapshot_handles_empty_and_multiple_photo_batches() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    use std::os::unix::fs::PermissionsExt;
+    let (_live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    let empty = storage::stage_snapshot(&pool, parent.path()).await.unwrap();
+    assert_eq!(
+        std::fs::read_dir(empty.path().join("photos"))
+            .unwrap()
+            .count(),
+        0
+    );
+    drop(empty);
+    for i in 1..=129 {
+        set_bottle_photo(&pool, FIRST, i, picture(i as u8).await)
+            .await
+            .unwrap();
+    }
+    change_bottle(&pool, FIRST, 130, BottleChange::Archive)
+        .await
+        .unwrap();
+    let stage = storage::stage_snapshot(&pool, parent.path()).await.unwrap();
+    pool.close().await;
+    let photos = stage.path().join("photos");
+    let mut paths = vec![
+        stage.path().to_owned(),
+        stage.path().join("caskhead.sqlite3"),
+        photos.clone(),
+    ];
+    paths.extend(
+        std::fs::read_dir(photos)
+            .unwrap()
+            .map(|entry| entry.unwrap().path()),
+    );
+    assert_eq!(paths.len(), 3 + 129);
+    for path in paths {
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+    }
+    let scratch = storage::open(stage.path()).await.unwrap();
+    assert!(bottle(&scratch, FIRST).await.unwrap().archived);
+    for i in 1..=129 {
+        assert_eq!(
+            bottle_photo(&scratch, FIRST, i + 1).await.unwrap().unwrap(),
+            picture(i as u8).await.png()
+        );
+    }
+    scratch.close().await;
+}
+
+#[tokio::test]
+async fn staged_snapshot_refuses_damaged_history_and_cleans_up() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    let (live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    set_bottle_photo(&pool, FIRST, 1, picture(7).await)
+        .await
+        .unwrap();
+    let replacement = picture(8).await;
+    let expected = replacement.png().to_vec();
+    set_bottle_photo(&pool, FIRST, 2, replacement)
+        .await
+        .unwrap();
+    let name: String = sqlx::query_scalar("SELECT relative_path FROM photo WHERE revision=2")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let old = live.path().join(name);
+    std::fs::write(&old, &expected).unwrap();
+    assert!(storage::stage_snapshot(&pool, parent.path()).await.is_err());
+    std::fs::remove_file(old).unwrap();
+    assert!(storage::stage_snapshot(&pool, parent.path()).await.is_err());
+    assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+    assert_eq!(bottle_photo(&pool, FIRST, 3).await.unwrap(), Some(expected));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn competing_photos_publish_only_the_winning_file() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    let (dir, pool) = setup().await;
+    let left = picture(1).await;
+    let right = picture(2).await;
+    let expected = [left.png().to_vec(), right.png().to_vec()];
+    let results = tokio::join!(
+        set_bottle_photo(&pool, FIRST, 1, left),
+        set_bottle_photo(&pool, FIRST, 1, right)
+    );
+    let winner = match results {
+        (Ok(_), Err(InventoryError::Conflict)) => 0,
+        (Err(InventoryError::Conflict), Ok(_)) => 1,
+        _ => panic!("expected exactly one conflict"),
+    };
+    assert_eq!(
+        bottle_photo(&pool, FIRST, 2).await.unwrap().unwrap(),
+        expected[winner]
+    );
+    assert_eq!(
+        std::fs::read_dir(dir.path().join("photos"))
+            .unwrap()
+            .count(),
+        1
+    );
+    pool.close().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn photo_failure_leaves_no_history_or_files() {
+    use caskhead::application::set_bottle_photo;
+    let (dir, pool) = setup().await;
+    let outside = tempfile::tempdir().unwrap();
+    let photos = dir.path().join("photos");
+    std::os::unix::fs::symlink(outside.path(), &photos).unwrap();
+    assert!(matches!(
+        set_bottle_photo(&pool, FIRST, 1, picture(1).await).await,
+        Err(InventoryError::PhotoStorage)
+    ));
+    assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+    std::fs::remove_file(&photos).unwrap();
+    sqlx::raw_sql(
+        "CREATE TRIGGER fail BEFORE INSERT ON photo BEGIN SELECT RAISE(ABORT, 'fixture'); END;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(matches!(
+        set_bottle_photo(&pool, FIRST, 1, picture(2).await).await,
+        Err(InventoryError::Storage(_))
+    ));
+    assert!(!photos.exists() || std::fs::read_dir(photos).unwrap().count() == 0);
+    assert_eq!(bottle(&pool, FIRST).await.unwrap().revision, 1);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT (SELECT count(*) FROM photo)+(SELECT count(*) FROM bottle_history)"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
+    pool.close().await;
+}
+
 #[tokio::test]
 async fn duplicate_is_a_new_sealed_bottle_not_a_copy_of_history() {
     let (dir, pool) = setup().await;
