@@ -195,6 +195,17 @@ test('only Check with an explicit format sends unchanged digit strings, includin
   assert.equal(state.focused, code.digits);
   assert.equal(requests.length, 0);
 
+  code.format.focus();
+  code.choose('EAN_13');
+  assertLinkedError(code, code.digits);
+  assert.match(code.link.textContent, /13 digits/);
+  assert.equal(state.focused, code.format);
+  code.type('00000116');
+  assertLinkedError(code, code.digits);
+  code.choose('UPC_E');
+  assertNoBarcodeError(code);
+  assert.equal(requests.length, 0);
+
   for (const [format, digits, gtin14] of cases) {
     const before = requests.length;
     code.choose(format);

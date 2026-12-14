@@ -182,10 +182,11 @@ function bindBarcodeCheck(get, check, signal) {
   const lengths = new Map([['UPC_A', 12], ['UPC_E', 8], ['EAN_8', 8], ['EAN_13', 13]]);
   let pending;
   let invalidField;
-  let rejectedByServer = false;
 
-  function validDigits() {
-    return digits.value.length === lengths.get(format.value) && !/[^0-9]/.test(digits.value);
+  function digitError() {
+    const length = lengths.get(format.value);
+    if (digits.value.length === length && !/[^0-9]/.test(digits.value)) return '';
+    return `Enter exactly ${length} digits (0 to 9).`;
   }
 
   function clearError() {
@@ -193,7 +194,6 @@ function bindBarcodeCheck(get, check, signal) {
     invalidField.removeAttribute('aria-invalid');
     invalidField.setAttribute('aria-describedby', hint);
     invalidField = undefined;
-    rejectedByServer = false;
     link.removeAttribute('href');
     link.textContent = '';
   }
@@ -211,10 +211,17 @@ function bindBarcodeCheck(get, check, signal) {
     result.textContent = '';
   }
 
-  function edited(event) {
+  function edited() {
     clearResult();
-    if (rejectedByServer || (invalidField === format && lengths.has(format.value))
-        || (invalidField === digits && (event.target === format || validDigits()))) clearError();
+    if (invalidField === format && !lengths.has(format.value)) return;
+    if (invalidField === digits && lengths.has(format.value)) {
+      const message = digitError();
+      if (message) {
+        if (link.textContent !== message) link.textContent = message;
+        return;
+      }
+    }
+    clearError();
   }
 
   format.addEventListener('change', edited, {signal});
@@ -233,8 +240,9 @@ function bindBarcodeCheck(get, check, signal) {
       format.focus();
       return;
     }
-    if (!validDigits()) {
-      showError(digits, `Enter exactly ${lengths.get(format.value)} digits (0 to 9).`);
+    const message = digitError();
+    if (message) {
+      showError(digits, message);
       digits.focus();
       return;
     }
@@ -257,7 +265,6 @@ function bindBarcodeCheck(get, check, signal) {
       result.textContent = `GTIN-14: ${text}`;
     } else if (status === 422) {
       showError(digits, 'Invalid barcode. Check the format and digits.');
-      rejectedByServer = true;
     } else if (status === 403) {
       result.textContent = 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.';
     } else {
