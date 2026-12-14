@@ -7,8 +7,10 @@ mod entry;
 mod export;
 mod filters;
 mod metadata;
+mod pair;
 mod photo;
 mod release;
+use crate::application::phone_credentials::PhoneSessions;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
@@ -89,6 +91,35 @@ type Reply = Result<Response, StatusCode>;
 /// # }
 /// ```
 pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
+    build_owner(port, pool, None)
+}
+
+/// Like [`owner_router`], with authenticated POSTs to issue a PIN or revoke
+/// phone access. Only serve on native loopback. Share the session lock with
+/// the separate [`super::phone_router`]; never expose this router on the LAN.
+///
+/// ```no_run
+/// # fn example(pool: &sqlx::SqlitePool) -> std::io::Result<()> {
+/// use caskhead::web::{lan_address::LanAddress, owner_router_with_pairing, phone_router};
+/// let address = LanAddress::parse("192.168.1.10", 8081).unwrap();
+/// let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
+/// let owner = owner_router_with_pairing(8080, pool, sessions.clone())?;
+/// let phone = phone_router(address, sessions);
+/// # Ok(()) }
+/// ```
+pub fn owner_router_with_pairing(
+    port: u16,
+    pool: &sqlx::SqlitePool,
+    sessions: Arc<tokio::sync::Mutex<PhoneSessions>>,
+) -> io::Result<Router> {
+    build_owner(port, pool, Some(sessions))
+}
+
+fn build_owner(
+    port: u16,
+    pool: &sqlx::SqlitePool,
+    sessions: Option<Arc<tokio::sync::Mutex<PhoneSessions>>>,
+) -> io::Result<Router> {
     let options = pool.connect_options();
     let dir = options
         .get_filename()
@@ -191,7 +222,19 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route(
             filters::PATH,
             post(filters::apply).layer(DefaultBodyLimit::max(12 * 1024)),
+        );
+    let owner = if let Some(sessions) = sessions {
+        owner.merge(
+            Router::new()
+                .route("/owner/pair/challenge", post(pair::challenge))
+                .route("/owner/pair/revoke", post(pair::revoke))
+                .layer(DefaultBodyLimit::max(pair::FORM_LIMIT))
+                .layer(axum::Extension(sessions)),
         )
+    } else {
+        owner
+    };
+    let owner = owner
         .with_state(state)
         .layer(middleware::from_fn_with_state(host, guard));
     Ok(super::router(port).merge(owner))

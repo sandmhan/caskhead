@@ -7,7 +7,7 @@ mod phone;
 mod phone_headers;
 mod phone_response;
 pub use listener::serve;
-pub use owner::owner_router;
+pub use owner::{owner_router, owner_router_with_pairing};
 pub use phone::phone_router;
 
 use axum::{
