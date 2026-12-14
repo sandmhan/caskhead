@@ -20,6 +20,7 @@
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
 - Validate UPC-A, UPC-E, EAN-8 and EAN-13 in the library without losing leading zeros or guessing the format of eight-digit codes.
 - Check typed UPC-A, UPC-E, EAN-8 and EAN-13 codes in the paired phone preview. The optional check shows a GTIN-14 without looking up or saving the barcode or changing the bottle draft.
+- Confirm a sealed bottle for an exact saved barcode choice through the paired phone API. The phone form does not offer this action yet.
 - Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Save confirmed barcode mappings in the local catalog and look them up offline in the library. Retiring a release hides its mappings without deleting them.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.

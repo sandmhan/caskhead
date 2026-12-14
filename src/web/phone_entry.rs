@@ -15,7 +15,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
 use sqlx::SqlitePool;
 use std::{num::NonZeroU32, sync::Arc};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 pub(super) const MAX_BODY: usize = 12 * 1024;
 
@@ -122,8 +122,12 @@ pub(super) async fn save(
     if details.validate().is_err() || acquisition.validate().is_err() {
         return StatusCode::UNPROCESSABLE_ENTITY;
     }
+    let sessions = match admit(address, sessions, headers).await {
+        Ok(sessions) => sessions,
+        Err(status) => return status,
+    };
     let pool = pool.clone();
-    write_admitted(address, sessions, headers, async move {
+    commit_admitted(sessions, async move {
         let result = create_release_with_bottle(
             &pool,
             ReleaseId(release),
@@ -188,30 +192,42 @@ pub(super) async fn save_mapped(
     headers: &HeaderMap,
     body: &[u8],
 ) -> StatusCode {
+    // The router has already read the bounded body. Authorize before parsing
+    // it, and keep this same guard through any resulting database write.
+    let sessions = match admit(address, sessions, headers).await {
+        Ok(sessions) => sessions,
+        Err(status) => return status,
+    };
     let (id, mapping, revision, acquisition) = match mapped_entry(body) {
         Ok(entry) => entry,
         Err(status) => return status,
     };
     let pool = pool.clone();
-    write_admitted(address, sessions, headers, async move {
+    commit_admitted(sessions, async move {
         let result = create_mapped_bottle(&pool, id, &mapping, revision, acquisition).await;
         save_status(result, StatusCode::CONFLICT)
     })
     .await
 }
 
-async fn write_admitted(
+async fn admit(
     address: &LanAddress,
     sessions: &Arc<Mutex<PhoneSessions>>,
     headers: &HeaderMap,
-    write: impl Future<Output = StatusCode> + Send + 'static,
-) -> StatusCode {
-    // Revocation and replacement pairing must wait until this write completes.
+) -> Result<OwnedMutexGuard<PhoneSessions>, StatusCode> {
     let mut sessions = Arc::clone(sessions).lock_owned().await;
     if !address.authorize_entry_write(headers, &mut sessions) {
-        return StatusCode::FORBIDDEN;
+        return Err(StatusCode::FORBIDDEN);
     }
-    // Once admitted, a request timeout or disconnect must not release the
+    Ok(sessions)
+}
+
+async fn commit_admitted(
+    sessions: OwnedMutexGuard<PhoneSessions>,
+    write: impl Future<Output = StatusCode> + Send + 'static,
+) -> StatusCode {
+    // Revocation and replacement pairing must wait for this write. A request
+    // timeout or disconnect must not release the
     // guard while SQLite's worker can still commit. Dropping the join handle
     // detaches this single writer; no other save can enter until it finishes.
     tokio::spawn(async move {

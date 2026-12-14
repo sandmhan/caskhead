@@ -42,10 +42,12 @@ pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) ->
     pairing_routes(false).with_state(Phone { address, sessions })
 }
 
-/// Opt into the `/mobile` entry form, `POST /bottles` and `POST /scan` in
-/// addition to [`phone_router`] pairing. A paired phone may create a new
-/// release with one sealed bottle, not edit or list the collection. Share
-/// the session lock with the loopback owner controls. No listener is opened.
+/// Opt into the `/mobile` entry form and the entry API in addition to
+/// [`phone_router`] pairing. A paired phone may create a new release with one
+/// sealed bottle (`POST /bottles`) or confirm a sealed bottle for an exact,
+/// reviewed barcode choice (`POST /bottles/mapped`, API only). Neither route
+/// lets the phone edit or list the catalog. Share the session lock with the
+/// loopback owner controls. No listener is opened.
 ///
 /// `/scan` uses the bottle route's target, Host, Origin, JSON, phone cookie
 /// and CSRF controls. Send at most 256 bytes with exactly two string fields,
@@ -68,8 +70,10 @@ pub fn phone_router_with_entry(
     sessions: Arc<Mutex<PhoneSessions>>,
     pool: &sqlx::SqlitePool,
 ) -> Router {
+    let purchase = post(create).layer(Extension(pool.clone()));
     pairing_routes(true)
-        .route("/bottles", post(create).layer(Extension(pool.clone())))
+        .route("/bottles", purchase.clone())
+        .route("/bottles/mapped", purchase)
         .route("/scan", post(manual_scan))
         .with_state(Phone { address, sessions })
 }
@@ -186,14 +190,29 @@ async fn create(
     let Ok(body) = to_bytes(body, phone_entry::MAX_BODY).await else {
         return refusal(StatusCode::PAYLOAD_TOO_LARGE);
     };
-    let status = phone_entry::save(
-        &phone.address,
-        &phone.sessions,
-        &pool,
-        &parts.headers,
-        &body,
-    )
-    .await;
+    let status = match parts.uri.path() {
+        "/bottles" => {
+            phone_entry::save(
+                &phone.address,
+                &phone.sessions,
+                &pool,
+                &parts.headers,
+                &body,
+            )
+            .await
+        }
+        "/bottles/mapped" => {
+            phone_entry::save_mapped(
+                &phone.address,
+                &phone.sessions,
+                &pool,
+                &parts.headers,
+                &body,
+            )
+            .await
+        }
+        _ => StatusCode::NOT_FOUND,
+    };
     protect(status.into_response())
 }
 

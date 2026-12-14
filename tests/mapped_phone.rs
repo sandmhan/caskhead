@@ -146,6 +146,19 @@ async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
     .await;
     save(&format!("{auth}Content-Encoding: gzip\r\n"), VALID, 415).await;
 
+    // The two purchase endpoints must not accept each other's drafts.
+    post_as(
+        addr,
+        "/bottles",
+        &auth,
+        "application/json",
+        VALID.as_bytes(),
+        400,
+    )
+    .await;
+    let manual = r#"{"draft":"0000000000004000800000000000000100000000000040008000000000000003","confirm":true,"name":"Synthetic release","brand":"","capacity_ml":750,"location":"Shelf A"}"#;
+    save(&auth, manual, 400).await;
+
     for body in [
         "[]".to_owned(),
         "{".to_owned(),

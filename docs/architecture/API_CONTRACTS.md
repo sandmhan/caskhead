@@ -6,6 +6,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /, /collection, /bottles/:id | owner; limited mobile collection view |
 | GET /bottles/new; POST /bottles/:id/edit, /archive | owner (planned) |
 | POST /bottles | Paired phone only on the opt-in entry router. New release with one sealed bottle. |
+| POST /bottles/mapped | Paired phone only on the opt-in entry router. Confirm one sealed bottle for a reviewed barcode choice; API only. |
 | GET /catalog; POST /catalog/releases | owner; paired creation during entry |
 | GET /owner/pair.js | Static script, opt-in native owner router only. No credentials in this asset. |
 | POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, phone opt-in only. Issue an eight-digit PIN or revoke access. |
@@ -57,6 +58,16 @@ For the save request: Use the same target, Host, Origin and encoding rules as re
 - `name`, `brand`, `location`: single-line nonblank strings, up to 512 UTF-8 bytes each, no NUL. Use the empty string for absent brand or location.
 
 Empty responses: 201 created, 400 malformed object or target, 403 request or credentials denied, 409 ID conflict (including replay), 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid field value or `confirm: false`. Missing required fields count as a malformed object. If the outcome is uncertain, check the desktop collection before creating another draft. Do not retry automatically.
+
+For `POST /bottles/mapped`, use the same target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. The router reads at most 12 KiB, then checks phone credentials and CSRF before parsing. Send one object with exactly these fields:
+
+- `draft`: one fresh bottle UUIDv4 as 32 lowercase hex digits without hyphens. Keep it for the same purchase.
+- `confirm`: `true` only after reviewing the selected release and package size.
+- `release`: selected release ID as 32 lowercase hex digits without hyphens. `revision`: reviewed positive i64 revision as a decimal **string** without leading zeros.
+- `format`: `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. `digits`: original ASCII digits with leading zeros. `package_ml`: reviewed package size as a JSON integer from 1 to 4294967295.
+- `location`: optional value; send `""` for unknown, otherwise a nonblank single-line string of at most 512 UTF-8 bytes with no NUL.
+
+The server checks the exact `(GTIN-14, release, package size)` mapping and active release revision in the transaction that adds the full sealed bottle. It does not create or change a release or mapping, or return any catalog data. Empty no-store responses: 201 created, 400 invalid target or malformed shape (including duplicate, missing, extra or mistyped fields), 403 denied, 409 missing mapping or release, changed or retired release, or reused bottle ID, 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid fields or unconfirmed draft, 500 storage or internal failure. After an uncertain outcome, check desktop before entering the purchase again; never retry automatically. The supplied phone form does not look up choices or submit this draft shape.
 
 For `POST /scan`, use the same request-target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. Send one object up to 256 bytes with exactly two string fields, e.g. `{"format":"EAN_8","digits":"00000116"}`. Choose exactly `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. Include all original ASCII digits, including any leading zeros. Success is 200, `text/plain; charset=utf-8`, exactly 14 digits with no newline (here `00000000000116`). This does not read or change the collection. Handler responses use `Cache-Control: no-store`.
 
