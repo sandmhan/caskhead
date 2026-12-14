@@ -8,8 +8,16 @@ function clearError() {
   message.replaceChildren();
 }
 
+function invalidText(value, limit) {
+  // Check length before encoding so even a large paste has bounded encoding cost.
+  return value.length > limit || /^\p{White_Space}+$/u.test(value) || new TextEncoder().encode(value).length > limit;
+}
+
 filters.addEventListener('input', event => {
-  if (event.target.hasAttribute('aria-invalid')) clearError();
+  const input = event.target;
+  if (input.getAttribute('aria-invalid') === 'true' && !invalidText(input.value, Number(input.dataset.maxBytes))) {
+    clearError();
+  }
 });
 
 filters.addEventListener('submit', async event => {
@@ -19,11 +27,9 @@ filters.addEventListener('submit', async event => {
   const clear = event.submitter?.name === 'clear';
   if (!clear) {
     // Native maxlength can silently apply a different, truncated filter.
-    // Check length before encoding so even a large paste has bounded encoding cost.
     for (const input of filters.querySelectorAll('input[data-max-bytes]')) {
       const limit = Number(input.dataset.maxBytes);
-      const value = input.value;
-      if (value.length > limit || /^\p{White_Space}+$/u.test(value) || new TextEncoder().encode(value).length > limit) {
+      if (invalidText(input.value, limit)) {
         const link = document.createElement('a');
         link.href = '#' + input.id;
         link.textContent = `${input.labels[0].textContent}: enter up to ${limit} UTF-8 bytes or leave blank. Spaces alone are not valid.`;

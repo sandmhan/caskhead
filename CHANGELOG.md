@@ -40,6 +40,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Keep linked errors visible while correcting invalid filters, tags and custom fields. Changing a field’s type or resolving a duplicate name now updates the warning without moving focus.
 - Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.

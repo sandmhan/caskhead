@@ -59,13 +59,16 @@ async function openEditor(button) {
     return;
   }
 
+  let reported;
   function clearError() {
-    const field = editor.querySelector('[aria-invalid]');
-    field?.removeAttribute('aria-invalid');
-    field?.removeAttribute('aria-describedby');
+    if (!reported) return;
+    reported.removeAttribute('aria-invalid');
+    reported.removeAttribute('aria-describedby');
+    reported = undefined;
     error.replaceChildren();
   }
   function invalid(input, message) {
+    reported = input;
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = message;
@@ -75,9 +78,18 @@ async function openEditor(button) {
     input.setAttribute('aria-describedby', error.id);
     input.focus();
   }
-  form.addEventListener('input', event => {
-    if (event.target.hasAttribute('aria-invalid')) clearError();
-  });
+  // Editing a different name or changing a value's type can also resolve the error.
+  function refreshError() {
+    if (!reported) return;
+    for (const [input, message] of problems()) {
+      if (input !== reported) continue;
+      const link = error.children[0];
+      if (link.textContent !== message) link.textContent = message;
+      return;
+    }
+    clearError();
+  }
+  form.addEventListener('input', refreshError);
 
   // Keep the exact stored string when a textarea normalizes CR or CRLF to LF.
   const stored = new WeakMap();
@@ -118,8 +130,8 @@ async function openEditor(button) {
       remove.textContent = `Remove ${type} ${number}`;
       remove.addEventListener('click', () => {
         const next = row.nextElementSibling?.querySelector('textarea');
-        clearError();
         row.remove();
+        refreshError();
         add.disabled = false;
         (next || add).focus();
       });
@@ -133,30 +145,49 @@ async function openEditor(button) {
     return list.children;
   }
   const tags = rows('tag', original.tags), fields = rows('field', original.fields);
+  // Submit points at the second occurrence. During correction, a conflict can
+  // move to a later row without making the reported name unique.
+  function conflictsWithAnotherName(input, key) {
+    for (const row of fields) {
+      const other = row.elements[0];
+      if (other === input) continue;
+      const candidate = value(other);
+      if (valid(candidate, 64) && trim(candidate) === key) return true;
+    }
+    return false;
+  }
+  function* problems() {
+    for (const row of tags) {
+      const input = row.elements[0];
+      if (!valid(value(input), 64)) yield [input, 'Enter a tag up to 64 UTF-8 bytes or remove the row.'];
+    }
+    const names = new Set();
+    for (const row of fields) {
+      const [name, type, input] = row.elements;
+      const key = value(name), raw = value(input);
+      if (!valid(key, 64)) yield [name, 'Enter a field name up to 64 UTF-8 bytes or remove the row.'];
+      else if (names.has(trim(key)) || (name === reported && conflictsWithAnotherName(name, trim(key)))) {
+        yield [name, 'Use a different name for each field.'];
+      } else names.add(trim(key));
+      if (type.value === 'text' && !valid(raw, 1024)) yield [input, 'Enter nonblank text up to 1024 UTF-8 bytes.'];
+      if (type.value === 'flag' && !['true', 'false'].includes(raw)) yield [input, 'Enter true or false.'];
+      if (type.value === 'integer' && (!/^(0|-?[1-9][0-9]{0,18})$/.test(raw) ||
+          BigInt(raw) < -9223372036854775808n || BigInt(raw) > 9223372036854775807n)) {
+        yield [input, 'Enter an integer from −9223372036854775808 to 9223372036854775807 without leading zeros.'];
+      }
+    }
+  }
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (editor.disabled) return;
     clearError();
-    const unique = new Set(), names = new Set();
-    for (const row of tags) {
-      const input = row.elements[0], tag = value(input);
-      if (!valid(tag, 64)) return invalid(input, 'Enter a tag up to 64 UTF-8 bytes or remove the row.');
-      unique.add(trim(tag).replace(/[A-Z]/g, c => c.toLowerCase()));
-    }
+    for (const [input, message] of problems()) return invalid(input, message);
+    const unique = new Set();
+    for (const row of tags) unique.add(trim(value(row.elements[0])).replace(/[A-Z]/g, c => c.toLowerCase()));
     draft = {tags: [...unique], fields: []};
     for (const row of fields) {
       const [name, type, input] = row.elements;
-      const key = value(name), raw = value(input);
-      if (!valid(key, 64)) return invalid(name, 'Enter a field name up to 64 UTF-8 bytes or remove the row.');
-      if (names.has(trim(key))) return invalid(name, 'Use a different name for each field.');
-      names.add(trim(key));
-      if (type.value === 'text' && !valid(raw, 1024)) return invalid(input, 'Enter nonblank text up to 1024 UTF-8 bytes.');
-      if (type.value === 'flag' && !['true', 'false'].includes(raw)) return invalid(input, 'Enter true or false.');
-      if (type.value === 'integer' && (!/^(0|-?[1-9][0-9]{0,18})$/.test(raw) ||
-          BigInt(raw) < -9223372036854775808n || BigInt(raw) > 9223372036854775807n)) {
-        return invalid(input, 'Enter an integer from −9223372036854775808 to 9223372036854775807 without leading zeros.');
-      }
-      draft.fields.push([trim(key), type.value, raw]);
+      draft.fields.push([trim(value(name)), type.value, value(input)]);
     }
     describe(get('before'), original);
     describe(get('after'), draft);
