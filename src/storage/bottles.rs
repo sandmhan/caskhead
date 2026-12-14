@@ -33,6 +33,18 @@ pub(crate) async fn collection(
         sql.push(" AND b.location COLLATE NOCASE = ")
             .push_bind(location);
     }
+    if let Some(tag) = &query.tag {
+        // Match only the latest set, including an explicit clear. Never
+        // multiply rows before LIMIT or page through historical matches.
+        sql.push(
+            " AND EXISTS (SELECT 1 FROM bottle_tag t WHERE t.bottle_id=b.id
+                  AND t.revision=(SELECT max(m.revision) FROM bottle_metadata m
+                                  WHERE m.bottle_id=b.id AND m.revision<=b.revision)
+                  AND t.tag=",
+        )
+        .push_bind(tag.trim().to_ascii_lowercase())
+        .push(")");
+    }
     if !query.search.is_empty() {
         // instr, not LIKE: percent and underscore are literal label characters.
         sql.push(" AND (instr(lower(r.name), lower(")

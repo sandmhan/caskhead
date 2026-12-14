@@ -1,12 +1,12 @@
 //! Bottle use cases with real transactions, history triggers and a cold reopen.
 use caskhead::{
     application::{
-        BottleChange, InventoryError, ReleaseChange, bottle, bottle_revision, change_bottle,
-        change_release, create_bottle, create_release, duplicate_bottle,
+        BottleChange, InventoryError, ReleaseChange, bottle, bottle_metadata, bottle_revision,
+        change_bottle, change_release, create_bottle, create_release, duplicate_bottle,
     },
     domain::{
-        Acquisition, BottleContents, BottleId, BottleStatus, ContentsError, Price, ReleaseDetails,
-        ReleaseId,
+        Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, ContentsError,
+        FieldValue, Price, ReleaseDetails, ReleaseId,
     },
     storage,
 };
@@ -209,6 +209,126 @@ async fn rejected_changes_leave_bottle_untouched() {
     assert_eq!(cleared.acquisition, Acquisition::default());
     assert_eq!(bottle(&pool, FIRST).await.unwrap(), cleared);
     assert_eq!(cleared.revision, 3);
+    pool.close().await;
+}
+
+#[test]
+fn reject_invalid_metadata_without_truncation() {
+    let flag = FieldValue::Flag(true);
+    for bad in [" ".into(), "a\0b".into(), "é".repeat(33)] {
+        assert!(BottleMetadata::new(vec![bad.clone()], vec![]).is_err());
+        assert!(BottleMetadata::new(vec![], vec![(bad, flag.clone())]).is_err());
+    }
+    for bad in ["\t".into(), "a\0b".into(), "é".repeat(513)] {
+        assert!(BottleMetadata::new(vec![], vec![("key".into(), FieldValue::Text(bad))]).is_err());
+    }
+    assert!(BottleMetadata::new(vec!["tag".into(); 33], vec![]).is_err());
+    let many = (0..33).map(|n| (n.to_string(), flag.clone())).collect();
+    assert!(BottleMetadata::new(vec![], many).is_err());
+    assert!(
+        BottleMetadata::new(
+            vec![],
+            vec![("k".into(), flag.clone()), (" k".into(), flag)]
+        )
+        .is_err()
+    );
+    assert!(
+        BottleMetadata::new(
+            vec!["é".repeat(32)],
+            vec![("é".repeat(32), FieldValue::Text("é".repeat(512)))]
+        )
+        .is_ok()
+    );
+}
+
+fn labels() -> BottleMetadata {
+    BottleMetadata::new(
+        vec![" Gift ".into(), "café".into(), "GIFT".into()],
+        vec![
+            ("Batch".into(), FieldValue::Text("001".into())),
+            ("signed".into(), FieldValue::Flag(false)),
+            ("offset".into(), FieldValue::Integer(i64::MIN)),
+        ],
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn metadata_stays_with_its_bottle_and_revision() {
+    let (dir, pool) = setup().await;
+    let original = labels();
+    assert_eq!(original.tags().collect::<Vec<_>>(), ["café", "gift"]);
+    assert_eq!(original.fields()["Batch"], FieldValue::Text("001".into()));
+    let update = || BottleChange::Metadata(original.clone());
+    let saved = change_bottle(&pool, FIRST, 1, update()).await.unwrap();
+    assert_eq!(saved.revision, 2);
+    assert!(matches!(
+        change_bottle(&pool, FIRST, 1, update()).await,
+        Err(InventoryError::Conflict)
+    ));
+    duplicate_bottle(&pool, FIRST, 2, SECOND, purchase(1))
+        .await
+        .unwrap();
+    change_bottle(&pool, FIRST, 2, BottleChange::Archive)
+        .await
+        .unwrap();
+    assert!(matches!(
+        change_bottle(&pool, FIRST, 3, update()).await,
+        Err(InventoryError::Archived)
+    ));
+    change_bottle(&pool, FIRST, 3, BottleChange::Restore)
+        .await
+        .unwrap();
+    change_bottle(
+        &pool,
+        FIRST,
+        4,
+        BottleChange::Metadata(BottleMetadata::default()),
+    )
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let pool = storage::open(dir.path()).await.unwrap();
+    for revision in 2..=4 {
+        assert_eq!(
+            bottle_metadata(&pool, FIRST, revision).await.unwrap(),
+            original
+        );
+    }
+    for (id, revision) in [(FIRST, 1), (FIRST, 5), (SECOND, 1)] {
+        assert_eq!(
+            bottle_metadata(&pool, id, revision).await.unwrap(),
+            BottleMetadata::default()
+        );
+    }
+    for (id, revision) in [(FIRST, 0), (FIRST, 6), (SECOND, 2)] {
+        assert!(matches!(
+            bottle_metadata(&pool, id, revision).await,
+            Err(InventoryError::Missing)
+        ));
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn metadata_failure_rolls_back_bottle_and_history() {
+    let (_dir, pool) = setup().await;
+    sqlx::query("CREATE TRIGGER fail_field BEFORE INSERT ON bottle_field BEGIN SELECT RAISE(ABORT, 'field failure'); END")
+        .execute(&pool).await.unwrap();
+    assert!(matches!(
+        change_bottle(&pool, FIRST, 1, BottleChange::Metadata(labels())).await,
+        Err(InventoryError::Storage(_))
+    ));
+    assert_eq!(bottle(&pool, FIRST).await.unwrap().revision, 1);
+    let counts: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM bottle_history), (SELECT count(*) FROM bottle_metadata),
+                (SELECT count(*) FROM bottle_tag), (SELECT count(*) FROM bottle_field)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0, 0, 0));
     pool.close().await;
 }
 

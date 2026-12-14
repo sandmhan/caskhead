@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Tag individual bottles, filter by tag and keep typed custom fields with each bottle’s history in the library.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.

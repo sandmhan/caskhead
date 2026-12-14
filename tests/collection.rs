@@ -5,8 +5,8 @@ use caskhead::{
         create_bottle, create_release,
     },
     domain::{
-        Acquisition, BottleContents, BottleId, BottleStatus, CollectionQuery, CollectionSort,
-        ReleaseDetails, ReleaseId,
+        Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, CollectionQuery,
+        CollectionSort, ReleaseDetails, ReleaseId,
     },
     storage,
 };
@@ -117,6 +117,47 @@ async fn combine_filters_clear_and_include_archived_after_restart() {
 }
 
 #[tokio::test]
+async fn tag_filter_uses_current_set_before_paging() {
+    let (dir, pool) = setup().await;
+    let labels = BottleMetadata::new(vec!["Gift".into(), "rare".into()], vec![]).unwrap();
+    for n in 1..=5 {
+        change_bottle(&pool, id(n), 1, BottleChange::Metadata(labels.clone()))
+            .await
+            .unwrap();
+    }
+    change_bottle(
+        &pool,
+        id(1),
+        2,
+        BottleChange::Metadata(BottleMetadata::default()),
+    )
+    .await
+    .unwrap();
+    change_bottle(&pool, id(3), 2, BottleChange::Pour(20))
+        .await
+        .unwrap();
+    change_bottle(&pool, id(4), 2, BottleChange::Metadata(labels))
+        .await
+        .unwrap();
+    pool.close().await;
+    let pool = storage::open(dir.path()).await.unwrap();
+    let mut query = CollectionQuery {
+        tag: Some(" GIFT ".into()),
+        location: Some("A".into()),
+        kind: Some("rye".into()),
+        page_size: 1,
+        ..Default::default()
+    };
+    check(&pool, &query, &[3], true).await;
+    query.page = 2;
+    check(&pool, &query, &[4], false).await;
+    query.page = 1;
+    query.tag = Some("gif".into());
+    check(&pool, &query, &[], false).await;
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn deterministic_pages_and_missing_dates_last() {
     let (_dir, pool) = setup().await;
     let mut query = CollectionQuery {
@@ -148,6 +189,10 @@ async fn reject_unbounded_or_malformed_queries() {
     let pool = storage::open(dir.path()).await.unwrap();
     check(&pool, &CollectionQuery::default(), &[], false).await;
     for query in [
+        CollectionQuery {
+            tag: Some("a".repeat(65)),
+            ..Default::default()
+        },
         CollectionQuery {
             page: 0,
             ..Default::default()
