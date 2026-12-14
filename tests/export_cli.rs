@@ -85,15 +85,23 @@ async fn export_csv_all_matching_rows_are_safe_including_committed_wal_data() {
         )
         .await
         .unwrap();
-        if n != 28 {
-            change_bottle(&pool, id, 1, BottleChange::Metadata(labels.clone()))
-                .await
-                .unwrap();
-        }
+        change_bottle(&pool, id, 1, BottleChange::Metadata(labels.clone()))
+            .await
+            .unwrap();
         if n == 27 {
             change_bottle(&pool, id, 2, BottleChange::Archive)
                 .await
                 .unwrap();
+        } else if n == 28 {
+            // An active bottle with a matching historical tag must not match.
+            change_bottle(
+                &pool,
+                id,
+                2,
+                BottleChange::Metadata(BottleMetadata::default()),
+            )
+            .await
+            .unwrap();
         }
     }
     // The active writer pool keeps the committed rows in WAL. No checkpoint or
@@ -125,6 +133,7 @@ async fn export_csv_all_matching_rows_are_safe_including_committed_wal_data() {
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty());
         assert_redacted(root, &output);
+        assert!(String::from_utf8_lossy(&output.stdout).contains("CSV created"));
         let path = root.join(filename);
         let metadata = fs::symlink_metadata(&path).unwrap();
         assert!(metadata.is_file());

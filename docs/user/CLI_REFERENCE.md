@@ -30,6 +30,26 @@ The [Compose image](INSTALLATION.md#docker-compose) also includes `container-ser
 
 Errors go to stderr. Use `caskhead backup --help` for syntax.
 
+### Export bottles as CSV
+
+```sh
+caskhead export --data-dir PATH --format csv --output FILE
+```
+
+Use `--tag TAG` to match one current tag exactly (ASCII case-insensitive, ignoring surrounding whitespace). If supplied, the tag must be nonblank and at most 64 UTF-8 bytes before trimming. Omit `--tag` to export all active bottles; add `--include-archived` to include archived bottles as well. All matching bottles are written in release-name order with ties broken by bottle ID, regardless of pagination. No matches produce the CSV header only.
+
+The command uses the same data directory precedence as `serve`, but requires an existing, valid database with the current schema. It reads committed data and never initializes or upgrades the collection. SQLite may still use `-wal` and `-shm` coordination files; leave them alone.
+
+Choose a new filename in an existing private, writable folder outside the data directory. The complete CSV is staged there before publication (64 MiB maximum, including the header); existing files and symlinks are not overwritten. The CSV is **unencrypted** and can contain private costs, locations and release notes. Keep it private, and avoid putting sensitive tags in command arguments that may be visible in shell history or process listings.
+
+The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) protects formula-like text by prefixing it with an apostrophe. There is no raw mode in this command. CSV does not preserve photos, custom fields or history and is not a backup.
+
+- **0**: created; confirmation on stdout. CSV bytes go only to `FILE`.
+- **1**: operation failed, for example an unsupported database, existing destination or size limit. A final directory sync failure can leave a complete file whose durability was not confirmed.
+- **2**: invalid arguments, tag or data directory configuration.
+
+Errors go to stderr without echoing paths or collection values. Use `caskhead export --help` for syntax.
+
 ### Verify a backup
 
 `caskhead restore FILE --preview` checks a [full backup ZIP](BACKUP_RESTORE.md#verify-a-backup) in private temporary storage. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
@@ -41,4 +61,4 @@ Errors go to stderr. Use `caskhead backup --help` for syntax.
 Errors go to stderr. A failed check is not a usable restore.
 
 ## Target contract (not yet implemented in full)
-`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `export --format csv --output FILE`; `import FILE`; `restore FILE`. Global --data-dir and --json where applicable. Import/restore preview and confirmation; noninteractive explicit --yes only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
+`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `import FILE`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Import/restore preview and confirmation; noninteractive explicit `--yes` only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
