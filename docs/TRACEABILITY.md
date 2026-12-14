@@ -48,13 +48,23 @@ F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `car
 - `photo_upload_limits_declared_and_streamed_bytes`: rejects excessive declared length before HTTP 100. Invalid chunked data at 10 MiB reaches validation (422); one more byte returns 413.
 - `photo_upload_reserves_before_buffering_and_rechecks_logout`: holds back the body after HTTP 100. Missing cookie, missing CSRF or concurrent upload return 401, 403 or 429 without requesting a body. Signing out before completing the first PNG returns 401 instead of admitting a write.
 
-In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch` requests from the authenticated collection with a synthetic bottle ID and revision from SQLite. SVG labeled PNG returned 422. A 2 × 1 canvas PNG produced a manual redirect. A deliberate replay at the old revision returned 409. One photo row at revision 2 had the expected dimensions, a generated filename and a SHA-256 matching the private PNG. This tests the API only; browser upload and display controls remain pending.
+In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch` requests from the authenticated collection with a synthetic bottle ID and revision from SQLite. SVG labeled PNG returned 422. A 2 × 1 canvas PNG produced a manual redirect. A deliberate replay at the old revision returned 409. One photo row at revision 2 had the expected dimensions, a generated filename and a SHA-256 matching the private PNG. This tests the API only; see [desktop controls](#bottle-photo-dialog) below.
 
 ### Check the current photo
 
 F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). A held upload blocks a competing read (429). Signing out during a paused database read yields 401 without a revision.
 
 In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
+
+### Bottle photo dialog
+
+F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.
+
+Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases below and synthetic `File` inputs supplied via WebDriver:
+
+- **Bottle photo** included the release, brand, contents and location in its computed name. Focus started on **Close** and returned to the opener. The dialog fit without horizontal scrolling. An SVG labeled PNG focused the picker with a linked error. Selecting a 2 × 1 canvas PNG made no database write until **Save photo**. The dialog then showed the saved image. Reopening the stale card kept the image read-only.
+- Reloaded and chose **Replace photo** with a 3 × 1 PNG. Simulated losing the response after the real redirect. **Save not confirmed** received focus. A scripted second click made no second POST. Reopening showed the current 3 × 1 photo; SQLite held just the two expected versions.
+- Delayed a GET until after closing. A simulated 500 on reopening showed no image or picker even after releasing the earlier response. Reopening again recovered. Advancing the synthetic bottle revision before confirmation rejected the stale replacement without another photo row. Logout, Back and shutdown passed. This does not qualify a platform file chooser or screen reader.
 
 ## Photo persistence
 

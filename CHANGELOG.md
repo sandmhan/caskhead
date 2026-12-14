@@ -11,7 +11,7 @@
 - Save a new release and its first bottle together in the library. An invalid purchase or a reused ID leaves both records unchanged.
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged.
-- Save still PNG photos on individual bottles and check the current photo and bottle revision through the library or native owner API. Embedded metadata is stripped, and replacing a photo keeps the earlier version in private history. Browser controls are not available yet.
+- View, save and replace a still PNG on an individual bottle from the native desktop collection. The library and native owner API strip embedded metadata and keep the earlier version in private history.
 - Make a temporary copy of the collection and its photo history in the library, even while edits continue. Save it to a new, unencrypted ZIP with a checksum for each file. Restore into temporary storage without replacing your collection. Both backup and restore check each photo’s link to its bottle history.
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.

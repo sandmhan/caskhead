@@ -21,6 +21,13 @@ pub(super) const PATH: &str = "/owner/photo";
 pub(super) type Transfers = Arc<tokio::sync::Mutex<PhotoProcessor>>;
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
+pub(super) async fn script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("photo.js"),
+    )
+}
+
 fn target(state: &Shared, headers: &HeaderMap) -> Result<BottleId, StatusCode> {
     let field = |name| unique(headers, HeaderName::from_static(name));
     {
