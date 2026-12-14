@@ -10,6 +10,22 @@ use sqlx::SqlitePool;
 
 const MAX_CHOICES: usize = 256;
 
+/// One catalog release and package size for a phone entry draft.
+/// Contains no bottle data or notes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryChoice {
+    /// Stable identity of the matching release.
+    pub release_id: ReleaseId,
+    /// Release revision from the same snapshot as the name and brand.
+    pub revision: i64,
+    /// Current release name.
+    pub name: String,
+    /// Current brand, if known.
+    pub brand: Option<String>,
+    /// Package capacity in whole milliliters, never zero.
+    pub package_ml: NonZeroU32,
+}
+
 /// Failures from saving or looking up a barcode mapping.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -99,19 +115,58 @@ pub async fn lookup<'a>(
 
     let mut mappings = Vec::with_capacity(rows.len());
     for (id, volume) in rows {
-        let package_ml = u32::try_from(volume)
-            .ok()
-            .and_then(NonZeroU32::new)
-            .ok_or(Error::InvalidPackageVolume)?;
         mappings.push(CatalogMapping {
             // The database stores only GTIN-14. Each row was selected by the
             // exact scan key, so no saved original representation is needed.
             barcode: scanned.clone(),
             choice: CatalogChoice {
                 release_id: ReleaseId(id),
-                package_ml,
+                package_ml: package_volume(volume)?,
             },
         });
     }
     Ok(match_catalog(scanned, &mappings))
+}
+
+/// Read active choices for the scan's exact GTIN-14 from one SQLite snapshot.
+/// An empty list means no match. Choices sort by release ID bytes, then by
+/// ascending package volume. More than 256 choices returns
+/// [`Error::TooManyChoices`], never a partial list. This does not save anything.
+pub async fn entry_choices(
+    pool: &SqlitePool,
+    scanned: &Barcode,
+) -> Result<Vec<EntryChoice>, Error> {
+    let rows = sqlx::query_as::<_, ([u8; 16], i64, String, Option<String>, i64)>(
+        "SELECT b.release_id, r.revision, r.name, r.brand, b.package_ml
+         FROM barcode AS b JOIN release AS r ON r.id = b.release_id
+         WHERE b.gtin14 = ? AND r.archive_at IS NULL
+         ORDER BY b.release_id, b.package_ml
+         LIMIT ?",
+    )
+    .bind(scanned.gtin14())
+    .bind((MAX_CHOICES + 1) as i64)
+    .fetch_all(pool)
+    .await?;
+    if rows.len() > MAX_CHOICES {
+        return Err(Error::TooManyChoices);
+    }
+
+    rows.into_iter()
+        .map(|(id, revision, name, brand, volume)| {
+            Ok(EntryChoice {
+                release_id: ReleaseId(id),
+                revision,
+                name,
+                brand,
+                package_ml: package_volume(volume)?,
+            })
+        })
+        .collect()
+}
+
+fn package_volume(volume: i64) -> Result<NonZeroU32, Error> {
+    u32::try_from(volume)
+        .ok()
+        .and_then(NonZeroU32::new)
+        .ok_or(Error::InvalidPackageVolume)
 }

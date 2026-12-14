@@ -11,7 +11,9 @@ use caskhead::{
     },
     storage::{
         self,
-        barcodes::{Error, lookup, save_mapping, save_mapping_at_revision},
+        barcodes::{
+            EntryChoice, Error, entry_choices, lookup, save_mapping, save_mapping_at_revision,
+        },
     },
 };
 use sqlx::SqlitePool;
@@ -28,6 +30,16 @@ fn choice(release_id: ReleaseId, package_ml: u32) -> CatalogChoice {
         release_id,
         package_ml: NonZeroU32::new(package_ml).unwrap(),
     }
+}
+
+fn entry_choice_keys(entries: &[EntryChoice]) -> Vec<CatalogChoice> {
+    entries
+        .iter()
+        .map(|entry| CatalogChoice {
+            release_id: entry.release_id,
+            package_ml: entry.package_ml,
+        })
+        .collect()
 }
 
 fn mapping(barcode: &Barcode, choice: CatalogChoice) -> CatalogMapping {
@@ -73,22 +85,18 @@ async fn explicit_equivalent_mappings_persist_once_without_editing_inventory() {
     let unknown = lookup(&pool, &scanned).await.unwrap();
     assert_eq!(unknown.matches, CatalogMatches::Unknown);
     assert_eq!(unknown.scanned, &scanned);
+    assert!(entry_choices(&pool, &scanned).await.unwrap().is_empty());
 
     let selected = choice(FIRST, 750);
-    for barcode in [
+    let representations = [
         Barcode::new(Symbology::UpcA, "012000003455").unwrap(),
         Barcode::new(Symbology::Ean13, "0012000003455").unwrap(),
         scanned.clone(),
-    ] {
-        save_mapping(
-            &pool,
-            &CatalogMapping {
-                barcode,
-                choice: selected,
-            },
-        )
-        .await
-        .unwrap();
+    ];
+    for barcode in &representations {
+        save_mapping(&pool, &mapping(barcode, selected))
+            .await
+            .unwrap();
     }
     pool.close().await;
 
@@ -96,6 +104,16 @@ async fn explicit_equivalent_mappings_persist_once_without_editing_inventory() {
     let result = lookup(&pool, &scanned).await.unwrap();
     assert_eq!(result.matches, CatalogMatches::Single(selected));
     assert_eq!(result.scanned, &scanned);
+    let expected = [EntryChoice {
+        release_id: FIRST,
+        revision: product.revision,
+        name: product.details.name.clone(),
+        brand: None,
+        package_ml: selected.package_ml,
+    }];
+    for barcode in &representations {
+        assert_eq!(entry_choices(&pool, barcode).await.unwrap(), expected);
+    }
     let keys: Vec<String> = sqlx::query_scalar("SELECT gtin14 FROM barcode")
         .fetch_all(&pool)
         .await
@@ -141,6 +159,48 @@ async fn a_confirmation_cannot_follow_a_release_across_retirement_and_restore() 
         CatalogMatches::Single(selected.choice)
     );
     assert_eq!(release(&pool, FIRST).await.unwrap(), current);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn entry_choices_reflect_current_release_revision_and_label() {
+    let (_dir, pool) = setup().await;
+    let product = add_release(&pool, FIRST).await;
+    let scanned = scanned_upc();
+    let selected = choice(FIRST, 750);
+    save_mapping(&pool, &mapping(&scanned, selected))
+        .await
+        .unwrap();
+    assert_eq!(
+        entry_choices(&pool, &scanned).await.unwrap()[0].revision,
+        product.revision
+    );
+
+    let details = ReleaseDetails {
+        name: "Synthetic rye".into(),
+        brand: Some("Example".into()),
+        notes: Some("Private release note".into()),
+        ..Default::default()
+    };
+    let current = change_release(
+        &pool,
+        FIRST,
+        product.revision,
+        ReleaseChange::Edit(&details),
+    )
+    .await
+    .unwrap();
+    assert_ne!(current.revision, product.revision);
+    assert_eq!(
+        entry_choices(&pool, &scanned).await.unwrap(),
+        [EntryChoice {
+            release_id: FIRST,
+            revision: current.revision,
+            name: details.name,
+            brand: details.brand,
+            package_ml: selected.package_ml,
+        }]
+    );
     pool.close().await;
 }
 
@@ -236,6 +296,10 @@ async fn distinct_releases_and_package_sizes_are_all_choices_in_domain_order() {
         lookup(&pool, &scanned).await.unwrap().matches,
         CatalogMatches::Ambiguous(expected.to_vec()),
     );
+    assert_eq!(
+        entry_choice_keys(&entry_choices(&pool, &scanned).await.unwrap()),
+        expected
+    );
     pool.close().await;
 }
 
@@ -254,6 +318,7 @@ async fn identical_digits_in_different_symbologies_keep_distinct_keys() {
         lookup(&pool, &ean8).await.unwrap().matches,
         CatalogMatches::Unknown
     );
+    assert!(entry_choices(&pool, &ean8).await.unwrap().is_empty());
     save_mapping(&pool, &mapping(&ean8, ean8_choice))
         .await
         .unwrap();
@@ -261,6 +326,10 @@ async fn identical_digits_in_different_symbologies_keep_distinct_keys() {
         let result = lookup(&pool, scanned).await.unwrap();
         assert_eq!(result.matches, CatalogMatches::Single(expected));
         assert_eq!(result.scanned, scanned);
+        assert_eq!(
+            entry_choice_keys(&entry_choices(&pool, scanned).await.unwrap()),
+            [expected]
+        );
     }
     pool.close().await;
 }
@@ -288,6 +357,7 @@ async fn saving_requires_an_active_release_and_retirement_hides_its_choices() {
         lookup(&pool, &scanned).await.unwrap().matches,
         CatalogMatches::Unknown
     );
+    assert!(entry_choices(&pool, &scanned).await.unwrap().is_empty());
     let extra = mapping(&scanned, choice(FIRST, 1000));
     for mapping in [&saved, &extra] {
         assert!(matches!(
@@ -295,12 +365,22 @@ async fn saving_requires_an_active_release_and_retirement_hides_its_choices() {
             Err(Error::ReleaseNotActive)
         ));
     }
-    change_release(&pool, FIRST, retired.revision, ReleaseChange::Restore)
+    let restored = change_release(&pool, FIRST, retired.revision, ReleaseChange::Restore)
         .await
         .unwrap();
     assert_eq!(
         lookup(&pool, &scanned).await.unwrap().matches,
         CatalogMatches::Single(saved.choice)
+    );
+    assert_eq!(
+        entry_choices(&pool, &scanned).await.unwrap(),
+        [EntryChoice {
+            release_id: FIRST,
+            revision: restored.revision,
+            name: product.details.name,
+            brand: None,
+            package_ml: saved.choice.package_ml,
+        }]
     );
     pool.close().await;
 }
@@ -321,12 +401,18 @@ async fn lookup_returns_all_256_active_choices_or_errors_without_truncating() {
         lookup(&pool, &scanned).await.unwrap().matches,
         CatalogMatches::Ambiguous(expected.clone()),
     );
+    let at_limit = entry_choices(&pool, &scanned).await.unwrap();
+    assert_eq!(entry_choice_keys(&at_limit), expected);
 
     save_mapping(&pool, &mapping(&scanned, choice(FIRST, 750)))
         .await
         .unwrap();
     assert!(matches!(
         lookup(&pool, &scanned).await,
+        Err(Error::TooManyChoices)
+    ));
+    assert!(matches!(
+        entry_choices(&pool, &scanned).await,
         Err(Error::TooManyChoices)
     ));
     // Retired rows sort before the active ones and must not consume the limit.
@@ -340,5 +426,6 @@ async fn lookup_returns_all_256_active_choices_or_errors_without_truncating() {
         lookup(&pool, &scanned).await.unwrap().matches,
         CatalogMatches::Ambiguous(expected)
     );
+    assert_eq!(entry_choices(&pool, &scanned).await.unwrap(), at_limit);
     pool.close().await;
 }
