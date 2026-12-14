@@ -15,7 +15,17 @@
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.
 - Keep a local SQLite database across restarts. Startup saves a checked snapshot before a schema upgrade and refuses newer databases.
+- Sign in and out on a trusted desktop with `serve --owner` and a private one-time code. Browse bottles 25 at a time, including their status, remaining volume and location. Sign-in and collection pages share larger controls and visible keyboard focus.
+- Search, combine filters, include archived bottles and change sort order in the desktop collection. Filter choices stay in the current session, out of URLs. Overlong entries show a linked error instead of applying a shortened filter.
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
+
+### Fixed
+- Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
+- Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
+
+### Security
+- Recheck the owner session when the browser restores a collection or account page from history, rather than displaying the old content after sign-out.
+- Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server. Reduce connection resets when returning an oversized-header error.

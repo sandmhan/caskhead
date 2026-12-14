@@ -1,5 +1,10 @@
 //! Loopback HTTP transport.
 
+mod listener;
+mod owner;
+pub use listener::serve;
+pub use owner::owner_router;
+
 use axum::{
     Router,
     http::{HeaderMap, StatusCode, header},
@@ -16,7 +21,10 @@ pub async fn bind(port: u16) -> io::Result<TcpListener> {
 
 /// Routes for the given listener port.
 pub fn router(port: u16) -> Router {
-    let allowed = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    let mut allowed = vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    if port == 80 {
+        allowed.extend(["127.0.0.1".to_owned(), "localhost".to_owned()]);
+    }
     Router::new().route(
         "/healthz",
         get(move |headers: HeaderMap| async move {

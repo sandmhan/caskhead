@@ -188,9 +188,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "clap",
+ "constant_time_eq",
  "csv",
  "dirs",
  "getrandom",
+ "hyper",
+ "hyper-util",
  "png",
  "rustix",
  "rxing",

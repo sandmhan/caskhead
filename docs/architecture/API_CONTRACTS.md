@@ -11,6 +11,18 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
-| GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required. Not a storage readiness check. |
+| GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
+| POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). Success sets HttpOnly cookie, 303 `/owner`. |
+| GET /owner | Current owner session only. Collection link and sign-out form with private CSRF value. Unauthenticated account and collection GETs return 401 with static sign-in instructions, never the form. |
+| GET /owner/collection, /owner/collection/:page | Native owner session only, otherwise 401. HTML, 25 bottles per page using current session filters (default: unarchived by release name, then bottle ID). Page defaults to 1; use a positive decimal u32 without leading zeroes, e.g. `/owner/collection/2`. Invalid numbers return 400. A valid page beyond the results returns 200 with an empty list. A failed collection read returns 500; exceeding the five-second handler deadline returns 408. All three error pages link back without reflecting the path or storage error. Sign-out during a read invalidates the result (401). Public static assets: `/owner/collection.css`, `/owner/history.js`. |
+| POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
+| POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
+| GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
+
+[Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
+
+The filter form sends one object with `csrf` (current token), `search`, `kind`, `location`, `tag`, `status` (empty, `sealed`, `opened`, `finished`), `sort` (`name`, `newest`, `remaining`) and boolean `archived` (include archived). Empty strings disable individual filters. Alternatively send only `csrf` and `clear: true`. Missing, duplicate or extra fields return 400. Invalid filters return 422 without replacing the selection. See [text limits and sort order](../user/USER_GUIDE.md#finding-bottles).
+
+[Listener limits](decisions/0011-desktop-owner.md#listener-limits-7-follow-up) apply before routing. One HTTP/1 request per connection. Excess headers can return 431; saturation or timeouts can close a connection without a response. Check current state before retrying a write.
 
 Use pagination and allowlisted sort keys; parameterized SQL. Import preview token bound to session and content hash, expires; commit atomic. CLI calls application directly, not HTTP. Exit 0 success, 2 usage/validation, 1 operational failure; JSON stdout, diagnostics stderr. Never print secrets.
