@@ -12,9 +12,9 @@ const purchases = [
 ];
 const settle = () => new Promise(setImmediate);
 function deferred() {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
-  return {promise, resolve};
+  let resolve, reject;
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+  return {promise, resolve, reject};
 }
 function photo(revision, blob) {
   const headers = new Headers({'X-Caskhead-Revision': revision});
@@ -99,8 +99,8 @@ function setup() {
     document, window, AbortController, location: {origin: 'http://127.0.0.1'},
     fetch(url, options) {
       // Deliberately allow an already pending result to settle after abort.
-      const {promise, resolve} = deferred();
-      requests.push({url, options, respond: resolve});
+      const {promise, resolve, reject} = deferred();
+      requests.push({url, options, respond: resolve, fail: reject});
       return promise;
     },
     createImageBitmap(image) { decodes.push(image.name); return image.decoded; },
@@ -207,6 +207,62 @@ for (const exit of ['close', 'pagehide']) {
     assert.deepEqual(ui.draws, []);
   });
 }
+
+async function startSave(ui) {
+  const dialog = ui.open(0);
+  ui.requests[0].respond(photo(purchases[0].revision));
+  await settle();
+  dialog.select({name: 'replacement.png', size: 100});
+  dialog.querySelector('#photo-save').click();
+  assert.equal(ui.requests[1].options.method, 'POST');
+  return dialog;
+}
+
+test('late save success after close cannot change the dialog or start a confirmation read', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  dialog.close();
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(dialog.querySelector('fieldset').hidden, false);
+  assert.equal(ui.active(), ui.cards[0]);
+});
+
+test('a save rejected after pagehide does not report an outcome or attempt to focus it', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  const status = dialog.querySelector('#photo-status');
+  let focusAttempts = 0;
+  status.focus = () => { focusAttempts++; };
+  ui.leavePage();
+  ui.requests[1].fail(new Error('request interrupted'));
+  await settle();
+  assert.equal(ui.requests[1].options.signal.aborted, true);
+  assert.equal(ui.requests.length, 2);
+  assert.equal(status.textContent, 'Saving…');
+  assert.equal(focusAttempts, 0);
+});
+
+test('closing during the confirmation read does not draw or try to focus the old outcome', async () => {
+  const ui = setup();
+  const first = await startSave(ui);
+  let focusAttempts = 0;
+  first.querySelector('#photo-status').focus = () => { focusAttempts++; };
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  const check = ui.requests[2];
+  assert.equal(check.options.method, undefined);
+  first.close();
+  await settle();
+  const next = ui.open(1);
+  check.respond(photo(purchases[1].revision, async () => bitmap('closed purchase')));
+  await settle();
+  assert.equal(check.options.signal.aborted, true);
+  assert.deepEqual(ui.decodes, []);
+  assert.equal(focusAttempts, 0);
+  assert.equal(ui.active(), next.querySelector('#photo-close'));
+});
 
 test('a current image at a different revision is visible but cannot be edited from the stale card', async () => {
   const ui = setup();

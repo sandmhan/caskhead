@@ -35,7 +35,7 @@ function openPhoto(button) {
   dialog.querySelector('#photo-close').addEventListener('click', () => dialog.close());
 
   // Native close clears `open` before its event; pagehide may dispose while
-  // `open` is still set. Check both before continuing asynchronous reads.
+  // `open` is still set. Check both before using an asynchronous result.
   const isLive = () => dialog.open && !lifetime.signal.aborted;
 
   // Only decode verified server output. Do not display arbitrary local files
@@ -121,6 +121,7 @@ function openPhoto(button) {
         headers: {...headers, 'Content-Type': 'image/png', 'X-Caskhead-Revision': revision},
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
       });
+      if (!isLive()) return;
       if ([413, 422].includes(response.status)) {
         file.disabled = false;
         canvas.hidden = canvas.width === 0;
@@ -134,10 +135,11 @@ function openPhoto(button) {
       else if (response.status === 409) status.textContent = changed;
       else status.textContent = uncertain;
     } catch {
+      if (!isLive()) return;
       fields.hidden = true;
       status.textContent = uncertain;
     }
-    status.focus();
+    if (isLive()) status.focus();
   });
   document.body.append(dialog);
   dialog.showModal();
