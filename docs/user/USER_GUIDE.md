@@ -29,9 +29,12 @@ Under **Filter and sort**, choose release name, newest purchase (unknown dates l
 
 **Clear filters** returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
-## Tags and custom fields (library only)
+## Tags and custom fields
 
-Use `BottleChange::Metadata` to replace all tags and custom fields together. You can supply up to 32 of each. Tags like `Gift` and `gift` count as the same tag. Field names are case-sensitive. Use text for a number with leading zeros, an integer for a count or a yes/no flag. [Size limits and examples](../../src/domain/metadata.rs).
+1. Choose **Edit tags and fields** on an active bottle. Check its size and location. Only that purchase will change.
+2. Choose **Add tag** or **Add field** for each new row. Keep up to 32 of each. Tags and field names can each use 64 UTF-8 bytes. Spaces at the ends are trimmed. `Gift` and `gift` become one tag, `gift`. Field names are case-sensitive and must be unique.
+3. Choose **text** for values like `001` (up to 1024 UTF-8 bytes), **integer** for a signed whole number without leading zeros, or **flag** for `true` or `false`. Remove unwanted rows rather than leaving them blank.
+4. Choose **Review changes**. Compare the current and proposed sets, then **Edit**, **Save changes** or **Return to collection** without saving. Saving with no rows clears both lists. If a tag filter hides the bottle, clear filters. If the result is uncertain, reopen the editor to check the saved values before making another change.
 
 A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. Only current tags, not custom fields, are included in CSV.
 
