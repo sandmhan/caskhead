@@ -104,6 +104,12 @@ fn render(
 ) -> String {
     let page = query.page;
     let controls = filters::controls(query, csrf);
+    let paged = page > 1 || results.has_more;
+    let skip_pages = if paged {
+        r##"<a href="#pages">Skip to page controls</a>"##
+    } else {
+        ""
+    };
     let can_add = results.items.iter().any(|item| !item.release_archived);
     let entry_script = if can_add {
         r#"<script type="module" src="/owner/new.js"></script>
@@ -127,7 +133,7 @@ fn render(
 <script type="module" src="/owner/retirement.js"></script>"#
     };
     let mut html = format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
@@ -135,13 +141,15 @@ fn render(
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
-<main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}
+<main><h1>Collection</h1>
+<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/new">Add a sealed bottle</a></nav>
+{controls}
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
 <label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
 <button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
 <p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
-<p>Page {page}</p>"#
+<p id="results" tabindex="-1">Results · Page {page}</p>"##
     );
     if results.items.is_empty() {
         html.push_str("<p role=\"status\">No bottles on this page.</p>");
@@ -229,8 +237,8 @@ fn render(
             );
         }
     }
-    if page > 1 || results.has_more {
-        html.push_str("<nav aria-label=\"Collection pages\">");
+    if paged {
+        html.push_str(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#);
         if page > 1 {
             html.push_str(&format!(
                 "<a rel=\"prev\" href=\"/owner/collection/{}\">Previous page</a>",

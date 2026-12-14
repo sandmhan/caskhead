@@ -90,6 +90,61 @@ impl Stream for Download {
     }
 }
 
+pub(super) async fn backup_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("backup.js"),
+    )
+}
+
+pub(super) async fn backup(
+    State(state): State<Shared>,
+    Extension(pool): Extension<SqlitePool>,
+    Extension(slot): Extension<Slot>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Reply {
+    {
+        let mut access = state.lock().map_err(|_| INTERNAL)?;
+        let owner = authenticate(&mut access, &headers, Instant::now())?;
+        let confirmed = format!("csrf={}&confirm=full", owner.csrf);
+        if !constant_time_eq(&body, confirmed.as_bytes()) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    let guard = slot
+        .try_lock_owned()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    // The request may time out or disconnect while blocking ZIP I/O runs.
+    // Keep the slot in the task until all staging finishes, even in that case.
+    let (file, length, guard) = tokio::spawn(async move {
+        let (file, length) = crate::storage::backup_download(&pool, LIMIT as u64)
+            .await
+            .map_err(|err| match err {
+                crate::storage::Error::BackupLimit => StatusCode::PAYLOAD_TOO_LARGE,
+                _ => INTERNAL,
+            })?;
+        let mut file = File::from_std(file);
+        file.rewind().await.map_err(|_| INTERNAL)?;
+        Ok::<_, StatusCode>((file, length, guard))
+    })
+    .await
+    .map_err(|_| INTERNAL)??;
+    super::recheck(&state, &headers)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/zip"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"caskhead.zip\"",
+            ),
+        ],
+        [(header::CONTENT_LENGTH, length.to_string())],
+        Body::from_stream(Download { file, _slot: guard }),
+    )
+        .into_response())
+}
+
 pub(super) async fn download(
     State(state): State<Shared>,
     Extension(pool): Extension<SqlitePool>,
