@@ -11,6 +11,9 @@ use caskhead::{
     storage,
 };
 
+#[path = "support/archive.rs"]
+mod fixture;
+
 const PRODUCT: ReleaseId = ReleaseId(0x4216a803_f80e_46b1_8b70_f45356a22103_u128.to_be_bytes());
 const FIRST: BottleId = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22101_u128.to_be_bytes());
 const SECOND: BottleId = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22102_u128.to_be_bytes());
@@ -150,7 +153,7 @@ async fn scratch_restore_requires_a_real_unarchived_revision_for_each_photo() {
         "DELETE FROM bottle_history WHERE revision=2",
         "UPDATE bottle_history SET archive_at=CURRENT_TIMESTAMP WHERE revision=2",
     ] {
-        let (_live, pool) = setup().await;
+        let (live, pool) = setup().await;
         set_bottle_photo(&pool, FIRST, 1, picture(42).await)
             .await
             .unwrap();
@@ -166,7 +169,29 @@ async fn scratch_restore_requires_a_real_unarchived_revision_for_each_photo() {
         // the revision at which this image could actually have been attached.
         sqlx::query(damage).execute(&pool).await.unwrap();
         let damaged = dir.path().join("damaged.zip");
-        storage::backup_zip(&pool, &damaged).await.unwrap();
+        assert!(
+            matches!(
+                storage::backup_zip(&pool, &damaged).await,
+                Err(storage::Error::InvalidBackup)
+            ),
+            "published invalid revision: {damage}"
+        );
+        assert!(!damaged.exists());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        drop(storage::restore_scratch(&valid, dir.path()).await.unwrap());
+        let path: String = sqlx::query_scalar("SELECT relative_path FROM photo")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let bytes = std::fs::read(live.path().join(fixture::DB)).unwrap();
+        let png = std::fs::read(live.path().join(&path)).unwrap();
+        // Build the damaged archive independently of the production writer.
+        std::fs::write(
+            &damaged,
+            fixture::archive(&bytes, Some((&path, &png)), |_| {}),
+        )
+        .unwrap();
         assert!(
             matches!(
                 storage::restore_scratch(&damaged, dir.path()).await,
@@ -175,7 +200,6 @@ async fn scratch_restore_requires_a_real_unarchived_revision_for_each_photo() {
             "accepted invalid revision: {damage}"
         );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
-        pool.close().await;
     }
 }
 
