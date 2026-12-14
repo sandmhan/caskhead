@@ -1,8 +1,8 @@
 //! Owner collection queries against a restarted SQLite store.
 use caskhead::{
     application::{
-        BottleChange, InventoryError, ReleaseChange, change_bottle, change_release, collection,
-        create_bottle, create_release,
+        BottleChange, CsvMode, InventoryError, ReleaseChange, change_bottle, change_release,
+        collection, create_bottle, create_release, export_csv,
     },
     domain::{
         Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, CollectionQuery,
@@ -180,6 +180,225 @@ async fn deterministic_pages_and_missing_dates_last() {
     check(&pool, &query, &[4, 5, 1, 2, 3], false).await;
     query.sort = CollectionSort::RemainingLeast;
     check(&pool, &query, &[2, 4, 5, 3, 1], false).await;
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn csv_exports_all_matching_current_bottles_in_collection_order() {
+    let (_dir, pool) = setup().await;
+    for n in [2, 3, 4, 5] {
+        let labels = BottleMetadata::new(vec!["Gift".into(), "A,\"B".into()], vec![]).unwrap();
+        change_bottle(&pool, id(n), 1, BottleChange::Metadata(labels))
+            .await
+            .unwrap();
+    }
+    change_bottle(&pool, id(3), 2, BottleChange::Pour(20))
+        .await
+        .unwrap();
+    change_bottle(&pool, id(2), 2, BottleChange::Metadata(Default::default()))
+        .await
+        .unwrap();
+    let mut query = CollectionQuery {
+        search: "50%_".into(),
+        tag: Some(" GIFT ".into()),
+        status: Some(BottleStatus::Opened),
+        sort: CollectionSort::RemainingLeast,
+        page_size: 1,
+        page: 2,
+        ..Default::default()
+    };
+    let mut output = Vec::new();
+    export_csv(&pool, &query, CsvMode::default(), &mut output)
+        .await
+        .unwrap();
+    const HEADER: &str = "bottle_id,release_id,brand,name,type,distillery,country,region,age_years,abv_percent,batch,capacity_ml,remaining_ml,status,purchase_date,cost_minor,currency,location,tags,notes\r\n";
+    assert!(output.starts_with(HEADER.as_bytes()));
+    let rows = csv::Reader::from_reader(&output[..])
+        .records()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(&rows[0][0], "8816a803-f80e-46b1-8b70-f45356a22104");
+    assert_eq!(&rows[0][1], "8816a803-f80e-46b1-8b70-f45356a2210a");
+    assert_eq!(&rows[0][9], "");
+    assert_eq!(&rows[0][14], "2024-01-02");
+    assert_eq!(&rows[1][12], "480");
+    assert_eq!(&rows[1][18], r#"["a,\"b","gift"]"#);
+    query.tag = None;
+    query.location = Some("a".into());
+    for (include, count) in [(false, 2), (true, 3)] {
+        output.clear();
+        query.include_archived = include;
+        export_csv(&pool, &query, CsvMode::default(), &mut output)
+            .await
+            .unwrap();
+        assert_eq!(
+            csv::Reader::from_reader(&output[..]).records().count(),
+            count
+        );
+    }
+    output.clear();
+    query.search = "no matches".into();
+    export_csv(&pool, &query, CsvMode::default(), &mut output)
+        .await
+        .unwrap();
+    assert_eq!(output, HEADER.as_bytes());
+    output.clear();
+    query.page = 0;
+    assert!(
+        export_csv(&pool, &query, CsvMode::default(), &mut output)
+            .await
+            .is_err()
+    );
+    assert!(output.is_empty());
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn csv_keeps_one_snapshot_during_concurrent_archive() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+    let (_dir, pool) = setup().await;
+    let mut tx = pool.begin().await.unwrap();
+    for n in 20..=150 {
+        sqlx::query(
+            "INSERT INTO bottle (id,release_id,capacity_ml,remaining_ml,status)
+                     VALUES (?, ?, 700, 700, 'sealed')",
+        )
+        .bind(id(n).0)
+        .bind(id(10).0)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let (mut writer, reader) = tokio::io::duplex(1);
+    let query = CollectionQuery::default();
+    let stream = async {
+        export_csv(&pool, &query, CsvMode::default(), &mut writer)
+            .await
+            .unwrap();
+        drop(writer);
+    };
+    let consume = async {
+        let mut reader = BufReader::new(reader);
+        let mut output = String::new();
+        // Pause after the header and first bottle, before the final page is read.
+        for _ in 0..2 {
+            assert!(reader.read_line(&mut output).await.unwrap() > 0);
+        }
+        change_bottle(&pool, id(150), 1, BottleChange::Archive)
+            .await
+            .unwrap();
+        reader.read_to_string(&mut output).await.unwrap();
+        let rows = csv::Reader::from_reader(output.as_bytes())
+            .records()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(rows.len(), 136);
+        assert_eq!(
+            &rows.last().unwrap()[0],
+            "8816a803-f80e-46b1-8b70-f45356a22196"
+        );
+    };
+    tokio::join!(stream, consume);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn csv_raw_preserves_text_and_default_neutralizes_formulas() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    sqlx::query("INSERT INTO distillery(id,name,country,region) VALUES(?, ?, ?, ?)")
+        .bind(id(8).0)
+        .bind("@house")
+        .bind("\tX")
+        .bind("\rY")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let release = ReleaseId(id(7).0);
+    let notes = " =A1,\"café\"\r\nsecond line";
+    create_release(
+        &pool,
+        release,
+        &ReleaseDetails {
+            name: "=1+1".into(),
+            brand: Some("+label".into()),
+            kind: Some("-type".into()),
+            batch: Some("001".into()),
+            notes: Some(notes.into()),
+            age_years: Some(0),
+            abv_bp: Some(4005),
+            distillery_id: Some(id(8).0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    create_bottle(
+        &pool,
+        id(1),
+        release,
+        BottleContents::new(700, 0, BottleStatus::Finished).unwrap(),
+        Acquisition {
+            cost: Some(caskhead::domain::Price {
+                minor: i64::MAX,
+                currency: "USD".into(),
+            }),
+            location: Some("@attic".into()),
+            purchase_date: None,
+        },
+    )
+    .await
+    .unwrap();
+    pool.close().await;
+    let pool = storage::open(dir.path()).await.unwrap();
+    let query = CollectionQuery::default();
+    for (mode, prefix) in [(CsvMode::default(), "'"), (CsvMode::Raw, "")] {
+        let mut output = Vec::new();
+        export_csv(&pool, &query, mode, &mut output).await.unwrap();
+        assert!(output.ends_with(b"\r\n"));
+        let rows = csv::Reader::from_reader(&output[..])
+            .records()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        for (n, text) in [
+            (2, "+label"),
+            (3, "=1+1"),
+            (4, "-type"),
+            (5, "@house"),
+            (6, "\tX"),
+            (7, "\rY"),
+            (17, "@attic"),
+            (19, notes),
+        ] {
+            assert_eq!(&row[n], format!("{prefix}{text}"));
+        }
+        assert_eq!(
+            row.iter().skip(8).take(9).collect::<Vec<_>>(),
+            [
+                "0",
+                "40.05",
+                "001",
+                "700",
+                "0",
+                "finished",
+                "",
+                "9223372036854775807",
+                "USD"
+            ]
+        );
+        assert_eq!(&row[18], "[]");
+    }
+    let (mut writer, reader) = tokio::io::duplex(8);
+    drop(reader);
+    assert!(
+        export_csv(&pool, &query, CsvMode::default(), &mut writer)
+            .await
+            .is_err()
+    );
     pool.close().await;
 }
 

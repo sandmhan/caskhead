@@ -14,7 +14,13 @@ Sort by name, newest purchase (unknown dates last) or least volume left. Ties us
 
 Use `BottleChange::Metadata` to replace all tags and custom fields together. You can supply up to 32 of each. Tags like `Gift` and `gift` count as the same tag. Field names are case-sensitive. Use text for a number with leading zeros, an integer for a count or a yes/no flag. [Size limits and examples](../../src/domain/metadata.rs).
 
-A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. No photo upload or metadata export is available yet.
+A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. Only current tags, not custom fields, are included in CSV.
+
+## Exporting a collection (library only)
+
+Use [`export_csv`](../../src/application/export.rs) with the same filters and sorting as the collection. This exports **all matching bottles**, not just the current page. Archived bottles are excluded unless requested. The file contains private costs, locations and release notes. Keep it private. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. There is no download button, CLI export or importer yet.
+
+Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
 ## Photo preparation (library only)
 
