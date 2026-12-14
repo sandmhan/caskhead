@@ -10,6 +10,7 @@
 - Jump directly to collection results or page controls without tabbing through every filter and bottle action.
 - See which filters and non-default sort order are applied to the desktop collection and its CSV export, separately from edits you have not applied yet.
 - Review and save a barcode and package size for an active release from the desktop collection without changing any purchase. Phone scanning and catalog lookup in the browser are not available yet.
+- Replay infinity-bottle additions and pours in the library to calculate the exact remaining blend and weighted strength.
 - Retire or restore a shared release in the desktop collection without hiding your bottles or changing their histories.
 - Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
