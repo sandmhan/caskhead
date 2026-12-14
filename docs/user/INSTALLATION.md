@@ -22,4 +22,18 @@ Linux x86_64 has been exercised locally. The flake also defines Linux ARM64 and 
 
 ## Docker Compose
 
-Not implemented yet. The target is `docker compose up --build` with `./data` mounted at `/data`. Do not use real collection data during development.
+Use a current Docker installation (Engine 28+ with standard bridge networking and Compose v2 or newer) and a fresh Git checkout. Use Linux containers on Docker Desktop. These development instructions target Linux; macOS and Windows Docker Desktop checks are still pending. Use synthetic data only.
+
+From the checkout, as a regular Linux user with access to Docker:
+
+```sh
+mkdir -m 700 data
+export CASKHEAD_UID="$(id -u)" CASKHEAD_GID="$(id -g)"
+docker compose up --build
+```
+
+Create `data` only once. Compose requires that directory and mounts it at `/data`. On Linux with standard Docker, the exported IDs let the container write as the directory owner. Repeat the export in each new shell if your IDs differ from the defaults (`1000:1000`). Never set the user to root or grant everyone write access. For Docker Desktop, share the checkout with Docker, create a private `data` folder and use the defaults if the mount is writable. If startup reports a permissions error, check directory ownership, sharing settings and any daemon user mapping before retrying.
+
+The first build needs internet access. Check `docker compose ps` for `healthy` and open http://127.0.0.1:8080/healthz for `ok`. If port 8080 is occupied, stop the conflicting development instance or use native `serve --port 0` instead. Do **not** change the mapping to a public address, use host networking or attach other containers to this network. There is no LAN mode.
+
+Stop with Ctrl+C or `docker compose down`. To restart offline from the same directory with the built image still present, run `docker compose up --no-build --pull never`. The SQLite database stays in `./data` even when containers are removed. Keep that directory when replacing the checkout; deleting the checkout also deletes its data. Never run two instances against it. [Back up before upgrades](BACKUP_RESTORE.md).

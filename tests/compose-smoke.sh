@@ -25,7 +25,7 @@ test "$CASKHEAD_UID" != 0
 started=1
 "${compose[@]}" build
 start_and_stop() {
-    "${compose[@]}" up --no-build -d --wait --wait-timeout 60
+    "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 60
     local cid
     cid=$("${compose[@]}" ps -q caskhead)
     docker inspect "$cid" | jq -e --arg user "$CASKHEAD_UID:$CASKHEAD_GID" '
