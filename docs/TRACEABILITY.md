@@ -56,7 +56,7 @@ F02, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 
 The same browser's Tab and Enter actions reached the code field, sign-in button, collection link, next and previous pages, owner session, sign-out button and recovery link. Focused controls had a 3 CSS px outline. The code field and sign-in button measured 21 and 24 CSS px high before the shared stylesheet, 44 each afterward. WCAG relative luminance ratios from the [CSS tokens](../src/web/owner/collection.css) for text and accent on the page background were 16.61:1 and 7.30:1 in light mode, 15.24:1 and 7.94:1 in dark mode. This is not a screen-reader, zoom, mobile or platform qualification.
 
-On the same setup, `A & B` plus `Shelf <26>`, Opened and least remaining showed one bottle and preserved the selected order without query parameters. A missing tag gave an empty status; **Clear filters** restored 25 results and paging. The form and results fit at 320 and 1024 CSS px. `cargo test --locked --test owner private_filters` uses distinct volumes and checks the actual order across pages.
+On the same setup, `A & B` plus `Shelf <26>`, Opened and least remaining showed one bottle and preserved the selected order without query parameters. A missing tag gave an empty status; **Clear filters** restored 25 results and paging. The form and results fit at 320 and 1024 CSS px. Submitting 33 `é` characters in Tag (66 UTF-8 bytes) focused the field and set `aria-invalid` and `aria-describedby`. Activating the error link returned focus without changing the URL. Editing the tag removed the error and both attributes. `cargo test --locked --test owner private_filters` uses distinct volumes and checks the actual order across pages.
 
 ## Desktop sign-in
 

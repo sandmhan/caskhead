@@ -262,6 +262,10 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     pool.close().await;
     let first = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(first.contains("action=\"/owner/filters\""));
+    assert!(first.contains("id=\"filter-error\" role=\"alert\""));
+    for name in ["search", "kind", "location", "tag"] {
+        assert!(first.contains(&format!("id=\"filter-{name}\" name=\"{name}\"")));
+    }
     let csrf = first
         .split_once("name=\"csrf\" value=\"")
         .unwrap()
@@ -285,6 +289,13 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     server
         .send("POST /owner/filters", &headers, &body, 415)
         .await;
+    let mut boundary = input.clone();
+    boundary["tag"] = "é".repeat(32).into();
+    server.filters(&headers, &boundary.to_string(), 303).await;
+    boundary["tag"] = "é".repeat(33).into();
+    server.filters(&headers, &boundary.to_string(), 422).await;
+    let retained = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(retained.contains(&format!("value=\"{}\"", "é".repeat(32))));
     let reply = server.filters(&headers, &body, 303).await;
     assert!(reply.contains("location: /owner/collection\r\n"));
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
