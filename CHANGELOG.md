@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Create an unencrypted ZIP with `caskhead backup --output FILE` without upgrading the collection or overwriting an existing backup.
 - Verify a backup ZIP with `caskhead restore FILE --preview` without replacing the live collection.
 - Add library checks for single-use phone PINs, rate limits and matching Host, Origin and CSRF values on entry writes. Reject duplicate or malformed phone credentials in request headers. Revoking phone access also cancels any pending PIN. The library’s separate phone router serves a PIN entry page and exchanges a PIN for a session cookie and a separate CSRF token. On the opt-in loopback router, the signed-in owner can generate a PIN or revoke access from the account page. On the optional entry router, a paired phone can review, edit and explicitly save a new release and sealed bottle together. Native `serve --owner --lan IP:PORT --accept-plaintext` enables phone entry on trusted private Wi-Fi only. HTTP is unencrypted. The desktop stays on loopback and phone access is off by default.
 - Jump directly to collection results or page controls without tabbing through every filter and bottle action.
@@ -42,6 +43,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Refuse hard-linked SQLite database files and sidecars on Unix so opening a collection cannot rewrite another file through a shared-memory link.
 - Ignore late photo previews and save results after closing the bottle photo dialog.
 - Require fresh confirmation for each full desktop backup and reject downloads that fail the byte-count or basic ZIP structure checks.
 - Keep linked errors visible while correcting invalid filters, tags and custom fields. Changing a field’s type or resolving a duplicate name now updates the warning without moving focus.

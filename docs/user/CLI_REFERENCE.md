@@ -20,6 +20,16 @@ For the [native phone preview](USER_GUIDE.md#pair-a-phone-native-preview), `--ow
 
 The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
 
+### Create a backup
+
+`caskhead backup [--data-dir PATH] --output FILE` writes a [private, unencrypted ZIP](BACKUP_RESTORE.md#create-a-backup-from-the-command-line) outside the data directory. The data directory follows the same precedence as `serve`, but the database must already exist and use the current schema. The command never initializes or upgrades it. The output directory must exist and the filename must be new.
+
+- **0**: created; confirmation on stdout. Verify the file separately with `restore FILE --preview`.
+- **1**: operation failed, for example an unsupported source or an existing destination. Preserve any output and previous backups.
+- **2**: invalid arguments or data directory configuration.
+
+Errors go to stderr. Use `caskhead backup --help` for syntax.
+
 ### Verify a backup
 
 `caskhead restore FILE --preview` checks a [full backup ZIP](BACKUP_RESTORE.md#verify-a-backup) in private temporary storage. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
@@ -31,4 +41,4 @@ The [Compose image](INSTALLATION.md#docker-compose) also includes `container-ser
 Errors go to stderr. A failed check is not a usable restore.
 
 ## Target contract (not yet implemented in full)
-`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `export --format csv --output FILE`; `import FILE`; `backup --output FILE`; `restore FILE`. Global --data-dir and --json where applicable. Import/restore preview and confirmation; noninteractive explicit --yes only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
+`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `export --format csv --output FILE`; `import FILE`; `restore FILE`. Global --data-dir and --json where applicable. Import/restore preview and confirmation; noninteractive explicit --yes only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
