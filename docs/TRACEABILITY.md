@@ -21,7 +21,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F09 | 03 | Pending | Planned |
 | F10 | 03 | Pending | Planned |
 | F11 | 04 | Pending | Planned |
-| F12 | 04 | [#13](https://github.com/sandmhan/caskhead/issues/13) [Ledger arithmetic](../src/domain/infinity.rs): `specification_example_preserves_abv_and_equal_shares`, `ordered_replay_reproduces_fractional_abv_and_composition`, `component_overflow_rejects_the_whole_withdrawal`, `abv_overflow_rejects_the_whole_addition`, `bounds_active_composition_and_reuses_space_after_draining`. Persistence, atomic source updates and UI pending. | In progress |
+| F12 | 04 | [#13](https://github.com/sandmhan/caskhead/issues/13) [Ledger arithmetic](../src/domain/infinity.rs): `specification_example_preserves_abv_and_equal_shares`, `ordered_replay_reproduces_fractional_abv_and_composition`, `repeated_realistic_refills_remain_replayable`, `guards_integer_volume_overflow_at_max_capacity`, `bounds_active_composition_and_reuses_space_after_draining`. Persistence, atomic source updates and UI pending. | In progress |
 | F13 | 04 | Pending | Planned |
 | F14 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8) [library CSV](architecture/decisions/0009-filtered-csv.md): [collection tests](../tests/collection.rs) `csv_exports_all_matching_current_bottles_in_collection_order`, `csv_raw_preserves_text_and_default_neutralizes_formulas`, `csv_keeps_one_snapshot_during_concurrent_archive`. [Native download](#native-csv-download). CLI, import preview, duplicate handling and round-trip pending. | In progress |
 | F15 | 05 | Pending | Planned |

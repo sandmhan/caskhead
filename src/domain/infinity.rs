@@ -12,14 +12,18 @@
 //! ])?;
 //! assert_eq!(blend.remaining_ml(), 150);
 //! let strength = blend.abv_bp().unwrap();
-//! assert_eq!((strength.numerator(), strength.denominator()), (5000, 1));
+//! assert_eq!(strength.numerator_decimal(), "5000");
+//! assert_eq!(strength.denominator_decimal(), "1");
+//! let first = blend.composition().next().unwrap();
+//! assert_eq!(*first.source(), "A");
+//! assert_eq!(first.remaining_ml().numerator_decimal(), "75");
 //! # Ok::<(), caskhead::domain::infinity::InfinityError>(())
 //! ```
 
 use std::fmt;
 
-/// Maximum contributions between complete drains. Bounds both composition
-/// storage and temporary space for a proportional withdrawal.
+/// Maximum contributions between complete drains. Bounds composition storage
+/// and the size of exact fractions.
 pub const MAX_COMPONENTS: usize = 4096;
 
 /// One ledger entry. `S` is the caller's immutable source snapshot, not a lookup
@@ -57,7 +61,7 @@ pub enum InfinityError {
     CompositionFull,
     /// The withdrawal would exceed the current volume.
     Overdraw,
-    /// An integer total or exact rational intermediate exceeded its representation.
+    /// The integer volume total exceeded its representation.
     Overflow,
 }
 
@@ -70,7 +74,7 @@ impl fmt::Display for InfinityError {
             Self::CapacityExceeded => "addition would exceed capacity",
             Self::CompositionFull => "blend has reached its contribution limit",
             Self::Overdraw => "withdrawal would exceed the remaining volume",
-            Self::Overflow => "exact infinity-bottle arithmetic overflowed",
+            Self::Overflow => "infinity-bottle volume total overflowed",
         })
     }
 }
@@ -79,87 +83,185 @@ impl std::error::Error for InfinityError {}
 
 /// An exact nonnegative fraction in lowest terms, with a positive denominator.
 /// The caller may round for display, but not for later ledger calculations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ratio {
-    numerator: u128,
-    denominator: u128,
+    numerator: Natural,
+    denominator: Natural,
 }
 
 impl Ratio {
-    /// Numerator of the reduced fraction.
-    pub fn numerator(self) -> u128 {
-        self.numerator
+    /// Exact numerator of the reduced fraction, in base ten.
+    pub fn numerator_decimal(&self) -> String {
+        self.numerator.to_string()
     }
 
-    /// Denominator of the reduced fraction.
-    pub fn denominator(self) -> u128 {
-        self.denominator
+    /// Exact denominator of the reduced fraction, in base ten.
+    pub fn denominator_decimal(&self) -> String {
+        self.denominator.to_string()
     }
 
-    fn integer(numerator: u128) -> Self {
+    fn integer(numerator: u32) -> Self {
         Self {
-            numerator,
-            denominator: 1,
+            numerator: Natural::from(numerator),
+            denominator: Natural::from(1),
         }
     }
 
-    fn checked_add_integer(self, value: u128) -> Result<Self, InfinityError> {
+    fn add_integer(&mut self, value: u64) {
         // Adding a multiple of the denominator preserves lowest terms.
-        let numerator = value
-            .checked_mul(self.denominator)
-            .and_then(|scaled| self.numerator.checked_add(scaled))
-            .ok_or(InfinityError::Overflow)?;
-        Ok(Self { numerator, ..self })
+        self.numerator.add_scaled(&self.denominator, value);
     }
 
-    fn checked_scale(self, numerator: u32, denominator: u32) -> Result<Self, InfinityError> {
-        let (numerator, denominator) = (u128::from(numerator), u128::from(denominator));
+    fn scale(&mut self, numerator: u32, denominator: u32) {
+        debug_assert!(numerator > 0 && denominator > 0);
+        if numerator == denominator {
+            return;
+        }
         let common = gcd(numerator, denominator);
         let (numerator, denominator) = (numerator / common, denominator / common);
-        // Cross-cancel before multiplying to avoid overflow on reducible factors.
-        let left = gcd(self.numerator, denominator);
-        let right = gcd(self.denominator, numerator);
-        Ok(Self {
-            numerator: (self.numerator / left)
-                .checked_mul(numerator / right)
-                .ok_or(InfinityError::Overflow)?,
-            denominator: (self.denominator / right)
-                .checked_mul(denominator / left)
-                .ok_or(InfinityError::Overflow)?,
-        })
+        // Cancel both cross factors so the resulting ratio stays reduced.
+        let left = gcd(self.numerator.remainder(denominator), denominator);
+        let right = gcd(self.denominator.remainder(numerator), numerator);
+        self.numerator.divide_exact(left);
+        self.denominator.divide_exact(right);
+        self.numerator.multiply(numerator / right);
+        self.denominator.multiply(denominator / left);
     }
 }
 
-fn gcd(mut a: u128, mut b: u128) -> u128 {
+fn gcd(mut a: u32, mut b: u32) -> u32 {
     while b != 0 {
         (a, b) = (b, a % b);
     }
     a
 }
 
+// Little-endian base-10^9 digits, with no leading zero digits except for zero.
+// Only arithmetic by native-sized factors is needed. Each refill introduces at
+// most one u32 factor into a reduced denominator; pours do not compound it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Natural(Vec<u32>);
+
+impl Natural {
+    const BASE: u32 = 1_000_000_000;
+
+    fn from(value: u32) -> Self {
+        if value < Self::BASE {
+            Self(vec![value])
+        } else {
+            Self(vec![value % Self::BASE, value / Self::BASE])
+        }
+    }
+
+    fn add_scaled(&mut self, other: &Self, factor: u64) {
+        if factor == 0 {
+            return;
+        }
+        let base = u128::from(Self::BASE);
+        let mut carry = 0;
+        self.0.resize(self.0.len().max(other.0.len()), 0);
+        for (index, digit) in self.0.iter_mut().enumerate() {
+            let addend = other.0.get(index).copied().unwrap_or(0);
+            let total = u128::from(*digit) + u128::from(addend) * u128::from(factor) + carry;
+            *digit = (total % base) as u32;
+            carry = total / base;
+        }
+        while carry != 0 {
+            self.0.push((carry % base) as u32);
+            carry /= base;
+        }
+    }
+
+    fn multiply(&mut self, factor: u32) {
+        if factor == 1 {
+            return;
+        }
+        let base = u64::from(Self::BASE);
+        let mut carry = 0;
+        for digit in &mut self.0 {
+            let total = u64::from(*digit) * u64::from(factor) + carry;
+            *digit = (total % base) as u32;
+            carry = total / base;
+        }
+        while carry != 0 {
+            self.0.push((carry % base) as u32);
+            carry /= base;
+        }
+    }
+
+    fn remainder(&self, divisor: u32) -> u32 {
+        if divisor == 1 {
+            return 0;
+        }
+        let base = u64::from(Self::BASE);
+        let divisor = u64::from(divisor);
+        self.0.iter().rev().fold(0, |carry, &digit| {
+            (carry * base + u64::from(digit)) % divisor
+        }) as u32
+    }
+
+    fn divide_exact(&mut self, divisor: u32) {
+        if divisor == 1 {
+            return;
+        }
+        let base = u64::from(Self::BASE);
+        let divisor = u64::from(divisor);
+        let mut carry = 0;
+        for digit in self.0.iter_mut().rev() {
+            let total = carry * base + u64::from(*digit);
+            *digit = (total / divisor) as u32;
+            carry = total % divisor;
+        }
+        debug_assert_eq!(carry, 0);
+        while self.0.len() > 1 && self.0.last() == Some(&0) {
+            self.0.pop();
+        }
+    }
+}
+
+impl fmt::Display for Natural {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut digits = self.0.iter().rev();
+        if let Some(first) = digits.next() {
+            write!(f, "{first}")?;
+        }
+        for digit in digits {
+            write!(f, "{digit:09}")?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Addition<S> {
+    source: S,
+    abv_bp: u16,
+    volume_ml: u32,
+    total_ml: u32,
+}
+
 /// The part of one addition still in the container. Two additions can have the
 /// same source without sharing an ABV snapshot or a composition row.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Component<S> {
-    source: S,
-    abv_bp: u16,
+pub struct Component<'a, S> {
+    addition: &'a Addition<S>,
     remaining_ml: Ratio,
 }
 
-impl<S> Component<S> {
+impl<'a, S> Component<'a, S> {
     /// Source snapshot from the original addition.
-    pub fn source(&self) -> &S {
-        &self.source
+    pub fn source(&self) -> &'a S {
+        &self.addition.source
     }
 
     /// ABV in basis points as recorded for this addition.
     pub fn abv_bp(&self) -> u16 {
-        self.abv_bp
+        self.addition.abv_bp
     }
 
     /// Exact remaining contribution in milliliters.
-    pub fn remaining_ml(&self) -> Ratio {
-        self.remaining_ml
+    pub fn remaining_ml(&self) -> &Ratio {
+        &self.remaining_ml
     }
 }
 
@@ -170,7 +272,7 @@ pub struct InfinityBottle<S> {
     capacity_ml: u32,
     remaining_ml: u32,
     abv_bp: Option<Ratio>,
-    composition: Vec<Component<S>>,
+    additions: Vec<Addition<S>>,
 }
 
 impl<S> InfinityBottle<S> {
@@ -183,7 +285,7 @@ impl<S> InfinityBottle<S> {
             capacity_ml,
             remaining_ml: 0,
             abv_bp: None,
-            composition: Vec::new(),
+            additions: Vec::new(),
         })
     }
 
@@ -211,13 +313,37 @@ impl<S> InfinityBottle<S> {
     }
 
     /// Exact, volume-weighted ABV in basis points, or `None` for an empty container.
-    pub fn abv_bp(&self) -> Option<Ratio> {
-        self.abv_bp
+    pub fn abv_bp(&self) -> Option<&Ratio> {
+        self.abv_bp.as_ref()
     }
 
     /// Exact remaining contributions in addition order, excluding drained contents.
-    pub fn composition(&self) -> &[Component<S>] {
-        &self.composition
+    /// Amounts are calculated as needed instead of storing a wide ratio per addition.
+    pub fn composition(&self) -> impl ExactSizeIterator<Item = Component<'_, S>> + '_ {
+        let mut prefix = None;
+        self.additions.iter().map(move |addition| {
+            let prefix = prefix.get_or_insert_with(|| {
+                // Pours preserve each share. Start with today's volume and
+                // remove the share of every addition except the first.
+                let mut volume = Ratio::integer(self.remaining_ml);
+                for later in self.additions.iter().skip(1).rev() {
+                    volume.scale(later.total_ml - later.volume_ml, later.total_ml);
+                }
+                volume
+            });
+            let prior_ml = addition.total_ml - addition.volume_ml;
+            let mut remaining_ml = prefix.clone();
+            if prior_ml != 0 {
+                // The previous contributions and this one survived the same
+                // later events, so their proportions at this addition still hold.
+                remaining_ml.scale(addition.volume_ml, prior_ml);
+                prefix.scale(addition.total_ml, prior_ml);
+            }
+            Component {
+                addition,
+                remaining_ml,
+            }
+        })
     }
 
     /// Apply one entry. Any error leaves all derived state unchanged.
@@ -247,25 +373,26 @@ impl<S> InfinityBottle<S> {
             return Err(InfinityError::CapacityExceeded);
         }
 
-        if self.composition.len() >= MAX_COMPONENTS {
+        if self.additions.len() >= MAX_COMPONENTS {
             return Err(InfinityError::CompositionFull);
         }
-        let source_abv = Ratio::integer(u128::from(abv_bp));
-        let blended_abv = match self.abv_bp {
-            Some(current) if current != source_abv => current
-                .checked_scale(self.remaining_ml, 1)?
-                // Widening the input product suffices because both operands are bounded.
-                .checked_add_integer(u128::from(volume_ml) * u128::from(abv_bp))?
-                .checked_scale(1, total)?,
-            _ => source_abv,
-        };
-        self.composition.push(Component {
+        let source_abv = Ratio::integer(u32::from(abv_bp));
+        match self.abv_bp.as_mut() {
+            Some(current) if *current != source_abv => {
+                current.scale(self.remaining_ml, 1);
+                current.add_integer(u64::from(volume_ml) * u64::from(abv_bp));
+                current.scale(1, total);
+            }
+            Some(_) => {}
+            None => self.abv_bp = Some(source_abv),
+        }
+        self.additions.push(Addition {
             source,
             abv_bp,
-            remaining_ml: Ratio::integer(u128::from(volume_ml)),
+            volume_ml,
+            total_ml: total,
         });
         self.remaining_ml = total;
-        self.abv_bp = Some(blended_abv);
         Ok(())
     }
 
@@ -278,24 +405,10 @@ impl<S> InfinityBottle<S> {
             .checked_sub(volume_ml)
             .ok_or(InfinityError::Overdraw)?;
         if remaining == 0 {
-            self.composition.clear();
+            self.additions.clear();
             self.abv_bp = None;
-        } else {
-            // All components lose the same proportion, so ABV is unchanged.
-            // Stage the volumes so overflow in any component rejects the entire pour.
-            let volumes = self
-                .composition
-                .iter()
-                .map(|component| {
-                    component
-                        .remaining_ml
-                        .checked_scale(remaining, self.remaining_ml)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            for (component, volume) in self.composition.iter_mut().zip(volumes) {
-                component.remaining_ml = volume;
-            }
         }
+        // A partial pour changes total volume without changing shares or ABV.
         self.remaining_ml = remaining;
         Ok(())
     }
@@ -306,8 +419,11 @@ mod tests {
     use super::{InfinityBottle, InfinityError, LedgerEntry, Ratio};
     use LedgerEntry::{Add, Withdraw};
 
-    fn fraction(ratio: Ratio) -> (u128, u128) {
-        (ratio.numerator(), ratio.denominator())
+    fn fraction(ratio: &Ratio) -> (u128, u128) {
+        (
+            ratio.numerator_decimal().parse().unwrap(),
+            ratio.denominator_decimal().parse().unwrap(),
+        )
     }
 
     #[test]
@@ -336,7 +452,6 @@ mod tests {
         assert_eq!(bottle.abv_bp().map(fraction), Some((5000, 1)));
         let components: Vec<_> = bottle
             .composition()
-            .iter()
             .map(|c| (*c.source(), fraction(c.remaining_ml())))
             .collect();
         assert_eq!(components, [("A", (75, 1)), ("B", (75, 1))]);
@@ -377,7 +492,6 @@ mod tests {
         assert_eq!(replayed.abv_bp().map(fraction), Some((47000, 9)));
         let components: Vec<_> = replayed
             .composition()
-            .iter()
             .map(|c| (*c.source(), c.abv_bp(), fraction(c.remaining_ml())))
             .collect();
         assert_eq!(
@@ -420,7 +534,7 @@ mod tests {
         bottle.apply(Withdraw { volume_ml: 3 }).unwrap();
         assert_eq!(bottle.remaining_ml(), 0);
         assert_eq!(bottle.abv_bp(), None);
-        assert!(bottle.composition().is_empty());
+        assert!(bottle.composition().next().is_none());
         bottle
             .apply(Add {
                 source: "second",
@@ -430,7 +544,7 @@ mod tests {
             .unwrap();
         assert_eq!(bottle.abv_bp().map(fraction), Some((0, 1)));
         assert_eq!(bottle.composition().len(), 1);
-        assert_eq!(*bottle.composition()[0].source(), "second");
+        assert_eq!(*bottle.composition().next().unwrap().source(), "second");
     }
 
     #[test]
@@ -529,11 +643,12 @@ mod tests {
                 volume_ml: u32::MAX - 1,
             })
             .unwrap();
-        assert_eq!(fraction(bottle.composition()[0].remaining_ml()), (1, 1));
+        let component = bottle.composition().next().unwrap();
+        assert_eq!(fraction(component.remaining_ml()), (1, 1));
     }
 
     #[test]
-    fn component_overflow_rejects_the_whole_withdrawal() {
+    fn component_denominators_can_cross_the_u128_boundary() {
         let addition = |volume_ml| Add {
             source: (),
             volume_ml,
@@ -545,27 +660,37 @@ mod tests {
             bottle.apply(Withdraw { volume_ml: 2 }).unwrap();
             bottle.apply(addition(2)).unwrap();
         }
-        // The first component can be halved again, but the second cannot.
-        assert_eq!(
-            fraction(bottle.composition()[0].remaining_ml()),
-            (1, 1 << 126)
-        );
-        assert_eq!(
-            fraction(bottle.composition()[1].remaining_ml()),
-            (1, 1 << 127)
-        );
-        let before = bottle.clone();
-        assert_eq!(
-            bottle.apply(Withdraw { volume_ml: 2 }),
-            Err(InfinityError::Overflow)
-        );
-        assert_eq!(bottle, before);
-        bottle.apply(Withdraw { volume_ml: 4 }).unwrap();
-        assert!(bottle.composition().is_empty());
+        {
+            let mut before = bottle.composition();
+            assert_eq!(
+                fraction(before.next().unwrap().remaining_ml()),
+                (1, 1 << 126)
+            );
+            assert_eq!(
+                fraction(before.next().unwrap().remaining_ml()),
+                (1, 1 << 127)
+            );
+        }
+        bottle.apply(Withdraw { volume_ml: 2 }).unwrap();
+        {
+            let mut after = bottle.composition();
+            assert_eq!(
+                fraction(after.next().unwrap().remaining_ml()),
+                (1, 1 << 127)
+            );
+            let second = after.next().unwrap();
+            assert_eq!(second.remaining_ml().numerator_decimal(), "1");
+            assert_eq!(
+                second.remaining_ml().denominator_decimal(),
+                "340282366920938463463374607431768211456"
+            );
+        }
+        bottle.apply(Withdraw { volume_ml: 2 }).unwrap();
+        assert_eq!(bottle.composition().len(), 0);
     }
 
     #[test]
-    fn abv_overflow_rejects_the_whole_addition() {
+    fn abv_denominator_can_cross_the_u128_boundary() {
         let addition = |abv_bp| Add {
             source: (),
             volume_ml: 1,
@@ -581,8 +706,59 @@ mod tests {
             Some(((1 << 127) - 1, 1 << 127))
         );
         bottle.apply(Withdraw { volume_ml: 1 }).unwrap();
-        let before = bottle.clone();
-        assert_eq!(bottle.apply(addition(1)), Err(InfinityError::Overflow));
-        assert_eq!(bottle, before);
+        bottle.apply(addition(1)).unwrap();
+        let strength = bottle.abv_bp().unwrap();
+        assert_eq!(strength.numerator_decimal(), u128::MAX.to_string());
+        assert_eq!(
+            strength.denominator_decimal(),
+            "340282366920938463463374607431768211456"
+        );
+    }
+
+    #[test]
+    fn repeated_realistic_refills_remain_replayable() {
+        let mut ledger = vec![Add {
+            source: "original",
+            volume_ml: 750,
+            abv_bp: 4000,
+        }];
+        for _ in 0..32 {
+            ledger.extend([
+                Withdraw { volume_ml: 30 },
+                Add {
+                    source: "top-up",
+                    volume_ml: 30,
+                    abv_bp: 6000,
+                },
+            ]);
+        }
+        let mut bottle = InfinityBottle::replay(750, ledger).unwrap();
+        assert_eq!(bottle.remaining_ml(), 750);
+        assert_eq!(bottle.composition().len(), 33);
+        // Each refill preserves 24/25 of the old blend. The first addition
+        // contributes 750*(24/25)^32 mL and the ABV is 6000 - 2000*(24/25)^32.
+        let denominator = "4336808689942017736029811203479766845703125";
+        let strength = bottle.abv_bp().unwrap().clone();
+        assert_eq!(strength.denominator_decimal(), denominator);
+        assert_eq!(
+            strength.numerator_decimal(),
+            "23671869985019043172761303604272209788360052784"
+        );
+        let first = bottle.composition().next().unwrap();
+        assert_eq!(first.remaining_ml().denominator_decimal(), denominator);
+        assert_eq!(
+            first.remaining_ml().numerator_decimal(),
+            "880868307987398716281586356227396732197011456"
+        );
+        let last = bottle.composition().last().unwrap();
+        assert_eq!(fraction(last.remaining_ml()), (30, 1));
+
+        bottle.apply(Withdraw { volume_ml: 15 }).unwrap();
+        assert_eq!(bottle.abv_bp(), Some(&strength));
+        let last = bottle.composition().last().unwrap();
+        assert_eq!(fraction(last.remaining_ml()), (147, 5));
+        bottle.apply(Withdraw { volume_ml: 735 }).unwrap();
+        assert_eq!(bottle.abv_bp(), None);
+        assert!(bottle.composition().next().is_none());
     }
 }
