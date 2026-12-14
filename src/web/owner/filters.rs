@@ -125,9 +125,52 @@ fn checked(on: bool) -> &'static str {
     if on { " checked" } else { "" }
 }
 
-pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
+fn applied_filters(query: &CollectionQuery) -> String {
+    let status = query.status.map(|status| match status {
+        BottleStatus::Sealed => "Sealed",
+        BottleStatus::Opened => "Opened",
+        BottleStatus::Finished => "Finished",
+    });
+    let sort = match query.sort {
+        CollectionSort::Name => None,
+        CollectionSort::PurchaseNewest => Some("Newest purchase"),
+        CollectionSort::RemainingLeast => Some("Least remaining"),
+    };
+    let mut items = String::new();
+    for (label, value) in [
+        ("Search", Some(query.search.as_str())),
+        ("Type", query.kind.as_deref()),
+        ("Location", query.location.as_deref()),
+        ("Tag", query.tag.as_deref()),
+        ("Status", status),
+        ("Sort", sort),
+    ] {
+        if let Some(value) = value.filter(|value| !value.is_empty()) {
+            items.push_str(&format!(
+                r#"<li class="filter-chip">{label}: {}</li>"#,
+                text(value)
+            ));
+        }
+    }
+    if query.include_archived {
+        items.push_str(r#"<li class="filter-chip">Include archived bottles</li>"#);
+    }
+    if items.is_empty() {
+        return items;
+    }
+    // Keep list semantics in WebKit even when CSS removes the markers.
     format!(
-        r#"<form method="post" action="/owner/filters" autocomplete="off">
+        r#"<p id="applied-filters-label"><strong>Applied filters</strong></p>
+<ul class="applied-filters" role="list" aria-labelledby="applied-filters-label">{items}</ul>
+"#
+    )
+}
+
+/// Render the applied query used for these results, independently of form drafts.
+pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
+    let applied = applied_filters(query);
+    format!(
+        r#"{applied}<form method="post" action="/owner/filters" autocomplete="off">
 <input type="hidden" name="csrf" value="{csrf}">
 <fieldset><legend>Filter and sort</legend>
 <div class="fields">
@@ -160,4 +203,100 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
         checked(query.sort == CollectionSort::RemainingLeast),
         checked(query.include_archived)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chips(html: &str) -> &str {
+        html.split_once(
+            r#"<ul class="applied-filters" role="list" aria-labelledby="applied-filters-label">"#,
+        )
+        .unwrap()
+        .1
+        .split_once("</ul>")
+        .unwrap()
+        .0
+    }
+
+    #[test]
+    fn applied_filter_chips_summarize_the_combined_query() {
+        let query = CollectionQuery {
+            search: "Sample".into(),
+            kind: Some("Rye".into()),
+            location: Some("Shelf 2".into()),
+            tag: Some("Gift".into()),
+            status: Some(BottleStatus::Opened),
+            sort: CollectionSort::RemainingLeast,
+            include_archived: true,
+            page: 2,
+            ..Default::default()
+        };
+        let html = controls(&query, "test");
+        let (summary, _) = html.split_once("<form").unwrap();
+        assert!(summary.contains(r#"id="applied-filters-label"><strong>Applied filters</strong>"#));
+        assert_eq!(
+            chips(summary),
+            concat!(
+                r#"<li class="filter-chip">Search: Sample</li>"#,
+                r#"<li class="filter-chip">Type: Rye</li>"#,
+                r#"<li class="filter-chip">Location: Shelf 2</li>"#,
+                r#"<li class="filter-chip">Tag: Gift</li>"#,
+                r#"<li class="filter-chip">Status: Opened</li>"#,
+                r#"<li class="filter-chip">Sort: Least remaining</li>"#,
+                r#"<li class="filter-chip">Include archived bottles</li>"#,
+            )
+        );
+    }
+
+    #[test]
+    fn applied_filter_chips_omit_defaults_and_disappear_on_clear() {
+        let query = CollectionQuery {
+            sort: CollectionSort::PurchaseNewest,
+            ..Default::default()
+        };
+        assert_eq!(
+            chips(&controls(&query, "test")),
+            r#"<li class="filter-chip">Sort: Newest purchase</li>"#
+        );
+        let cleared = Form::Reset {
+            csrf: "test".into(),
+            clear: true,
+        }
+        .query("test")
+        .unwrap();
+        for query in [
+            CollectionQuery::default(),
+            CollectionQuery {
+                page: 2,
+                ..Default::default()
+            },
+            cleared,
+        ] {
+            let html = controls(&query, "test");
+            assert!(!html.contains("applied-filters"));
+            assert!(html.contains("Clear filters"));
+        }
+    }
+
+    #[test]
+    fn applied_filter_chips_escape_all_user_text() {
+        let value = r#""<Rye> &amp; 'Gift'"#;
+        let query = CollectionQuery {
+            search: value.into(),
+            kind: Some(value.into()),
+            location: Some(value.into()),
+            tag: Some(value.into()),
+            ..Default::default()
+        };
+        let html = controls(&query, "test");
+        let summary = chips(&html);
+        for label in ["Search", "Type", "Location", "Tag"] {
+            assert!(summary.contains(&format!(
+                r#"<li class="filter-chip">{label}: "&lt;Rye&gt; &amp;amp; 'Gift'</li>"#
+            )));
+        }
+        assert!(!summary.contains(value));
+    }
 }
