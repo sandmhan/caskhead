@@ -1,14 +1,68 @@
 # Caskhead
-Local-first whiskey collection software in development. The Rust build initializes persistent SQLite storage and serves a loopback health check. There is no collection UI yet.
 
-## Try the health check
+Caskhead is a local-first whiskey cellar manager for one collector. Keep one catalog entry for a release and a separate record for each bottle you own. Two bottles can share a name and brand without sharing a purchase price, shelf location, or record of how much is left.
 
-With Nix and flakes, run `nix run . -- serve` from the Git checkout. See [installation](docs/user/INSTALLATION.md) for offline use, platform limits and the development shell.
+Caskhead is written in Rust and stores your collection in SQLite with photos on disk. There’s no cloud account, telemetry, or online bottle lookup. **This is a development preview:** try it with sample bottles rather than relying on it as your only collection record.
 
-For Docker Compose, [prepare a private `data` folder and set the container user](docs/user/INSTALLATION.md#docker-compose), then run `docker compose up --build`.
+## Quickstart
 
-Alternatively, with current stable Rust, Cargo and a C compiler for bundled SQLite, run `cargo run --locked -- serve --data-dir ./data` from the checkout. In another terminal, `curl --fail http://127.0.0.1:8080/healthz` should print `ok`. If port 8080 is busy, append `--port 0` to the launch command and use the URL it prints. Stop with Ctrl+C. See [CLI reference](docs/user/CLI_REFERENCE.md) for data directory selection and [upgrade snapshots](docs/user/BACKUP_RESTORE.md) before changing versions.
+Run these commands from a source checkout. The first build needs internet access.
 
-Start with [AGENTS.md](AGENTS.md), [charter](docs/PROJECT_CHARTER.md), [requirements](docs/PRODUCT_REQUIREMENTS.md), and [roadmap](docs/ROADMAP.md). Phase 00 is in progress. Docker Desktop qualification and the browser UI remain targets.
+### Nix: open the desktop collection
 
-No accounts, cloud services or external metadata APIs. MIT license; recipient may fork and extend.
+Use a recent Nix with `nix-command` and `flakes` enabled. Run as your normal user, with a private data directory outside the checkout:
+
+```sh
+mkdir -p -m 700 "$HOME/caskhead-preview"
+nix run . -- serve --owner --data-dir "$HOME/caskhead-preview"
+```
+
+1. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Don’t substitute `localhost`.
+2. In the data directory, open the newest `owner-PORT-*.txt` matching the printed port. Enter its one-time code in the sign-in form within five minutes. Keep the code out of URLs, messages, and backups.
+3. Choose **View collection**, then **Add a sealed bottle**. When finished, sign out and close the collection tabs. To sign in again after sign-out or expiry, stop the server with Ctrl+C and relaunch for a fresh code.
+
+If port 8080 is busy, append `--port 0` and use the new printed URL. See the [installation guide](docs/user/INSTALLATION.md) for offline restarts and platform limits.
+
+### Try the health check
+
+The supplied **Docker Compose** setup runs the loopback health endpoint, not the owner UI. On Linux with Docker Engine 28+ and Compose v2, run as a regular user with Docker access:
+
+```sh
+mkdir -p -m 700 data
+export CASKHEAD_UID="$(id -u)" CASKHEAD_GID="$(id -g)"
+docker compose up --build
+```
+
+Open [http://127.0.0.1:8080/healthz](http://127.0.0.1:8080/healthz) or run `curl --fail http://127.0.0.1:8080/healthz` in another terminal. Expect `ok`. Stop with Ctrl+C or `docker compose down`; the database stays in `./data`.
+
+For the same health check without Docker, run `nix run . -- serve` or, with current stable Rust, Cargo, and a C compiler, `cargo run --locked -- serve`. Native `serve` only enables collection access when you add `--owner`.
+
+## What works today
+
+- **Browse and find bottles:** search by release name or brand, combine filters for type, location, status, and tag, and sort by name, newest purchase, or least volume remaining.
+- **Manage purchases:** add a sealed bottle under a new or existing release, correct capacity and remaining volume, edit purchase date, price, currency, and location, or archive and restore individual bottles. Shared release edits show how many purchases they affect before you save.
+- **Add your own details:** edit tags and custom fields, and view, attach, or replace a still PNG photo on a bottle.
+- **Library only:** filtered CSV export, ZIP backup including photo history, and verification by restoring to a separate temporary directory. These are not browser controls or CLI commands.
+
+## Owner access and data safety
+
+Use the desktop preview on a trusted computer. LAN access and phone pairing are not available. Don’t forward the port, expose the service to the internet, or use host networking with Compose.
+
+Keep the entire data directory private and out of version control. Use the same directory on each launch and don’t run two instances against it. If you use Compose, preserve `./data` before replacing or deleting the checkout.
+
+Before upgrading, stop Caskhead and keep a protected copy of the entire data directory elsewhere, including `photos/` if present. Don’t copy just the live SQLite file. Automatic pre-upgrade snapshots include the database only, not photos. CSV is not a backup. See [backup and restore](docs/user/BACKUP_RESTORE.md) for rollback instructions and the current limits.
+
+## Documentation
+
+- [Installation](docs/user/INSTALLATION.md) · [Desktop user guide](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) · [CLI reference](docs/user/CLI_REFERENCE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
+- [Changelog](CHANGELOG.md) · [System design](docs/architecture/SYSTEM_DESIGN.md) · [Architecture decisions](docs/architecture/decisions/) · [Requirement and test evidence](docs/TRACEABILITY.md)
+
+## Roadmap
+
+Planned work includes trusted-LAN phone pairing, offline barcode scanning and optional OCR, tasting notes, wishlists, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. User-facing import, export, and full backup and restore are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
+
+## Contributing and license
+
+Start with the [contribution guide](CONTRIBUTING.md) and [issue tracker](https://github.com/sandmhan/caskhead/issues). Use synthetic data in examples and bug reports; report vulnerabilities privately as described in the [security policy](SECURITY.md).
+
+Caskhead is [MIT-licensed](LICENSE). You’re free to use, modify, and fork it under those terms.
