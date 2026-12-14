@@ -30,6 +30,7 @@
 - Save a new release and its first bottle together in the library. An invalid purchase or a reused ID leaves both records unchanged.
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged.
+- Scan a still PNG for UPC-A, UPC-E, EAN-8 or EAN-13 offline in the library, without saving the image. Phone entry still takes typed codes only.
 - View, save and replace a still PNG on an individual bottle from the native desktop collection. The library and native owner API strip embedded metadata and keep the earlier version in private history.
 - Download a full, unencrypted ZIP from the native owner page, including archived bottles, earlier photos and each purchase’s own history of tags and custom fields regardless of filters (64 MiB browser limit).
 - Make a temporary copy of the collection and its photo history in the library, even while edits continue. Save it to a new, unencrypted ZIP with a checksum for each file. Restore into temporary storage without replacing your collection. Both backup and restore check each photo’s link to its bottle history.

@@ -10,6 +10,8 @@ Use the pure Rust `png` crate rather than a general format detector or passing t
 
 Share one processor across the application. Refuse concurrent work instead of queueing images. Use a Tokio blocking worker with a ten-second caller timeout and cooperative deadline checks between rows. An individual codec call is not preemptible. The worker holds the permit until it exits, including after timeout or cancellation. It never writes files or changes inventory.
 
+The [library PNG scan](../BARCODE_PIPELINE.md#offline-png-scan-library-only) shares the input validator and worker slot but has its own five-second deadline. It validates all rows and the end of the PNG, then reads a grayscale raster instead of re-encoding a photo. The stored photo format is unchanged.
+
 ## Evidence and remaining boundaries
 
 Run `cargo test --locked --lib media::` and `cargo test --locked --test photos` with [synthetic fixtures](../../../fixtures/README.md). [Cargo.lock](../../../Cargo.lock) pins `png` 0.18.1 (MIT or Apache-2.0). The nine added lock entries offer MIT except `zlib-rs` (Zlib, not enabled); retain applicable notices. No native image library. `cargo audit` found no vulnerabilities at adoption; the pre-existing dev-only `chrono` warning remains.
