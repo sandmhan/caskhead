@@ -4,10 +4,15 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | Route | Scope |
 |---|---|
 | GET /, /collection, /bottles/:id | owner; limited mobile collection view |
-| GET /bottles/new; POST /bottles; POST /bottles/:id/edit, /archive | owner or paired entry scope as appropriate |
+| GET /bottles/new; POST /bottles/:id/edit, /archive | owner (planned) |
+| POST /bottles | Paired phone only on the opt-in entry router. New release with one sealed bottle. |
 | GET /catalog; POST /catalog/releases | owner; paired creation during entry |
-| POST /pair/challenge; POST /pair/redeem; POST /pair/revoke | owner, anonymous redeem, owner respectively |
-| GET /mobile; POST /scan; POST /ocr | paired or owner |
+| GET /owner/pair.js | Static script, opt-in native owner router only. No credentials in this asset. |
+| POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, phone opt-in only. Issue an eight-digit PIN or revoke access. |
+| POST /pair/redeem | Anonymous PIN submission on the separate phone router only. |
+| GET /mobile; GET /mobile-pair.js | Public PIN page and script on the separate phone router. No collection data or write access. |
+| GET /mobile-entry.js; GET /mobile-entry.css | Public static assets on `phone_router_with_entry` only. Same Host and target restrictions as the PIN page. |
+| POST /scan; POST /ocr | paired or owner (planned) |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
@@ -29,11 +34,33 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/contents | Native owner only. Confirm a correction to one active bottle. Success: 303 `/owner/collection`. Public static script `/owner/contents.js`. |
 | POST /owner/photo | Native owner only. Attach or replace the selected bottle’s photo with a raw `image/png` body. Success: 303 `/owner/collection`. |
 | GET /owner/photo | Native owner only. Current verified `image/png` (200) or no photo (204). Both include `X-Caskhead-Revision`. |
+| GET /owner/export.csv | Native owner only. Download all matches for the applied filters in collection order, not only the visible page. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
+| POST /owner/backup.zip | Native owner only. Confirm a full unencrypted backup independent of filters. No server destination or restore option. |
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
 
+[Owner pairing controls](decisions/0012-pairing-gate.md) require `web::owner_router_with_pairing`. The native [phone preview](../user/CLI_REFERENCE.md) enables it; `serve --owner` alone does not. On the authenticated `/owner` page, confirm the plaintext risk to generate a PIN, or confirm disconnection to revoke. JavaScript is required. Sign-out clears the display but is not revocation. POST exactly `application/x-www-form-urlencoded`, at most 128 bytes. For challenge send `csrf=<owner csrf>&confirm=pair` and expect 200 with exactly eight ASCII digits as plain text. For revoke send `csrf=<owner csrf>&confirm=revoke` and expect 204 with no body. A successful revoke cancels both a pending PIN and a paired session. Missing or expired session: 401. Invalid Origin, CSRF or confirmation: 403. Timeout: 408. Oversized: 413. Wrong media type: 415. Never retry automatically or assume an interrupted request succeeded.
+
+For the phone PIN page and script, send one matching Host (otherwise 403), no query and no absolute request target (otherwise 400). JavaScript is required. A successful exchange hides the form, but does not save a bottle. Leaving the page discards the CSRF value; ask the owner for a fresh PIN to resume. This is not server-side revocation.
+
+[Phone redemption](decisions/0012-pairing-gate.md) is available only on the separate phone listener, never the owner or Compose listener. Send `POST /pair/redeem` with one matching Host and Origin, exactly one `Content-Type: text/plain`, no Content-Encoding and a body of eight ASCII PIN digits (keep leading zeros, no newline). Use an origin-form request target without a query. On 200 keep the `caskhead_phone` session cookie and use the 64 lowercase hexadecimal characters of the plain-text response as `X-Caskhead-Csrf` on entry writes. Never put either value or the PIN in a URL or log. No automatic retries. Invalid target: 400. Failed Host, Origin or missing peer check: 403. Unsupported media type or encoding: 415. Body exceeds eight bytes or cannot be read: 413. Rejected PIN, including replay and quota denial: 401. These errors return no credentials. Neither phone router exposes challenge, revoke or owner routes. `web::phone_router` has no inventory routes.
+
+Only `web::phone_router_with_entry` adds a bottle form to `/mobile` and accepts `POST /bottles`. After pairing, enter a new release and its first sealed bottle, then choose **Review bottle**. Editing does not send the draft. Only **Save bottle** submits the reviewed values. On denial, reload and pair with a fresh PIN. If the page closes or a response is lost during a save, check the desktop before entering the purchase again.
+
+For the save request: Use the same target, Host, Origin and encoding rules as redemption, with the phone cookie, `X-Caskhead-Csrf` and exactly one `Content-Type: application/json`. Send one object up to 12 KiB. Required fields, each exactly once, no others:
+
+- `draft`: two fresh UUIDv4s (release then bottle), concatenated as 64 lowercase hex digits without hyphens. Keep the same IDs for the same purchase.
+- `confirm`: `true` after review. `capacity_ml`: integer 1–4294967295.
+- `name`, `brand`, `location`: single-line nonblank strings, up to 512 UTF-8 bytes each, no NUL. Use the empty string for absent brand or location.
+
+Empty responses: 201 created, 400 malformed object or target, 403 request or credentials denied, 409 ID conflict (including replay), 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid field value or `confirm: false`. Missing required fields count as a malformed object. If the outcome is uncertain, check the desktop collection before creating another draft. Do not retry automatically.
+
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
+
+[Full backup](decisions/0010-backup-zip.md#desktop-download): POST exactly `application/x-www-form-urlencoded` with `csrf=<64 lowercase hex digits>&confirm=full`, at most 128 bytes. Success: 200 `application/zip`, attachment `caskhead.zip` with Content-Length. Invalid session: 401. Invalid Origin, CSRF or confirmation: 403. Timeout: 408. Request too large or backup limit exceeded: 413. Wrong media type: 415. Concurrent CSV or ZIP: 429. Staging or verification failure: 500. Never use partial bytes.
+
+[Filtered CSV](decisions/0009-filtered-csv.md): send `X-Caskhead-Csrf` and `X-Caskhead-Filters` (exact decimal `data-filter-version` from the collection’s export fieldset). Omit `X-Caskhead-Csv` for spreadsheet protection. Only after the raw warning and opt-in, send `X-Caskhead-Csv: raw-confirmed`. Success: 200 `text/csv; charset=utf-8`, attachment `caskhead.csv` or `caskhead-raw.csv`. Missing or duplicate filter header or invalid mode: 400. Invalid session: 401. Invalid CSRF: 403. Changed filters: 409. Staging timeout: 408. Over 64 MiB: 413. Concurrent export: 429. Do not use partial downloads.
 
 The entry form sends `application/json` up to 12 KiB. One object: `csrf` (current token), `draft` (64 hex digits from the form: release then bottle UUID without separators), `confirm: true`, `name`, `brand`, `location` (single-line strings up to 512 UTF-8 bytes each; only brand and location may be empty), `capacity_ml` (positive u32). Unexpected, missing, duplicate or mistyped fields return 400. Unconfirmed or invalid entries return 422. [Review and recovery](../user/USER_GUIDE.md#add-a-sealed-bottle). Never retry automatically.
 

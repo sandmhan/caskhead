@@ -1,8 +1,8 @@
-# User guide (planned)
+# User guide
 
 Scanning is not available in the server yet. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
 
-Add a release and bottle from Collection; reuse release for duplicates. Use scan from paired phone to identify existing catalog entry; unknown barcode requires manual confirmation. Edit remaining volume/status and record tastings. Wishlist converts to owned bottle. Flights select opened bottles and reveal after scoring. Infinity ledger tracks estimated blend under perfect mixing. Sets track slots. Filter collection and export CSV or print; full backup includes photos. Settings controls units, currency, theme and LAN access. No online metadata or automatic prices. See installation and backup guide.
+Start with [desktop sign-in](#desktop-sign-in-native-only). For a second bottle of an existing release, use the desktop collection. The optional [phone preview](#pair-a-phone-native-preview) always creates a new release. See the [roadmap](../ROADMAP.md) for planned features.
 
 ## Desktop sign-in (native only)
 
@@ -12,6 +12,16 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
 3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles. If you see **Invalid page number** or **Collection timed out**, choose **Try the first page**. If timeouts or **Collection unavailable** persist, return to your owner session and sign out. Keep your data directory intact.
 4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
+
+## Pair a phone (native preview)
+
+**Only use trusted private Wi-Fi.** This preview uses unencrypted HTTP. People on the network could read the PIN and session, impersonate a phone or change traffic. Use desktop-only mode if unsure. Never use public Wi-Fi, port forwarding, an internet-facing proxy or host networking. Avoid other web services on the same IP: cookies are shared across ports. Real phone qualification is still pending.
+
+1. Stop the existing server. Find your computer’s private Wi-Fi IPv4 address, not the router’s. Substitute it for `192.168.1.10` in `caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext`. Keep the same private data directory. The desktop stays on loopback. This is not a Compose option.
+2. [Sign in on the computer](#desktop-sign-in-native-only). On the phone, open the exact printed `http://…/mobile` address with cookies and JavaScript enabled. **Never put the desktop sign-in code on the phone.** If the page won’t load, check both devices are on the same trusted network. Guest networks may isolate clients. Check firewall access for the phone to the selected TCP port only; don’t disable the firewall.
+3. On **Owner session**, confirm the network warning and choose **Generate a one-time PIN**. Type all eight digits into **Pairing PIN** on the phone and choose **Pair phone**. A PIN lasts five minutes, works once and locks after five wrong attempts. A new PIN cancels the old PIN; pairing replaces the previous phone. If refused repeatedly, wait a minute before trying a fresh PIN.
+4. Check the desktop collection first. Phone entry always creates a new release and one sealed bottle. Enter a name and whole mL capacity, optionally brand and location. Choose **Review bottle**, then **Edit bottle** or **Save bottle**. If you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
+5. Back on the desktop, confirm cancellation and choose **Revoke phone access** before signing out. This cancels the PIN and disconnects the phone. **Desktop sign-out alone does not revoke access.** Phone access expires after 30 minutes idle or eight hours total. Stop the server to close both listeners and clear pairing. Restart without `--lan` and `--accept-plaintext` to stay desktop-only.
 
 ## Add a sealed bottle
 
@@ -40,9 +50,11 @@ If the release or count changes, return to the collection for a fresh review. If
 
 ## Finding bottles
 
+At the top of **Collection**, choose **Skip to results** to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
+
 Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
 
-Under **Filter and sort**, choose release name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Tag accepts up to 64 UTF-8 bytes; other text fields accept 512 each. Some characters use multiple bytes. If an entry is too long or contains only spaces, the results stay unchanged. Select the error message to return to that field, correct the text and apply the filters again.
+Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates last) or **Least remaining** (volume left). With a keyboard, Tab to the selected order and use the arrow keys to change it. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Tag accepts up to 64 UTF-8 bytes; other text fields accept 512 each. Some characters use multiple bytes. If an entry is too long or contains only spaces, the results stay unchanged. Select the error message to return to that field, correct the text and apply the filters again.
 
 **Clear filters** returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
@@ -55,9 +67,15 @@ Under **Filter and sort**, choose release name, newest purchase (unknown dates l
 
 A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. Only current tags, not custom fields, are included in CSV.
 
-## Exporting a collection (library only)
+## Exporting a collection
 
-Use [`export_csv`](../../src/application/export.rs) with the same filters and sorting as the collection. This exports **all matching bottles**, not just the current page. Archived bottles are excluded unless requested. The file contains private costs, locations and release notes. Keep it private. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. There is no download button, CLI export or importer yet.
+For recovery, use **Full backup** on the native **Owner session** page. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
+
+In the native owner collection, **Apply filters** and check the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.
+
+Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. The [library exporter](../../src/application/export.rs) also supports writing to a trusted local file. CLI export and import are pending.
+
+The normal download protects against formulas. **Never open raw CSV in a spreadsheet.** Only for machine transfer, check **Raw text for machine import only**, then **Download raw CSV** for `caskhead-raw.csv`. The checkbox resets after each request.
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 

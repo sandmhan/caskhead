@@ -2,7 +2,7 @@
 
 ## Available now
 
-`caskhead serve [--data-dir PATH] [--port PORT] [--owner]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Use `caskhead serve --help` for options. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
+`caskhead serve [--data-dir PATH] [--port PORT] [--owner [--lan IP:PORT --accept-plaintext]]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Use `caskhead serve --help` for options. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
 
 The first available setting wins:
 
@@ -12,11 +12,23 @@ The first available setting wins:
 
 An empty override or missing default without an override is a usage error (exit 2). The server creates missing directories and `caskhead.sqlite3`. Use the same private, writable local directory on each launch. Changing the working directory can change where relative paths point. Keep data and snapshots outside version control; existing directory permissions are not changed. Leave SQLite's `-wal` and `-shm` files alone. Do not edit the schema manually: even extra tables or indexes can prevent startup. Before listening, the server checks the schema and database integrity and [backs up before upgrading](BACKUP_RESTORE.md). A storage error, including an unsupported newer schema, stops startup (exit 1); check the selected folder, permissions and disk space before retrying.
 
-`serve` binds only `127.0.0.1` (default port 8080); LAN is not enabled. If the port is occupied (exit 1 on bind failure), use `--port 0` to select a free port automatically or choose one explicitly, e.g. `--port 18080`. The server prints its health URL to stderr. Stop with Ctrl+C (exit 0).
+By default `serve` binds only `127.0.0.1` (port 8080). If the port is occupied (exit 1 on bind failure), use `--port 0` to select a free port automatically or choose one explicitly, e.g. `--port 18080`. The server prints its health URL to stderr. Stop with Ctrl+C (exit 0).
 
 Optional native `--owner` also enables [one-time sign-in](USER_GUIDE.md#desktop-sign-in-native-only). Use a private data folder, never a checkout or shared location. The printed URL contains no code; keep `owner-PORT-*.txt` secret. Neither sign-in nor collection access is enabled by default.
 
+For the [native phone preview](USER_GUIDE.md#pair-a-phone-native-preview), `--owner --lan IP:PORT --accept-plaintext` opens a separate, phone-only HTTP listener. Use a private IPv4 address assigned to this computer (10/8, 172.16/12 or 192.168/16) and a decimal port from 1 through 65535 without leading zeros. `--port` still controls loopback only. A failed bind stops startup; there is no fallback address. **Unencrypted: trusted private Wi-Fi only.** Read the precautions before opting in.
+
 The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
 
+### Verify a backup
+
+`caskhead restore FILE --preview` checks a [full backup ZIP](BACKUP_RESTORE.md#verify-a-backup) in private temporary storage. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
+
+- **0**: verified and cleaned up; confirmation on stdout.
+- **1**: operational failure, such as a missing file, a database error or a problem with temporary storage.
+- **2**: invalid command arguments or a failed backup validation check.
+
+Errors go to stderr. A failed check is not a usable restore.
+
 ## Target contract (not yet implemented in full)
-`caskhead serve [--lan] [--data-dir PATH]`; `collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `export --format csv --output FILE`; `import FILE`; `backup --output FILE`; `restore FILE`. Global --data-dir and --json where applicable. Import/restore preview and confirmation; noninteractive explicit --yes only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
+`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `export --format csv --output FILE`; `import FILE`; `backup --output FILE`; `restore FILE`. Global --data-dir and --json where applicable. Import/restore preview and confirmation; noninteractive explicit --yes only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.

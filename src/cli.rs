@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+use crate::web::lan_address::LanAddress;
+
 /// Local Caskhead commands.
 #[derive(Parser)]
 #[command(version)]
@@ -20,7 +22,7 @@ pub struct Cli {
 /// Supported operations.
 #[derive(Subcommand)]
 pub enum Command {
-    /// Serve the local health check on 127.0.0.1.
+    /// Serve on 127.0.0.1 with optional LAN phone access.
     Serve {
         /// Loopback port (0 selects an available port).
         #[arg(long, default_value_t = 8080)]
@@ -28,10 +30,39 @@ pub enum Command {
         /// Enable owner sign-in with a private, one-time file in the data directory.
         #[arg(long)]
         owner: bool,
+        /// Phone listener on a private IPv4 address. Requires --owner and --accept-plaintext.
+        #[arg(
+            long,
+            value_name = "IP:PORT",
+            requires_all = ["owner", "accept_plaintext"],
+            value_parser = parse_lan_address
+        )]
+        lan: Option<LanAddress>,
+        /// Accept unencrypted HTTP for LAN access (trusted private Wi-Fi only).
+        #[arg(long, requires = "lan")]
+        accept_plaintext: bool,
+    },
+    /// Verify a backup in temporary storage without replacing live data.
+    Restore {
+        /// Backup archive to verify.
+        file: PathBuf,
+        /// Required: verify only; no data is replaced.
+        #[arg(long, required = true)]
+        preview: bool,
     },
     /// Compose only: listen on all container IPv4 interfaces, port 8080.
     #[cfg(feature = "container")]
     ContainerServe,
+}
+
+fn parse_lan_address(value: &str) -> Result<LanAddress, String> {
+    let (ip, port) = value.split_once(':').ok_or("expected IP:PORT")?;
+    let port = port
+        .parse::<u16>()
+        .ok()
+        .filter(|number| number.to_string() == port)
+        .ok_or("expected a canonical decimal port between 1 and 65535")?;
+    LanAddress::parse(ip, port).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -45,7 +76,9 @@ mod tests {
             default.command,
             Command::Serve {
                 port: 8080,
-                owner: false
+                owner: false,
+                lan: None,
+                accept_plaintext: false,
             }
         ));
         let custom = Cli::try_parse_from(["caskhead", "serve", "--port", "18080"]).unwrap();
@@ -53,10 +86,175 @@ mod tests {
             custom.command,
             Command::Serve {
                 port: 18080,
-                owner: false
+                owner: false,
+                lan: None,
+                accept_plaintext: false,
             }
         ));
         assert!(Cli::try_parse_from(["caskhead", "serve", "--port", "65536"]).is_err());
+    }
+
+    #[test]
+    fn serve_owner_keeps_ephemeral_loopback_port() {
+        let cli = Cli::try_parse_from(["caskhead", "serve", "--owner", "--port", "0"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Serve {
+                port: 0,
+                owner: true,
+                lan: None,
+                accept_plaintext: false,
+            }
+        ));
+    }
+
+    #[test]
+    fn serve_accepts_explicit_lan_opt_in_with_separate_loopback_port() {
+        let cli = Cli::try_parse_from([
+            "caskhead",
+            "serve",
+            "--owner",
+            "--lan",
+            "192.168.1.2:8080",
+            "--accept-plaintext",
+            "--port",
+            "0",
+        ])
+        .unwrap();
+        let Command::Serve {
+            port: 0,
+            owner: true,
+            lan: Some(address),
+            accept_plaintext: true,
+        } = cli.command
+        else {
+            panic!("expected an explicit LAN address and an ephemeral loopback port");
+        };
+        assert_eq!(address.socket_addr().to_string(), "192.168.1.2:8080");
+    }
+
+    #[test]
+    fn serve_rejects_incomplete_lan_opt_in() {
+        for flags in [
+            &["--lan", "192.168.1.2:8080"][..],
+            &["--owner", "--lan", "192.168.1.2:8080"],
+            &["--lan", "192.168.1.2:8080", "--accept-plaintext"],
+            &["--accept-plaintext"],
+            &["--owner", "--accept-plaintext"],
+            &["--owner", "--accept-plaintext", "--lan"],
+        ] {
+            assert!(
+                Cli::try_parse_from(
+                    ["caskhead", "serve"]
+                        .into_iter()
+                        .chain(flags.iter().copied())
+                )
+                .is_err(),
+                "accepted {flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn serve_rejects_duplicate_lan_opt_in_flags() {
+        for duplicate in [
+            &["--lan", "192.168.1.2:8080"][..],
+            &["--lan=192.168.1.3:8081"],
+            &["--accept-plaintext"],
+            &["--owner"],
+        ] {
+            let args = [
+                "caskhead",
+                "serve",
+                "--owner",
+                "--lan",
+                "192.168.1.2:8080",
+                "--accept-plaintext",
+            ];
+            let error = Cli::try_parse_from(args.into_iter().chain(duplicate.iter().copied()))
+                .err()
+                .expect("duplicate flag must be rejected");
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
+    }
+
+    #[test]
+    fn serve_rejects_invalid_lan_endpoints() {
+        for endpoint in [
+            "192.168.1.2",
+            "192.168.1.2:",
+            "192.168.1.2:0",
+            "192.168.1.2:08080",
+            "192.168.1.2:+8080",
+            "192.168.1.2:-1",
+            "192.168.1.2:65536",
+            "192.168.1.2:8080 ",
+            "192.168.1.02:8080",
+            "192.168.258:8080",
+            "192.168.1.2:8080:80",
+            "0.0.0.0:8080",
+            "*:8080",
+            "127.0.0.1:8080",
+            "8.8.8.8:8080",
+            "100.64.0.1:8080",
+            "localhost:8080",
+            "[::1]:8080",
+        ] {
+            let error = Cli::try_parse_from([
+                "caskhead",
+                "serve",
+                "--owner",
+                "--lan",
+                endpoint,
+                "--accept-plaintext",
+            ])
+            .err()
+            .expect("invalid endpoint must be rejected");
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::ValueValidation,
+                "{endpoint:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn serve_help_warns_about_plaintext_lan_access() {
+        let error = Cli::try_parse_from(["caskhead", "serve", "--help"])
+            .err()
+            .expect("help must be displayed");
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+        let help = error.to_string();
+        for text in [
+            "--lan <IP:PORT>",
+            "--accept-plaintext",
+            "trusted private Wi-Fi only",
+            "unencrypted HTTP",
+        ] {
+            assert!(help.contains(text), "missing {text:?}");
+        }
+    }
+
+    #[cfg(feature = "container")]
+    #[test]
+    fn container_serve_remains_separate_from_lan_opt_in() {
+        let cli = Cli::try_parse_from(["caskhead", "container-serve"]).unwrap();
+        assert!(matches!(cli.command, Command::ContainerServe));
+        for flags in [
+            &["--lan", "192.168.1.2:8080"][..],
+            &["--accept-plaintext"],
+            &["--owner"],
+        ] {
+            assert!(
+                Cli::try_parse_from(
+                    ["caskhead", "container-serve"]
+                        .into_iter()
+                        .chain(flags.iter().copied())
+                )
+                .is_err(),
+                "accepted {flags:?}"
+            );
+        }
     }
 
     #[test]

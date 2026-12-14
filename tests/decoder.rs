@@ -1,4 +1,4 @@
-//! Phase 00 decoder experiment. Only fixed, synthetic inputs; no upload surface.
+//! Offline decoder and catalog checks. Only fixed, synthetic inputs; no upload surface.
 
 const HEIGHT: usize = 80;
 
@@ -16,20 +16,9 @@ fn raster(modules: &str) -> Vec<u8> {
     row.repeat(HEIGHT)
 }
 
-// Expand only a decoder-confirmed UPC-E. Eight digits alone could also be EAN-8.
-fn expand_upce(digits: &str) -> String {
-    assert_eq!(digits.len(), 8);
-    assert!(digits.bytes().all(|b| b.is_ascii_digit()));
-    let check = &digits[7..];
-    match &digits[6..7] {
-        f @ ("0" | "1" | "2") => format!("{}{f}0000{}{check}", &digits[..3], &digits[3..6]),
-        "3" => format!("{}00000{}{check}", &digits[..4], &digits[4..6]),
-        "4" => format!("{}00000{}{check}", &digits[..5], &digits[5..6]),
-        _ => format!("{}0000{}", &digits[..6], &digits[6..]),
-    }
-}
+use caskhead::domain::{Barcode, Symbology};
 
-fn decode(pixels: &[u8], height: usize) -> Option<(String, String, String)> {
+fn decode_code(pixels: &[u8], height: usize) -> Option<(String, Barcode)> {
     use rxing::BarcodeFormat::{EAN_8, EAN_13, UPC_A, UPC_E};
     let mut hints = rxing::DecodeHints {
         PossibleFormats: Some([EAN_8, EAN_13, UPC_A, UPC_E].into()),
@@ -50,17 +39,61 @@ fn decode(pixels: &[u8], height: usize) -> Option<(String, String, String)> {
         Err(error) => panic!("unexpected decoder failure: {error}"),
     };
     let format = result.getBarcodeFormat();
-    let raw = result.getText();
-    let full = if *format == UPC_E {
-        expand_upce(raw)
-    } else {
-        raw.to_owned()
+    let symbology = match format {
+        UPC_E => Symbology::UpcE,
+        UPC_A => Symbology::UpcA,
+        EAN_8 => Symbology::Ean8,
+        EAN_13 => Symbology::Ean13,
+        other => panic!("unexpected decoder symbology: {other:?}"),
     };
-    Some((
-        format!("{format:?}"),
-        raw.to_owned(),
-        format!("{full:0>14}"),
-    ))
+    // Only a decoder error can satisfy a negative raster fixture.
+    let code = Barcode::new(symbology, result.getText())
+        .expect("decoder reported success with an invalid retail code");
+    Some((format!("{format:?}"), code))
+}
+
+fn decode(pixels: &[u8], height: usize) -> Option<(String, String, String)> {
+    let (format, code) = decode_code(pixels, height)?;
+    Some((format, code.original().to_owned(), code.gtin14().to_owned()))
+}
+
+#[test]
+fn decoded_upc_e_uses_expanded_catalog_key_without_losing_manual_fallback() {
+    use caskhead::domain::{
+        ReleaseId,
+        catalog_matches::{CatalogChoice, CatalogMapping, CatalogMatches, match_catalog},
+    };
+    use std::num::NonZeroU32;
+
+    let modules = include_str!("../fixtures/retail-codes.txt")
+        .lines()
+        .find(|line| line.starts_with("UPC_E 01234505 "))
+        .unwrap()
+        .split_whitespace()
+        .nth(3)
+        .unwrap();
+    let (_, scanned) = decode_code(&raster(modules), HEIGHT).unwrap();
+    let manual = match_catalog(&scanned, &[]);
+    assert_eq!(manual.matches, CatalogMatches::Unknown);
+    assert_eq!(manual.scanned.original(), "01234505");
+    assert_eq!(manual.scanned.symbology(), Symbology::UpcE);
+
+    let mapping = |ml| CatalogMapping {
+        barcode: Barcode::new(Symbology::UpcA, "012000003455").unwrap(),
+        choice: CatalogChoice {
+            release_id: ReleaseId([3; 16]),
+            package_ml: NonZeroU32::new(ml).unwrap(),
+        },
+    };
+    let catalog = [mapping(750), mapping(700)];
+    assert_eq!(
+        match_catalog(&scanned, &catalog[..1]).matches,
+        CatalogMatches::Single(catalog[0].choice)
+    );
+    assert_eq!(
+        match_catalog(&scanned, &catalog).matches,
+        CatalogMatches::Ambiguous(vec![catalog[1].choice, catalog[0].choice])
+    );
 }
 
 #[test]

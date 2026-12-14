@@ -1,6 +1,6 @@
 # ADR 0010: Stored ZIP with a hashed file inventory
 
-Accepted for #8 (F16, N03, N07), writer and scratch verification only.
+Accepted for #8 (F16, N03, N07), writer, desktop download and scratch verification only.
 
 ## Format 1
 
@@ -13,6 +13,12 @@ Use a ZIP with stored entries, not a compressed stream. PNGs are already compres
 ## Publication and recovery
 
 Use the [checked temporary copy](0008-bottle-photos.md), enumerate its photo rows again and verify digests while streaming staged files into a private temporary ZIP beside the destination. Finish and sync before publishing without replacement; sync the directory afterwards. Cancellation while blocking I/O runs may still publish a complete file. On failure preserve earlier backups; see [recovery guidance](../../user/BACKUP_RESTORE.md).
+
+## Desktop download
+
+Only the [native owner](0011-desktop-owner.md) can request a backup. Use a same-origin POST with CSRF and explicit confirmation of the unencrypted contents. No URLs containing credentials, server paths from the browser or retained archives in the live folder. Stage in the private data directory using the same checked writer, unlink the temporary ZIP and recheck the session before sending headers. The shared CSV/ZIP slot stays with the ZIP task even if the five-second request deadline expires, then with the response stream until completion or drop. An interrupted process can leave private staging files. Logout cannot recall a response already authorized for streaming.
+
+The desktop uses a Blob so it can send the required Origin from WebKit and check the byte count before offering a download. Limit the finished ZIP to 64 MiB, like desktop CSV. This is not a scratch disk quota: SQLite first writes the compact database, then the remaining payload budget limits photo staging; ZIP framing and manifest are checked against the final limit. Reject the whole download on overflow. The library writer retains its larger format limits and separate destination rules.
 
 ## Scratch verification
 

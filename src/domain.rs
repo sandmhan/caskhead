@@ -1,9 +1,16 @@
 mod acquisition;
+pub mod catalog_matches;
 mod collection;
+mod gtin;
 pub mod infinity;
+/// Tentative, source-linked candidates from optional offline label text.
+pub mod label_suggestions;
 mod metadata;
+pub(crate) mod pairing_limits;
+pub(crate) mod pairing_policy;
 pub use acquisition::{Acquisition, Price};
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
+pub use gtin::{Barcode, BarcodeError, Symbology};
 pub use metadata::{BottleMetadata, FieldValue};
 
 /// Stable catalog UUID in network byte order, distinct from a bottle ID.

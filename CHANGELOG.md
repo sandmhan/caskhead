@@ -3,14 +3,19 @@
 ## [Unreleased]
 
 ### Added
+- Verify a backup ZIP with `caskhead restore FILE --preview` without replacing the live collection.
+- Add library checks for single-use phone PINs, rate limits and matching Host, Origin and CSRF values on entry writes. Reject duplicate or malformed phone credentials in request headers. Revoking phone access also cancels any pending PIN. The library’s separate phone router serves a PIN entry page and exchanges a PIN for a session cookie and a separate CSRF token. On the opt-in loopback router, the signed-in owner can generate a PIN or revoke access from the account page. On the optional entry router, a paired phone can review, edit and explicitly save a new release and sealed bottle together. Native `serve --owner --lan IP:PORT --accept-plaintext` enables phone entry on trusted private Wi-Fi only. HTTP is unencrypted. The desktop stays on loopback and phone access is off by default.
+- Jump directly to collection results or page controls without tabbing through every filter and bottle action.
 - Replay infinity-bottle additions and pours in the library to calculate the exact remaining blend and weighted strength.
 - Retire or restore a shared release in the desktop collection without hiding your bottles or changing their histories.
 - Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
 - Archive and restore individual bottles in the native collection without changing other purchases of the same release.
 - Review and correct a bottle’s capacity, remaining volume and status in the native collection. A stale edit cannot overwrite a newer change.
-- Export all matching bottles from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
+- Download all matching bottles from the native collection or export from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
+- Validate UPC-A, UPC-E, EAN-8 and EAN-13 in the library without losing leading zeros or guessing the format of eight-digit codes.
+- Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
 - Add another sealed bottle from a collection card without copying the first bottle’s purchase details. A changed release requires a fresh selection.
@@ -18,6 +23,7 @@
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged.
 - View, save and replace a still PNG on an individual bottle from the native desktop collection. The library and native owner API strip embedded metadata and keep the earlier version in private history.
+- Download a full, unencrypted ZIP from the native owner page, including archived bottles, earlier photos and each purchase’s own history of tags and custom fields regardless of filters (64 MiB browser limit).
 - Make a temporary copy of the collection and its photo history in the library, even while edits continue. Save it to a new, unencrypted ZIP with a checksum for each file. Restore into temporary storage without replacing your collection. Both backup and restore check each photo’s link to its bottle history.
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.
@@ -28,9 +34,15 @@
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
+- Extract tentative name, age, alcohol percentage and package size from supplied label text in the library. Review conflicting readings against their source. Image recognition is not yet available.
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
 
+### Changed
+- Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
+
 ### Fixed
+- Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
+- Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
 

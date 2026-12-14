@@ -4,10 +4,13 @@ mod archive;
 mod collection;
 mod contents;
 mod entry;
+mod export;
 mod filters;
 mod metadata;
+mod pair;
 mod photo;
 mod release;
+use crate::application::phone_credentials::PhoneSessions;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
@@ -55,6 +58,7 @@ struct Session {
     start: Instant,
     last: Instant,
     filters: crate::domain::CollectionQuery,
+    filter_version: u64,
 }
 
 impl Access {
@@ -87,6 +91,35 @@ type Reply = Result<Response, StatusCode>;
 /// # }
 /// ```
 pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
+    build_owner(port, pool, None)
+}
+
+/// Like [`owner_router`], with authenticated POSTs to issue a PIN or revoke
+/// phone access. Only serve on native loopback. Share the session lock with
+/// the separate [`super::phone_router`]; never expose this router on the LAN.
+///
+/// ```no_run
+/// # fn example(pool: &sqlx::SqlitePool) -> std::io::Result<()> {
+/// use caskhead::web::{lan_address::LanAddress, owner_router_with_pairing, phone_router};
+/// let address = LanAddress::parse("192.168.1.10", 8081).unwrap();
+/// let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
+/// let owner = owner_router_with_pairing(8080, pool, sessions.clone())?;
+/// let phone = phone_router(address, sessions);
+/// # Ok(()) }
+/// ```
+pub fn owner_router_with_pairing(
+    port: u16,
+    pool: &sqlx::SqlitePool,
+    sessions: Arc<tokio::sync::Mutex<PhoneSessions>>,
+) -> io::Result<Router> {
+    build_owner(port, pool, Some(sessions))
+}
+
+fn build_owner(
+    port: u16,
+    pool: &sqlx::SqlitePool,
+    sessions: Option<Arc<tokio::sync::Mutex<PhoneSessions>>>,
+) -> io::Result<Router> {
     let options = pool.connect_options();
     let dir = options
         .get_filename()
@@ -110,15 +143,25 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
     } else {
         format!("127.0.0.1:{port}")
     };
+    let downloads = export::Slot::default();
+    let pairing = sessions.is_some();
     let owner = Router::new()
         .route("/owner/login", get(login_page).post(login))
-        .route("/owner", get(account))
+        .route(
+            "/owner",
+            get(move |state, headers| account(state, headers, pairing)),
+        )
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/collection.css", get(collection::style))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
+        .route("/owner/backup.js", get(export::backup_script))
         .route("/owner/history.js", get(history_script))
+        .route(
+            "/owner/backup.zip",
+            post(export::backup).layer(axum::Extension(downloads.clone())),
+        )
         .layer(DefaultBodyLimit::max(128))
         .route("/owner/new.js", get(entry::script))
         .route("/owner/acquisition.js", get(acquisition::script))
@@ -174,12 +217,29 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
                 .post(photo::upload)
                 .layer(axum::Extension(photo::Transfers::default())),
         )
+        .route(
+            "/owner/export.csv",
+            get(export::download).layer(axum::Extension(downloads)),
+        )
         .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
         .route(
             filters::PATH,
             post(filters::apply).layer(DefaultBodyLimit::max(12 * 1024)),
+        );
+    let owner = if let Some(sessions) = sessions {
+        owner.merge(
+            Router::new()
+                .route("/owner/pair.js", get(pair::script))
+                .route("/owner/pair/challenge", post(pair::challenge))
+                .route("/owner/pair/revoke", post(pair::revoke))
+                .layer(DefaultBodyLimit::max(pair::FORM_LIMIT))
+                .layer(axum::Extension(sessions)),
         )
+    } else {
+        owner
+    };
+    let owner = owner
         .with_state(state)
         .layer(middleware::from_fn_with_state(host, guard));
     Ok(super::router(port).merge(owner))
@@ -313,6 +373,7 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
         start: now,
         last: now,
         filters: Default::default(),
+        filter_version: 0,
     });
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
 }
@@ -338,14 +399,24 @@ fn authenticate<'a>(
     Ok(owner)
 }
 
-async fn account(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+async fn account(State(state): State<Shared>, headers: HeaderMap, pairing: bool) -> Reply {
     let mut access = state
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let now = Instant::now();
     let owner = authenticate(&mut access, &headers, now)?;
     owner.last = now;
-    Ok(Html(include_str!("account.html").replace("{csrf}", &owner.csrf)).into_response())
+    let controls = if pairing {
+        include_str!("owner/pair.html")
+    } else {
+        ""
+    };
+    Ok(Html(
+        include_str!("account.html")
+            .replace("{pairing}", controls)
+            .replace("{csrf}", &owner.csrf),
+    )
+    .into_response())
 }
 
 async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Reply {
@@ -382,6 +453,61 @@ async fn form_script() -> impl IntoResponse {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn backup_download_keeps_admission_on_disconnect_and_rechecks_logout() {
+        use axum::Extension;
+        use std::task::Poll;
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let slot = export::Slot::default();
+        for disconnect in [true, false] {
+            let now = Instant::now();
+            let csrf = secret().unwrap();
+            let session = secret().unwrap();
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::COOKIE,
+                format!("{COOKIE}={session}").parse().unwrap(),
+            );
+            let state = Arc::new(Mutex::new(Access::Active(Session {
+                session,
+                csrf: csrf.clone(),
+                start: now,
+                last: now,
+                filters: Default::default(),
+                filter_version: 0,
+            })));
+            let mut pending = Box::pin(export::backup(
+                State(state.clone()),
+                Extension(pool.clone()),
+                Extension(slot.clone()),
+                headers,
+                format!("csrf={csrf}&confirm=full").into(),
+            ));
+            // Poll once on this single-thread runtime. The spawned ZIP task
+            // has the slot but cannot have run yet.
+            std::future::poll_fn(|cx| {
+                assert!(pending.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+            if disconnect {
+                drop(pending);
+                assert!(slot.try_lock().is_err());
+                drop(
+                    tokio::time::timeout(Duration::from_secs(5), slot.lock())
+                        .await
+                        .unwrap(),
+                );
+            } else {
+                *state.lock().unwrap() = Access::Closed;
+                assert!(matches!(pending.await, Err(StatusCode::UNAUTHORIZED)));
+                assert!(slot.try_lock().is_ok());
+            }
+        }
+        pool.close().await;
+    }
+
     #[test]
     fn sign_in_deadlines_are_exclusive() {
         let start = Instant::now();
@@ -401,6 +527,7 @@ mod tests {
                 start,
                 last: start + Duration::from_secs(last_activity),
                 filters: Default::default(),
+                filter_version: 0,
             });
             active.expire(start + Duration::from_secs(limit - 1));
             assert!(matches!(active, Access::Active(_)));

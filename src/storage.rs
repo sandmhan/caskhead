@@ -1,6 +1,7 @@
 //! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
 
 mod backup;
+pub(crate) use backup::backup_download;
 pub use backup::{backup_zip, restore_scratch};
 pub(crate) mod bottles;
 pub(crate) mod catalog;
@@ -292,12 +293,24 @@ fn private_directory(dir: &Path, prefix: &str) -> io::Result<tempfile::TempDir> 
 /// # Ok(()) }
 /// ```
 pub async fn stage_snapshot(pool: &SqlitePool, parent: &Path) -> Result<tempfile::TempDir, Error> {
+    limited_snapshot(pool, parent, u64::MAX).await
+}
+
+async fn limited_snapshot(
+    pool: &SqlitePool,
+    parent: &Path,
+    limit: u64,
+) -> Result<tempfile::TempDir, Error> {
     let staging = private_directory(&fs::canonicalize(parent).await?, "snapshot-")?;
     let path = staging.path().join("caskhead.sqlite3");
     // Don't carry the live pool's WAL configuration over to the standalone copy.
     let options = SqliteConnectOptions::new().filename(pool.connect_options().get_filename());
     let mut copy = verified_copy(&path, &options, MIGRATIONS).await?;
-    let result = photos::stage_versions(pool, &mut copy, staging.path()).await;
+    // Charge the actual compacted database, not the size of a live WAL file.
+    let remaining = limit
+        .checked_sub(fs::metadata(&path).await?.len())
+        .ok_or(Error::BackupLimit)?;
+    let result = photos::stage_versions(pool, &mut copy, staging.path(), remaining).await;
     copy.close().await?;
     result?;
     Ok(staging)

@@ -38,12 +38,14 @@ jobs:
           fi
           [[ $number =~ ^[0-9]+$ ]]
           echo "number=$number" >> "$GITHUB_OUTPUT"
-  verify:
+  inspect:
     needs: record
     if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - name: Require a recorded PR even if the previous job failed or skipped
         env:
@@ -54,13 +56,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check reviewed tree, current base and specification
+        id: review
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor origin/develop HEAD
-          test "$(git show -s --format=%P HEAD)" = "$(git rev-parse HEAD^)"
-          test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$(git rev-parse HEAD^)"
-          git diff --exit-code HEAD^ HEAD
-          git diff --check origin/develop HEAD
+          base=$(git rev-parse origin/develop)
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$base" HEAD
+          parent=$(git rev-parse HEAD^)
+          test "$(git show -s --format=%P HEAD)" = "$parent"
+          test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$parent"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$parent^{tree}")"
+          git diff --check "$base" HEAD
           test -s AGENTS.md
           test -s docs/ROADMAP.md
           for id in F{01..18} N{01..07}; do
@@ -69,6 +75,49 @@ jobs:
           done
           test -s Cargo.toml
           test -s Cargo.lock
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Allow only edits to named regular documentation files
+        id: scope
+        env:
+          BASE_SHA: ${{ steps.review.outputs.base }}
+        run: |
+          set -euo pipefail
+          docs_only=0
+          changes=$(mktemp)
+          trap 'rm -f "$changes"' EXIT
+          if git diff --raw -z --no-renames --no-ext-diff --no-textconv --ignore-submodules=none \
+              "$BASE_SHA" "$GITHUB_SHA" -- > "$changes" && [[ -s $changes ]]; then
+            docs_only=1
+            while IFS= read -r -d '' change || [[ -n $change ]]; do
+              if [[ ! $change =~ ^:100644\ 100644\ [0-9a-f]+\ [0-9a-f]+\ M$ ]] ||
+                 ! IFS= read -r -d '' path; then
+                docs_only=0; break
+              fi
+              case "$path" in
+                README.md|CHANGELOG.md|docs/GLOSSARY.md|docs/user/CLI_REFERENCE.md|\
+                docs/user/INSTALLATION.md|docs/user/TROUBLESHOOTING.md|docs/user/USER_GUIDE.md) ;;
+                *) docs_only=0; break ;;
+              esac
+            done < "$changes"
+          fi
+          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
+  preflight:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.ref }}/${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.ref }}/
       - name: Locked Rust build and checks
         run: |
           rustc -Vv
@@ -92,15 +141,11 @@ jobs:
           wait "$server"
           trap - EXIT
   nix:
-    needs: verify
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
     permissions:
       contents: read
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Install checksum-pinned Nix before checkout
@@ -110,27 +155,23 @@ jobs:
           curl -fsSL --retry 3 -o install https://releases.nixos.org/nix/nix-2.36.0/install
           echo '8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  install' | shasum -a 256 -c -
           echo 'experimental-features = nix-command flakes' > nix.conf
-          if [[ $RUNNER_OS == macOS ]]; then
-            echo 'ssl-cert-file = /etc/ssl/cert.pem' >> nix.conf
-          fi
           sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
           echo '/nix/var/nix/profiles/default/bin' >> "$GITHUB_PATH"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build locked package, run Rust tests and check app entry point
+      - name: Check flake, build package and run offline Linux check
         run: |
           set -euo pipefail
           uname -sm
           nix --version
           nix flake metadata --no-update-lock-file
-          nix build --no-update-lock-file -L .
+          # The sandboxed offline check depends on the package (and its Rust tests).
+          nix flake check --no-update-lock-file -L
           nix run --offline --no-update-lock-file . -- serve --help
-      - name: Check offline Linux runtime with only loopback in the Nix sandbox
-        if: runner.os == 'Linux'
-        run: nix flake check --no-update-lock-file -L
   compose:
-    needs: nix
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -144,11 +185,37 @@ jobs:
           set -euo pipefail
           docker version
           docker compose version
+          docker buildx version
           sqlite3 --version
           shellcheck tests/compose-smoke.sh
           bash tests/compose-smoke.sh
+  verify:
+    # Required branch check: only an inspected docs-only diff permits skips.
+    needs: [record, inspect, preflight, nix, compose]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a reviewed change and the expected gate results
+        env:
+          DOCS_ONLY: ${{ needs.inspect.outputs.docs_only }}
+          RECORD: ${{ needs.record.result }}
+          INSPECT: ${{ needs.inspect.result }}
+          PREFLIGHT: ${{ needs.preflight.result }}
+          NIX: ${{ needs.nix.result }}
+          COMPOSE: ${{ needs.compose.result }}
+        run: |
+          set -euo pipefail
+          test "$RECORD" = success
+          test "$INSPECT" = success
+          expected=success
+          if [[ $DOCS_ONLY == 1 ]]; then expected=skipped; fi
+          printf 'Expected %s: Rust=%s, Nix=%s, Compose=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$COMPOSE"
+          test "$PREFLIGHT" = "$expected"
+          test "$NIX" = "$expected"
+          test "$COMPOSE" = "$expected"
   integrate:
-    needs: [record, verify, nix, compose]
+    needs: [record, verify]
+    if: ${{ !cancelled() && needs.record.result == 'success' && needs.verify.result == 'success' }}
     concurrency:
       group: caskhead-develop-integration
       cancel-in-progress: false

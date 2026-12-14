@@ -1,9 +1,15 @@
-//! Loopback HTTP transport.
+//! Loopback HTTP transport and phone request policies. No LAN listener.
 
+pub mod lan_address;
 mod listener;
 mod owner;
+mod phone;
+mod phone_entry;
+mod phone_headers;
+mod phone_response;
 pub use listener::serve;
-pub use owner::owner_router;
+pub use owner::{owner_router, owner_router_with_pairing};
+pub use phone::{phone_router, phone_router_with_entry};
 
 use axum::{
     Router,
