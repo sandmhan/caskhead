@@ -5,6 +5,11 @@
     <p id="phone-entry-result" role="status" tabindex="-1"></p>
     <fieldset id="phone-entry-barcode">
       <legend>Check a barcode (optional)</legend>
+      <p id="phone-entry-scan-hint">Choose a barcode image: PNG only, up to 10 MiB. The image is not saved. You can also type the barcode or enter a release manually.</p>
+      <p><label for="phone-entry-scan-file">Barcode image (optional)</label>
+        <input id="phone-entry-scan-file" type="file" accept="image/png" aria-describedby="phone-entry-scan-hint"></p>
+      <button id="phone-entry-scan-button" type="button">Scan PNG</button>
+      <p id="phone-entry-scan-status" role="status"></p>
       <p id="phone-entry-barcode-hint">Choose the format shown on the label and include any leading zeros. Check the code against the local catalog; checking does not save a bottle. You can always enter a new release manually without a barcode.</p>
       <p id="phone-entry-barcode-error" role="alert"><a id="phone-entry-barcode-error-link"></a></p>
       <p><label for="phone-entry-barcode-format">Barcode format</label>
