@@ -1,6 +1,7 @@
 mod bottles;
 mod export;
 pub mod pairing;
+pub mod phone_credentials;
 pub(crate) use bottles::editable_metadata;
 pub use bottles::{
     BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,

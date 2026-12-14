@@ -92,6 +92,33 @@ impl LanAddress {
             .is_some_and(|authority| self.matches_authority(authority))
     }
 
+    /// Final admission check for a phone-only entry write, never an owner route.
+    /// Supply uniquely decoded credentials. Reject invalid headers before touching
+    /// idle time. Serialize with pairing and revocation through the write.
+    #[must_use]
+    pub fn authorize_entry_write(
+        &self,
+        headers: &axum::http::HeaderMap,
+        sessions: &mut crate::application::phone_credentials::PhoneSessions,
+        token: &[u8],
+        csrf: Option<&[u8]>,
+    ) -> bool {
+        use crate::application::phone_credentials::PhoneAccess;
+        use axum::http::{HeaderValue, header};
+
+        self.matches_host(
+            headers
+                .get_all(header::HOST)
+                .iter()
+                .map(HeaderValue::as_bytes),
+        ) && self.matches_origin(
+            headers
+                .get_all(header::ORIGIN)
+                .iter()
+                .map(HeaderValue::as_bytes),
+        ) && sessions.authorize(token, PhoneAccess::Write { csrf })
+    }
+
     fn matches_authority(&self, value: &[u8]) -> bool {
         let host = self.host().as_bytes();
         // Explicit :80 identifies the same HTTP endpoint. Do not normalize
@@ -194,6 +221,45 @@ mod tests {
                 .port(),
             1
         );
+    }
+
+    #[test]
+    fn entry_write_requires_one_host_one_origin_and_a_live_phone_with_csrf() {
+        use crate::application::{pairing::PhonePairing, phone_credentials::PhoneSessions};
+        use axum::http::{HeaderMap, HeaderValue, header};
+
+        let endpoint = LanAddress::parse("192.168.1.2", 8080).unwrap();
+        let mut pairing = PhonePairing::default();
+        let pin = pairing.issue().unwrap();
+        let peer = "192.168.1.3".parse().unwrap();
+        let mut sessions = PhoneSessions::default();
+        let creds = sessions
+            .issue(pairing.redeem(peer, pin.digits()).unwrap())
+            .unwrap();
+        assert!(pairing.redeem(peer, pin.digits()).is_none());
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_static("192.168.1.2:8080"));
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://192.168.1.2:8080"),
+        );
+        let token = creds.token();
+        let csrf = Some(creds.csrf().as_slice());
+        for name in [header::HOST, header::ORIGIN] {
+            let mut bad = headers.clone();
+            let original = bad.remove(&name).unwrap();
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions, token, csrf));
+            bad.insert(&name, HeaderValue::from_static("other.test"));
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions, token, csrf));
+            bad.insert(&name, original.clone());
+            bad.append(&name, original);
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions, token, csrf));
+        }
+        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions, token, None));
+        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions, &[], csrf));
+        assert!(endpoint.authorize_entry_write(&headers, &mut sessions, token, csrf));
+        sessions.revoke();
+        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions, token, csrf));
     }
 
     #[test]
