@@ -209,6 +209,9 @@ async fn collection_is_private_escaped_and_paged() {
     assert!(empty.contains(guard) && empty.contains(style));
     assert!(empty.contains("No bottles"));
     assert!(!empty.contains("Next page"));
+    assert!(empty.contains(r##"href="#results">Skip to results</a>"##));
+    assert!(empty.contains(r#"id="results" tabindex="-1">Results · Page 1"#));
+    assert!(!empty.contains(r##"href="#pages""##));
 
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -244,6 +247,18 @@ async fn collection_is_private_escaped_and_paged() {
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
     assert!(second.contains(guard));
+    for (page, number) in [(&first, 1), (&second, 2)] {
+        let before_filters = page.split_once("<form").unwrap().0;
+        assert!(before_filters.contains(r##"href="#results">Skip to results</a>"##));
+        assert!(before_filters.contains(r##"href="#pages">Skip to page controls</a>"##));
+        let (before_cards, after_cards) = page.split_once("<ul>").unwrap();
+        assert!(before_cards.contains(&format!(
+            r#"id="results" tabindex="-1">Results · Page {number}"#
+        )));
+        assert!(
+            after_cards.contains(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#)
+        );
+    }
     assert!(second.contains("Previous page"));
     assert!(second.contains("Shelf &lt;26&gt;"));
     assert!(!second.contains("Shelf &lt;27") && !second.contains("Next page"));
@@ -274,6 +289,21 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     let first = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(first.contains("action=\"/owner/filters\""));
     assert!(first.contains("id=\"filter-error\" role=\"alert\""));
+    let check_sort = |html: &str, expected: &str| {
+        let (_, group) = html.split_once("<legend>Sort by</legend>").unwrap();
+        let (group, _) = group.split_once("</fieldset>").unwrap();
+        for (value, label) in [
+            ("name", "Release name"),
+            ("newest", "Newest purchase"),
+            ("remaining", "Least remaining"),
+        ] {
+            let checked = if value == expected { " checked" } else { "" };
+            assert!(group.contains(&format!(
+                r#"<input type="radio" name="sort" value="{value}"{checked}> {label}</label>"#
+            )));
+        }
+    };
+    check_sort(&first, "name");
     for name in ["search", "kind", "location", "tag"] {
         let limit = if name == "tag" { 64 } else { 512 };
         let field = first
@@ -330,6 +360,7 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
     assert!(second.contains("499 of 750") && second.contains("value=\"Gift\""));
+    check_sort(&second, "remaining");
     assert_eq!(second.matches("<li>").count(), 1);
     input["csrf"] = csrf.into();
     input["archived"] = true.into();
@@ -354,6 +385,11 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     server.filters(&headers, &reset, 303).await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("499 of 750") && !page.contains("474 of 750"));
+    check_sort(&page, "name");
+    input["sort"] = "newest".into();
+    server.filters(&headers, &input.to_string(), 303).await;
+    let newest = server.send("GET /owner/collection", &cookie, "", 200).await;
+    check_sort(&newest, "newest");
     server
         .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
         .await;

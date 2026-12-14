@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Jump directly to collection results or page controls without tabbing through every filter and bottle action.
 - Retire or restore a shared release in the desktop collection without hiding your bottles or changing their histories.
 - Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
@@ -34,6 +35,8 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
+- Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
 
