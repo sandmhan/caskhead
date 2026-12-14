@@ -6,7 +6,7 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles and add sealed bottles to new or existing releases. Editing saved bottles in the browser is not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [edit contents](#bottle-contents), [update purchase details](#purchase-details), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -27,7 +27,7 @@ Search for part of a release name or brand. `%` and `_` are ordinary characters,
 
 Under **Filter and sort**, choose release name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Tag accepts up to 64 UTF-8 bytes; other text fields accept 512 each. Some characters use multiple bytes. If an entry is too long or contains only spaces, the results stay unchanged. Select the error message to return to that field, correct the text and apply the filters again.
 
-**Clear filters** returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The browser omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
+**Clear filters** returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
 ## Tags and custom fields (library only)
 
@@ -41,17 +41,43 @@ Use [`export_csv`](../../src/application/export.rs) with the same filters and so
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
-## Bottle photos (library and native API)
+## Bottle photos
+
+1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity and location. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
+2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
+3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
+
+If a save is interrupted or not confirmed, **do not resend it**. Closing the dialog does not undo a request already sent. Reopen **Bottle photo** to check what is saved. A failed check does not mean the photo is missing. If the bottle changed, reload the collection and review the purchase again.
 
 [PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB and 20 million pixels. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Resize the image or convert it locally to a smaller PNG if necessary. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
 
-Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can attach a PNG to one active bottle and check its current photo. There is no photo picker or viewer in the browser yet. If an upload is interrupted, don’t send it again automatically. Use `GET /owner/photo` to check the saved image and bottle revision. A successful response with no photo (204) is different from a failed read. If the revision changed, review the bottle again before replacing anything.
+Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can attach a PNG to one active bottle and check its current photo. The dialog uses `GET /owner/photo` to check the saved image and bottle revision.
 
 Keep the entire data directory private, including `photos/`. A missing or changed photo causes a read error rather than showing another version. Preserve the directory and check your protected copy before trying to recover it. [Upgrade snapshots](BACKUP_RESTORE.md) contain the database only.
 
+## Archive and restore bottles
+
+1. Choose **Archive bottle** on the purchase you want to hide. Check its volume and location. Choose **Return to the collection** to cancel or **Confirm archive** to hide it from the default view. This keeps the bottle’s history and does not affect its release or other purchases.
+2. To find it again, select **Include archived bottles** and choose **Apply filters**. If other filters hide it, clear them first, then include archived bottles again.
+3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again.
+
+If the bottle changed or you see **Save not confirmed**, return to the collection and include archived bottles. Check the current state before making another change. A lost response does not mean the change failed.
+
+## Purchase details
+
+1. Choose **Edit purchase** on an active bottle. Check the name, size and location to distinguish purchases. Only this editor loads the saved price. If the bottle changed, return to the collection and select it again.
+2. Enter a real date as `YYYY-MM-DD`, a price in whole minor units with its currency, and a location (up to 512 UTF-8 bytes). For USD 12.50, enter `1250` and select USD. For JPY 500, enter `500` and select JPY. Changing currency does not convert the amount. Use `0` with a currency for a free bottle. For unknown price, clear the amount and choose **Unknown**. Clearing the date or location removes that value.
+3. Choose **Review changes**. Compare the current and proposed details. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm once.
+4. A new location or date can move the bottle out of the current filter or page. If the save was interrupted, clear filters and open **Edit purchase** again to check what was saved before trying another change. Earlier prices and locations remain in the bottle’s private history.
+
 ## Bottle contents
 
-Beyond [sealed bottle entry](#add-a-sealed-bottle), these operations are currently library features, not web pages or CLI commands. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+1. Choose **Edit contents** on an active bottle. Check the name, capacity and location to distinguish purchases of the same release.
+2. Correct the capacity, status and remaining amount in whole mL. **Sealed** means full. **Opened** can be full but must have at least 1 mL left. **Finished** means 0 mL. This corrects the record; it does not log a pour.
+3. Choose **Review changes**. Compare the current and proposed contents. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
+4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
+
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 

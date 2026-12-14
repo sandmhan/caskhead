@@ -34,6 +34,10 @@ pub struct Acquisition {
 }
 
 impl Acquisition {
+    pub(crate) fn currencies() -> impl Iterator<Item = &'static str> {
+        CURRENCIES.split_ascii_whitespace()
+    }
+
     /// Validate before saving. Errors name a field, never its contents.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self
@@ -47,10 +51,7 @@ impl Acquisition {
             if cost.minor < 0 {
                 return Err("cost_minor");
             }
-            if !CURRENCIES
-                .split_ascii_whitespace()
-                .any(|code| code == cost.currency)
-            {
+            if !Self::currencies().any(|code| code == cost.currency) {
                 return Err("currency");
             }
         }
