@@ -68,9 +68,7 @@ pub async fn backup_zip(pool: &SqlitePool, destination: &Path) -> Result<(), Err
     let parent = tokio::fs::canonicalize(parent).await?;
     let options = pool.connect_options();
     let live = options.get_filename().parent().ok_or_else(invalid)?;
-    if parent.starts_with(live) {
-        return Err(invalid().into());
-    }
+    super::check_output_parent(&parent, live)?;
     let target = parent.join(name);
     let temp = archive(pool, &parent, MAX_PAYLOAD).await?;
     tokio::task::spawn_blocking(move || {

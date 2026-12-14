@@ -14,7 +14,9 @@ Stop other instances before changing versions. Use a private local directory wit
 
 After a crash, leave `caskhead.sqlite3-journal` beside the database. Startup refuses a missing or zero-length database with nonempty `-wal`, `-journal` or `-shm` files. Keep these files together for recovery; use a different empty directory for a fresh start. Stop other instances and restart with the same directory. If SQLite needs to undo interrupted writes, Caskhead first checks recovery on a temporary copy of the database and rollback journal. Allow extra space for both. If recovery fails, preserve the entire directory including sidecar files.
 
-For database rollback, stop all instances and keep the entire original folder untouched. In a **new, empty private directory**, copy the desired completed snapshot as `caskhead.sqlite3`. Start the matching old build with `serve --data-dir PATH` pointing there, not at the upgraded folder. Do not mix in old WAL or shared-memory files. Changes after the snapshot are not included. Starting the new build on this copy will upgrade it again.
+For rollback, stop all instances and keep the entire original folder untouched. In a **new, empty private directory**, copy the desired completed snapshot as `caskhead.sqlite3`. Do not mix in old WAL or shared-memory files. For a schema 5 collection with photos, also copy the retained `photos/` folder, including older PNGs, into that directory. Use private copies, not links. The snapshot contains photo references, **not** the images. If files are missing, recover them from a protected backup before continuing.
+
+Start the matching old build with `serve --data-dir PATH` pointing at the copy, not at the upgraded folder. Check bottle details and photos and verify a new full backup of the copy, including photo history. Changes after the snapshot are not included. Starting the new build on this copy will upgrade it again.
 
 Snapshots are retained until you remove them. They are not independent backups: keep a protected copy elsewhere and remember that photos and other files are not included. Never copy a live database file alone.
 
@@ -26,7 +28,7 @@ This is not a retained backup. The copy excludes unreferenced files and upgrade 
 
 ## Create a backup from the command line
 
-Use an existing collection and a private local backup folder **outside** its data directory. Allow room there for both the ZIP and a temporary copy of the database and photos. Substitute your own paths and choose a new filename each time:
+Use an existing collection and a private local backup folder **outside** its data directory. Do not use a separate mount of any collection subfolder as the backup folder. Allow room there for both the ZIP and a temporary copy of the database and photos. Substitute your own paths and choose a new filename each time:
 
 ```sh
 caskhead backup --data-dir "/private/cellar" --output "/private/backups/cellar-01.zip"
