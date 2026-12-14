@@ -21,7 +21,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F09 | 03 | Pending | Planned |
 | F10 | 03 | Pending | Planned |
 | F11 | 04 | Pending | Planned |
-| F12 | 04 | Pending | Planned |
+| F12 | 04 | [#13](https://github.com/sandmhan/caskhead/issues/13) [Ledger arithmetic](../src/domain/infinity.rs): `specification_example_preserves_abv_and_equal_shares`, `ordered_replay_reproduces_fractional_abv_and_composition`, `repeated_realistic_refills_remain_replayable`, `guards_integer_volume_overflow_at_max_capacity`, `bounds_active_composition_and_reuses_space_after_draining`. `cargo test --locked --offline --lib domain::infinity` passed nine tests. In a separate Linux spot check, a standalone build of the module matched Python `fractions.Fraction` after each of 500 synthetic ledger entries including six complete drains. Compared total mL, exact weighted ABV and every source’s remaining mL in addition order. Persistence, atomic source updates and UI pending. | In progress |
 | F13 | 04 | Pending | Planned |
 | F14 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8) [library CSV](architecture/decisions/0009-filtered-csv.md): [collection tests](../tests/collection.rs) `csv_exports_all_matching_current_bottles_in_collection_order`, `csv_raw_preserves_text_and_default_neutralizes_formulas`, `csv_keeps_one_snapshot_during_concurrent_archive`. [Native download](#native-csv-download), [command-line CSV export](#command-line-csv-export) and [scratch restore](#scratch-restore). Import preview, duplicate handling and CSV import round-trip pending. | In progress |
 | F15 | 05 | Pending | Planned |
@@ -323,7 +323,7 @@ F06 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10), [PR #75
 
 ## Saved barcode mappings
 
-F06 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10). A standalone `rustc --test` harness passed the 10 existing GTIN and catalog-matching tests. A separate Node SQLite 3.53.3 check using the registered migration and adapter SQL verified the schema-5 snapshot and DDL rollback, key/volume/foreign-key constraints, idempotent inserts, exact-key lookup and the active-choice query at its limit. Neither check runs the SQLx adapter or the application backup path.
+F06 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10), [PR #88](https://github.com/sandmhan/caskhead/pull/88), `efe24e089da9878e99326f7551282ab379f93b31` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49407790781)). A standalone `rustc --test` harness passed the 10 existing GTIN and catalog-matching tests. A separate Node SQLite 3.53.3 check using the registered migration and adapter SQL verified the schema-5 snapshot and DDL rollback, key/volume/foreign-key constraints, idempotent inserts, exact-key lookup and the active-choice query at its limit. Neither check runs the SQLx adapter or the application backup path.
 
 On isolated Linux loopback, `cargo test --locked --offline --test barcodes --test storage --test bottles --test restore` passed all 49 tests. The [barcode regressions](../tests/barcodes.rs) cover reopen, equivalent keys and ambiguous choices, retirement and restore, the 256-choice boundary, backup/scratch restore and preservation of release and bottle data. The [migration regression](../tests/storage.rs) checks inventory preservation, a usable schema-5 rollback copy and re-upgrade. This storage change adds no capture, UI or device evidence.
 
