@@ -124,8 +124,8 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     let old = headers(&old_cookie, &old_csrf);
     let before = br#"{"draft":"0000000000004000800000000000000100000000000040008000000000000002","confirm":true,"name":"Before replacement","brand":"Synthetic","capacity_ml":700,"location":"Shelf A"}"#;
     let after = br#"{"draft":"0000000000004000800000000000000300000000000040008000000000000004","confirm":true,"name":"After replacement","brand":"Synthetic","capacity_ml":750,"location":"Shelf B"}"#;
-    let save = |headers, body, status| {
-        phone_http::post_as(addr, "/bottles", headers, "application/json", body, status)
+    let save = async |headers: &str, body: &[u8], status| {
+        phone_http::post_as(addr, "/bottles", headers, "application/json", body, status).await
     };
     // Issuing a replacement does not interrupt the existing phone.
     save(&old, before, 201).await;
