@@ -223,6 +223,8 @@ F05, N03, N04 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9).
 
 ## Native phone preview
 
+[PR #74](https://github.com/sandmhan/caskhead/pull/74), `93b6e574f37e6fe9c22a4d755fbe61c2588e7bd2` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49375853789)). The native LAN smoke and browser exercises below ran locally in isolation, not in hosted CI.
+
 F05, N03 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9). `cargo test --locked --lib cli::tests` checks the three required flags, canonical private IP and port, duplicates, help and default loopback. `cargo test --locked --test serve` checks incomplete opt-in and storage validation in the binary. See [launch and revocation](user/USER_GUIDE.md#pair-a-phone-native-preview).
 
 On Linux, build with `cargo build --locked`. Run the [native smoke test](../tests/lan-smoke.sh) with Bash, iproute2, Python 3, curl and unprivileged user namespaces. It checks the warning before the phone URL, exact listening addresses with `ss` (no wildcard), separate desktop and phone routes, Host rejection, clean TERM, closed sockets and removal of the unused owner file. The private address below exists only on loopback inside the new namespace.
