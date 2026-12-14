@@ -1,0 +1,40 @@
+<template id="release-editor">
+<h1 tabindex="-1">Edit shared release</h1>
+<p>Selected from: <strong id="selected"></strong></p>
+<p id="impact" role="status"></p>
+<form method="post" action="/owner/release" autocomplete="off" novalidate>
+<p id="release-error" role="alert"></p>
+<fieldset hidden disabled><legend>Release details</legend>
+<p>Only the name is required. Clear a field to remove its value. The distillery link stays unchanged.</p>
+<label for="name">Name (required)</label>
+<textarea id="name" rows="1" required></textarea>
+<label for="brand">Brand</label>
+<textarea id="brand" rows="1"></textarea>
+<label for="kind">Type</label>
+<textarea id="kind" rows="1"></textarea>
+<label for="age_years">Age in whole years</label>
+<input id="age_years" inputmode="numeric">
+<label for="abv_bp">ABV (%)</label>
+<input id="abv_bp" inputmode="decimal" placeholder="45.25">
+<label for="batch">Batch</label>
+<textarea id="batch" rows="1"></textarea>
+<label for="release_year">Release year</label>
+<input id="release_year" inputmode="numeric">
+<label for="mash_bill">Mash bill</label>
+<textarea id="mash_bill" rows="2"></textarea>
+<label for="cask">Cask</label>
+<textarea id="cask" rows="2"></textarea>
+<label for="notes">Release notes</label>
+<textarea id="notes" rows="5"></textarea>
+<button type="submit">Review changes</button>
+</fieldset></form>
+<section id="review" hidden>
+<h2 tabindex="-1" aria-describedby="impact">Confirm shared changes</h2>
+<h3>Current</h3><dl class="purchase-values" id="before"></dl>
+<h3>Proposed</h3><dl class="purchase-values" id="after"></dl>
+<p id="confirm-impact"></p>
+<button id="edit">Edit</button> <button id="save" aria-describedby="confirm-impact">Save shared changes</button>
+</section>
+<p id="result" role="status" tabindex="-1">Loading release…</p>
+<a href="/owner/collection">Return to collection</a>
+</template>

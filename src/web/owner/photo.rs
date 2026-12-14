@@ -1,20 +1,18 @@
 //! A raw PNG, never a client-supplied filename, URL or multipart envelope.
-use super::{Reply, Shared, authenticate, entry, unique};
+use super::{Reply, Shared, recheck, target, target_revision, unique};
 use crate::{
     application::{InventoryError, bottle, bottle_photo, set_bottle_photo},
-    domain::BottleId,
     media::{MAX_PHOTO_BYTES, PhotoError, PhotoProcessor},
 };
 use axum::{
     Extension,
     body::{Body, Bytes},
     extract::State,
-    http::{HeaderMap, HeaderName, StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect},
 };
-use constant_time_eq::constant_time_eq;
 use sqlx::SqlitePool;
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 use tokio_stream::StreamExt;
 
 pub(super) const PATH: &str = "/owner/photo";
@@ -26,26 +24,6 @@ pub(super) async fn script() -> impl IntoResponse {
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("photo.js"),
     )
-}
-
-fn target(state: &Shared, headers: &HeaderMap) -> Result<BottleId, StatusCode> {
-    let field = |name| unique(headers, HeaderName::from_static(name));
-    {
-        let mut access = state.lock().map_err(|_| INTERNAL)?;
-        let owner = authenticate(&mut access, headers, Instant::now())?;
-        let csrf = field("x-caskhead-csrf").ok_or(StatusCode::FORBIDDEN)?;
-        if !constant_time_eq(csrf.as_bytes(), owner.csrf.as_bytes()) {
-            return Err(StatusCode::FORBIDDEN);
-        }
-    }
-    entry::identifier(field("x-caskhead-bottle").ok_or(StatusCode::BAD_REQUEST)?).map(BottleId)
-}
-
-fn recheck(state: &Shared, headers: &HeaderMap) -> Result<(), StatusCode> {
-    let mut access = state.lock().map_err(|_| INTERNAL)?;
-    let now = Instant::now();
-    authenticate(&mut access, headers, now)?.last = now;
-    Ok(())
 }
 
 fn inventory_status(error: InventoryError) -> StatusCode {
@@ -104,10 +82,7 @@ pub(super) async fn upload(
     body: Body,
 ) -> Reply {
     let id = target(&state, &headers)?;
-    let revision = entry::version(
-        unique(&headers, HeaderName::from_static("x-caskhead-revision"))
-            .ok_or(StatusCode::BAD_REQUEST)?,
-    )?;
+    let revision = target_revision(&headers)?;
     if headers.contains_key(header::CONTENT_ENCODING) {
         return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
