@@ -198,6 +198,8 @@ N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db6
 
 ## Desktop backup
 
+[PR #57](https://github.com/sandmhan/caskhead/pull/57), `12bac7d0b0a6e9f425cf7694399cc70b208cabce` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49329582207)).
+
 F16, N03, N04, N07 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). `cargo test --locked --lib --test owner backup_download` covers confirmation, cookie, Origin, CSRF, request and ZIP limits, competing CSV/ZIP transfers, disconnect, logout during staging, exclusion of session values, damaged photo rejection and scratch recovery of an archived bottle with a photo at an earlier revision.
 
 Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with a filtered collection. No request before acknowledgement. One click after confirmation reset the checkbox and focused the result. Checked the actual downloaded ZIP: only manifest and database, matching SHA-256 and size, SQLite integrity and foreign keys valid, all 29 synthetic purchases including one archived. Renaming the bottle table and renaming it back changed the stored DDL. The next request failed visibly without another download. Sign-out, Back and shutdown passed. Not assistive technology, platform or live restore qualification.
