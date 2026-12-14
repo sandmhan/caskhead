@@ -2,6 +2,7 @@ mod acquisition;
 pub mod catalog_matches;
 mod collection;
 mod gtin;
+pub mod infinity;
 /// Tentative, source-linked candidates from optional offline label text.
 pub mod label_suggestions;
 mod metadata;

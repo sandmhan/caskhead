@@ -6,6 +6,7 @@
 - Verify a backup ZIP with `caskhead restore FILE --preview` without replacing the live collection.
 - Add library checks for single-use phone PINs, rate limits and matching Host, Origin and CSRF values on entry writes. Reject duplicate or malformed phone credentials in request headers. Revoking phone access also cancels any pending PIN. The library’s separate phone router serves a PIN entry page and exchanges a PIN for a session cookie and a separate CSRF token. On the opt-in loopback router, the signed-in owner can generate a PIN or revoke access from the account page. On the optional entry router, a paired phone can review, edit and explicitly save a new release and sealed bottle together. Native `serve --owner --lan IP:PORT --accept-plaintext` enables phone entry on trusted private Wi-Fi only. HTTP is unencrypted. The desktop stays on loopback and phone access is off by default.
 - Jump directly to collection results or page controls without tabbing through every filter and bottle action.
+- Replay infinity-bottle additions and pours in the library to calculate the exact remaining blend and weighted strength.
 - Retire or restore a shared release in the desktop collection without hiding your bottles or changing their histories.
 - Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
