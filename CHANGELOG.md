@@ -19,6 +19,7 @@
 - Download all matching bottles from the native collection or export from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
 - Validate UPC-A, UPC-E, EAN-8 and EAN-13 in the library without losing leading zeros or guessing the format of eight-digit codes.
+- Decode axis-aligned UPC-A, UPC-E, EAN-8 and EAN-13 from grayscale pixels offline in the library. The app does not accept barcode photos yet.
 - Check typed UPC-A, UPC-E, EAN-8 and EAN-13 codes against the local catalog in the paired phone preview. Review a matching release and package size before saving a sealed bottle, or switch back to your manual draft.
 - Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Save confirmed barcode mappings in the local catalog and look them up offline in the library. Retiring a release hides its mappings without deleting them.

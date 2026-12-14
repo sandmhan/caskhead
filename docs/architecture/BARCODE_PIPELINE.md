@@ -1,8 +1,18 @@
 # Barcode and OCR
 
-Phase 00: [decoder comparison and selection](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. The runtime does not support barcode capture.
+Phase 00: the [dev-only decoder comparison](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. The server does not support barcode capture.
 
-The library validates a reported symbology and its original ASCII digits with `Barcode::new`. It checks the length and check digit, expands UPC-E, and keeps the original representation alongside the GTIN-14 key. Eight digits alone do not identify a symbology: `00000116` is valid as both UPC-E and EAN-8, with different keys. A manual caller must ask which format it is, not guess. The offline decoder experiment uses this same validator. The validation-only [`POST /scan`](API_CONTRACTS.md) accepts a typed code and returns its GTIN-14. The phone form uses the separate catalog lookup below. The runtime still has no image decoder.
+The library validates a reported symbology and its original ASCII digits with `Barcode::new`. It checks the length and check digit, expands UPC-E, and keeps the original representation alongside the GTIN-14 key. Eight digits alone do not identify a symbology: `00000116` is valid as both UPC-E and EAN-8, with different keys. A manual caller must ask which format it is, not guess. The offline decoder experiment uses this same validator. The validation-only [`POST /scan`](API_CONTRACTS.md) accepts a typed code and returns its GTIN-14. The phone form uses the separate catalog lookup below.
+
+## Offline grayscale reader (library only)
+
+[`caskhead::retail::decode_luma`](../../src/retail.rs) reads UPC-A, UPC-E, EAN-8 and EAN-13 from already-decoded 8-bit grayscale pixels. The slice must be tightly packed in row-major order and exactly match nonzero dimensions, up to 20 million pixels. The reader samples up to 17 rows and 17 columns in both directions for axis-aligned dark bars on a light background. It looks for light margins of at least seven module widths on either side, fits the runs to a common pitch and checks the guards, digit encodings, parity and `Barcode::new` checksum.
+
+The result retains the decoded symbology and digits, including leading zeros, alongside the GTIN-14 key. Identical bars for UPC-A and zero-prefixed EAN-13 are reported as UPC-A. Malformed input, no valid symbol or different decoded representations among the sampled lines yield `None`, even if the conflicting codes share one lookup key. Agreement does not rule out symbols on unsampled lines. Keep manual entry available.
+
+The reader adds no dependencies and does not open image files, accept uploads, enforce a wall-clock deadline, query the catalog or save an entry. Neither phone nor desktop routes call it. [Synthetic tests](../TRACEABILITY.md#offline-grayscale-barcode-reader) do not qualify arbitrary angles, real photos, Android or iOS capture, or the five-second decode requirement.
+
+## Catalog lookup
 
 [`match_catalog`](../../src/domain/catalog_matches.rs) compares a validated scan with caller-supplied mappings by GTIN-14. It keeps the original scan even if there is no match. Each distinct release ID and positive package volume in mL is one choice. An equivalent code for the same pair adds no choice; two sizes of the same release require a decision. Results are ordered by release ID bytes, then ascending volume. The caller must supply all relevant mappings, not just one page of results. The function neither loads nor writes the catalog.
 
@@ -12,7 +22,7 @@ The [SQLite mapping API](../../src/storage/barcodes.rs) stores a validated barco
 
 The paired entry router exposes `entry_choices` through [POST /scan/choices](API_CONTRACTS.md). The [paired phone form](../user/USER_GUIDE.md#check-a-barcode) prefills one match, requires a decision for multiple choices and keeps manual entry available even if lookup fails. Changing the code discards the selection and restores the manual release fields. The lookup returns no notes or purchase details and cannot change a release, bottle or mapping.
 
-For the planned scan flow, a barcode is an identifier, not product metadata. No remote lookup. Capture via mobile file input accept=image/* capture=environment (browser hint, not guarantee); upload existing image or enter digits manually. HTTP LAN live getUserMedia is not required. Decode on laptop; evaluate local decoder candidates (e.g. ZXing-C++ binding or pure Rust) against fixtures before selecting. Verify UPC-A/E, EAN-8/13 support, checksum, leading zeros and UPC-E expansion; normalize to GTIN-14 while preserving original. Do not promise arbitrary symbologies. Known mapping fills release/package size; multiple matches prompt choice; unknown opens editable form with code. Do not auto-create or overwrite catalog. Subsequent scans reuse saved mapping. Multiple physical bottles per code valid.
+For the planned scan flow, a barcode is an identifier, not product metadata. No remote lookup. Capture via mobile file input accept=image/* capture=environment (browser hint, not guarantee); upload existing image or enter digits manually. HTTP LAN live getUserMedia is not required. Decode on the laptop with a bounded worker after validating the uploaded image. Qualify the decoder against real captures before advertising camera support. Do not promise arbitrary symbologies. Known mapping fills release/package size; multiple matches prompt choice; unknown opens editable form with code. Do not auto-create or overwrite catalog. Subsequent scans reuse saved mapping. Multiple physical bottles per code valid.
 
 ## Desktop barcode confirmation
 
