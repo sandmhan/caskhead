@@ -62,6 +62,8 @@ In the same isolated WebKit session, fetched the current photo from the collecti
 
 ### Bottle photo dialog
 
+Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
+
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.
 
 Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases below and synthetic `File` inputs supplied via WebDriver:
