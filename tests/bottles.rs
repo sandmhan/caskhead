@@ -49,6 +49,56 @@ async fn setup() -> (tempfile::TempDir, sqlx::SqlitePool) {
 }
 
 #[tokio::test]
+async fn add_to_selected_release_requires_current_active_revision() {
+    use caskhead::application::{collection, create_bottle_at_revision};
+    let (_dir, pool) = setup().await;
+    let page = collection(&pool, &Default::default()).await.unwrap();
+    let selected = &page.items[0];
+    assert_eq!(selected.release_revision, 1);
+    assert!(!selected.release_archived);
+    let sealed = BottleContents::new(700, 700, BottleStatus::Sealed).unwrap();
+    let add = |revision| {
+        create_bottle_at_revision(
+            &pool,
+            SECOND,
+            selected.bottle.release_id,
+            revision,
+            sealed,
+            purchase(4200),
+        )
+    };
+    change_release(&pool, PRODUCT, 1, ReleaseChange::Archive)
+        .await
+        .unwrap();
+    let retired = collection(&pool, &Default::default()).await.unwrap();
+    assert!(retired.items[0].release_archived);
+    assert_eq!(retired.items[0].release_revision, 2);
+    assert!(matches!(add(2).await, Err(InventoryError::Archived)));
+    change_release(&pool, PRODUCT, 2, ReleaseChange::Restore)
+        .await
+        .unwrap();
+    assert!(matches!(
+        add(selected.release_revision).await,
+        Err(InventoryError::Conflict)
+    ));
+    assert!(matches!(
+        bottle(&pool, SECOND).await,
+        Err(InventoryError::Missing)
+    ));
+    let saved = add(3).await.unwrap();
+    assert_eq!(saved.release_id, PRODUCT);
+    assert_eq!(saved.contents, sealed);
+    assert_eq!(saved.acquisition, purchase(4200));
+    assert!(matches!(add(3).await, Err(InventoryError::Conflict)));
+    assert_eq!(release(&pool, PRODUCT).await.unwrap().revision, 3);
+    assert_eq!(
+        bottle(&pool, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn manual_entry_saves_both_or_neither_across_restart() {
     let (dir, pool) = setup().await;
     let new_id = ReleaseId(0x4216a803_f80e_46b1_8b70_f45356a22104_u128.to_be_bytes());

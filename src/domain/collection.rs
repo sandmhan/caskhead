@@ -79,6 +79,10 @@ impl CollectionQuery {
 pub struct CollectionItem {
     /// Current bottle state, including private acquisition details.
     pub bottle: Bottle,
+    /// Catalog revision in the same snapshot as the displayed name and brand.
+    pub release_revision: i64,
+    /// Retired releases remain visible but cannot accept new purchases.
+    pub release_archived: bool,
     /// Shared release name.
     pub name: String,
     /// Label brand, if known.
