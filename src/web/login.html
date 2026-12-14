@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Owner sign-in · Caskhead</title>
+  <link rel="stylesheet" href="/owner/collection.css">
   <script defer src="/owner/form.js"></script>
 </head>
-<body><main>
+<body><main class="session">
   <h1>Sign in to Caskhead</h1>
   <p id="instructions">Paste the code from the new owner file in your data directory. It works once for five minutes. After signing out or if the code expires, restart the server with <code>serve --owner</code>.</p>
   <form action="/owner/login" method="post" autocomplete="off">

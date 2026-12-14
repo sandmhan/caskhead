@@ -158,10 +158,15 @@ async fn collection_is_private_escaped_and_paged() {
     assert!(account.contains("href=\"/owner/collection\""));
     let guard = "<script src=\"/owner/history.js\"></script>";
     assert!(account.contains(guard));
+    let style = "<link rel=\"stylesheet\" href=\"/owner/collection.css\">";
+    let login = server.send("GET /owner/login", "", "", 200).await;
+    assert!(login.contains(style) && account.contains(style));
+    let css = server.send("GET /owner/collection.css", "", "", 200).await;
+    assert!(css.contains("content-type: text/css"));
     let script = server.send("GET /owner/history.js", "", "", 200).await;
     assert!(script.contains("content-type: text/javascript"));
     let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
-    assert!(empty.contains(guard));
+    assert!(empty.contains(guard) && empty.contains(style));
     assert!(empty.contains("No bottles"));
     assert!(!empty.contains("Next page"));
 
