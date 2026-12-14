@@ -130,14 +130,44 @@ async fn paired_png_contract_and_protections() {
         }
     }
     let blank = png(160, 80, png::ColorType::Grayscale, &vec![255; 160 * 80]);
-    let transparent = png(160, 80, png::ColorType::Rgba, &vec![0; 160 * 80 * 4]);
-    for image in [&blank, &transparent] {
+    let modules = include_str!("../fixtures/retail-codes.txt")
+        .lines()
+        .next()
+        .unwrap()
+        .split_ascii_whitespace()
+        .last()
+        .unwrap();
+    let rgba = |alpha| {
+        let mut row = [255, 255, 255, 255].repeat(36);
+        for module in modules.bytes() {
+            let sample = if module == b'1' { 0 } else { 255 };
+            row.extend([sample, sample, sample, alpha].repeat(3));
+        }
+        row.extend([255, 255, 255, 255].repeat(36));
+        png(
+            (row.len() / 4) as u32,
+            16,
+            png::ColorType::Rgba,
+            &row.repeat(16),
+        )
+    };
+    let opaque = rgba(255);
+    let mut trailing = opaque.clone();
+    trailing.push(0);
+    let reply = scan(&auth, &opaque, 200).await;
+    protected(&reply);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap(),
+        serde_json::json!({"format":"UPC_A","digits":"001234567895","gtin14":"00001234567895"})
+    );
+    for image in [&blank, &rgba(0)] {
         protected(&scan(&auth, image, 204).await);
     }
     for image in [
         b"not a png".as_slice(),
-        &blank[..blank.len() / 2],
-        b"".as_slice(),
+        &opaque[..opaque.len() - 1],
+        &trailing,
+        b"",
     ] {
         protected(&scan(&auth, image, 422).await);
     }
@@ -216,8 +246,7 @@ async fn revocation_while_reading_body_prevents_decode() {
     let image = png(160, 80, png::ColorType::Grayscale, &vec![255; 160 * 80]);
     let mut socket = TcpStream::connect(addr).await.unwrap();
     let request = format!(
-        "POST /scan/png HTTP/1.1\r\nHost: {HOST}\r\n{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\nContent-Type: image/png\r\nExpect: 100-continue\r\nContent-Length: {}\r\n\r\n",
-        image.len()
+        "POST /scan/png HTTP/1.1\r\nHost: {HOST}\r\n{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\nContent-Type: image/png\r\nExpect: 100-continue\r\nTransfer-Encoding: chunked\r\n\r\n"
     );
     socket.write_all(request.as_bytes()).await.unwrap();
     // Hyper sends 100 only once the handler starts polling the upload. Without
@@ -226,11 +255,18 @@ async fn revocation_while_reading_body_prevents_decode() {
     let mut interim = [0; EXPECTED.len()];
     socket.read_exact(&mut interim).await.unwrap();
     assert_eq!(interim, EXPECTED);
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    protected(&post_as(addr, "/scan/png", &auth, "image/png", &image, 429).await);
     tokio::time::timeout(std::time::Duration::from_secs(2), sessions.lock())
         .await
         .expect("slow upload held the session lock")
         .revoke();
+    socket
+        .write_all(format!("{:x}\r\n", image.len()).as_bytes())
+        .await
+        .unwrap();
     socket.write_all(&image).await.unwrap();
+    socket.write_all(b"\r\n0\r\n\r\n").await.unwrap();
     let mut response = String::new();
     socket.read_to_string(&mut response).await.unwrap();
     assert!(response.starts_with("HTTP/1.1 403 "));

@@ -7,6 +7,7 @@ use super::{
 use crate::{
     application::phone_credentials::PhoneSessions,
     domain::{Barcode, Symbology},
+    media::PhotoProcessor,
     storage::barcodes,
 };
 use axum::{
@@ -20,6 +21,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::{Mutex, MutexGuard};
+
+mod scan;
+mod upload;
 
 #[derive(Clone)]
 struct Phone {
@@ -65,6 +69,11 @@ pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) ->
 /// The read does not save anything. More than 256 active choices returns an
 /// empty 409; other lookup failures return an empty 500.
 ///
+/// `/scan/png` accepts a raw `image/png` body (at most 10 MiB) with the same
+/// target, Host, Origin, peer, phone cookie and CSRF controls. It returns
+/// no-store JSON with `format`, `digits` and `gtin14`, or 204 for a valid
+/// image without a consistent code. This API does not look up or save anything.
+///
 /// ```no_run
 /// # fn example(pool: &sqlx::SqlitePool) {
 /// use caskhead::web::{lan_address::LanAddress, phone_router_with_entry};
@@ -79,10 +88,12 @@ pub fn phone_router_with_entry(
     pool: &sqlx::SqlitePool,
 ) -> Router {
     let purchase = post(create).layer(Extension(pool.clone()));
+    let scanner = Arc::new(Mutex::new(PhotoProcessor::default()));
     pairing_routes(true)
         .route("/bottles", purchase.clone())
         .route("/bottles/mapped", purchase)
         .route("/scan", post(manual_scan))
+        .route("/scan/png", post(scan::scan_png).layer(Extension(scanner)))
         .route(
             "/scan/choices",
             post(scan_choices).layer(Extension(pool.clone())),
