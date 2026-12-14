@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run in a fresh Linux network namespace with only loopback, e.g. a Nix sandbox.
 set -euo pipefail
+# Nix's non-interactive Bash lacks compgen. Count actual matches only.
+shopt -s nullglob
 binary=${1:?expected path to packaged caskhead}
 if [[ $(awk -F: 'NR > 2 {gsub(/ /, "", $1); print $1}' /proc/net/dev) != lo ]]; then
     echo 'Offline check requires only loopback' >&2
@@ -32,11 +34,15 @@ start_and_stop() {
     response=$(curl --noproxy '*' --fail --silent --show-error --max-time 3 "$url")
     test "$response" = ok
     local login=404 account=404
+    local files=("$tmp/data"/owner-*.txt)
     if [[ ${1:-} == --owner ]]; then
         login=200
         account=401
-        compgen -G "$tmp/data/owner-*.txt" >/dev/null
-    elif compgen -G "$tmp/data/owner-*.txt" >/dev/null; then
+        if (( ${#files[@]} != 1 )) || [[ ! -s ${files[0]} ]]; then
+            echo 'Expected one nonempty owner file with opt-in' >&2
+            exit 1
+        fi
+    elif (( ${#files[@]} )); then
         echo 'Unexpected owner file without opt-in' >&2
         exit 1
     fi
@@ -46,7 +52,8 @@ start_and_stop() {
     kill -TERM "$server"
     wait "$server"
     unset server
-    if compgen -G "$tmp/data/owner-*.txt" >/dev/null; then
+    files=("$tmp/data"/owner-*.txt)
+    if (( ${#files[@]} )); then
         echo 'Unused sign-in file left after normal shutdown' >&2
         exit 1
     fi

@@ -256,6 +256,16 @@ async fn logout_requires_current_cookie_origin_and_csrf() {
         .send("POST /owner/logout", &headers, &body, 303)
         .await;
     assert!(response.contains("Max-Age=0"));
-    server.send("GET /owner", &cookie, "", 401).await;
-    server.send("GET /owner/collection", &cookie, "", 401).await;
+    for route in [
+        "GET /owner",
+        "GET /owner/collection",
+        "GET /owner/collection/2",
+    ] {
+        let expired = server.send(route, &cookie, "", 401).await;
+        assert!(expired.contains("content-type: text/html"));
+        assert!(expired.contains("<h1>Sign-in required</h1>"));
+        assert!(expired.contains("href=\"/owner/login\""));
+        assert!(expired.contains("fresh code"));
+        assert!(!expired.contains(csrf) && !expired.contains("<form"));
+    }
 }
