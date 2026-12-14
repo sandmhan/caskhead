@@ -1,6 +1,6 @@
 # ADR 0012: One in-memory phone pairing gate
 
-Status: accepted for the library only. No LAN listener or phone access is enabled.
+Status: library accepted. Native opt-in under test on isolated loopback; real LAN and device qualification pending.
 
 ## Context
 
@@ -20,13 +20,15 @@ Compare fixed-length PINs with `constant_time_eq`. Five failures across peers lo
 
 [LanAddress](../../../src/web/lan_address.rs) accepts a single explicit RFC1918 IPv4 literal and nonzero port for direct HTTP. Reject other hosts, duplicate headers and mismatched origins. Port 80 may be omitted. Do not trust forwarded headers. `authorize_entry_write` requires the matching Host and Origin, a current phone token and its CSRF secret. The caller must first enforce phone-only scope. Instead of accepting separately supplied secrets, the check now takes the complete request header map. [Phone header parsing](../../../src/web/phone_headers.rs) requires one `Cookie` field with one `caskhead_phone` value and one `X-Caskhead-Csrf` field. Both credentials must be exactly 64 lowercase hexadecimal digits, without quotes or escapes. Reject malformed cookie pairs, repeated fields and joined values. Other well-formed cookies, including the owner cookie, do not grant phone access. Serialize final admission and the write with revocation. Neither this check nor an address in a private range proves the network is trusted.
 
-## Native owner controls (library only)
+## Native launch and owner controls
+
+The [CLI](../../user/CLI_REFERENCE.md) requires `serve --owner --lan IP:PORT --accept-plaintext`. Warn before binding the phone socket. Bind the desktop only to IPv4 loopback, then the phone only to the requested private address. If either fails, stop before creating a launch code. Print the phone URL without secrets. Construct one session gate per run; give the phone listener only `phone_router_with_entry`. Send shutdown to both accept loops on one interrupt or TERM. Fail the server if either listener errors. The Compose bridge command accepts none of the opt-in flags.
 
 `owner_router_with_pairing` takes the same session lock as the phone router. Mount [challenge and revoke](../../../src/web/owner/pair.rs) under `/owner/pair/` so the existing loopback-only owner cookie stays scoped to `/owner`. Neither the default owner router nor the phone router exposes those endpoints. Retain native Host, Origin, content type, no-store and timeout checks. Bound the form body before waiting for the phone lock. Then acquire the owner lock, recheck the current session and compare the exact CSRF and action confirmation before changing state. Never wait for a phone lock while holding an owner lock. A successful challenge returns only the PIN, not a phone credential. Signing out of the desktop is not phone revocation; explicitly revoke before signing out or stop the server.
 
 Only the opt-in authenticated account includes the [pairing controls](../../../src/web/owner/pair.html). Its [script](../../../src/web/owner/pair.js) requires a fresh confirmation for each action, warns about plaintext, and never retries on uncertain outcomes. It clears the PIN on replacement, revocation, sign-out attempt or page exit. Count display time from the start of the challenge request, not receipt of the response. Check again when the tab becomes visible. Server-side expiry and revocation remain authoritative.
 
-## Direct HTTP redemption (library only)
+## Direct HTTP redemption
 
 The [phone router](../../../src/web/phone.rs) serves `POST /pair/redeem` and two public assets, `GET /mobile` and `GET /mobile-pair.js`. The assets require a single matching Host, no query or absolute target and contain no credentials. Only the page allows same-origin scripts and fetches. Its CSP forbids native form submission. The [PIN form](../../../src/web/mobile-pair.html) stays inert until the [script](../../../src/web/mobile-pair.js) registers the submit handler. Clear the field on submission, keep the CSRF value in page memory and discard both on pagehide, including late responses. Do not retry automatically or store the CSRF in the DOM.
 
@@ -34,7 +36,7 @@ The phone router shares one session lock with the caller, not a session per conn
 
 [Success](../../../src/web/phone_response.rs) sets one host-only, session-only `caskhead_phone` cookie (`Path=/; HttpOnly; SameSite=Strict`) and sends the independent CSRF secret as plain text. Use a dedicated host: cookies are **not** port scoped. The reply and handler errors prohibit storage, referrers, framing and script execution. No CORS. This plaintext adapter is not for a TLS proxy; that would need a trusted transport configuration and `Secure` cookies. See [wire contract](../API_CONTRACTS.md).
 
-## Entry scope (library only)
+## Entry scope
 
 Keep the pairing-only router independent of storage. Only `phone_router_with_entry` attaches a pool to `POST /bottles`. [Entry](../../../src/web/phone_entry.rs) reads a bounded JSON draft and validates it before taking the session lock. Check the request credentials after waiting and hold the lock through the application transaction: the owner cannot complete revocation in the middle of an admitted save. After admission, move the owned lock guard and transaction into one Tokio task. Cancelling the HTTP request drops its join handle, not the writer: SQLite can still finish a dispatched commit even if the client disconnects. At most one such writer exists per shared gate. This can delay revocation during database contention, but a slow request body does not hold the lock. Require a fresh release and bottle ID, never an existing release selector or owner operation. The two inserts commit together and the primary keys reject replay. Do not return any collection data. A lost response does not establish whether a save succeeded.
 
@@ -42,6 +44,6 @@ On the entry router only, serve a local stylesheet and [entry script](../../../s
 
 ## Consequences and verification
 
-Peers sharing an address share a quota. Repeated traffic can delay pairing. Suspend time may not count on every platform. This policy cannot protect plaintext HTTP from interception. Timers are not credentials. Before enabling LAN, implement and test the remaining [network controls](../NETWORK_SECURITY.md), including explicit opt-in, owner guidance for reaching the phone page and end-to-end device checks. Do not expose owner routes on the phone listener.
+Peers sharing an address share a quota. Repeated traffic can delay pairing. Suspend time may not count on every platform. This policy cannot protect plaintext HTTP from interception. Timers are not credentials. Before enabling LAN, verify the [network controls](../NETWORK_SECURITY.md), including explicit opt-in, [owner guidance](../../user/USER_GUIDE.md#pair-a-phone-native-preview) and end-to-end device checks. Isolated loopback tests cannot establish device compatibility. No QR code or TLS proxy support in this preview. Do not expose owner routes on the phone listener.
 
 `cargo test --locked --lib pairing` checks timing boundaries, replay, replacement, cancellation, lockout, quota rotation, bounded state and revocation. `cargo test --locked --lib phone_credentials` covers issuance, replacement, entropy failures, expiry, revocation and denied requests. `cargo test --locked --lib phone_headers` checks raw credential syntax and ambiguity. `cargo test --locked --lib lan_address` checks address boundaries and phone write admission with an HTTP header map, not a live listener. `cargo test --locked --test pairing` uses an isolated loopback listener to check raw HTTP redemption, replay, peer quotas, header rejection and absence of owner endpoints. It uses the returned cookie and CSRF in an entry admission check before and after revocation, not a database write. `cargo test --locked --test owner owner_pair_controls` exercises the opt-in entry write through two loopback servers with the actual owner controls and synthetic SQLite store. No schema or dependency change; removal requires no data migration.

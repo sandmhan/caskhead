@@ -110,8 +110,18 @@ async fn preview_restore(file: &std::path::Path) -> ExitCode {
 }
 
 async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
-    let (listener, owner) = match command {
-        Command::Serve { port, owner } => (web::bind(port).await?, owner),
+    let (listener, owner, lan) = match command {
+        Command::Serve {
+            port,
+            owner,
+            lan,
+            accept_plaintext,
+        } => {
+            if lan.is_some() != accept_plaintext || (lan.is_some() && !owner) {
+                return Err(io::Error::other("incomplete phone access opt-in"));
+            }
+            (web::bind(port).await?, owner, lan)
+        }
         Command::Restore { .. } => unreachable!("restore is handled before opening storage"),
         #[cfg(feature = "container")]
         Command::ContainerServe => {
@@ -121,6 +131,7 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             (
                 tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 8080)).await?,
                 false,
+                None,
             )
         }
     };
@@ -137,10 +148,23 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
         let _ = signal::ctrl_c().await;
     };
     let port = address.port();
-    let router = if owner {
-        web::owner_router(port, pool)?
+    let (router, phone) = if let Some(endpoint) = lan {
+        eprintln!(
+            "Warning: unencrypted HTTP on trusted private Wi-Fi only. Network peers could intercept or change traffic. Never expose this port to the internet."
+        );
+        // Bind both sockets before creating a one-time owner file. Never fall
+        // back to another interface if the configured private address fails.
+        let socket = tokio::net::TcpListener::bind(endpoint.socket_addr()).await?;
+        let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
+        let desktop = web::owner_router_with_pairing(port, pool, sessions.clone())?;
+        let url = format!("{}/mobile", endpoint.origin());
+        let mobile = web::phone_router_with_entry(endpoint, sessions, pool);
+        eprintln!("Open {url} on the phone. Generate a PIN on the desktop account page.");
+        (desktop, Some((socket, mobile)))
+    } else if owner {
+        (web::owner_router(port, pool)?, None)
     } else {
-        web::router(port)
+        (web::router(port), None)
     };
     eprintln!("Listening on http://127.0.0.1:{port}/healthz");
     if owner {
@@ -148,5 +172,20 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             "Sign in at http://127.0.0.1:{port}/owner/login with the newest owner-{port}-*.txt in your private data directory (5 minutes)."
         );
     }
-    web::serve(listener, router, shutdown).await
+    let Some((socket, mobile)) = phone else {
+        return web::serve(listener, router, shutdown).await;
+    };
+    // One signal stops both accept loops before either finishes draining.
+    // A listener error fails the whole server, not just one half of the pair.
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    tokio::try_join!(
+        web::serve(listener, router, async {
+            shutdown.await;
+            let _ = stop.send(());
+        }),
+        web::serve(socket, mobile, async {
+            let _ = stopped.await;
+        }),
+    )?;
+    Ok(())
 }
