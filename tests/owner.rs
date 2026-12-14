@@ -560,6 +560,7 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     let first = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(first.contains("action=\"/owner/filters\""));
     assert!(first.contains("id=\"filter-error\" role=\"alert\""));
+    assert!(!first.contains("applied-filters"));
     let check_sort = |html: &str, expected: &str| {
         let (_, group) = html.split_once("<legend>Sort by</legend>").unwrap();
         let (group, _) = group.split_once("</fieldset>").unwrap();
@@ -652,10 +653,12 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(empty.contains("No bottles") && empty.contains("Clear filters"));
     assert!(empty.contains("&quot;&gt;&lt;script&gt;") && !empty.contains("<script>"));
+    assert!(empty.contains(r#"<li class="filter-chip">Search: "&gt;&lt;script&gt;</li>"#));
     let reset = serde_json::json!({"csrf":csrf,"clear":true}).to_string();
     server.filters(&headers, &reset, 303).await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("499 of 750") && !page.contains("474 of 750"));
+    assert!(!page.contains("applied-filters"));
     check_sort(&page, "name");
     input["sort"] = "newest".into();
     server.filters(&headers, &input.to_string(), 303).await;
@@ -974,13 +977,26 @@ async fn csv_download_matches_applied_filters_across_pages() {
     server.filters(&headers, &filters.to_string(), 303).await;
     let stale = server.send(GET, &initial, "", 409).await;
     assert!(!stale.contains("Private memo"));
+    let first = server.send("GET /owner/collection", &cookie, "", 200).await;
     let second = server
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
-    assert!(second.contains(r#"data-filter-version="1""#));
+    let summary = concat!(
+        r#"<ul class="applied-filters" role="list" aria-labelledby="applied-filters-label">"#,
+        r#"<li class="filter-chip">Search: Sample</li>"#,
+        r#"<li class="filter-chip">Location: Shelf</li>"#,
+        r#"<li class="filter-chip">Status: Opened</li>"#,
+        r#"<li class="filter-chip">Sort: Least remaining</li></ul>"#,
+    );
+    assert!(first.contains(summary) && second.contains(summary));
+    assert!(first.contains("474 of 750") && !first.contains("499 of 750"));
+    assert!(second.contains("499 of 750") && !second.contains("474 of 750"));
     assert!(second.contains("Download CSV") && second.contains("all matching bottles"));
     assert!(second.contains("Never open raw CSV in a spreadsheet"));
-    let active = format!("{auth}X-Caskhead-Filters: 1\r\n");
+    let (_, version) = second.split_once(r#"data-filter-version=""#).unwrap();
+    let (version, _) = version.split_once('"').unwrap();
+    assert_eq!(version, "1");
+    let active = format!("{auth}X-Caskhead-Filters: {version}\r\n");
     let reply = server.send(GET, &active, "", 200).await;
     let (head, csv) = reply.split_once("\r\n\r\n").unwrap();
     assert!(head.contains("content-type: text/csv; charset=utf-8"));
@@ -2413,7 +2429,7 @@ async fn logout_during_bottle_read(route: &str, extra: &str) {
 #[tokio::test]
 async fn photo_upload_checks_access_replay_and_restart() {
     use caskhead::{
-        application::{bottle, bottle_photo},
+        application::{bottle, bottle_photo, bottle_revision},
         domain::BottleId,
         storage,
     };
@@ -2469,16 +2485,36 @@ async fn photo_upload_checks_access_replay_and_restart() {
         let reply = server.request(POST, &headers, PNG, bad, 422).await;
         assert!(!reply.contains("private sample") && !reply.contains(csrf));
     }
-    assert_eq!(bottle(&pool, id).await.unwrap().revision, 1);
+    let original = bottle(&pool, id).await.unwrap();
+    assert_eq!(original.revision, 1);
     let saved = server.request(POST, &headers, PNG, &png, 303).await;
     assert!(saved.contains("location: /owner/collection\r\n"));
+    let saved_bottle = bottle(&pool, id).await.unwrap();
+    assert_eq!(saved_bottle.revision, 2);
+    let saved_png = bottle_photo(&pool, id, 2).await.unwrap().unwrap();
     server.request(POST, &headers, PNG, &png, 409).await;
+    let replacement = format!("{access}X-Caskhead-Bottle: {ID}\r\nX-Caskhead-Revision: 2\r\n");
+    server
+        .request(POST, &replacement, PNG, &png[..24], 422)
+        .await;
     pool.close().await;
     server.task.abort();
     let pool = storage::open(server.dir.path()).await.unwrap();
-    assert_eq!(bottle(&pool, id).await.unwrap().revision, 2);
+    assert_eq!(bottle(&pool, id).await.unwrap(), saved_bottle);
+    let history: Vec<i64> = sqlx::query_scalar(
+        "SELECT revision FROM bottle_history WHERE bottle_id = ? ORDER BY revision",
+    )
+    .bind(id.0)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, [1]);
+    assert_eq!(bottle_revision(&pool, id, 1).await.unwrap(), original);
     assert!(bottle_photo(&pool, id, 1).await.unwrap().is_none());
     let image = bottle_photo(&pool, id, 2).await.unwrap().unwrap();
+    assert_eq!(image, saved_png);
+    let files = std::fs::read_dir(server.dir.path().join("photos")).unwrap();
+    assert_eq!(files.count(), 1);
     assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
     assert!(
         !image
