@@ -1,12 +1,15 @@
 # Data model
 Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit constraints. Store money as integer minor units plus ISO currency; no mixed-currency totals without grouping. Volume integer mL (or fixed precision finer unit if ADR); ABV basis points 0–10000; ratings fixed tenths 0–100. Missing metadata NULL, not zero. Display proof as 2 × ABV for US proof. No automatic currency conversion.
 
+[Acquisition validation](../../src/domain/acquisition.rs) accepts nonnegative signed 64-bit minor-unit amounts and the 165 uppercase identifiers with numeric minor units in [SIX ISO 4217 List One](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml) dated 2026-09-17. Only code identifiers are embedded, not the source file. There is no runtime lookup. Test, no-currency and metal codes have no numeric minor unit and are not prices. Historical codes outside this set are not supported for new entries. On updates preserve stored amounts and codes; never silently convert. Dates are Gregorian `YYYY-MM-DD` with years 0001–9999. Unknown date, cost or location is absent.
+
 | Entity | Fields / relations |
 |---|---|
 | distillery | id, name, country, region; optional on release |
-| release | id, distillery_id, brand, name, type, age_years, abv_bp, batch, release_year, mash_bill, cask, notes |
+| release | id, distillery_id, brand, name, type, age_years, abv_bp, batch, release_year, mash_bill, cask, notes, archive_at, revision |
 | barcode | normalized GTIN, release_id, package_volume; many mappings allowed, ambiguity explicit |
 | bottle | id, release_id, purchase_date, cost_minor, currency, capacity_ml, remaining_ml, status, location, archive_at, revision |
+| bottle_history | bottle_id and previous revision, release_id, prior purchase, contents, location, archive state and update time ([ADR 0005](decisions/0005-bottle-history.md)) |
 | photo | id, bottle_id or release_id, relative path, MIME, hash, dimensions |
 | tasting | id, bottle_id, date, rating, nose, palate, finish, notes |
 | tag / links | normalized tag and entity-specific join tables |
@@ -17,4 +20,6 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | collectible_set / slot | set, ordered slot label, optional bottle link |
 | pairing/session | hashed token, expiry, scope, revoked_at; ephemeral preferred |
 
-Sealed implies full, finished implies zero, opened permits 0 < remaining <= capacity. Explicit correction path with validation. Archive instead of destructive deletion by default. Prevent deleting referenced releases; user-confirmed purge with documented cascading behavior. Infinity additions and source volume updates atomic when linked; withdrawals reduce all component fractions proportionally under perfect-mixing assumption. Store ledger snapshots, calculate using decimal/rational precision, round only display; reject overflow and overdraw. Example 100mL at 40% + 100mL at 60% = 200mL at 50%; withdrawal 50mL leaves 150mL at 50%.
+[BottleContents](../../src/domain.rs) validates initial and corrected states. Capacity is positive; sealed implies full, finished implies zero, opened permits 0 < remaining <= capacity. Opening preserves volume. Only an opened bottle permits a positive pour, at most the remaining volume. `BottleContents::correct` preserves capacity. To correct a mistaken package size, `BottleChange::Correct` accepts a complete validated replacement. Adapters must reject negative or out-of-range input before converting to whole `u32` milliliters. [Inventory operations](../../src/application/bottles.rs) check revisions on changes and duplication. `bottle_revision` reads the requested version from either current state or history in one SQLite snapshot; a missing version never returns another revision.
+
+Archive instead of destructive deletion by default. Prevent deleting referenced releases; user-confirmed purge with documented cascading behavior. Infinity additions and source volume updates atomic when linked; withdrawals reduce all component fractions proportionally under perfect-mixing assumption. Store ledger snapshots, calculate using decimal/rational precision, round only display; reject overflow and overdraw. Example 100mL at 40% + 100mL at 60% = 200mL at 50%; withdrawal 50mL leaves 150mL at 50%.

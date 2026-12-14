@@ -1,5 +1,8 @@
 //! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
 
+pub(crate) mod bottles;
+pub(crate) mod catalog;
+
 use std::{io, path::Path, time::Duration};
 
 use sqlx::{
@@ -12,6 +15,7 @@ const APP_ID: i64 = 0x4341534b;
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_distillery.sql"),
     include_str!("../migrations/002_origin.sql"),
+    include_str!("../migrations/003_inventory.sql"),
 ];
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.
@@ -323,11 +327,8 @@ mod tests {
             .await
             .unwrap();
         // Start with a valid v1, then inject a failure after real migration DDL.
-        let broken = [
-            MIGRATIONS[0],
-            MIGRATIONS[1],
-            "ALTER TABLE distillery ADD COLUMN region TEXT",
-        ];
+        let mut broken = MIGRATIONS.to_vec();
+        broken.push("ALTER TABLE distillery ADD COLUMN region TEXT");
         let Err(Error::Database(error)) = migrate(&mut db, dir.path(), &options, &broken).await
         else {
             panic!("expected DDL conflict");

@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
+- Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
+- Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
+- Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged. Web and CLI entry are not yet available.
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.
 - Keep a local SQLite database across restarts. Startup saves a checked snapshot before a schema upgrade and refuses newer databases.

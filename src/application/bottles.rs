@@ -1,0 +1,161 @@
+use super::InventoryError;
+use crate::{
+    domain::{Acquisition, Bottle, BottleContents, BottleId, BottleStatus, ReleaseId},
+    storage::bottles,
+};
+use sqlx::{SqliteConnection, SqlitePool};
+
+/// A single explicit change, applied to the caller's expected revision.
+#[derive(Debug)]
+pub enum BottleChange {
+    /// Break the seal without consuming liquid.
+    Open,
+    /// Remove whole milliliters from an opened bottle.
+    Pour(u32),
+    /// Explicitly correct the recorded size, status and volume together.
+    Correct(BottleContents),
+    /// Replace purchase and location details, clearing omitted values.
+    Acquisition(Acquisition),
+    /// Retire a bottle while keeping all of its history.
+    Archive,
+    /// Return an archived bottle to active inventory.
+    Restore,
+}
+
+async fn load(db: &mut SqliteConnection, id: BottleId) -> Result<Bottle, InventoryError> {
+    bottles::get(db, id).await?.ok_or(InventoryError::Missing)
+}
+
+/// Load an individual bottle, even when it or its product is archived.
+pub async fn bottle(pool: &SqlitePool, id: BottleId) -> Result<Bottle, InventoryError> {
+    load(&mut *pool.acquire().await?, id).await
+}
+
+/// Read one exact bottle revision, including the current one. Missing versions
+/// never fall back to the latest state. Historical prices and locations are
+/// private; keep this lookup owner-only in adapters. This does not restore data.
+pub async fn bottle_revision(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+) -> Result<Bottle, InventoryError> {
+    bottles::revision(&mut *pool.acquire().await?, id, revision)
+        .await?
+        .ok_or(InventoryError::Missing)
+}
+
+async fn insert(
+    db: &mut SqliteConnection,
+    id: BottleId,
+    release_id: ReleaseId,
+    contents: BottleContents,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
+    acquisition.validate().map_err(InventoryError::Invalid)?;
+    if super::load(db, release_id).await?.archived {
+        return Err(InventoryError::Archived);
+    }
+    let new = Bottle {
+        id,
+        release_id,
+        contents,
+        acquisition,
+        revision: 1,
+        archived: false,
+    };
+    if !bottles::save(db, &new, None).await? {
+        return Err(InventoryError::Conflict);
+    }
+    Ok(new)
+}
+
+/// Enter a bottle under a fresh caller-supplied UUID. Only active releases
+/// accept new bottles. An ID collision never replaces a previous purchase.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, uuid: [u8; 16], release: caskhead::domain::ReleaseId) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::application::create_bottle;
+/// use caskhead::domain::{Acquisition, BottleContents, BottleId, BottleStatus};
+/// let full = BottleContents::new(750, 750, BottleStatus::Sealed)?;
+/// create_bottle(pool, BottleId(uuid), release, full, Acquisition::default()).await?;
+/// # Ok(()) }
+/// ```
+pub async fn create_bottle(
+    pool: &SqlitePool,
+    id: BottleId,
+    release_id: ReleaseId,
+    contents: BottleContents,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let new = insert(&mut tx, id, release_id, contents, acquisition).await?;
+    tx.commit().await?;
+    Ok(new)
+}
+
+async fn checked(
+    db: &mut SqliteConnection,
+    id: BottleId,
+    revision: i64,
+) -> Result<Bottle, InventoryError> {
+    let current = load(db, id).await?;
+    if current.revision != revision {
+        return Err(InventoryError::Conflict);
+    }
+    Ok(current)
+}
+
+/// Add another sealed bottle of the same release and size. Supply a new ID
+/// and acquisition; never copy consumption, price, location or history implicitly.
+pub async fn duplicate_bottle(
+    pool: &SqlitePool,
+    source: BottleId,
+    revision: i64,
+    new_id: BottleId,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let original = checked(&mut tx, source, revision).await?;
+    if original.archived {
+        return Err(InventoryError::Archived);
+    }
+    let capacity = original.contents.capacity_ml();
+    let contents = BottleContents::new(capacity, capacity, BottleStatus::Sealed)?;
+    let new = insert(&mut tx, new_id, original.release_id, contents, acquisition).await?;
+    tx.commit().await?;
+    Ok(new)
+}
+
+/// Apply one change atomically with history. Archiving the catalog entry does
+/// not lock out changes to an already owned bottle. Restore the bottle itself
+/// before editing if it has been archived.
+pub async fn change_bottle(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+    change: BottleChange,
+) -> Result<Bottle, InventoryError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let mut current = checked(&mut tx, id, revision).await?;
+    match change {
+        BottleChange::Restore if !current.archived => {
+            return Err(InventoryError::Invalid("restore"));
+        }
+        BottleChange::Restore => current.archived = false,
+        _ if current.archived => return Err(InventoryError::Archived),
+        BottleChange::Open => current.contents.open()?,
+        BottleChange::Pour(amount) => current.contents.pour(amount)?,
+        BottleChange::Correct(contents) => current.contents = contents,
+        BottleChange::Acquisition(details) => {
+            details.validate().map_err(InventoryError::Invalid)?;
+            current.acquisition = details;
+        }
+        BottleChange::Archive => current.archived = true,
+    }
+    if !bottles::save(&mut tx, &current, Some(revision)).await? {
+        return Err(InventoryError::Conflict);
+    }
+    let saved = load(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
