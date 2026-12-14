@@ -21,7 +21,7 @@ async fn main() -> ExitCode {
     }
 
     let result = match cli.command {
-        Command::Serve => serve().await,
+        Command::Serve { port } => serve(port).await,
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -32,8 +32,8 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve() -> io::Result<()> {
-    let listener = web::bind(8080).await?;
+async fn serve(port: u16) -> io::Result<()> {
+    let listener = web::bind(port).await?;
     let address = listener.local_addr()?;
     #[cfg(unix)]
     let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())?;
