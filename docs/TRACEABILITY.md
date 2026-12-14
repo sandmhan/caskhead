@@ -62,6 +62,8 @@ In the same isolated WebKit session, fetched the current photo from the collecti
 
 ### Bottle photo dialog
 
+Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
+
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.
 
 Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases below and synthetic `File` inputs supplied via WebDriver:
@@ -83,6 +85,8 @@ F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 In isolated Linux WebKitGTK at 320 CSS px, **Edit shared release** included name, brand, volume and location in its computed label. One filtered card led to two affected purchases. A stale load blocked editing. Adding an archived third purchase after review caused a conflict. Reopening showed three purchases both before editing and beside Save. A linked error rejected 100.01% ABV. Review and re-edit made no write. Saving 45.20% preserved CRLF notes and both original purchases. A simulated lost response after setting 0% issued one POST and directed the owner to check the result. Filters persisted; Back after sign-out showed no private collection. Not screen-reader or platform qualification.
 
 ## Desktop tags and fields
+
+Tags and typed fields: [PR #51](https://github.com/sandmhan/caskhead/pull/51), `6cac8a10e439733777ecf9902bfd1a2cde44a4f3` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49298795373)).
 
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner metadata_` covers access controls, logout during a paused read, archived-only results, a full 32-tag and 32-field set with six-byte JSON escapes, the 224 KiB limit, malformed and incomplete sets, typed round trips, isolation between purchases, stale reads and writes, replay and clearing both lists.
 
@@ -116,11 +120,15 @@ F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issue
 
 ## Desktop bottle archive and restore
 
+Bottle archive and restore: [PR #49](https://github.com/sandmhan/caskhead/pull/49), `0d8a1839b5aa206d538eb91d82737304e01e361d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49290768605)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner archive_and_restore` checks cookie, Origin, CSRF, size and shape, explicit confirmation, stale and replayed operations, missing bottles and incorrect state. A revision beyond JavaScript’s safe integer range survives both changes. The other purchase stays at revision 1.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to one purchase. Both computed action names included the release, brand, volume and location. Review focused the heading; cancel made no write. Advancing the revision before confirming blocked the archive. A fresh archive hid the bottle until **Include archived bottles** was applied. Restore brought back **Edit contents**. Simulating a lost response after a second archive focused **Save not confirmed**. A second click sent no further POST. The next read showed the archived purchase and allowed restoration. SQLite showed unchanged volume and no change to the other purchase. This is not a screen-reader check.
 
 ## Desktop purchase details
+
+Purchase details: [PR #50](https://github.com/sandmhan/caskhead/pull/50), `f4e04f8e5d30299e68601789931ad04a7147bac2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49294784594)).
 
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner acquisition` checks owner, Origin, CSRF, logout during a paused read, strict request limits and fields, archived and stale selections, current-only saves, replay, valid dates, maximum i64 price, zero versus unknown, paired currency, multiline location, clearing and isolation from other bottles.
 
@@ -128,7 +136,9 @@ Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with two purchases of one release.
 
 ## Desktop contents correction
 
-F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner contents_correction` checks cookie, Origin, CSRF, JSON shape and size, explicit confirmation, invalid volumes, archived and missing bottles, replay, and history with a revision above JavaScript’s safe integer range.
+Contents correction: [PR #48](https://github.com/sandmhan/caskhead/pull/48), `a29568a99a4f6358097c796f3e4ea3f4dbd40d5d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49286415543)).
+
+F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner contents_correction` checks cookie, Origin, CSRF, JSON shape and size, explicit confirmation, invalid volumes, archived and missing bottles, replay, and history with a revision above JavaScript’s safe integer range. After closing the pool and restarting the loopback owner router on the same store, the correction and exact revision persist but the archived filter, old cookie and CSRF token do not. Resubmitting the stale revision with fresh credentials still conflicts without extra history.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to the first of two purchases. **Edit contents** included the name, brand, volume and location in its computed label. A partial sealed bottle focused the remaining amount with a linked error. Review and edit made no write. Advancing the synthetic revision before confirmation produced a conflict. After reloading, saved 300 of 700 mL as opened. Then marked it finished and simulated response loss after the real redirect. **Save not confirmed** received focus and a second scripted click sent no request. The filtered collection showed 0 of 700 mL, and the other purchase remained at 500 mL, revision 1. Logout, Back and shutdown passed. This is not screen-reader qualification.
 
