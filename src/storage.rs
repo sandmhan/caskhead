@@ -26,6 +26,9 @@ pub enum Error {
     /// Not a supported Caskhead database.
     #[error("unrecognized database or failed integrity check; check --data-dir")]
     Invalid,
+    /// At least one stored reference has no matching parent.
+    #[error("database contains invalid references; check your backup")]
+    ForeignKey,
     /// Opening would require a downgrade.
     #[error("database schema {0} is newer than supported; use a newer Caskhead")]
     Newer(i64),
@@ -50,23 +53,36 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
     let mut create = fs::OpenOptions::new();
     #[cfg(unix)]
     create.mode(0o600);
-    match create.write(true).create_new(true).open(&file).await {
-        Ok(_) => (),
+    let existing = match create.write(true).create_new(true).open(&file).await {
+        Ok(_) => false,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             if !fs::symlink_metadata(&file).await?.is_file() {
                 return Err(Error::Invalid);
             }
+            true
         }
         Err(e) => return Err(e.into()),
-    }
+    };
     let options = SqliteConnectOptions::new()
         .filename(file)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
-    // Journal mode is persistent. Don't change it on unsupported files.
+    // Even an unused read-write connection can checkpoint a WAL on close.
+    // Read a consistent snapshot first; recheck under the writer lock below.
+    if existing {
+        let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
+        let result = {
+            let mut tx = reader.begin().await?;
+            inspect(&mut tx, MIGRATIONS).await
+        };
+        reader.close().await?;
+        result?;
+    }
     let mut db = SqliteConnection::connect_with(&options).await?;
-    migrate(&mut db, &dir, &options, MIGRATIONS).await?;
+    let result = migrate(&mut db, &dir, &options, MIGRATIONS).await;
+    // Wait for SQLx's worker to finish rollback and close even on rejection.
     db.close().await?;
+    result?;
     Ok(SqlitePoolOptions::new()
         .max_connections(4)
         .connect_with(options.journal_mode(SqliteJournalMode::Wal))
@@ -82,36 +98,45 @@ async fn migrate(
     // Reserve the writer before inspecting the version. No committed changes
     // can slip between the snapshot on a second connection and the upgrade.
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+    let current = inspect(&mut tx, migrations).await?;
+    let (applied, pending) = migrations.split_at(current);
+    if !pending.is_empty() {
+        if !applied.is_empty() {
+            snapshot(dir, options, applied).await?;
+        }
+        for &sql in pending {
+            sqlx::raw_sql(sql).execute(&mut *tx).await?;
+        }
+        check(&mut tx, migrations).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn inspect(db: &mut SqliteConnection, migrations: &[&'static str]) -> Result<usize, Error> {
     let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *db)
         .await?;
     let app: i64 = sqlx::query_scalar("PRAGMA application_id")
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *db)
         .await?;
     if version == 0 {
         let empty: bool = sqlx::query_scalar("SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema)")
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut *db)
             .await?;
         if app != 0 || !empty {
             return Err(Error::Invalid);
         }
-    } else if app != APP_ID || version < 0 {
+        return Ok(0);
+    }
+    if app != APP_ID || version < 0 {
         return Err(Error::Invalid);
     }
     if version > migrations.len() as i64 {
         return Err(Error::Newer(version));
     }
-    let (applied, pending) = migrations.split_at(version as usize);
-    if !applied.is_empty() && !pending.is_empty() {
-        check(&mut tx, applied).await?;
-        snapshot(dir, options, applied).await?;
-    }
-    for &sql in pending {
-        sqlx::raw_sql(sql).execute(&mut *tx).await?;
-    }
-    check(&mut tx, migrations).await?;
-    tx.commit().await?;
-    Ok(())
+    check(db, &migrations[..version as usize]).await?;
+    Ok(version as usize)
 }
 
 async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
@@ -127,13 +152,15 @@ async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<()
     let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
         .fetch_one(&mut *db)
         .await?;
-    if integrity != "ok"
-        || sqlx::query("PRAGMA foreign_key_check")
-            .fetch_optional(&mut *db)
-            .await?
-            .is_some()
-    {
+    if integrity != "ok" {
         return Err(Error::Invalid);
+    }
+    if sqlx::query("PRAGMA foreign_key_check")
+        .fetch_optional(&mut *db)
+        .await?
+        .is_some()
+    {
+        return Err(Error::ForeignKey);
     }
     // Column names and integrity_check alone cannot prove that CHECK, key,
     // default and STRICT constraints match the claimed version. Compare all
@@ -201,6 +228,30 @@ async fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn foreign_key_check_rejects_orphans_in_matching_schema() {
+        let scripts = [
+            MIGRATIONS[0],
+            "CREATE TABLE child (parent BLOB REFERENCES distillery(id)); PRAGMA user_version=2",
+        ];
+        let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        for script in scripts {
+            sqlx::raw_sql(script).execute(&mut db).await.unwrap();
+        }
+        check(&mut db, &scripts).await.unwrap();
+        sqlx::raw_sql("PRAGMA foreign_keys=OFF; INSERT INTO child VALUES (zeroblob(16)); PRAGMA foreign_keys=ON")
+            .execute(&mut db).await.unwrap();
+        assert!(matches!(
+            check(&mut db, &scripts).await,
+            Err(Error::ForeignKey)
+        ));
+        sqlx::query("DELETE FROM child")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        check(&mut db, &scripts).await.unwrap();
+    }
 
     #[tokio::test]
     async fn migration_failure_rolls_back_all_ddl() {

@@ -233,7 +233,7 @@ async fn rejects_existing_foreign_key_violations() {
     db.close().await.unwrap();
     assert!(matches!(
         storage::open(dir.path()).await,
-        Err(storage::Error::Invalid)
+        Err(storage::Error::ForeignKey)
     ));
 }
 
@@ -282,6 +282,39 @@ async fn rejects_incompatible_v1_before_upgrade() {
 #[tokio::test]
 async fn rejects_incompatible_v2_before_serving() {
     reject_incompatible(include_str!("../migrations/002_origin.sql")).await;
+}
+
+#[tokio::test]
+async fn rejects_newer_schema_without_checkpointing_wal() {
+    let source = tempdir().unwrap();
+    let pool = storage::open(source.path()).await.unwrap();
+    let mut writer = pool.acquire().await.unwrap();
+    sqlx::raw_sql("PRAGMA wal_autocheckpoint=0; PRAGMA user_version=99")
+        .execute(&mut *writer)
+        .await
+        .unwrap();
+    // Freeze both files while the only writer is idle. Model a crash with no
+    // last-connection checkpoint; the disposable WAL index can be rebuilt.
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("caskhead.sqlite3");
+    let wal = dir.path().join("caskhead.sqlite3-wal");
+    let main_bytes = std::fs::read(source.path().join("caskhead.sqlite3")).unwrap();
+    let wal_bytes = std::fs::read(source.path().join("caskhead.sqlite3-wal")).unwrap();
+    assert_eq!(&main_bytes[60..64], &2_i32.to_be_bytes());
+    assert!(!wal_bytes.is_empty());
+    std::fs::write(&file, &main_bytes).unwrap();
+    std::fs::write(&wal, &wal_bytes).unwrap();
+    drop(writer);
+    pool.close().await;
+    assert!(matches!(
+        storage::open(dir.path()).await,
+        Err(storage::Error::Newer(99))
+    ));
+    assert!(
+        std::fs::read(&file).unwrap() == main_bytes,
+        "unexpected checkpoint"
+    );
+    assert!(std::fs::read(&wal).unwrap() == wal_bytes, "WAL changed");
 }
 
 #[tokio::test]
