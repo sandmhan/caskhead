@@ -25,6 +25,7 @@ async fn only_a_matching_request_can_pair_and_revocation_stops_reuse() {
     let path = "/pair/redeem";
     for private in [
         "/bottles",
+        "/scan",
         "/pair/challenge",
         "/pair/revoke",
         "/owner/pair/challenge",
@@ -186,6 +187,136 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
                 Some("Shelf B".into())
             ),
         ]
+    );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn manual_scan_is_protected_bounded_and_never_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    // Observe commits from the server's other connections, including updates
+    // and deletes that would not change a table's row count.
+    let mut observer = pool.acquire().await.unwrap();
+    let version_before: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let router = web::phone_router_with_entry(address, sessions.clone(), &pool);
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let pin = sessions.lock().await.challenge().unwrap();
+    let response = post(addr, "/pair/redeem", ORIGIN, pin.digits(), 200).await;
+    let (head, csrf) = response.split_once("\r\n\r\n").unwrap();
+    let cookie = head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .unwrap()
+        .split_once(';')
+        .unwrap()
+        .0;
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    let scan = async |headers: &str, body: &[u8], status| {
+        phone_http::post_as(addr, "/scan", headers, "application/json", body, status).await
+    };
+    for (body, expected) in [
+        (
+            br#"{"format":"UPC_E","digits":"00000116"}"#.as_slice(),
+            "00000100000016",
+        ),
+        (
+            br#"{"format":"EAN_8","digits":"00000116"}"#.as_slice(),
+            "00000000000116",
+        ),
+        (
+            br#"{"format":"UPC_A","digits":"012000003455"}"#.as_slice(),
+            "00012000003455",
+        ),
+        (
+            br#"{"format":"EAN_13","digits":"0012000003455"}"#.as_slice(),
+            "00012000003455",
+        ),
+    ] {
+        let response = scan(&auth, body, 200).await;
+        let (head, actual) = response.split_once("\r\n\r\n").unwrap();
+        assert_eq!(actual, expected);
+        for header in [
+            "content-type: text/plain; charset=utf-8",
+            "cache-control: no-store",
+            "referrer-policy: no-referrer",
+            "x-content-type-options: nosniff",
+            "default-src 'none'",
+            "frame-ancestors 'none'",
+        ] {
+            assert!(head.contains(header), "missing {header}");
+        }
+        assert!(!head.contains("set-cookie:"));
+        assert!(!head.contains("access-control-allow-origin:"));
+    }
+    let valid = br#"{"format":"EAN_8","digits":"00000116"}"#;
+    let mut boundary = valid.to_vec();
+    boundary.resize(256, b' ');
+    let response = scan(&auth, &boundary, 200).await;
+    assert_eq!(response.split_once("\r\n\r\n").unwrap().1, "00000000000116");
+    boundary.push(b' ');
+    scan(&auth, &boundary, 413).await;
+    for invalid in [
+        br#"{"format":"EAN_8","digits":"00000117"}"#.as_slice(),
+        br#"{"format":"QR_CODE","digits":"00000116"}"#.as_slice(),
+        br#"{"format":"EAN_8","digits":"123"}"#.as_slice(),
+    ] {
+        scan(&auth, invalid, 422).await;
+    }
+    for malformed in [
+        b"[]".as_slice(),
+        br#"{"format":"EAN_8"}"#.as_slice(),
+        br#"{"format":"EAN_8","digits":116}"#.as_slice(),
+        br#"{"format":"EAN_8","digits":"00000116","extra":true}"#.as_slice(),
+        br#"{"format":"EAN_8","format":"UPC_E","digits":"00000116"}"#.as_slice(),
+        b"{".as_slice(),
+    ] {
+        scan(&auth, malformed, 400).await;
+    }
+    phone_http::post_as(addr, "/scan", &auth, "text/plain", valid, 415).await;
+    scan(&format!("{auth}Content-Encoding: gzip\r\n"), valid, 415).await;
+    scan(ORIGIN, valid, 403).await;
+    scan(&format!("{ORIGIN}Cookie: {cookie}\r\n"), valid, 403).await;
+    scan(
+        &format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: wrong\r\n"),
+        valid,
+        403,
+    )
+    .await;
+    scan(
+        &format!("Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n"),
+        valid,
+        403,
+    )
+    .await;
+    scan(
+        &format!("Origin: http://other.invalid\r\nCookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n"),
+        valid,
+        403,
+    )
+    .await;
+    scan(&format!("{auth}Host: {HOST}\r\n"), valid, 403).await;
+    phone_http::post_as(addr, "/scan?x=1", &auth, "application/json", valid, 400).await;
+    sessions.lock().await.revoke();
+    scan(&auth, valid, 403).await;
+    let version_after: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    assert_eq!(
+        version_before, version_after,
+        "scan committed a database write"
     );
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
