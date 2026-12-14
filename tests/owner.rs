@@ -28,10 +28,14 @@ fn launch_files(dir: &std::path::Path) -> impl Iterator<Item = std::fs::DirEntry
 
 impl Server {
     async fn start() -> Self {
-        let listener = caskhead::web::bind(0).await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let pool = caskhead::storage::open(dir.path()).await.unwrap();
+        Self::with_pool(dir, pool).await
+    }
+
+    async fn with_pool(dir: tempfile::TempDir, pool: sqlx::SqlitePool) -> Self {
+        let listener = caskhead::web::bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
         let router = caskhead::web::owner_router(addr.port(), &pool).unwrap();
         let file = launch_files(dir.path()).next().unwrap();
         assert!(file.file_name().to_str().unwrap().starts_with("owner-"));
@@ -59,7 +63,9 @@ impl Server {
     }
 
     async fn send(&self, route: &str, headers: &str, body: &str, status: u16) -> String {
-        timeout(Duration::from_secs(5), async {
+        // Only the deliberate handler timeout needs more than five seconds.
+        let limit = if status == 408 { 8 } else { 5 };
+        timeout(Duration::from_secs(limit), async {
             let mut conn = TcpStream::connect(self.addr).await.unwrap();
             let request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", self.addr, body.len());
             conn.write_all(request.as_bytes()).await.unwrap();
@@ -249,18 +255,101 @@ async fn collection_errors_offer_safe_recovery() {
     server.send("GET /owner", &cookie, "", 200).await;
 }
 
+// Pause the first SQL connection after authentication, without sleeps or
+// a production test hook. Account and logout do not require the database.
+async fn paused_collection() -> (
+    Server,
+    std::sync::Arc<tokio::sync::Notify>,
+    std::sync::Arc<tokio::sync::Notify>,
+) {
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Private sample');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+        VALUES(zeroblob(16),zeroblob(16),750,750,'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let options = pool.connect_options();
+    pool.close().await;
+    let started = Arc::new(Notify::new());
+    let resume = Arc::new(Notify::new());
+    let (signal, gate) = (started.clone(), resume.clone());
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .after_connect(move |_, _| {
+            let gate = gate.clone();
+            signal.notify_one();
+            Box::pin(async move {
+                gate.notified().await;
+                Ok(())
+            })
+        })
+        .connect_lazy_with((*options).clone());
+    (Server::with_pool(dir, pool).await, started, resume)
+}
+
+#[tokio::test]
+async fn collection_timeout_offers_safe_recovery() {
+    let (server, _, resume) = paused_collection().await;
+    let cookie = server.login().await;
+    let reply = server
+        .send("GET /owner/collection/1", &cookie, "", 408)
+        .await;
+    assert!(reply.contains("<h1>Collection timed out</h1>"));
+    assert!(reply.contains("href=\"/owner/collection\""));
+    assert!(reply.contains("href=\"/owner\""));
+    assert!(!reply.contains("Private sample") && !reply.contains("csrf"));
+    resume.notify_one();
+    let recovered = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(recovered.contains("Private sample"));
+}
+
+#[tokio::test]
+async fn logout_during_collection_read_withholds_results() {
+    let (server, started, resume) = paused_collection().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let read = server.send("GET /owner/collection", &cookie, "", 401);
+    let logout = async {
+        timeout(Duration::from_secs(3), started.notified())
+            .await
+            .unwrap();
+        server
+            .send(
+                "POST /owner/logout",
+                &format!("{}{cookie}", server.origin()),
+                &format!("csrf={csrf}"),
+                303,
+            )
+            .await;
+        resume.notify_one();
+    };
+    let (reply, ()) = tokio::join!(read, logout);
+    assert!(reply.contains("<h1>Sign-in required</h1>"));
+    assert!(!reply.contains("Private sample") && !reply.contains(csrf));
+}
+
+fn csrf_value(page: &str) -> &str {
+    page.split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+}
+
 #[tokio::test]
 async fn logout_requires_current_cookie_origin_and_csrf() {
     let server = Server::start().await;
     let cookie = server.login().await;
     let page = server.send("GET /owner", &cookie, "", 200).await;
-    let csrf = page
-        .split_once("name=\"csrf\" value=\"")
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap();
+    let csrf = csrf_value(&page);
     assert_eq!(csrf.len(), 64);
     assert!(!cookie.contains(csrf));
     let body = format!("csrf={csrf}");
