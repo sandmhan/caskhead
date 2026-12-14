@@ -38,13 +38,26 @@ fn assert_failed(root: &Path, output: &Output, code: i32) {
 }
 
 #[tokio::test]
-async fn backup_writes_private_zip_that_restore_preview_verifies() {
+async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source() {
     let root = tempdir().unwrap();
     let live = root.path().join("private-live-dir");
     let ignored = root.path().join("private-ignored-dir");
-    storage::open(&live).await.unwrap().close().await;
+    let pool = storage::open(&live).await.unwrap();
     let database = live.join(DATABASE);
+    let wal = live.join("caskhead.sqlite3-wal");
     let before = fs::read(&database).unwrap();
+    // Keep the writer open so the committed row stays in the WAL.
+    let mut writer = pool.acquire().await.unwrap();
+    sqlx::raw_sql(
+        "PRAGMA wal_autocheckpoint=0;
+         INSERT INTO distillery(id, name) VALUES (zeroblob(16), 'Synthetic');",
+    )
+    .execute(&mut *writer)
+    .await
+    .unwrap();
+    let wal_before = fs::read(&wal).unwrap();
+    assert!(!wal_before.is_empty());
+    assert_eq!(fs::read(&database).unwrap(), before);
     let filename = "private-backup.zip";
     let output = run(
         root.path(),
@@ -62,6 +75,10 @@ async fn backup_writes_private_zip_that_restore_preview_verifies() {
     assert_redacted(root.path(), &output);
     assert!(!ignored.exists());
     assert_eq!(fs::read(&database).unwrap(), before);
+    assert_eq!(fs::read(&wal).unwrap(), wal_before);
+    drop(writer);
+    pool.close().await;
+    fs::remove_dir_all(&live).unwrap();
 
     let archive = root.path().join(filename);
     let metadata = fs::symlink_metadata(&archive).unwrap();
@@ -81,7 +98,20 @@ async fn backup_writes_private_zip_that_restore_preview_verifies() {
     assert!(String::from_utf8_lossy(&preview.stdout).contains("Backup verified"));
     assert_redacted(root.path(), &preview);
     assert_eq!(fs::read(&archive).unwrap(), bytes);
-    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+
+    let scratch = storage::restore_scratch(&archive, root.path())
+        .await
+        .unwrap();
+    let copy = storage::open(scratch.path()).await.unwrap();
+    let name: String = sqlx::query_scalar("SELECT name FROM distillery")
+        .fetch_one(&copy)
+        .await
+        .unwrap();
+    assert_eq!(name, "Synthetic");
+    copy.close().await;
+    scratch.close().unwrap();
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
 #[tokio::test]
