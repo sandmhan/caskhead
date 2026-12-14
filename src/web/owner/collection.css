@@ -39,6 +39,9 @@ fieldset { min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--accen
 legend { font-weight: bold; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
 .fields input, select { display: block; width: 100%; padding: 0.25rem; }
+.sort { margin-top: 1rem; padding: 0; border: 0; }
+.sort label { display: inline-flex; gap: 0.5rem; align-items: center; max-width: 100%; }
+.sort input { flex-shrink: 0; }
 .archive { display: flex; gap: 0.5rem; align-items: center; margin-block: 0.5rem; }
 fieldset button { margin-block: 0.25rem; padding: 0.5rem; }
 h1, h2, p { margin: 0.5rem 0; }

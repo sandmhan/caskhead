@@ -67,7 +67,7 @@ filters.addEventListener('submit', async event => {
 // Compare with server-rendered defaults, not potentially restored form values.
 function unapplied() {
   return [...filters.querySelectorAll('input, select')].some(input => {
-    if (input.type === 'checkbox') return input.checked !== input.defaultChecked;
+    if (input.type === 'checkbox' || input.type === 'radio') return input.checked !== input.defaultChecked;
     if (input.options) return !input.selectedOptions[0]?.defaultSelected;
     return input.value !== input.defaultValue;
   });

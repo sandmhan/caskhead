@@ -289,6 +289,21 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     let first = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(first.contains("action=\"/owner/filters\""));
     assert!(first.contains("id=\"filter-error\" role=\"alert\""));
+    let check_sort = |html: &str, expected: &str| {
+        let (_, group) = html.split_once("<legend>Sort by</legend>").unwrap();
+        let (group, _) = group.split_once("</fieldset>").unwrap();
+        for (value, label) in [
+            ("name", "Release name"),
+            ("newest", "Newest purchase"),
+            ("remaining", "Least remaining"),
+        ] {
+            let checked = if value == expected { " checked" } else { "" };
+            assert!(group.contains(&format!(
+                r#"<input type="radio" name="sort" value="{value}"{checked}> {label}</label>"#
+            )));
+        }
+    };
+    check_sort(&first, "name");
     for name in ["search", "kind", "location", "tag"] {
         let limit = if name == "tag" { 64 } else { 512 };
         let field = first
@@ -345,6 +360,7 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
     assert!(second.contains("499 of 750") && second.contains("value=\"Gift\""));
+    check_sort(&second, "remaining");
     assert_eq!(second.matches("<li>").count(), 1);
     input["csrf"] = csrf.into();
     input["archived"] = true.into();
@@ -369,6 +385,11 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     server.filters(&headers, &reset, 303).await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("499 of 750") && !page.contains("474 of 750"));
+    check_sort(&page, "name");
+    input["sort"] = "newest".into();
+    server.filters(&headers, &input.to_string(), 303).await;
+    let newest = server.send("GET /owner/collection", &cookie, "", 200).await;
+    check_sort(&newest, "newest");
     server
         .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
         .await;
