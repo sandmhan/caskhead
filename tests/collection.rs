@@ -270,15 +270,21 @@ async fn filtered_csv_and_matching_bottle_survive_backup_without_source() {
         vec![("serial".into(), FieldValue::Text("001".into()))],
     )
     .unwrap();
-    for n in [3, 4] {
-        change_bottle(&pool, id(n), 1, BottleChange::Metadata(labels.clone()))
+    let tag_only = BottleMetadata::new(vec!["Gift".into()], vec![]).unwrap();
+    // A tagged sealed bottle makes the status filter independent of the tag filter.
+    for (n, metadata) in [
+        (1, tag_only.clone()),
+        (3, labels.clone()),
+        (4, tag_only.clone()),
+    ] {
+        change_bottle(&pool, id(n), 1, BottleChange::Metadata(metadata))
             .await
             .unwrap();
     }
     change_bottle(&pool, id(6), 2, BottleChange::Restore)
         .await
         .unwrap();
-    change_bottle(&pool, id(6), 3, BottleChange::Metadata(labels.clone()))
+    change_bottle(&pool, id(6), 3, BottleChange::Metadata(tag_only))
         .await
         .unwrap();
     change_bottle(&pool, id(6), 4, BottleChange::Archive)
@@ -302,7 +308,7 @@ async fn filtered_csv_and_matching_bottle_survive_backup_without_source() {
     writer.finish().unwrap();
     let photo = PhotoProcessor::default().prepare(image).await.unwrap();
     let expected_photo = photo.png().to_vec();
-    set_bottle_photo(&pool, id(3), 3, photo).await.unwrap();
+    let saved = set_bottle_photo(&pool, id(3), 3, photo).await.unwrap();
 
     let mut query = CollectionQuery {
         tag: Some(" GIFT ".into()),
@@ -364,21 +370,24 @@ async fn filtered_csv_and_matching_bottle_survive_backup_without_source() {
             export_csv(&restored, &query, mode, &mut bytes)
                 .await
                 .unwrap();
-            assert_eq!(bytes, expected.next().unwrap());
+            assert_eq!(
+                bytes,
+                expected.next().unwrap(),
+                "mode={mode:?}, include_archived={include_archived}"
+            );
         }
     }
     assert_eq!(
-        bottle_photo(&restored, id(3), 4).await.unwrap(),
+        bottle_photo(&restored, saved.id, saved.revision)
+            .await
+            .unwrap(),
         Some(expected_photo)
     );
-    assert_eq!(bottle_metadata(&restored, id(3), 4).await.unwrap(), labels);
     assert_eq!(
-        bottle_metadata(&restored, id(3), 4)
+        bottle_metadata(&restored, saved.id, saved.revision)
             .await
-            .unwrap()
-            .fields()
-            .get("serial"),
-        Some(&FieldValue::Text("001".into()))
+            .unwrap(),
+        labels
     );
     restored.close().await;
 }
