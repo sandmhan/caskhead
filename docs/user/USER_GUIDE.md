@@ -3,6 +3,8 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Bottle contents
 
-Inventory entry is not available yet. Startup now upgrades the local database to schema 3 and keeps a [rollback snapshot](BACKUP_RESTORE.md) for existing databases. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+Inventory entry is currently a library feature, not a web page or CLI command. Startup now upgrades the local database to schema 3 and keeps a [rollback snapshot](BACKUP_RESTORE.md) for existing databases. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+
+Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.

@@ -17,9 +17,11 @@ UPDATE bottle SET location = ?, updated_at = CURRENT_TIMESTAMP, revision = revis
 WHERE id = ? AND revision = ?;
 ```
 
-Zero affected rows means missing or stale, never success. The revision triggers reject ID changes and skipped increments but cannot substitute for the caller's predicate. Validate transitions in the domain; the database enforces the resulting state, not intent. The database checks the shape of currency codes; the application must check actual ISO codes, text limits and dates before accepting input. Bottle operations and UI are pending.
+Zero affected rows means missing or stale, never success. The revision triggers reject ID changes and skipped increments but cannot substitute for the caller's predicate. Validate transitions in the domain; the database enforces the resulting state, not intent. The database checks the shape of currency codes; the application must check actual ISO codes, text limits and dates before accepting input. See [acquisition rules](../DATA_MODEL.md). UI and CLI adapters are pending.
 
 The [catalog application](../../../src/application.rs) accepts a caller-supplied UUID for creation. Reuse it on retry: a conflict requires reloading, not overwriting. Edits replace the full metadata draft, including clearing omitted fields. Short fields are limited to 512 UTF-8 bytes each, notes to 16 KiB. Reject blank strings and embedded NULs. Edits, archive and restore check the expected revision under a SQLite writer lock. Archive hides a product from new use without modifying existing bottles; restore before editing.
+
+[Bottle operations](../../../src/application/bottles.rs) use the same UUID retry and revision rules. A duplicate is another purchase, not a snapshot: require an active bottle at the submitted revision and an active release, reuse only release and capacity, and start sealed with a new UUID and independent acquisition. Existing bottles remain editable if their product is retired. Keep corrections explicit and separate from ordinary pours; a correction may replace capacity as well as volume and status. There is no hard delete.
 
 ## Verification and rollback
 

@@ -1,5 +1,8 @@
+mod bottles;
+pub use bottles::{BottleChange, bottle, change_bottle, create_bottle, duplicate_bottle};
+
 use crate::{
-    domain::{Release, ReleaseDetails, ReleaseId},
+    domain::{ContentsError, Release, ReleaseDetails, ReleaseId},
     storage::catalog,
 };
 use sqlx::{SqliteConnection, SqlitePool};
@@ -19,6 +22,9 @@ pub enum InventoryError {
     /// A draft field, reference or state transition was rejected.
     #[error("invalid {0}")]
     Invalid(&'static str),
+    /// A physical transition or amount was invalid.
+    #[error(transparent)]
+    Contents(#[from] ContentsError),
     /// Storage failed. Keep details out of responses.
     #[error("inventory storage operation failed")]
     Storage(#[from] sqlx::Error),

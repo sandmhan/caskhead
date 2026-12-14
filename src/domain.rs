@@ -1,3 +1,6 @@
+mod acquisition;
+pub use acquisition::{Acquisition, Price};
+
 /// Stable catalog UUID in network byte order, distinct from a bottle ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReleaseId(pub [u8; 16]);
@@ -73,6 +76,27 @@ pub struct Release {
     /// Supply this version when editing, archiving or restoring.
     pub revision: i64,
     /// Archived entries must be restored before editing.
+    pub archived: bool,
+}
+
+/// Stable UUID of a physical bottle, in network byte order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BottleId(pub [u8; 16]);
+
+/// Snapshot of a physical bottle. A duplicate has its own ID and revisions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bottle {
+    /// Individual identifier, independent of the shared product.
+    pub id: BottleId,
+    /// Shared catalog entry.
+    pub release_id: ReleaseId,
+    /// Capacity, current volume and physical state.
+    pub contents: BottleContents,
+    /// Price, date and location specific to this bottle.
+    pub acquisition: Acquisition,
+    /// Pass this version back on changes or duplication.
+    pub revision: i64,
+    /// Only restore is allowed on archived bottles.
     pub archived: bool,
 }
 

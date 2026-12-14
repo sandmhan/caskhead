@@ -1,6 +1,8 @@
 # Data model
 Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit constraints. Store money as integer minor units plus ISO currency; no mixed-currency totals without grouping. Volume integer mL (or fixed precision finer unit if ADR); ABV basis points 0–10000; ratings fixed tenths 0–100. Missing metadata NULL, not zero. Display proof as 2 × ABV for US proof. No automatic currency conversion.
 
+[Acquisition validation](../../src/domain/acquisition.rs) accepts nonnegative signed 64-bit minor-unit amounts and the 165 uppercase identifiers with numeric minor units in [SIX ISO 4217 List One](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml) dated 2026-09-17. Only code identifiers are embedded, not the source file. There is no runtime lookup. Test, no-currency and metal codes have no numeric minor unit and are not prices. Historical codes outside this set are not supported for new entries. On updates preserve stored amounts and codes; never silently convert. Dates are Gregorian `YYYY-MM-DD` with years 0001–9999. Unknown date, cost or location is absent.
+
 | Entity | Fields / relations |
 |---|---|
 | distillery | id, name, country, region; optional on release |
