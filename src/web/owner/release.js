@@ -1,0 +1,149 @@
+const csrf = document.querySelector('[name=csrf]').value;
+for (const button of document.querySelectorAll('button[data-shared]')) {
+  button.addEventListener('click', () => openRelease(button));
+}
+
+function display(key, value) {
+  if (key !== 'abv_bp' || !value) return value;
+  const digits = value.padStart(3, '0');
+  return digits.slice(0, -2) + '.' + digits.slice(-2);
+}
+
+async function openRelease(button) {
+  const {shared: release, revision} = button.dataset;
+  const selected = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const main = document.querySelector('main');
+  main.className = 'session';
+  main.replaceChildren(document.querySelector('#release-editor').content);
+  document.title = 'Edit shared release · Caskhead';
+  const get = id => main.querySelector('#' + id);
+  get('selected').textContent = selected.join(' · ');
+  main.querySelector('h1').focus();
+  const form = main.querySelector('form');
+  const fields = form.querySelector('fieldset');
+  const inputs = [...fields.querySelectorAll('textarea, input')];
+  const review = get('review'), save = get('save'), edit = get('edit');
+  const result = get('result'), error = get('release-error');
+  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const changed = 'Release or purchase count changed. Return to the collection and review again.';
+  const options = {mode: 'same-origin', cache: 'no-store'};
+  const initial = {};
+  let original;
+  try {
+    const response = await fetch(form.action, {...options, redirect: 'error', headers: {
+      'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
+    }});
+    if (response.status !== 200) {
+      if (response.status === 401) result.textContent = expired;
+      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      else throw new Error();
+      return;
+    }
+    original = await response.json();
+    if (typeof original.purchases !== 'string' || !/^[1-9]\d*$/.test(original.purchases)) throw new Error();
+    for (const input of inputs) {
+      const value = original[input.id];
+      if (typeof value !== 'string') throw new Error();
+      input.value = display(input.id, value);
+      initial[input.id] = input.value;
+    }
+  } catch {
+    result.textContent = 'Cannot load this release. Return to the collection to try again.';
+    return;
+  }
+  const {purchases} = original;
+  get('impact').textContent = `Purchases affected: ${purchases}. Changes apply to every bottle of this release, including archived and filtered-out bottles.`;
+  get('confirm-impact').textContent = get('impact').textContent;
+  function describe(list, values) {
+    list.replaceChildren();
+    for (const input of inputs) {
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = input.labels[0].textContent;
+      description.textContent = display(input.id, values[input.id]) || 'Unknown';
+      list.append(term, description);
+    }
+  }
+  function invalid(input, message) {
+    const link = document.createElement('a');
+    link.href = '#' + input.id;
+    link.textContent = input.labels[0].textContent + ': ' + message;
+    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    error.replaceChildren(link);
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', error.id);
+    input.focus();
+  }
+  function clearError() {
+    const field = fields.querySelector('[aria-invalid]');
+    field?.removeAttribute('aria-invalid');
+    field?.removeAttribute('aria-describedby');
+    error.replaceChildren();
+  }
+  let draft;
+  form.addEventListener('input', event => {
+    if (event.target.hasAttribute('aria-invalid')) clearError();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    clearError();
+    draft = {};
+    for (const input of inputs) {
+      const {id, value} = input;
+      if (id === 'abv_bp' && value) {
+        // Convert decimal digits directly, without floating-point rounding.
+        const parts = /^(0|[1-9]\d{0,2})(?:\.(\d{1,2}))?$/.exec(value);
+        const points = parts && Number(parts[1] + (parts[2] || '').padEnd(2, '0'));
+        if (!parts || points > 10000) return invalid(input, 'Enter 0 to 100 with up to two decimal places, e.g. 45.25.');
+        draft[id] = String(points);
+      } else if ((id === 'age_years' || id === 'release_year') && value) {
+        const [min, max] = id === 'age_years' ? [0, 65535] : [1, 9999];
+        if (!/^(0|[1-9]\d{0,4})$/.test(value) || Number(value) < min || Number(value) > max) {
+          return invalid(input, `Enter a whole number from ${min} to ${max} without leading zeros.`);
+        }
+        draft[id] = value;
+      } else {
+        // Preserve stored CRLF on untouched textareas, even after review and re-edit.
+        const text = value === initial[id] ? original[id] : value;
+        const limit = id === 'notes' ? 16384 : 512;
+        if ((text || input.required) && (!text.trim() || text.includes('\0') || new TextEncoder().encode(text).length > limit)) {
+          return invalid(input, `Enter text up to ${limit} UTF-8 bytes, not just spaces.`);
+        }
+        draft[id] = text;
+      }
+    }
+    describe(get('before'), original);
+    describe(get('after'), draft);
+    fields.disabled = fields.hidden = true;
+    review.hidden = false;
+    review.querySelector('h2').focus();
+  });
+  edit.addEventListener('click', () => {
+    review.hidden = true;
+    fields.disabled = fields.hidden = false;
+    get('name').focus();
+  });
+  save.addEventListener('click', async () => {
+    if (save.disabled || review.hidden) return;
+    edit.disabled = save.disabled = true;
+    result.textContent = 'Saving…';
+    const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
+    try {
+      const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
+        referrer: location.origin + '/', referrerPolicy: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...draft, csrf, release, revision, purchases, confirm: true}),
+      });
+      if (response.type === 'opaqueredirect') result.textContent = 'Release saved. Return to the collection and clear filters if needed.';
+      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      else if (response.status === 401) result.textContent = expired;
+      else result.textContent = uncertain;
+    } catch {
+      result.textContent = uncertain;
+    }
+    result.focus();
+  });
+  result.textContent = '';
+  fields.disabled = fields.hidden = false;
+}

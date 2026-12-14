@@ -648,6 +648,7 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
         .unwrap();
     let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(!retired.contains("data-release="));
+    assert!(!retired.contains("data-shared=") && !retired.contains("/owner/release.js"));
     entry["revision"] = "3".into();
     server
         .request(POST, &headers, JSON, &entry.to_string(), 409)
@@ -957,6 +958,168 @@ async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
         ),
         empty
     );
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn shared_release_requires_reviewed_revision_and_purchase_count() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/release";
+    const POST: &str = "POST /owner/release";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO distillery(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO release(id,name,distillery_id,brand,type,age_years,abv_bp,batch,release_year,mash_bill,cask,notes,revision)
+         VALUES(zeroblob(16),'Shared',zeroblob(16),'Brand','Rye',0,4567,'001',2001,'Grain','Oak','Private',9007199254740993);
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("Private") && !page.contains("Grain"));
+    assert!(page.contains("Edit shared release</button>"));
+    assert!(page.contains(r#"aria-labelledby="shared-0 release-0 details-0""#));
+    assert!(page.contains(
+        r#"data-shared="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/release.js") && page.contains("Save shared changes"));
+    // The impact warning must remain visible at confirmation after long notes.
+    assert!(page.contains(r#"id="save" aria-describedby="confirm-impact""#));
+    let script = server.send("GET /owner/release.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Release: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "bad"), 403),
+        (format!("{read}X-Caskhead-Release: {id}\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"a".repeat(32)), 404),
+    ] {
+        assert!(
+            !server
+                .send(GET, &headers, "", code)
+                .await
+                .contains("Private")
+        );
+    }
+    let details = |reply: &str| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let mut draft = details(&server.send(GET, &read, "", 200).await);
+    assert_eq!(
+        draft,
+        json!({"purchases":"2","name":"Shared","brand":"Brand","kind":"Rye","age_years":"0","abv_bp":"4567","batch":"001","release_year":"2001","mash_bill":"Grain","cask":"Oak","notes":"Private"})
+    );
+    draft["name"] = "New <Rye>".into();
+    draft["brand"] = "".into();
+    draft["notes"] = "One\r\nTwo".into();
+    let mut edit = draft.clone();
+    edit["csrf"] = csrf.into();
+    edit["release"] = id.into();
+    edit["revision"] = rev.into();
+    edit["confirm"] = true.into();
+    let headers = format!("{}{cookie}", server.origin());
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(120 * 1024 + 1), 413)
+        .await;
+    for (field, value, code) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "1".into(), 409),
+        ("purchases", "1".into(), 409),
+        ("name", " ".into(), 422),
+        ("brand", "é".repeat(257).into(), 422),
+        ("age_years", "65536".into(), 422),
+        ("abv_bp", "10001".into(), 422),
+        ("release_year", "0".into(), 422),
+        ("release_year", "0001".into(), 422),
+        ("notes", "x".repeat(16385).into(), 422),
+        ("distillery_id", serde_json::Value::Null, 400),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), code)
+            .await;
+    }
+    let mut incomplete = edit.clone();
+    incomplete.as_object_mut().unwrap().remove("notes");
+    server
+        .request(POST, &headers, JSON, incomplete.to_string(), 400)
+        .await;
+    // Adding a purchase changes the impact without incrementing the release revision.
+    sqlx::query("INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status) VALUES(x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),500,500,'sealed')").execute(&pool).await.unwrap();
+    server.request(POST, &headers, JSON, &body, 409).await;
+    edit["purchases"] = "3".into();
+    draft["purchases"] = "3".into();
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    server.send(GET, &read, "", 409).await;
+    assert_eq!(
+        details(
+            &server
+                .send(GET, &read.replace(rev, "9007199254740994"), "", 200)
+                .await
+        ),
+        draft
+    );
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(page.matches("New &lt;Rye&gt;").count(), 2);
+    let state:(i64,i64,i64) = sqlx::query_as("SELECT distillery_id=zeroblob(16),(SELECT count(*) FROM bottle WHERE revision=1),(SELECT count(*) FROM bottle_history) FROM release").fetch_one(&pool).await.unwrap();
+    assert_eq!(state, (1, 3, 0));
+
+    // Valid text can expand sixfold in a JSON request or response.
+    edit["revision"] = "9007199254740994".into();
+    for field in [
+        "name",
+        "brand",
+        "kind",
+        "batch",
+        "mash_bill",
+        "cask",
+        "notes",
+    ] {
+        let limit = if field == "notes" { 16384 } else { 512 };
+        draft[field] = "\u{1}".repeat(limit).into();
+        edit[field] = draft[field].clone();
+    }
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    let reply = server
+        .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+        .await;
+    assert_eq!(details(&reply), draft);
+    sqlx::query("UPDATE release SET archive_at=CURRENT_TIMESTAMP, revision=revision+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    edit["revision"] = "9007199254740996".into();
+    server
+        .send(GET, &read.replace(rev, "9007199254740996"), "", 409)
+        .await;
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
     pool.close().await;
 }
 
@@ -1382,6 +1545,15 @@ async fn photo_read_rechecks_logout_after_database_wait() {
 #[tokio::test]
 async fn acquisition_rechecks_logout_after_database_wait() {
     logout_during_bottle_read("GET /owner/acquisition", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+#[tokio::test]
+async fn shared_release_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read(
+        "GET /owner/release",
+        "X-Caskhead-Release: 00000000000000000000000000000000\r\nX-Caskhead-Revision: 1\r\n",
+    )
+    .await;
 }
 
 async fn logout_during_bottle_read(route: &str, extra: &str) {

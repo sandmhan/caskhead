@@ -94,7 +94,8 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
     let controls = filters::controls(query, csrf);
     let can_add = results.items.iter().any(|item| !item.release_archived);
     let entry_script = if can_add {
-        r#"<script type="module" src="/owner/new.js"></script>"#
+        r#"<script type="module" src="/owner/new.js"></script>
+<script type="module" src="/owner/release.js"></script>"#
     } else {
         ""
     };
@@ -157,8 +158,8 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                     .map(|b| format!("{b:02x}"))
                     .collect();
                 html.push_str(&format!(
-                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{}">Add another of this release</button>"#,
-                    item.release_revision
+                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} release-{index} details-{index}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
+                    revision = item.release_revision
                 ));
             }
             let bottle = u128::from_be_bytes(item.bottle.id.0);
@@ -199,6 +200,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
             html.push_str(include_str!("metadata.html"));
         }
         if can_add {
+            html.push_str(include_str!("release.html"));
             html.push_str(
                 &include_str!("another.html")
                     .replace("{csrf}", csrf)
