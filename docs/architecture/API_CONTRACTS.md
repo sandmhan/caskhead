@@ -11,6 +11,12 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
+| GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
+| POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). Success sets HttpOnly cookie, 303 `/owner`. |
+| GET /owner | Current owner session only. Returns sign-out form with private CSRF value, no inventory. |
+| POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required. Not a storage readiness check. |
+
+[Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 
 Use pagination and allowlisted sort keys; parameterized SQL. Import preview token bound to session and content hash, expires; commit atomic. CLI calls application directly, not HTTP. Exit 0 success, 2 usage/validation, 1 operational failure; JSON stdout, diagnostics stderr. Never print secrets.

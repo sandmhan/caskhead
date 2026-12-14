@@ -25,6 +25,9 @@ pub enum Command {
         /// Loopback port (0 selects an available port).
         #[arg(long, default_value_t = 8080)]
         port: u16,
+        /// Enable owner sign-in with a private, one-time file in the data directory.
+        #[arg(long)]
+        owner: bool,
     },
     /// Compose only: listen on all container IPv4 interfaces, port 8080.
     #[cfg(feature = "container")]
@@ -38,9 +41,21 @@ mod tests {
     #[test]
     fn serve_port_defaults_to_8080_and_can_be_overridden() {
         let default = Cli::try_parse_from(["caskhead", "serve"]).unwrap();
-        assert!(matches!(default.command, Command::Serve { port: 8080 }));
+        assert!(matches!(
+            default.command,
+            Command::Serve {
+                port: 8080,
+                owner: false
+            }
+        ));
         let custom = Cli::try_parse_from(["caskhead", "serve", "--port", "18080"]).unwrap();
-        assert!(matches!(custom.command, Command::Serve { port: 18080 }));
+        assert!(matches!(
+            custom.command,
+            Command::Serve {
+                port: 18080,
+                owner: false
+            }
+        ));
         assert!(Cli::try_parse_from(["caskhead", "serve", "--port", "65536"]).is_err());
     }
 
