@@ -962,6 +962,140 @@ async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
 }
 
 #[tokio::test]
+async fn retirement_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read(
+        "GET /owner/retirement",
+        "X-Caskhead-Release: 00000000000000000000000000000000\r\nX-Caskhead-Revision: 1\r\n",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn retirement_needs_current_impact_and_never_archives_bottles() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/retirement";
+    const POST: &str = "POST /owner/retirement";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,notes,revision) VALUES(zeroblob(16),'Shared','Private',9007199254740993);
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',CURRENT_TIMESTAMP);"
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Release: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "bad"), 403),
+        (format!("{read}X-Caskhead-Revision: 1\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"a".repeat(32)), 404),
+    ] {
+        assert!(
+            !server
+                .send(GET, &headers, "", code)
+                .await
+                .contains("purchases")
+        );
+    }
+    let impact = |reply: &str| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    assert_eq!(
+        impact(&server.send(GET, &read, "", 200).await),
+        json!({"purchases":"2","retired":false})
+    );
+    let headers = format!("{}{cookie}", server.origin());
+    let mut change = json!({"csrf":csrf,"confirm":true,"release":id,"revision":rev,"purchases":"2","action":"retire"});
+    let body = change.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for (field, value, code) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "1".into(), 409),
+        ("action", "restore".into(), 422),
+        ("action", "delete".into(), 422),
+        ("action", json!({"retire":null}), 400),
+        ("purchases", "1".into(), 409),
+        ("purchases", "02".into(), 422),
+        ("notes", "ignored".into(), 400),
+    ] {
+        let mut bad = change.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), code)
+            .await;
+    }
+    sqlx::query("INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status) VALUES(x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),500,500,'sealed')").execute(&pool).await.unwrap();
+    server.request(POST, &headers, JSON, &body, 409).await;
+    change["purchases"] = "3".into();
+    server
+        .request(POST, &headers, JSON, change.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, change.to_string(), 409)
+        .await;
+    server.send(GET, &read, "", 409).await;
+    let next = "9007199254740994";
+    assert_eq!(
+        impact(&server.send(GET, &read.replace(rev, next), "", 200).await),
+        json!({"purchases":"3","retired":true})
+    );
+    let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(retired.matches("<h2>Shared</h2>").count(), 2);
+    assert!(page.contains(r#"aria-labelledby="retirement-0 release-0 details-0""#));
+    assert!(page.contains(&format!(r#"data-retirement="{id}" data-revision="{rev}" data-action="retire">Retire shared release</button>"#)));
+    assert_eq!(
+        retired.matches("Restore shared release</button>").count(),
+        2
+    );
+    assert!(retired.contains(&format!(
+        r#"data-retirement="{id}" data-revision="{next}" data-action="restore""#
+    )));
+    for view in [&page, &retired] {
+        assert!(view.contains("/owner/retirement.js"));
+        assert!(
+            view.contains(r#"id="confirm-retirement" aria-describedby="effect impact" disabled"#)
+        );
+    }
+    let script = server.send("GET /owner/retirement.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    assert!(!retired.contains("data-release=") && !retired.contains("data-shared="));
+    change["revision"] = next.into();
+    server
+        .request(POST, &headers, JSON, change.to_string(), 409)
+        .await;
+    change["action"] = "restore".into();
+    server
+        .request(POST, &headers, JSON, change.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, change.to_string(), 409)
+        .await;
+    let restored = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(restored.matches("data-release=").count(), 2);
+    let state:(i64,i64,i64)=sqlx::query_as("SELECT revision,(SELECT count(*) FROM bottle WHERE revision=1),(SELECT count(*) FROM bottle_history) FROM release WHERE archive_at IS NULL AND notes='Private'").fetch_one(&pool).await.unwrap();
+    assert_eq!(state, (9007199254740995, 3, 0));
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn shared_release_requires_reviewed_revision_and_purchase_count() {
     use serde_json::json;
     const GET: &str = "GET /owner/release";
