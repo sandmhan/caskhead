@@ -163,6 +163,8 @@ In the isolated WebKit setup below at 320 CSS px, filtered to the first of two p
 
 ## Desktop collection smoke
 
+F02, N04 — [PR #58](https://github.com/sandmhan/caskhead/pull/58), `0b0380b5a372e68d657956513696a7b0bfd3797a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49333265925)).
+
 F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). [Contrast regression](design/ACCESSIBILITY.md#collection-contrast-regression): offline WebKitGTK 2.52.6, 320 CSS px, light and dark confirmed with `matchMedia`. Before the fix, axe-core 4.10.3 flagged 203 enabled collection buttons (25 cards and three controls) plus **Close** in the photo dialog: white on `#c0c0c0` in dark mode, 1.81:1. After styling text, border and surface together, computed text contrast was 6.86:1 dark and 7.75:1 light.
 
 In each mode, default `axe.run(document)` reported no violations on collection, photo dialog, add another, shared edit, retirement, contents, purchase, tags and fields (one new tag and integer field), archive, new bottle, owner session and login. Contrast results marked incomplete due to possible overlap: photo details and 11 textareas across shared edit, purchase and metadata. Checked computed colors separately: details against dialog 13.17:1 dark and 17.61:1 light, textarea text against its background 16.67:1 dark and 21:1 light. Document width stayed at 320 CSS px with 16 and 32 px root font sizes. These samples do not establish full visibility, screen-reader behavior or conformance.
