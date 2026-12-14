@@ -80,6 +80,8 @@ In isolated Linux WebKitGTK at 320 CSS px, **Edit shared release** included name
 
 ## Desktop tags and fields
 
+Tags and typed fields: [PR #51](https://github.com/sandmhan/caskhead/pull/51), `6cac8a10e439733777ecf9902bfd1a2cde44a4f3` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49298795373)).
+
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner metadata_` covers access controls, logout during a paused read, archived-only results, a full 32-tag and 32-field set with six-byte JSON escapes, the 224 KiB limit, malformed and incomplete sets, typed round trips, isolation between purchases, stale reads and writes, replay and clearing both lists.
 
 Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with two purchases of one release. **Edit tags and fields** included name, size and location in its computed label. Stale load and stale save were rejected. Blank tag, duplicate field name and overflowing integer focused the invalid control. Reviewed and edited without writing, then saved ` Oak ` and the minimum i64. Filtering on `oak` returned the bottle. Removed the tag, simulated losing the response after the real redirect and checked a second click sent no further POST. The filtered page was empty; SQLite retained the exact integer and unchanged CRLF text with literal angle brackets. The other purchase stayed at revision 1. Logout, Back and shutdown passed. No screen-reader or platform sign-off.
