@@ -108,6 +108,7 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .layer(axum::Extension(pool.clone()))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
+        .route("/owner/history.js", get(history_script))
         .with_state(state)
         .layer(DefaultBodyLimit::max(128))
         .layer(middleware::from_fn_with_state(host, guard));
@@ -232,6 +233,13 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
 async fn login_page() -> Html<&'static str> {
     Html(include_str!("login.html"))
 }
+async fn history_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("history.js"),
+    )
+}
+
 async fn form_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],

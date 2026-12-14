@@ -74,6 +74,7 @@ fn render(page: u32, results: CollectionPage) -> String {
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
+<script src="/owner/history.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><p>Unarchived bottles by release name · Page {page}</p>"#

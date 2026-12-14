@@ -156,7 +156,12 @@ async fn collection_is_private_escaped_and_paged() {
     let cookie = server.login().await;
     let account = server.send("GET /owner", &cookie, "", 200).await;
     assert!(account.contains("href=\"/owner/collection\""));
+    let guard = "<script src=\"/owner/history.js\"></script>";
+    assert!(account.contains(guard));
+    let script = server.send("GET /owner/history.js", "", "", 200).await;
+    assert!(script.contains("content-type: text/javascript"));
     let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(empty.contains(guard));
     assert!(empty.contains("No bottles"));
     assert!(!empty.contains("Next page"));
 
@@ -193,6 +198,7 @@ async fn collection_is_private_escaped_and_paged() {
     let second = server
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
+    assert!(second.contains(guard));
     assert!(second.contains("Previous page"));
     assert!(second.contains("Shelf &lt;26&gt;"));
     assert!(!second.contains("Shelf &lt;27") && !second.contains("Next page"));

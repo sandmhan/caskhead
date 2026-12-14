@@ -48,6 +48,10 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https
 
 F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://github.com/sandmhan/caskhead/pull/34), `7b5e1f2b46c2b25b3b5eb1d4335187a3bf0addb8`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49227322224) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test collection csv` exercises filtered export, raw and spreadsheet-safe modes and consistent results during a concurrent archive. This covers the library, not desktop interaction or import.
 
+## Desktop collection smoke
+
+F02, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Linux x86_64, offline loopback, debug `serve --owner --port 0`, WebKitGTK MiniBrowser 2.52.6 via WebDriver on Xvfb at 96 dpi. Used the [owner test](../tests/owner.rs) rows with 128 extra unbroken characters in the release name. Pages of 25 and 1 showed escaped text, no archived row or private memo, 44 CSS px link heights and no horizontal scrolling at 320 and 1024 CSS px. Before the fix, Back showed bottle text after sign-out. With the [history guard](architecture/decisions/0011-desktop-owner.md#verification), Back and Forward worked while signed in, then four Back steps after sign-out showed neither sample text nor a CSRF input. This is not a screen-reader, keyboard, zoom, mobile or platform qualification.
+
 ## Decoder experiment
 
 N01, N05 — [#5](https://github.com/sandmhan/caskhead/issues/5), [PR #27](https://github.com/sandmhan/caskhead/pull/27), reviewed commit `4a401f35d56af6d6c50e9fafcbf39d12476e2592`.
