@@ -20,6 +20,7 @@
 - Check typed UPC-A, UPC-E, EAN-8 and EAN-13 codes in the paired phone preview. The optional check shows a GTIN-14 without looking up or saving the barcode or changing the bottle draft.
 - Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Save confirmed barcode mappings in the local catalog and look them up offline in the library. Retiring a release hides its mappings without deleting them. Browser scanning and mapping controls are not available yet.
+- Look up active releases and package sizes for a typed code through the paired phone entry API. The phone form still only checks the code; it does not show matches or change the draft.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
 - Add another sealed bottle from a collection card without copying the first bottle’s purchase details. A changed release requires a fresh selection.

@@ -26,6 +26,7 @@ async fn only_a_matching_request_can_pair_and_revocation_stops_reuse() {
     for private in [
         "/bottles",
         "/scan",
+        "/scan/choices",
         "/pair/challenge",
         "/pair/revoke",
         "/owner/pair/challenge",
@@ -193,9 +194,22 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
 }
 
 #[tokio::test]
-async fn manual_scan_is_protected_bounded_and_never_writes() {
+async fn manual_scan_and_entry_choices_are_protected_and_never_write() {
     let dir = tempfile::tempdir().unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    sqlx::query(
+        "INSERT INTO release (id, name) VALUES (X'00000000000000000000000000000001', 'Sample Rye')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO barcode (gtin14, release_id, package_ml)
+         VALUES ('00000000000116', X'00000000000000000000000000000001', 750)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     // Observe commits from the server's other connections, including updates
     // and deletes that would not change a table's row count.
     let mut observer = pool.acquire().await.unwrap();
@@ -308,8 +322,48 @@ async fn manual_scan_is_protected_bounded_and_never_writes() {
     .await;
     scan(&format!("{auth}Host: {HOST}\r\n"), valid, 403).await;
     phone_http::post_as(addr, "/scan?x=1", &auth, "application/json", valid, 400).await;
+
+    let choices = async |headers: &str, body: &[u8], status| {
+        phone_http::post_as(
+            addr,
+            "/scan/choices",
+            headers,
+            "application/json",
+            body,
+            status,
+        )
+        .await
+    };
+    choices(ORIGIN, valid, 403).await;
+    for (body, expected) in [
+        (
+            valid.as_slice(),
+            serde_json::json!({"gtin14": "00000000000116", "choices": [
+                {"release": "00000000000000000000000000000001", "revision": "1",
+                 "name": "Sample Rye", "brand": null, "package_ml": 750}
+            ]}),
+        ),
+        (
+            br#"{"format":"UPC_E","digits":"00000116"}"#.as_slice(),
+            serde_json::json!({"gtin14": "00000100000016", "choices": []}),
+        ),
+    ] {
+        let response = choices(&auth, body, 200).await;
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(
+            head.lines()
+                .any(|line| line == "content-type: application/json")
+        );
+        assert!(head.lines().any(|line| line == "cache-control: no-store"));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            expected
+        );
+    }
+
     sessions.lock().await.revoke();
     scan(&auth, valid, 403).await;
+    choices(&auth, valid, 403).await;
     let version_after: i64 = sqlx::query_scalar("PRAGMA data_version")
         .fetch_one(&mut *observer)
         .await
