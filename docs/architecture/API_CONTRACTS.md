@@ -8,7 +8,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /catalog; POST /catalog/releases | owner; paired creation during entry |
 | POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, library opt-in only. Issue an eight-digit PIN or revoke access. |
 | POST /pair/redeem | Anonymous PIN submission on the separate library phone router only. |
-| GET /mobile; POST /scan; POST /ocr | paired or owner |
+| GET /mobile; GET /mobile-pair.js | Public PIN page and script on the separate library phone router. No collection data or write access. |
+| POST /scan; POST /ocr | paired or owner (planned) |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
@@ -37,6 +38,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
 
 [Owner pairing controls](decisions/0012-pairing-gate.md) require `web::owner_router_with_pairing`, not `serve --owner`. POST exactly `application/x-www-form-urlencoded`, at most 128 bytes. For challenge send `csrf=<owner csrf>&confirm=pair` and expect 200 with exactly eight ASCII digits as plain text. For revoke send `csrf=<owner csrf>&confirm=revoke` and expect 204 with no body. A successful revoke cancels both a pending PIN and a paired session. Missing or expired session: 401. Invalid Origin, CSRF or confirmation: 403. Timeout: 408. Oversized: 413. Wrong media type: 415. Never retry automatically or assume an interrupted request succeeded.
+
+For the phone PIN page and script, send one matching Host (otherwise 403), no query and no absolute request target (otherwise 400). JavaScript is required. A successful exchange hides the form, but does not save a bottle. Leaving the page discards the CSRF value; ask the owner for a fresh PIN to resume. This is not server-side revocation.
 
 [Phone redemption](decisions/0012-pairing-gate.md) is available only on the separate library `web::phone_router`, not the CLI. Send `POST /pair/redeem` with one matching Host and Origin, exactly one `Content-Type: text/plain`, no Content-Encoding and a body of eight ASCII PIN digits (keep leading zeros, no newline). Use an origin-form request target without a query. On 200 keep the `caskhead_phone` session cookie and use the 64 lowercase hexadecimal characters of the plain-text response as `X-Caskhead-Csrf` on entry writes. Never put either value or the PIN in a URL or log. No automatic retries. Invalid target: 400. Failed Host, Origin or missing peer check: 403. Unsupported media type or encoding: 415. Body exceeds eight bytes or cannot be read: 413. Rejected PIN, including replay and quota denial: 401. These errors return no credentials. The phone router has no challenge, revoke, owner or inventory routes.
 
