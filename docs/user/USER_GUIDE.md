@@ -6,7 +6,7 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles and add a new release with one sealed bottle. Editing saved bottles in the browser is not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles and add sealed bottles to new or existing releases. Editing saved bottles in the browser is not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -15,11 +15,11 @@ This preview lets you sign in, browse bottles and add a new release with one sea
 
 ## Add a sealed bottle
 
-1. Check the collection first. **Add a sealed bottle** always creates a new release, even for a matching name. Adding another bottle to an existing release is still library-only.
-2. Enter a release name and the full capacity in whole mL (for example, `700`). Brand and location are optional. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet.
+1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, location, price or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
+2. Enter the full capacity in whole mL (for example, `700`) and an optional location. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet.
 3. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply.
 
-If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. Reloading starts a different draft.
+If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
 
 ## Finding bottles
 

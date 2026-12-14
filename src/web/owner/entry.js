@@ -1,10 +1,32 @@
-const form = document.querySelector('form');
+// The collection keeps the second form inert until the owner chooses a card.
+// No release ID, search term or draft belongs in a URL or browser storage.
+const template = document.querySelector('#another');
+const root = template?.content ?? document;
+const form = root.querySelector('form');
 const fields = form.querySelector('fieldset');
-const review = document.querySelector('#review');
-const edit = document.querySelector('#edit');
-const save = document.querySelector('#save');
-const error = document.querySelector('#error');
-const result = document.querySelector('#result');
+const review = root.querySelector('#review');
+const edit = root.querySelector('#edit');
+const save = root.querySelector('#save');
+const error = root.querySelector('#error');
+const result = root.querySelector('#result');
+let selected;
+
+if (template) {
+  for (const button of document.querySelectorAll('button[data-release]')) {
+    button.addEventListener('click', () => {
+      const card = button.closest('li');
+      selected = {release: button.dataset.release, revision: button.dataset.revision};
+      root.querySelector('#selected-name').textContent = card.querySelector('h2').textContent;
+      root.querySelector('#selected-brand').textContent = card.querySelector('p').textContent;
+      const main = document.querySelector('main');
+      main.className = 'session';
+      main.replaceChildren(root);
+      document.title = 'Add another sealed bottle · Caskhead';
+      main.querySelector('h1').focus();
+    });
+  }
+}
+
 let draft;
 
 function clearError() {
@@ -40,7 +62,10 @@ form.addEventListener('submit', event => {
   }
   draft = Object.fromEntries(new FormData(form));
   draft.capacity_ml = Number(draft.capacity_ml);
-  const values = [draft.name, draft.brand || 'Unknown', `${draft.capacity_ml} mL`, draft.location || 'Unknown'];
+  if (selected) Object.assign(draft, selected);
+  const name = selected ? document.querySelector('#selected-name').textContent : draft.name;
+  const brand = selected ? document.querySelector('#selected-brand').textContent : draft.brand;
+  const values = [name, brand || 'Unknown', `${draft.capacity_ml} mL`, draft.location || 'Unknown'];
   review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
   fields.disabled = true;
   fields.hidden = true;
@@ -70,6 +95,8 @@ save.addEventListener('click', async () => {
     if (response.type === 'opaqueredirect') {
       review.hidden = true;
       result.textContent = 'Bottle saved. Return to the collection and clear filters if needed.';
+    } else if (selected && [404, 409].includes(response.status)) {
+      result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
     } else if (response.status === 422) {
       edit.disabled = save.disabled = false;
       result.textContent = 'Not saved. Edit the bottle and check each field.';

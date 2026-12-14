@@ -549,6 +549,96 @@ async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
     server.request(POST, &headers, JSON, &body, 401).await;
 }
 
+#[tokio::test]
+async fn another_bottle_uses_only_the_reviewed_release_once() {
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    const ID: &str = "4216a803f80e46b18b70f45356a22103";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name, brand) VALUES(x'4216a803f80e46b18b70f45356a22103','<Rye>', 'A & B');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
+         SELECT zeroblob(16),id,750,250,'opened','Old' FROM release;",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains(&format!(r#"data-release="{ID}" data-revision="1""#)));
+    assert!(page.contains("Add another") && page.contains("/owner/new.js"));
+    let draft = page
+        .split_once("name=\"draft\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(draft.len(), 32);
+    let mut entry = serde_json::json!({"csrf":csrf_value(&page), "confirm":true, "draft":draft, "release":ID, "revision":"1", "capacity_ml":700, "location":"New"});
+    let body = entry.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    for (field, value, status) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("draft", "0".repeat(32).into(), 422),
+        ("release", "é".repeat(16).into(), 422),
+        ("release", "0".repeat(32).into(), 404),
+        ("revision", "0".into(), 422),
+        ("revision", "1.1".into(), 422),
+        ("capacity_ml", 0.into(), 422),
+        ("name", "replacement".into(), 400),
+        ("location", "\r".into(), 422),
+    ] {
+        let mut bad = entry.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, &bad.to_string(), status)
+            .await;
+    }
+    for extra in [
+        r#""revision":"1""#,
+        r#""name":"Other","brand":"""#,
+        r#""unknown":true"#,
+    ] {
+        let mixed = body.replacen('{', &format!("{{{extra},"), 1);
+        server.request(POST, &headers, JSON, &mixed, 400).await;
+    }
+    sqlx::query("UPDATE release SET name='Changed', revision=revision+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    server.request(POST, &headers, JSON, &body, 409).await;
+    entry["revision"] = "2".into();
+    let updated = entry.to_string();
+    server.request(POST, &headers, JSON, &updated, 303).await;
+    server.request(POST, &headers, JSON, &updated, 409).await;
+    let saved = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(saved.matches("<h2>Changed</h2>").count(), 2);
+    assert!(saved.contains("Opened · 250 of 750 mL") && saved.contains("Sealed · 700 of 700 mL"));
+    assert!(saved.contains("Location: Old") && saved.contains("Location: New"));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM release")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        1
+    );
+    sqlx::query("UPDATE release SET archive_at=CURRENT_TIMESTAMP, revision=revision+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!retired.contains("data-release="));
+    entry["revision"] = "3".into();
+    server
+        .request(POST, &headers, JSON, &entry.to_string(), 409)
+        .await;
+    pool.close().await;
+}
+
 fn csrf_value(page: &str) -> &str {
     page.split_once("name=\"csrf\" value=\"")
         .unwrap()

@@ -1,5 +1,5 @@
 //! Bounded, read-only collection pages. Only page numbers go into URLs.
-use super::{Reply, Shared, authenticate, filters};
+use super::{Reply, Shared, authenticate, entry, filters};
 use crate::{
     application,
     domain::{BottleStatus, CollectionPage, CollectionQuery},
@@ -54,7 +54,7 @@ pub(super) async fn page(
         owner.csrf.clone()
     };
     match result {
-        Ok(items) => Ok(Html(render(&query, &csrf, items)).into_response()),
+        Ok(items) => Ok(Html(render(&query, &csrf, items, &entry::draft::<16>()?)).into_response()),
         Err(_) => Ok(problem(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Collection unavailable",
@@ -81,7 +81,7 @@ fn problem(status: StatusCode, title: &'static str) -> axum::response::Response 
     (status, Html(html)).into_response()
 }
 
-// Database strings go exclusively in text nodes, never in markup or URLs.
+// User text goes exclusively in text nodes, never in markup or URLs.
 pub(super) fn text(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -89,16 +89,22 @@ pub(super) fn text(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage) -> String {
+fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &str) -> String {
     let page = query.page;
     let controls = filters::controls(query, csrf);
+    let can_add = results.items.iter().any(|item| !item.release_archived);
+    let entry_script = if can_add {
+        r#"<script type="module" src="/owner/new.js"></script>"#
+    } else {
+        ""
+    };
     let mut html = format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
-<script defer src="/owner/filters.js"></script>
+<script defer src="/owner/filters.js"></script>{entry_script}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
@@ -123,13 +129,34 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage) -> Strin
                 BottleStatus::Finished => "Finished",
             };
             html.push_str(&format!(
-                "<li><h2>{}</h2><p>{}</p><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p></li>",
+                "<li><h2>{}</h2><p>{}</p><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p>",
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
+            if !item.release_archived {
+                let release: String = item
+                    .bottle
+                    .release_id
+                    .0
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                html.push_str(&format!(
+                    r#"<button type="button" data-release="{release}" data-revision="{}">Add another of this release</button>"#,
+                    item.release_revision
+                ));
+            }
+            html.push_str("</li>");
         }
         html.push_str("</ul>");
+        if can_add {
+            html.push_str(
+                &include_str!("another.html")
+                    .replace("{csrf}", csrf)
+                    .replace("{draft}", draft),
+            );
+        }
     }
     if page > 1 || results.has_more {
         html.push_str("<nav aria-label=\"Collection pages\">");

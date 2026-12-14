@@ -7,7 +7,7 @@
 - Tag individual bottles, filter by tag and keep typed custom fields with each bottle’s history in the library.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
-- Add a purchase to the exact release selected from a collection page in the library. Retired or changed releases require a fresh selection.
+- Add another sealed bottle from a collection card without copying the first bottle’s purchase details. A changed release requires a fresh selection.
 - Save a new release and its first bottle together in the library. An invalid purchase or a reused ID leaves both records unchanged.
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged.

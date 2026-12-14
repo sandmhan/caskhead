@@ -1,7 +1,7 @@
-//! Owner-only creation of a new release and its first sealed bottle.
+//! Confirmed owner-only creation of a sealed bottle on a new or selected release.
 use super::{Reply, Shared, authenticate};
 use crate::{
-    application::{InventoryError, create_release_with_bottle},
+    application::{InventoryError, create_bottle_at_revision, create_release_with_bottle},
     domain::{Acquisition, BottleContents, BottleId, BottleStatus, ReleaseDetails, ReleaseId},
 };
 use axum::{
@@ -27,10 +27,10 @@ pub(super) async fn script() -> impl IntoResponse {
     )
 }
 
-// Two UUIDv4 values per page, not per POST. The primary keys enforce at-most-once
-// creation across concurrent submissions and restarts without a draft store.
-fn draft() -> Result<String, StatusCode> {
-    let mut ids = [0; 32];
+// One UUIDv4 per new record, allocated before review, not on POST.
+// Primary keys enforce at-most-once creation even across restarts.
+pub(super) fn draft<const N: usize>() -> Result<String, StatusCode> {
+    let mut ids = [0; N];
     getrandom::fill(&mut ids).map_err(|_| INTERNAL)?;
     for id in ids.as_chunks_mut::<16>().0 {
         id[6] = (id[6] & 0x0f) | 0x40;
@@ -39,12 +39,20 @@ fn draft() -> Result<String, StatusCode> {
     Ok(ids.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn uuid(hex: &str) -> Result<[u8; 16], StatusCode> {
+fn identifier(hex: &str) -> Result<[u8; 16], StatusCode> {
+    if hex.len() != 32 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(INVALID);
+    }
     let mut id = [0; 16];
     for (i, byte) in id.iter_mut().enumerate() {
         let pair = hex.get(i * 2..i * 2 + 2).ok_or(INVALID)?;
         *byte = u8::from_str_radix(pair, 16).map_err(|_| INVALID)?;
     }
+    Ok(id)
+}
+
+fn uuid(hex: &str) -> Result<[u8; 16], StatusCode> {
+    let id = identifier(hex)?;
     if id[6] >> 4 != 4 || id[8] >> 6 != 2 {
         return Err(INVALID);
     }
@@ -59,21 +67,28 @@ pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Rep
     Ok(Html(
         include_str!("entry.html")
             .replace("{csrf}", &owner.csrf)
-            .replace("{draft}", &draft()?),
+            .replace("{draft}", &draft::<32>()?),
     )
     .into_response())
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Entry {
     csrf: String,
     draft: String,
     confirm: bool,
-    name: String,
-    brand: String,
     capacity_ml: u32,
     location: String,
+    // Each variant must consume all remaining fields, never a mixture.
+    #[serde(flatten)]
+    target: Target,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Target {
+    New { name: String, brand: String },
+    Existing { release: String, revision: String },
 }
 
 pub(super) async fn save(
@@ -97,34 +112,47 @@ pub(super) async fn save(
         owner.last = now;
         entry
     };
-    if !entry.confirm
-        || entry.draft.len() != 64
-        || !entry.draft.bytes().all(|b| b.is_ascii_hexdigit())
-        || [&entry.name, &entry.brand, &entry.location]
-            .iter()
-            .any(|s| s.contains(['\r', '\n']))
-    {
+    if !entry.confirm || entry.location.contains(['\r', '\n']) {
         return Err(INVALID);
     }
-    let release = ReleaseId(uuid(&entry.draft[..32])?);
-    let bottle = BottleId(uuid(&entry.draft[32..])?);
-    let details = ReleaseDetails {
-        name: entry.name,
-        brand: (!entry.brand.is_empty()).then_some(entry.brand),
-        ..Default::default()
-    };
     let acquisition = Acquisition {
         location: (!entry.location.is_empty()).then_some(entry.location),
         ..Default::default()
     };
     let contents = BottleContents::new(entry.capacity_ml, entry.capacity_ml, BottleStatus::Sealed)
         .map_err(|_| INVALID)?;
-    create_release_with_bottle(&pool, release, &details, bottle, contents, acquisition)
-        .await
-        .map_err(|error| match error {
-            InventoryError::Conflict => StatusCode::CONFLICT,
-            InventoryError::Invalid(_) | InventoryError::Contents(_) => INVALID,
-            _ => INTERNAL,
-        })?;
+    match entry.target {
+        Target::New { name, brand } => {
+            if name.contains(['\r', '\n']) || brand.contains(['\r', '\n']) {
+                return Err(INVALID);
+            }
+            let (release, bottle) = entry.draft.split_at_checked(32).ok_or(INVALID)?;
+            let release = ReleaseId(uuid(release)?);
+            let bottle = BottleId(uuid(bottle)?);
+            let details = ReleaseDetails {
+                name,
+                brand: (!brand.is_empty()).then_some(brand),
+                ..Default::default()
+            };
+            create_release_with_bottle(&pool, release, &details, bottle, contents, acquisition)
+                .await
+        }
+        Target::Existing { release, revision } => {
+            let bottle = BottleId(uuid(&entry.draft)?);
+            let release = ReleaseId(identifier(&release)?);
+            // Decimal text avoids rounding a 64-bit revision in the browser.
+            let version = revision.parse::<i64>().map_err(|_| INVALID)?;
+            if version < 1 || version.to_string() != revision {
+                return Err(INVALID);
+            }
+            create_bottle_at_revision(&pool, bottle, release, version, contents, acquisition).await
+        }
+    }
+    .map_err(|error| match error {
+        InventoryError::Conflict | InventoryError::Archived => StatusCode::CONFLICT,
+        InventoryError::Missing => StatusCode::NOT_FOUND,
+        InventoryError::Invalid(_) | InventoryError::Contents(_) => INVALID,
+        _ => INTERNAL,
+    })?;
     Ok(Redirect::to("/owner/collection").into_response())
 }
