@@ -7,6 +7,7 @@
     const pin = form.querySelector('#pairing-pin');
     const button = form.querySelector('button');
     const status = doc.getElementById('pairing-status');
+    const hint = pin.getAttribute('aria-describedby');
     const unconfirmed = 'Pairing could not be confirmed. Check your connection and ask the owner for a fresh PIN.';
     let pending;
     let csrf;
@@ -36,19 +37,35 @@
       });
     }
 
+    function isPin(digits) {
+      return digits.length === 8 && /^[0-9]{8}$/.test(digits);
+    }
+
+    function clearPinError() {
+      if (!pin.hasAttribute('aria-invalid')) return;
+      pin.removeAttribute('aria-invalid');
+      pin.setAttribute('aria-describedby', hint);
+      status.textContent = '';
+    }
+
+    pin.addEventListener('input', () => {
+      if (isPin(pin.value)) clearPinError();
+    });
+
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const digits = pin.value;
       pin.value = '';
       if (pending || csrf) return;
-      if (digits.length !== 8 || !/^[0-9]{8}$/.test(digits)) {
+      if (!isPin(digits)) {
         pin.setAttribute('aria-invalid', 'true');
+        pin.setAttribute('aria-describedby', `${hint} ${status.id}`);
         status.textContent = 'Enter exactly eight digits (0 to 9).';
         pin.focus();
         return;
       }
 
-      pin.removeAttribute('aria-invalid');
+      clearPinError();
       pin.readOnly = true;
       button.disabled = true;
       status.textContent = 'Pairing phone…';
@@ -105,7 +122,7 @@
       unmount?.();
       unmount = undefined;
       pin.value = '';
-      pin.removeAttribute('aria-invalid');
+      clearPinError();
       pin.readOnly = false;
       button.disabled = false;
       form.hidden = false;
