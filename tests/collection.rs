@@ -255,6 +255,135 @@ async fn csv_exports_all_matching_current_bottles_in_collection_order() {
 }
 
 #[tokio::test]
+async fn filtered_csv_and_matching_bottle_survive_backup_without_source() {
+    use caskhead::{
+        application::{bottle_metadata, bottle_photo, set_bottle_photo},
+        domain::FieldValue,
+        media::PhotoProcessor,
+    };
+
+    let (live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    let archive = parent.path().join("cellar.zip");
+    let labels = BottleMetadata::new(
+        vec!["Gift".into()],
+        vec![("serial".into(), FieldValue::Text("001".into()))],
+    )
+    .unwrap();
+    for n in [3, 4] {
+        change_bottle(&pool, id(n), 1, BottleChange::Metadata(labels.clone()))
+            .await
+            .unwrap();
+    }
+    change_bottle(&pool, id(6), 2, BottleChange::Restore)
+        .await
+        .unwrap();
+    change_bottle(&pool, id(6), 3, BottleChange::Metadata(labels.clone()))
+        .await
+        .unwrap();
+    change_bottle(&pool, id(6), 4, BottleChange::Archive)
+        .await
+        .unwrap();
+    change_bottle(
+        &pool,
+        id(3),
+        2,
+        BottleChange::Acquisition(Acquisition {
+            location: Some("=shelf".into()),
+            purchase_date: None,
+            cost: None,
+        }),
+    )
+    .await
+    .unwrap();
+    let mut image = Vec::new();
+    let mut writer = png::Encoder::new(&mut image, 2, 1).write_header().unwrap();
+    writer.write_image_data(&[0, 7]).unwrap();
+    writer.finish().unwrap();
+    let photo = PhotoProcessor::default().prepare(image).await.unwrap();
+    let expected_photo = photo.png().to_vec();
+    set_bottle_photo(&pool, id(3), 3, photo).await.unwrap();
+
+    let mut query = CollectionQuery {
+        tag: Some(" GIFT ".into()),
+        status: Some(BottleStatus::Opened),
+        sort: CollectionSort::RemainingLeast,
+        page: 2,
+        page_size: 1,
+        ..Default::default()
+    };
+    let mut before = Vec::new();
+    for include_archived in [false, true] {
+        query.include_archived = include_archived;
+        for mode in [CsvMode::default(), CsvMode::Raw] {
+            let mut bytes = Vec::new();
+            export_csv(&pool, &query, mode, &mut bytes).await.unwrap();
+            let rows = csv::Reader::from_reader(bytes.as_slice())
+                .records()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            let expected_ids: &[&str] = if include_archived {
+                &[
+                    "8816a803-f80e-46b1-8b70-f45356a22106",
+                    "8816a803-f80e-46b1-8b70-f45356a22104",
+                    "8816a803-f80e-46b1-8b70-f45356a22103",
+                ]
+            } else {
+                &[
+                    "8816a803-f80e-46b1-8b70-f45356a22104",
+                    "8816a803-f80e-46b1-8b70-f45356a22103",
+                ]
+            };
+            assert_eq!(
+                rows.iter().map(|row| &row[0]).collect::<Vec<_>>(),
+                expected_ids
+            );
+            assert_eq!(
+                &rows.last().unwrap()[17],
+                if mode == CsvMode::Raw {
+                    "=shelf"
+                } else {
+                    "'=shelf"
+                }
+            );
+            before.push(bytes);
+        }
+    }
+    storage::backup_zip(&pool, &archive).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    let scratch = storage::restore_scratch(&archive, parent.path())
+        .await
+        .unwrap();
+    let restored = storage::open(scratch.path()).await.unwrap();
+    let mut expected = before.into_iter();
+    for include_archived in [false, true] {
+        query.include_archived = include_archived;
+        for mode in [CsvMode::default(), CsvMode::Raw] {
+            let mut bytes = Vec::new();
+            export_csv(&restored, &query, mode, &mut bytes)
+                .await
+                .unwrap();
+            assert_eq!(bytes, expected.next().unwrap());
+        }
+    }
+    assert_eq!(
+        bottle_photo(&restored, id(3), 4).await.unwrap(),
+        Some(expected_photo)
+    );
+    assert_eq!(bottle_metadata(&restored, id(3), 4).await.unwrap(), labels);
+    assert_eq!(
+        bottle_metadata(&restored, id(3), 4)
+            .await
+            .unwrap()
+            .fields()
+            .get("serial"),
+        Some(&FieldValue::Text("001".into()))
+    );
+    restored.close().await;
+}
+
+#[tokio::test]
 async fn csv_keeps_one_snapshot_during_concurrent_archive() {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
     let (_dir, pool) = setup().await;
