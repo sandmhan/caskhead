@@ -90,6 +90,47 @@ mod tests {
     };
 
     #[tokio::test]
+    async fn overall_deadline_closes_a_stalled_response_during_shutdown() {
+        use axum::{body::Body, routing::get};
+        use tokio_stream::StreamExt;
+
+        let listener = web::bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = Router::new().route(
+            "/",
+            get(|| async {
+                let first = tokio_stream::once(Ok::<_, io::Error>("started"));
+                Body::from_stream(first.chain(tokio_stream::pending()))
+            }),
+        );
+        let (stop, stopped) = oneshot::channel();
+        let server = tokio::spawn(serve(listener, router, async {
+            stopped.await.unwrap();
+        }));
+        let start = tokio::time::Instant::now();
+        timeout(Duration::from_secs(18), async {
+            let mut socket = TcpStream::connect(addr).await.unwrap();
+            socket
+                .write_all(format!("GET / HTTP/1.1\r\nHost: {addr}\r\n\r\n").as_bytes())
+                .await
+                .unwrap();
+            // Prove the request passed header processing and the client saw
+            // a body chunk before we ask the listener to drain.
+            let mut reply = Vec::new();
+            while !reply.windows(7).any(|w| w == b"started") {
+                assert_ne!(socket.read_buf(&mut reply).await.unwrap(), 0);
+            }
+            assert!(reply.starts_with(b"HTTP/1.1 200 "));
+            stop.send(()).unwrap();
+            socket.read_to_end(&mut reply).await.unwrap();
+            assert!(start.elapsed() >= Duration::from_secs(15));
+            server.await.unwrap().unwrap();
+        })
+        .await
+        .expect("stalled response outlived the 15-second deadline and scheduling allowance");
+    }
+
+    #[tokio::test]
     async fn saturation_and_incomplete_headers_do_not_block_shutdown() {
         let listener = web::bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
