@@ -34,12 +34,18 @@ function openPhoto(button) {
   dialog.addEventListener('close', dispose, {once: true});
   dialog.querySelector('#photo-close').addEventListener('click', () => dialog.close());
 
+  // Native close clears `open` before its event; pagehide may dispose while
+  // `open` is still set. Check both before using an asynchronous result.
+  const isLive = () => dialog.open && !lifetime.signal.aborted;
+
   // Only decode verified server output. Do not display arbitrary local files
   // or put a filename, secret or identifier in an image URL.
   async function current(afterSave) {
+    if (!isLive()) return;
     status.textContent = afterSave ? 'Saved. Checking the photo…' : 'Checking the photo…';
     try {
       const response = await fetch('/owner/photo', {...options, headers, redirect: 'error'});
+      if (!isLive()) return;
       if (response.status === 401) {
         status.textContent = expired;
         return;
@@ -49,9 +55,11 @@ function openPhoto(button) {
       if (!version || (!present && response.status !== 204)) throw new Error();
       if (present) {
         if (response.headers.get('Content-Type') !== 'image/png') throw new Error();
-        const image = await createImageBitmap(await response.blob());
+        const blob = await response.blob();
+        if (!isLive()) return;
+        const image = await createImageBitmap(blob);
         try {
-          if (!dialog.open) return;
+          if (!isLive()) return;
           const scale = Math.min(1, 1024 / Math.max(image.width, image.height));
           canvas.width = Math.max(1, Math.round(image.width * scale));
           canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -74,6 +82,7 @@ function openPhoto(button) {
         fields.hidden = false;
       }
     } catch {
+      if (!isLive()) return;
       status.textContent = (afterSave ? 'Saved. ' : '') + 'Cannot check the photo. Close and reopen to check again.';
     }
   }
@@ -112,6 +121,7 @@ function openPhoto(button) {
         headers: {...headers, 'Content-Type': 'image/png', 'X-Caskhead-Revision': revision},
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
       });
+      if (!isLive()) return;
       if ([413, 422].includes(response.status)) {
         file.disabled = false;
         canvas.hidden = canvas.width === 0;
@@ -125,10 +135,11 @@ function openPhoto(button) {
       else if (response.status === 409) status.textContent = changed;
       else status.textContent = uncertain;
     } catch {
+      if (!isLive()) return;
       fields.hidden = true;
       status.textContent = uncertain;
     }
-    status.focus();
+    if (isLive()) status.focus();
   });
   document.body.append(dialog);
   dialog.showModal();
