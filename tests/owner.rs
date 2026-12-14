@@ -207,8 +207,16 @@ async fn owner_pair_controls_are_absent_by_default() {
     use hyper_util::service::TowerToHyperService;
 
     let server = Server::start().await;
-    for path in ["/owner/pair/challenge", "/owner/pair/revoke"] {
-        let request = Request::post(path)
+    let cookie = server.login().await;
+    let account = server.send("GET /owner", &cookie, "", 200).await;
+    assert!(!account.contains("owner-pair-controls"));
+    assert!(!account.contains("/owner/pair.js"));
+    for request in [
+        Request::post("/owner/pair/challenge"),
+        Request::post("/owner/pair/revoke"),
+        Request::get("/owner/pair.js"),
+    ] {
+        let request = request
             .header("host", server.addr.to_string())
             .header("origin", format!("http://{}", server.addr))
             .header("content-type", "application/x-www-form-urlencoded")
@@ -236,6 +244,12 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
     let headers = format!("{}{}", server.origin(), cookie);
     let account = server.send("GET /owner", &cookie, "", 200).await;
     let csrf = csrf_value(&account);
+    assert!(account.contains("id=\"owner-pair-controls\""));
+    assert!(account.contains("src=\"/owner/pair.js\""));
+    let script = server.send("GET /owner/pair.js", "", "", 200).await;
+    assert!(script.contains("content-type: text/javascript"));
+    assert!(script.contains("/owner/pair/challenge"));
+    assert!(!script.contains(&csrf));
     let challenge = "POST /owner/pair/challenge";
     let revoke = "POST /owner/pair/revoke";
     let pair_body = format!("csrf={csrf}&confirm=pair");
