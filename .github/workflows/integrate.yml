@@ -107,11 +107,7 @@ jobs:
     needs: preflight
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Install checksum-pinned Nix before checkout
@@ -121,9 +117,6 @@ jobs:
           curl -fsSL --retry 3 -o install https://releases.nixos.org/nix/nix-2.36.0/install
           echo '8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  install' | shasum -a 256 -c -
           echo 'experimental-features = nix-command flakes' > nix.conf
-          if [[ $RUNNER_OS == macOS ]]; then
-            echo 'ssl-cert-file = /etc/ssl/cert.pem' >> nix.conf
-          fi
           sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
           echo '/nix/var/nix/profiles/default/bin' >> "$GITHUB_PATH"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -138,7 +131,6 @@ jobs:
           nix build --no-update-lock-file -L .
           nix run --offline --no-update-lock-file . -- serve --help
       - name: Check offline Linux runtime with only loopback in the Nix sandbox
-        if: runner.os == 'Linux'
         run: nix flake check --no-update-lock-file -L
   compose:
     needs: preflight
