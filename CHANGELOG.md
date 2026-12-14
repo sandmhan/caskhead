@@ -31,6 +31,9 @@
 - Initial project specification.
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
 
+### Changed
+- Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
+
 ### Fixed
 - Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
