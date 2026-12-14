@@ -2,9 +2,12 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::web::lan_address::LanAddress;
+
+mod export;
+pub use export::export_collection_csv;
 
 /// Local Caskhead commands.
 #[derive(Parser)]
@@ -48,6 +51,21 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         output: PathBuf,
     },
+    /// Export all matching bottles as spreadsheet-safe CSV from an existing, current collection.
+    Export {
+        /// Export format (only csv is supported).
+        #[arg(long, value_enum, value_name = "FORMAT")]
+        format: ExportFormat,
+        /// New, unencrypted file in a trusted folder outside the data directory (up to 64 MiB).
+        #[arg(long, value_name = "FILE")]
+        output: PathBuf,
+        /// Match one current tag exactly (trimmed, ASCII case-insensitive, up to 64 UTF-8 bytes).
+        #[arg(long, value_name = "TAG")]
+        tag: Option<String>,
+        /// Include archived bottles as well as active bottles.
+        #[arg(long)]
+        include_archived: bool,
+    },
     /// Verify a backup in temporary storage without replacing live data.
     Restore {
         /// Backup archive to verify.
@@ -59,6 +77,13 @@ pub enum Command {
     /// Compose only: listen on all container IPv4 interfaces, port 8080.
     #[cfg(feature = "container")]
     ContainerServe,
+}
+
+/// Formats supported by the local export command.
+#[derive(Clone, ValueEnum)]
+pub enum ExportFormat {
+    /// Spreadsheet-safe CSV; no raw mode.
+    Csv,
 }
 
 fn parse_lan_address(value: &str) -> Result<LanAddress, String> {
