@@ -6,7 +6,7 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [edit a shared release](#edit-a-shared-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -28,6 +28,15 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 3. Choose **Review changes**. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** to discard, or **Save shared changes** to confirm.
 
 If the release or purchase count changed, reopen it for a fresh review. If a save is not confirmed, check before trying again. Clear filters if the old name, brand or type no longer matches.
+
+## Retire or restore a release
+
+Retiring a release stops new purchases against it and prevents edits to the shared details. It does **not** hide your bottles, change their histories or prevent individual bottle edits. To hide a purchase instead, choose **Archive bottle**.
+
+1. On any linked bottle, choose **Retire shared release**. Check the name, brand and total purchases, including archived bottles and those outside your filters. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
+2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the details and choose **Confirm release restore**. Archived bottles stay archived.
+
+If the release or count changes, return to the collection for a fresh review. If confirmation is lost, check which action now appears before trying again: **Restore shared release** means the release is retired.
 
 ## Finding bottles
 

@@ -111,7 +111,8 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         ""
     } else {
         r#"<script type="module" src="/owner/photo.js"></script>
-<script type="module" src="/owner/archive.js"></script>"#
+<script type="module" src="/owner/archive.js"></script>
+<script type="module" src="/owner/retirement.js"></script>"#
     };
     let mut html = format!(
         r#"<!doctype html>
@@ -149,19 +150,20 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
-            if !item.release_archived {
-                let release: String = item
-                    .bottle
-                    .release_id
-                    .0
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
+            let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
+            let (action, label) = if item.release_archived {
+                ("restore", "Restore shared release")
+            } else {
                 html.push_str(&format!(
                     r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} release-{index} details-{index}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
                     revision = item.release_revision
                 ));
-            }
+                ("retire", "Retire shared release")
+            };
+            html.push_str(&format!(
+                r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} release-{index} details-{index}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
+                item.release_revision
+            ));
             let bottle = u128::from_be_bytes(item.bottle.id.0);
             if !item.bottle.archived {
                 html.push_str(&format!(
@@ -194,6 +196,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         html.push_str("</ul>");
         html.push_str(include_str!("photo.html"));
         html.push_str(include_str!("archive.html"));
+        html.push_str(include_str!("retirement.html"));
         if can_edit {
             html.push_str(include_str!("contents.html"));
             html.push_str(&super::acquisition::form());

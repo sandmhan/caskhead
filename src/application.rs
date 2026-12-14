@@ -121,27 +121,27 @@ pub async fn create_release(
 }
 
 // One snapshot for both the form values and the number of affected purchases.
-pub(crate) async fn editable_release(
+pub(crate) async fn shared_release(
     pool: &SqlitePool,
     id: ReleaseId,
     revision: i64,
-) -> Result<(ReleaseDetails, i64), InventoryError> {
+) -> Result<(Release, i64), InventoryError> {
     let mut tx = pool.begin().await?;
     let current = load(&mut tx, id).await?;
-    if current.archived || current.revision != revision {
+    if current.revision != revision {
         return Err(InventoryError::Conflict);
     }
     let purchases = catalog::purchases(&mut tx, id).await?;
     tx.commit().await?;
-    Ok((current.details, purchases))
+    Ok((current, purchases))
 }
 
-pub(crate) async fn edit_shared_release(
+pub(crate) async fn change_shared_release(
     pool: &SqlitePool,
     id: ReleaseId,
     revision: i64,
     purchases: i64,
-    mut details: ReleaseDetails,
+    change: ReleaseChange<'_>,
 ) -> Result<(), InventoryError> {
     // New purchases do not advance the release revision. Reserve the writer
     // before checking impact so another purchase cannot slip in before save.
@@ -151,8 +151,18 @@ pub(crate) async fn edit_shared_release(
         return Err(InventoryError::Conflict);
     }
     // The collection editor cannot reassign a distillery.
-    details.distillery_id = current.details.distillery_id;
-    apply_release(&mut tx, current, ReleaseChange::Edit(&details)).await?;
+    let retained;
+    let change = match change {
+        ReleaseChange::Edit(details) => {
+            retained = ReleaseDetails {
+                distillery_id: current.details.distillery_id,
+                ..details.clone()
+            };
+            ReleaseChange::Edit(&retained)
+        }
+        other => other,
+    };
+    apply_release(&mut tx, current, change).await?;
     tx.commit().await?;
     Ok(())
 }

@@ -1,8 +1,8 @@
 //! Review one shared catalog entry, including purchases outside the current filters.
 use super::{Reply, Shared, entry, recheck, selector, target_revision};
 use crate::{
-    application::{edit_shared_release, editable_release},
-    domain::{ReleaseDetails, ReleaseId},
+    application::{ReleaseChange, change_shared_release, shared_release},
+    domain::{Release, ReleaseDetails, ReleaseId},
 };
 use axum::{
     Extension,
@@ -24,15 +24,27 @@ pub(super) async fn script() -> impl IntoResponse {
     )
 }
 
+async fn snapshot(
+    state: &Shared,
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+) -> Result<(Release, i64), StatusCode> {
+    let id = ReleaseId(selector(state, headers, "x-caskhead-release")?);
+    let result = shared_release(pool, id, target_revision(headers)?).await;
+    recheck(state, headers)?;
+    result.map_err(entry::save_error)
+}
+
 pub(super) async fn current(
     State(state): State<Shared>,
     Extension(pool): Extension<SqlitePool>,
     headers: HeaderMap,
 ) -> Reply {
-    let id = ReleaseId(selector(&state, &headers, "x-caskhead-release")?);
-    let result = editable_release(&pool, id, target_revision(&headers)?).await;
-    recheck(&state, &headers)?;
-    let (details, purchases) = result.map_err(entry::save_error)?;
+    let (release, purchases) = snapshot(&state, &pool, &headers).await?;
+    if release.archived {
+        return Err(StatusCode::CONFLICT);
+    }
+    let details = release.details;
     let number = |value: Option<u16>| value.map(|n| n.to_string()).unwrap_or_default();
     let json = serde_json::json!({
         "purchases": purchases.to_string(),
@@ -110,12 +122,73 @@ pub(super) async fn save(
         cask: optional(edit.cask),
         notes: optional(edit.notes),
     };
-    edit_shared_release(
+    change_shared_release(
         &pool,
         ReleaseId(entry::identifier(&edit.release)?),
         entry::version(&edit.revision)?,
         entry::version(&edit.purchases)?,
-        details,
+        ReleaseChange::Edit(&details),
+    )
+    .await
+    .map_err(entry::save_error)?;
+    Ok(Redirect::to("/owner/collection").into_response())
+}
+
+pub(super) const RETIREMENT: &str = "/owner/retirement";
+
+pub(super) async fn retirement_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("retirement.js"),
+    )
+}
+
+pub(super) async fn impact(
+    State(state): State<Shared>,
+    Extension(pool): Extension<SqlitePool>,
+    headers: HeaderMap,
+) -> Reply {
+    let (release, purchases) = snapshot(&state, &pool, &headers).await?;
+    let json = serde_json::json!({"retired":release.archived,"purchases":purchases.to_string()});
+    Ok((
+        [(header::CONTENT_TYPE, "application/json")],
+        json.to_string(),
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Retirement {
+    csrf: String,
+    confirm: bool,
+    release: String,
+    revision: String,
+    purchases: String,
+    action: String,
+}
+
+pub(super) async fn retirement(
+    State(state): State<Shared>,
+    Extension(pool): Extension<SqlitePool>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Reply {
+    let request = entry::owner_json(&state, &headers, &body, |r: &Retirement| &r.csrf)?;
+    if !request.confirm {
+        return Err(INVALID);
+    }
+    let change = match request.action.as_str() {
+        "retire" => ReleaseChange::Archive,
+        "restore" => ReleaseChange::Restore,
+        _ => return Err(INVALID),
+    };
+    change_shared_release(
+        &pool,
+        ReleaseId(entry::identifier(&request.release)?),
+        entry::version(&request.revision)?,
+        entry::version(&request.purchases)?,
+        change,
     )
     .await
     .map_err(entry::save_error)?;
