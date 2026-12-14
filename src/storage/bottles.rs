@@ -1,16 +1,42 @@
 use crate::domain::{
     Acquisition, Bottle, BottleContents, BottleId, BottleStatus, Price, ReleaseId,
 };
-use sqlx::{Row, SqliteConnection};
+use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
 
 pub(crate) async fn get(db: &mut SqliteConnection, id: BottleId) -> sqlx::Result<Option<Bottle>> {
-    let Some(row) = sqlx::query("SELECT * FROM bottle WHERE id=?")
+    sqlx::query("SELECT * FROM bottle WHERE id=?")
         .bind(id.0)
         .fetch_optional(db)
         .await?
-    else {
-        return Ok(None);
-    };
+        .map(|row| decode(id, row))
+        .transpose()
+}
+
+pub(crate) async fn revision(
+    db: &mut SqliteConnection,
+    id: BottleId,
+    revision: i64,
+) -> sqlx::Result<Option<Bottle>> {
+    // A concurrent edit moves the revision into history. Read both sources
+    // in the same SQLite snapshot so the lookup cannot miss that move.
+    sqlx::query(
+        "SELECT release_id, revision, capacity_ml, remaining_ml, status, purchase_date,
+                cost_minor, currency, location, archive_at
+         FROM bottle WHERE id = ?1 AND revision = ?2
+         UNION ALL
+         SELECT release_id, revision, capacity_ml, remaining_ml, status, purchase_date,
+                cost_minor, currency, location, archive_at
+         FROM bottle_history WHERE bottle_id = ?1 AND revision = ?2",
+    )
+    .bind(id.0)
+    .bind(revision)
+    .fetch_optional(db)
+    .await?
+    .map(|row| decode(id, row))
+    .transpose()
+}
+
+fn decode(id: BottleId, row: SqliteRow) -> sqlx::Result<Bottle> {
     let status = match row.try_get::<&str, _>("status")? {
         "sealed" => BottleStatus::Sealed,
         "opened" => BottleStatus::Opened,
@@ -30,7 +56,7 @@ pub(crate) async fn get(db: &mut SqliteConnection, id: BottleId) -> sqlx::Result
         }),
         None => None,
     };
-    Ok(Some(Bottle {
+    Ok(Bottle {
         id,
         release_id: ReleaseId(row.try_get("release_id")?),
         contents,
@@ -41,7 +67,7 @@ pub(crate) async fn get(db: &mut SqliteConnection, id: BottleId) -> sqlx::Result
         },
         revision: row.try_get("revision")?,
         archived: row.try_get::<Option<&str>, _>("archive_at")?.is_some(),
-    }))
+    })
 }
 
 // Creation and editing share all the mutable fields. Never change the release

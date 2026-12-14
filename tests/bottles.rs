@@ -1,8 +1,8 @@
 //! Bottle use cases with real transactions, history triggers and a cold reopen.
 use caskhead::{
     application::{
-        BottleChange, InventoryError, ReleaseChange, bottle, change_bottle, change_release,
-        create_bottle, create_release, duplicate_bottle,
+        BottleChange, InventoryError, ReleaseChange, bottle, bottle_revision, change_bottle,
+        change_release, create_bottle, create_release, duplicate_bottle,
     },
     domain::{
         Acquisition, BottleContents, BottleId, BottleStatus, ContentsError, Price, ReleaseDetails,
@@ -109,6 +109,51 @@ async fn duplicate_is_a_new_sealed_bottle_not_a_copy_of_history() {
             (FIRST.0, 5, 0, 3400)
         ]
     );
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn revision_lookup_isolates_purchases_across_restart() {
+    let (dir, pool) = setup().await;
+    let first = bottle(&pool, FIRST).await.unwrap();
+    let second = duplicate_bottle(&pool, FIRST, 1, SECOND, purchase(7200))
+        .await
+        .unwrap();
+    let moved = change_bottle(
+        &pool,
+        FIRST,
+        1,
+        BottleChange::Acquisition(Acquisition::default()),
+    )
+    .await
+    .unwrap();
+    let archived = change_bottle(&pool, SECOND, 1, BottleChange::Archive)
+        .await
+        .unwrap();
+    let restored = change_bottle(&pool, SECOND, 2, BottleChange::Restore)
+        .await
+        .unwrap();
+    pool.close().await;
+
+    let pool = storage::open(dir.path()).await.unwrap();
+    for snapshot in [first, second, moved, archived, restored] {
+        assert_eq!(
+            bottle_revision(&pool, snapshot.id, snapshot.revision)
+                .await
+                .unwrap(),
+            snapshot
+        );
+    }
+    for rev in [0, 3] {
+        assert!(matches!(
+            bottle_revision(&pool, FIRST, rev).await,
+            Err(InventoryError::Missing)
+        ));
+    }
+    assert!(matches!(
+        change_bottle(&pool, SECOND, 1, BottleChange::Open).await,
+        Err(InventoryError::Conflict)
+    ));
     pool.close().await;
 }
 

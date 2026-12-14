@@ -1,5 +1,7 @@
 mod bottles;
-pub use bottles::{BottleChange, bottle, change_bottle, create_bottle, duplicate_bottle};
+pub use bottles::{
+    BottleChange, bottle, bottle_revision, change_bottle, create_bottle, duplicate_bottle,
+};
 
 use crate::{
     domain::{ContentsError, Release, ReleaseDetails, ReleaseId},

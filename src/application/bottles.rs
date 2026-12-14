@@ -31,6 +31,19 @@ pub async fn bottle(pool: &SqlitePool, id: BottleId) -> Result<Bottle, Inventory
     load(&mut *pool.acquire().await?, id).await
 }
 
+/// Read one exact bottle revision, including the current one. Missing versions
+/// never fall back to the latest state. Historical prices and locations are
+/// private; keep this lookup owner-only in adapters. This does not restore data.
+pub async fn bottle_revision(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+) -> Result<Bottle, InventoryError> {
+    bottles::revision(&mut *pool.acquire().await?, id, revision)
+        .await?
+        .ok_or(InventoryError::Missing)
+}
+
 async fn insert(
     db: &mut SqliteConnection,
     id: BottleId,
