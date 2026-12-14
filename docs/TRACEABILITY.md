@@ -42,6 +42,8 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https
 
 ## Native photo upload
 
+Upload endpoint: [PR #45](https://github.com/sandmhan/caskhead/pull/45), `a37597f6bc014d6bda8310e9afde74f4187d5a91` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49269366577)).
+
 F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_upload` over Linux loopback with a temporary collection:
 
 - `photo_upload_checks_access_replay_and_restart`: checks cookie, Origin, CSRF, duplicate headers, encoding, target and revision, spoofed and truncated PNGs. One valid upload advances the bottle once. Replaying returns 409. After closing and reopening SQLite, the earlier revision has no photo and the current PNG lacks the synthetic comment.
