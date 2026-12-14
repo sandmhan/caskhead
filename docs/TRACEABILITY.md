@@ -23,7 +23,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F11 | 04 | Pending | Planned |
 | F12 | 04 | Pending | Planned |
 | F13 | 04 | Pending | Planned |
-| F14 | 01, 05 | Pending | Planned |
+| F14 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8) [library CSV](architecture/decisions/0009-filtered-csv.md): [collection tests](../tests/collection.rs) `csv_exports_all_matching_current_bottles_in_collection_order`, `csv_raw_preserves_text_and_default_neutralizes_formulas`, `csv_keeps_one_snapshot_during_concurrent_archive`. UI, CLI, import preview, duplicate handling and round-trip pending. | In progress |
 | F15 | 05 | Pending | Planned |
 | F16 | 01, 05 | Pending | Planned |
 | F17 | 05 | Pending | Planned |

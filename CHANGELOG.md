@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Export all matching bottles from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Tag individual bottles, filter by tag and keep typed custom fields with each bottle’s history in the library.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
