@@ -26,13 +26,12 @@ pub(super) async fn page(
     headers: HeaderMap,
     uri: Uri,
 ) -> Reply {
-    let mut query = {
+    let (mut query, filter_version) = {
         let mut access = state
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        authenticate(&mut access, &headers, Instant::now())?
-            .filters
-            .clone()
+        let owner = authenticate(&mut access, &headers, Instant::now())?;
+        (owner.filters.clone(), owner.filter_version)
     };
     let page = match uri.path().strip_prefix("/owner/collection/") {
         None => 1,
@@ -54,7 +53,14 @@ pub(super) async fn page(
         owner.csrf.clone()
     };
     match result {
-        Ok(items) => Ok(Html(render(&query, &csrf, items, &entry::draft::<16>()?)).into_response()),
+        Ok(items) => Ok(Html(render(
+            &query,
+            filter_version,
+            &csrf,
+            items,
+            &entry::draft::<16>()?,
+        ))
+        .into_response()),
         Err(_) => Ok(problem(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Collection unavailable",
@@ -89,19 +95,27 @@ pub(super) fn text(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &str) -> String {
+fn render(
+    query: &CollectionQuery,
+    filter_version: u64,
+    csrf: &str,
+    results: CollectionPage,
+    draft: &str,
+) -> String {
     let page = query.page;
     let controls = filters::controls(query, csrf);
     let can_add = results.items.iter().any(|item| !item.release_archived);
     let entry_script = if can_add {
-        r#"<script type="module" src="/owner/new.js"></script>"#
+        r#"<script type="module" src="/owner/new.js"></script>
+<script type="module" src="/owner/release.js"></script>"#
     } else {
         ""
     };
     let can_edit = results.items.iter().any(|item| !item.bottle.archived);
     let edit_scripts = if can_edit {
         r#"<script type="module" src="/owner/contents.js"></script>
-<script type="module" src="/owner/acquisition.js"></script>"#
+<script type="module" src="/owner/acquisition.js"></script>
+<script type="module" src="/owner/metadata.js"></script>"#
     } else {
         ""
     };
@@ -109,7 +123,8 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         ""
     } else {
         r#"<script type="module" src="/owner/photo.js"></script>
-<script type="module" src="/owner/archive.js"></script>"#
+<script type="module" src="/owner/archive.js"></script>
+<script type="module" src="/owner/retirement.js"></script>"#
     };
     let mut html = format!(
         r#"<!doctype html>
@@ -120,7 +135,13 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
-<main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
+<main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}
+<fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
+<p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
+<label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
+<button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
+<p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
+<p>Page {page}</p>"#
     );
     if results.items.is_empty() {
         html.push_str("<p role=\"status\">No bottles on this page.</p>");
@@ -147,19 +168,20 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
-            if !item.release_archived {
-                let release: String = item
-                    .bottle
-                    .release_id
-                    .0
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
+            let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
+            let (action, label) = if item.release_archived {
+                ("restore", "Restore shared release")
+            } else {
                 html.push_str(&format!(
-                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{}">Add another of this release</button>"#,
-                    item.release_revision
+                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} release-{index} details-{index}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
+                    revision = item.release_revision
                 ));
-            }
+                ("retire", "Retire shared release")
+            };
+            html.push_str(&format!(
+                r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} release-{index} details-{index}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
+                item.release_revision
+            ));
             let bottle = u128::from_be_bytes(item.bottle.id.0);
             if !item.bottle.archived {
                 html.push_str(&format!(
@@ -168,6 +190,10 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 ));
                 html.push_str(&format!(
                     r#"<button type="button" id="purchase-{index}" aria-labelledby="purchase-{index} release-{index} details-{index}" data-purchase="{bottle:032x}" data-revision="{}">Edit purchase</button>"#,
+                    item.bottle.revision
+                ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} release-{index} details-{index}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
                     item.bottle.revision
                 ));
             }
@@ -188,11 +214,14 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         html.push_str("</ul>");
         html.push_str(include_str!("photo.html"));
         html.push_str(include_str!("archive.html"));
+        html.push_str(include_str!("retirement.html"));
         if can_edit {
             html.push_str(include_str!("contents.html"));
             html.push_str(&super::acquisition::form());
+            html.push_str(include_str!("metadata.html"));
         }
         if can_add {
+            html.push_str(include_str!("release.html"));
             html.push_str(
                 &include_str!("another.html")
                     .replace("{csrf}", csrf)

@@ -4,8 +4,11 @@ mod archive;
 mod collection;
 mod contents;
 mod entry;
+mod export;
 mod filters;
+mod metadata;
 mod photo;
+mod release;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
@@ -53,6 +56,7 @@ struct Session {
     start: Instant,
     last: Instant,
     filters: crate::domain::CollectionQuery,
+    filter_version: u64,
 }
 
 impl Access {
@@ -108,6 +112,7 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
     } else {
         format!("127.0.0.1:{port}")
     };
+    let downloads = export::Slot::default();
     let owner = Router::new()
         .route("/owner/login", get(login_page).post(login))
         .route("/owner", get(account))
@@ -116,7 +121,12 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/collection.css", get(collection::style))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
+        .route("/owner/backup.js", get(export::backup_script))
         .route("/owner/history.js", get(history_script))
+        .route(
+            "/owner/backup.zip",
+            post(export::backup).layer(axum::Extension(downloads.clone())),
+        )
         .layer(DefaultBodyLimit::max(128))
         .route("/owner/new.js", get(entry::script))
         .route("/owner/acquisition.js", get(acquisition::script))
@@ -125,6 +135,29 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
             get(acquisition::current)
                 .post(acquisition::save)
                 .layer(DefaultBodyLimit::max(4096)),
+        )
+        .route("/owner/retirement.js", get(release::retirement_script))
+        .route(
+            release::RETIREMENT,
+            get(release::impact)
+                .post(release::retirement)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/owner/release.js", get(release::script))
+        .route(
+            release::PATH,
+            get(release::current)
+                .post(release::save)
+                // 19 KiB of text even if every byte needs a six-byte JSON escape.
+                .layer(DefaultBodyLimit::max(120 * 1024)),
+        )
+        .route("/owner/metadata.js", get(metadata::script))
+        .route(
+            metadata::PATH,
+            get(metadata::current)
+                .post(metadata::save)
+                // Up to 36 KiB of names and text, each byte escaped as \u00XX, plus framing.
+                .layer(DefaultBodyLimit::max(224 * 1024)),
         )
         .route("/owner/archive.js", get(archive::script))
         .route(
@@ -149,6 +182,10 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
                 .post(photo::upload)
                 .layer(axum::Extension(photo::Transfers::default())),
         )
+        .route(
+            "/owner/export.csv",
+            get(export::download).layer(axum::Extension(downloads)),
+        )
         .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
         .route(
@@ -166,8 +203,16 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
     all.next().is_none().then_some(first)
 }
 
-// Private bottle reads and raw PNG requests keep their selectors out of URLs.
+// Private reads and raw PNG requests keep their selectors out of URLs.
 fn target(state: &Shared, headers: &HeaderMap) -> Result<crate::domain::BottleId, StatusCode> {
+    selector(state, headers, "x-caskhead-bottle").map(crate::domain::BottleId)
+}
+
+fn selector(
+    state: &Shared,
+    headers: &HeaderMap,
+    key: &'static str,
+) -> Result<[u8; 16], StatusCode> {
     let field = |name| unique(headers, HeaderName::from_static(name));
     {
         let mut access = state
@@ -179,8 +224,7 @@ fn target(state: &Shared, headers: &HeaderMap) -> Result<crate::domain::BottleId
             return Err(StatusCode::FORBIDDEN);
         }
     }
-    entry::identifier(field("x-caskhead-bottle").ok_or(StatusCode::BAD_REQUEST)?)
-        .map(crate::domain::BottleId)
+    entry::identifier(field(key).ok_or(StatusCode::BAD_REQUEST)?)
 }
 
 fn target_revision(headers: &HeaderMap) -> Result<i64, StatusCode> {
@@ -203,9 +247,14 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let content_type = match req.uri().path() {
-        filters::PATH | entry::PATH | contents::PATH | archive::PATH | acquisition::PATH => {
-            "application/json"
-        }
+        filters::PATH
+        | entry::PATH
+        | contents::PATH
+        | archive::PATH
+        | acquisition::PATH
+        | release::PATH
+        | release::RETIREMENT
+        | metadata::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };
@@ -276,6 +325,7 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
         start: now,
         last: now,
         filters: Default::default(),
+        filter_version: 0,
     });
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
 }
@@ -345,6 +395,61 @@ async fn form_script() -> impl IntoResponse {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn backup_download_keeps_admission_on_disconnect_and_rechecks_logout() {
+        use axum::Extension;
+        use std::task::Poll;
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let slot = export::Slot::default();
+        for disconnect in [true, false] {
+            let now = Instant::now();
+            let csrf = secret().unwrap();
+            let session = secret().unwrap();
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::COOKIE,
+                format!("{COOKIE}={session}").parse().unwrap(),
+            );
+            let state = Arc::new(Mutex::new(Access::Active(Session {
+                session,
+                csrf: csrf.clone(),
+                start: now,
+                last: now,
+                filters: Default::default(),
+                filter_version: 0,
+            })));
+            let mut pending = Box::pin(export::backup(
+                State(state.clone()),
+                Extension(pool.clone()),
+                Extension(slot.clone()),
+                headers,
+                format!("csrf={csrf}&confirm=full").into(),
+            ));
+            // Poll once on this single-thread runtime. The spawned ZIP task
+            // has the slot but cannot have run yet.
+            std::future::poll_fn(|cx| {
+                assert!(pending.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+            if disconnect {
+                drop(pending);
+                assert!(slot.try_lock().is_err());
+                drop(
+                    tokio::time::timeout(Duration::from_secs(5), slot.lock())
+                        .await
+                        .unwrap(),
+                );
+            } else {
+                *state.lock().unwrap() = Access::Closed;
+                assert!(matches!(pending.await, Err(StatusCode::UNAUTHORIZED)));
+                assert!(slot.try_lock().is_ok());
+            }
+        }
+        pool.close().await;
+    }
+
     #[test]
     fn sign_in_deadlines_are_exclusive() {
         let start = Instant::now();
@@ -364,6 +469,7 @@ mod tests {
                 start,
                 last: start + Duration::from_secs(last_activity),
                 filters: Default::default(),
+                filter_version: 0,
             });
             active.expire(start + Duration::from_secs(limit - 1));
             assert!(matches!(active, Access::Active(_)));

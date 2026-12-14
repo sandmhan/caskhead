@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/owner/collection.css">
   <script src="/owner/history.js"></script>
   <script defer src="/owner/form.js"></script>
+  <script defer src="/owner/backup.js"></script>
 </head>
 <body><main class="session">
   <h1>Signed in to Caskhead</h1>
@@ -17,5 +18,13 @@
     <button type="submit">Sign out</button>
   </form>
   <p role="alert"></p>
+  <h2>Full backup</h2>
+  <p id="backup-warning">The ZIP is <strong>not encrypted</strong>. It contains the whole collection, including archived bottles, prices, notes and photo history. Filters do not apply. Save it outside the data folder in a private location. Browser limit: 64 MiB.</p>
+  <fieldset id="backup">
+    <legend>Private ZIP</legend>
+    <label class="archive"><input id="backup-confirm" type="checkbox" autocomplete="off" aria-describedby="backup-warning"> I will keep this backup private</label>
+    <button id="backup-download" type="button" disabled>Download full backup</button>
+  </fieldset>
+  <p id="backup-result" role="status" tabindex="-1"></p>
 </main></body>
 </html>
