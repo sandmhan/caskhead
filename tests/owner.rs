@@ -648,10 +648,744 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
         .unwrap();
     let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(!retired.contains("data-release="));
+    assert!(!retired.contains("data-shared=") && !retired.contains("/owner/release.js"));
     entry["revision"] = "3".into();
     server
         .request(POST, &headers, JSON, &entry.to_string(), 409)
         .await;
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
+    const POST: &str = "POST /owner/archive";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision) VALUES
+         (zeroblob(16),zeroblob(16),700,300,'opened','First',9007199254740993),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'sealed','Second',1);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    assert_eq!(page.matches("Archive bottle</button>").count(), 2);
+    assert!(page.contains(r#"data-archive="00000000000000000000000000000000" data-revision="9007199254740993" data-action="archive""#));
+    assert!(page.contains(r#"aria-labelledby="archive-0 release-0 details-0""#));
+    assert!(page.contains("/owner/archive.js") && page.contains("Include archived bottles"));
+    let script = server.send("GET /owner/archive.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    let mut edit = serde_json::json!({"csrf":csrf,"confirm":true,"bottle":"0".repeat(32),"revision":"9007199254740993","action":"archive"});
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "9007199254740992".into(), 409),
+        ("revision", "01".into(), 422),
+        ("bottle", "a".repeat(32).into(), 404),
+        ("action", "restore".into(), 422),
+        ("action", "delete".into(), 400),
+        ("action", serde_json::json!({"archive":null}), 400),
+        ("release", "0".repeat(32).into(), 400),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let saved = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, JSON, &body, 409).await;
+    let active = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!active.contains("Location: First") && active.contains("Location: Second"));
+    let filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"First","tag":"","status":"","sort":"name","archived":true});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let archived = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(archived.contains("Archived · Opened · 300 of 700 mL"));
+    assert!(archived.contains("Restore bottle</button>") && archived.contains("/owner/archive.js"));
+    assert!(archived.contains(r#"data-revision="9007199254740994" data-action="restore""#));
+    edit["revision"] = "9007199254740994".into();
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    edit["action"] = "restore".into();
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    let restored = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(restored.contains("Edit contents</button>") && !restored.contains("Archived ·"));
+    let rows: Vec<(i64, i64, bool)> = sqlx::query_as(
+        "SELECT revision,remaining_ml,archive_at IS NOT NULL FROM bottle ORDER BY location",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, [(9007199254740995, 300, false), (1, 500, false)]);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn metadata_controls_only_target_active_bottles() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740993,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',1,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains("Edit tags and fields</button>"));
+    assert!(page.contains(r#"aria-labelledby="metadata-0 release-0 details-0""#));
+    assert!(page.contains(
+        r#"data-metadata="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/metadata.js") && page.contains("Review changes"));
+    let script = server.send("GET /owner/metadata.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    let filters = serde_json::json!({"csrf":csrf_value(&page),"search":"","kind":"","location":"","tag":"","status":"sealed","sort":"name","archived":true});
+    server
+        .filters(
+            &format!("{}{cookie}", server.origin()),
+            &filters.to_string(),
+            303,
+        )
+        .await;
+    let archived = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(archived.contains("Restore bottle"));
+    assert!(!archived.contains("/owner/metadata.js") && !archived.contains("data-metadata="));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn metadata_allows_a_full_set_even_with_json_escaping() {
+    use serde_json::json;
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',1);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    // Each control character takes six bytes on the wire, one in the domain.
+    let tags: Vec<_> = (0..32)
+        .map(|i| format!("{i:02}{}", "\x01".repeat(62)))
+        .collect();
+    let fields: Vec<_> = tags
+        .iter()
+        .map(|name| (name, "text", "\x01".repeat(1024)))
+        .collect();
+    let body =
+        json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":"1","tags":tags,"fields":fields})
+            .to_string();
+    assert!(body.len() > 214 * 1024);
+    server
+        .request(
+            "POST /owner/metadata",
+            &format!("{}{cookie}", server.origin()),
+            "application/json",
+            body,
+            303,
+        )
+        .await;
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: 2\r\n"
+    );
+    let reply = server.send("GET /owner/metadata", &read, "", 200).await;
+    let data: serde_json::Value =
+        serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(data, json!({"tags":tags,"fields":fields}));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn metadata_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/metadata", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+#[tokio::test]
+async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/metadata";
+    const POST: &str = "POST /owner/metadata";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740993,NULL),
+         (x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),700,700,'sealed',1,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',1,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "wrong"), 403),
+        (format!("{read}X-Caskhead-Revision: 1\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"b".repeat(32)), 404),
+        (read.replace(&id, &"f".repeat(32)).replace(rev, "1"), 409),
+    ] {
+        server.send(GET, &headers, "", code).await;
+    }
+    let details = |reply: String| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let empty = json!({"tags":[],"fields":[]});
+    assert_eq!(details(server.send(GET, &read, "", 200).await), empty);
+    let headers = format!("{}{cookie}", server.origin());
+    let fields = json!([
+        ["Batch", "text", "001"],
+        ["Note", "text", "<Private>\r\n&"],
+        ["Offset", "integer", "-9223372036854775808"],
+        ["Signed", "flag", "false"]
+    ]);
+    let mut edit = json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":rev,
+        "tags":[" Gift ","GIFT","Oak"],"fields":fields});
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(224 * 1024 + 1), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", json!("incorrect"), 403),
+        ("confirm", json!(false), 422),
+        ("revision", json!("1"), 409),
+        ("extra", json!(true), 400),
+        ("tags", json!([" "]), 422),
+        ("tags", json!(vec!["tag"; 33]), 422),
+        ("fields", json!([["n", "integer", 1]]), 400),
+        ("fields", json!([["n", "integer", "001"]]), 422),
+        (
+            "fields",
+            json!([["n", "integer", "9223372036854775808"]]),
+            422,
+        ),
+        ("fields", json!([["n", "flag", "0"]]), 422),
+        ("fields", json!([["n", "other", "1"]]), 422),
+        (
+            "fields",
+            json!([["n", "text", "x"], [" n ", "flag", "true"]]),
+            422,
+        ),
+        ("fields", json!([["n", "text", "é".repeat(513)]]), 422),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    for key in ["tags", "fields"] {
+        let mut bad = edit.clone();
+        bad.as_object_mut().unwrap().remove(key);
+        server
+            .request(POST, &headers, JSON, bad.to_string(), 400)
+            .await;
+    }
+    let mut archived = edit.clone();
+    archived["bottle"] = "f".repeat(32).into();
+    archived["revision"] = "1".into();
+    server
+        .request(POST, &headers, JSON, archived.to_string(), 409)
+        .await;
+    server.request(POST, &headers, JSON, &body, 303).await;
+    server.request(POST, &headers, JSON, &body, 409).await;
+    assert!(!server.send(GET, &read, "", 409).await.contains("Private"));
+    let next = "9007199254740994";
+    assert_eq!(
+        details(server.send(GET, &read.replace(rev, next), "", 200).await),
+        json!({"tags":["gift","oak"],"fields":fields})
+    );
+    let other = read.replace(&id, &"a".repeat(32)).replace(rev, "1");
+    assert_eq!(details(server.send(GET, &other, "", 200).await), empty);
+    assert!(
+        !server
+            .send("GET /owner/collection", &cookie, "", 200)
+            .await
+            .contains("Private")
+    );
+    edit["revision"] = next.into();
+    edit["tags"] = json!([]);
+    edit["fields"] = json!([]);
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    assert_eq!(
+        details(
+            server
+                .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+                .await
+        ),
+        empty
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn retirement_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read(
+        "GET /owner/retirement",
+        "X-Caskhead-Release: 00000000000000000000000000000000\r\nX-Caskhead-Revision: 1\r\n",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn retirement_needs_current_impact_and_never_archives_bottles() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/retirement";
+    const POST: &str = "POST /owner/retirement";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,notes,revision) VALUES(zeroblob(16),'Shared','Private',9007199254740993);
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',CURRENT_TIMESTAMP);"
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Release: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "bad"), 403),
+        (format!("{read}X-Caskhead-Revision: 1\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"a".repeat(32)), 404),
+    ] {
+        assert!(
+            !server
+                .send(GET, &headers, "", code)
+                .await
+                .contains("purchases")
+        );
+    }
+    let impact = |reply: &str| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    assert_eq!(
+        impact(&server.send(GET, &read, "", 200).await),
+        json!({"purchases":"2","retired":false})
+    );
+    let headers = format!("{}{cookie}", server.origin());
+    let mut change = json!({"csrf":csrf,"confirm":true,"release":id,"revision":rev,"purchases":"2","action":"retire"});
+    let body = change.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for (field, value, code) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "1".into(), 409),
+        ("action", "restore".into(), 422),
+        ("action", "delete".into(), 422),
+        ("action", json!({"retire":null}), 400),
+        ("purchases", "1".into(), 409),
+        ("purchases", "02".into(), 422),
+        ("notes", "ignored".into(), 400),
+    ] {
+        let mut bad = change.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), code)
+            .await;
+    }
+    sqlx::query("INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status) VALUES(x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),500,500,'sealed')").execute(&pool).await.unwrap();
+    server.request(POST, &headers, JSON, &body, 409).await;
+    change["purchases"] = "3".into();
+    server
+        .request(POST, &headers, JSON, change.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, change.to_string(), 409)
+        .await;
+    server.send(GET, &read, "", 409).await;
+    let next = "9007199254740994";
+    assert_eq!(
+        impact(&server.send(GET, &read.replace(rev, next), "", 200).await),
+        json!({"purchases":"3","retired":true})
+    );
+    let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(retired.matches("<h2>Shared</h2>").count(), 2);
+    assert!(page.contains(r#"aria-labelledby="retirement-0 release-0 details-0""#));
+    assert!(page.contains(&format!(r#"data-retirement="{id}" data-revision="{rev}" data-action="retire">Retire shared release</button>"#)));
+    assert_eq!(
+        retired.matches("Restore shared release</button>").count(),
+        2
+    );
+    assert!(retired.contains(&format!(
+        r#"data-retirement="{id}" data-revision="{next}" data-action="restore""#
+    )));
+    for view in [&page, &retired] {
+        assert!(view.contains("/owner/retirement.js"));
+        assert!(
+            view.contains(r#"id="confirm-retirement" aria-describedby="effect impact" disabled"#)
+        );
+    }
+    let script = server.send("GET /owner/retirement.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    assert!(!retired.contains("data-release=") && !retired.contains("data-shared="));
+    change["revision"] = next.into();
+    server
+        .request(POST, &headers, JSON, change.to_string(), 409)
+        .await;
+    change["action"] = "restore".into();
+    server
+        .request(POST, &headers, JSON, change.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, change.to_string(), 409)
+        .await;
+    let restored = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(restored.matches("data-release=").count(), 2);
+    let state:(i64,i64,i64)=sqlx::query_as("SELECT revision,(SELECT count(*) FROM bottle WHERE revision=1),(SELECT count(*) FROM bottle_history) FROM release WHERE archive_at IS NULL AND notes='Private'").fetch_one(&pool).await.unwrap();
+    assert_eq!(state, (9007199254740995, 3, 0));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn shared_release_requires_reviewed_revision_and_purchase_count() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/release";
+    const POST: &str = "POST /owner/release";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO distillery(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO release(id,name,distillery_id,brand,type,age_years,abv_bp,batch,release_year,mash_bill,cask,notes,revision)
+         VALUES(zeroblob(16),'Shared',zeroblob(16),'Brand','Rye',0,4567,'001',2001,'Grain','Oak','Private',9007199254740993);
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("Private") && !page.contains("Grain"));
+    assert!(page.contains("Edit shared release</button>"));
+    assert!(page.contains(r#"aria-labelledby="shared-0 release-0 details-0""#));
+    assert!(page.contains(
+        r#"data-shared="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/release.js") && page.contains("Save shared changes"));
+    // The impact warning must remain visible at confirmation after long notes.
+    assert!(page.contains(r#"id="save" aria-describedby="confirm-impact""#));
+    let script = server.send("GET /owner/release.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Release: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "bad"), 403),
+        (format!("{read}X-Caskhead-Release: {id}\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"a".repeat(32)), 404),
+    ] {
+        assert!(
+            !server
+                .send(GET, &headers, "", code)
+                .await
+                .contains("Private")
+        );
+    }
+    let details = |reply: &str| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let mut draft = details(&server.send(GET, &read, "", 200).await);
+    assert_eq!(
+        draft,
+        json!({"purchases":"2","name":"Shared","brand":"Brand","kind":"Rye","age_years":"0","abv_bp":"4567","batch":"001","release_year":"2001","mash_bill":"Grain","cask":"Oak","notes":"Private"})
+    );
+    draft["name"] = "New <Rye>".into();
+    draft["brand"] = "".into();
+    draft["notes"] = "One\r\nTwo".into();
+    let mut edit = draft.clone();
+    edit["csrf"] = csrf.into();
+    edit["release"] = id.into();
+    edit["revision"] = rev.into();
+    edit["confirm"] = true.into();
+    let headers = format!("{}{cookie}", server.origin());
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(120 * 1024 + 1), 413)
+        .await;
+    for (field, value, code) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "1".into(), 409),
+        ("purchases", "1".into(), 409),
+        ("name", " ".into(), 422),
+        ("brand", "é".repeat(257).into(), 422),
+        ("age_years", "65536".into(), 422),
+        ("abv_bp", "10001".into(), 422),
+        ("release_year", "0".into(), 422),
+        ("release_year", "0001".into(), 422),
+        ("notes", "x".repeat(16385).into(), 422),
+        ("distillery_id", serde_json::Value::Null, 400),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), code)
+            .await;
+    }
+    let mut incomplete = edit.clone();
+    incomplete.as_object_mut().unwrap().remove("notes");
+    server
+        .request(POST, &headers, JSON, incomplete.to_string(), 400)
+        .await;
+    // Adding a purchase changes the impact without incrementing the release revision.
+    sqlx::query("INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status) VALUES(x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),500,500,'sealed')").execute(&pool).await.unwrap();
+    server.request(POST, &headers, JSON, &body, 409).await;
+    edit["purchases"] = "3".into();
+    draft["purchases"] = "3".into();
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    server.send(GET, &read, "", 409).await;
+    assert_eq!(
+        details(
+            &server
+                .send(GET, &read.replace(rev, "9007199254740994"), "", 200)
+                .await
+        ),
+        draft
+    );
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(page.matches("New &lt;Rye&gt;").count(), 2);
+    let state:(i64,i64,i64) = sqlx::query_as("SELECT distillery_id=zeroblob(16),(SELECT count(*) FROM bottle WHERE revision=1),(SELECT count(*) FROM bottle_history) FROM release").fetch_one(&pool).await.unwrap();
+    assert_eq!(state, (1, 3, 0));
+
+    // Valid text can expand sixfold in a JSON request or response.
+    edit["revision"] = "9007199254740994".into();
+    for field in [
+        "name",
+        "brand",
+        "kind",
+        "batch",
+        "mash_bill",
+        "cask",
+        "notes",
+    ] {
+        let limit = if field == "notes" { 16384 } else { 512 };
+        draft[field] = "\u{1}".repeat(limit).into();
+        edit[field] = draft[field].clone();
+    }
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    let reply = server
+        .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+        .await;
+    assert_eq!(details(&reply), draft);
+    sqlx::query("UPDATE release SET archive_at=CURRENT_TIMESTAMP, revision=revision+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    edit["revision"] = "9007199254740996".into();
+    server
+        .send(GET, &read.replace(rev, "9007199254740996"), "", 409)
+        .await;
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn acquisition_is_private_lossless_and_revision_checked() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/acquisition";
+    const POST: &str = "POST /owner/acquisition";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,purchase_date,cost_minor,currency,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened','First',9007199254740993,'2024-02-29',9223372036854775807,'USD',NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed','Other',1,NULL,NULL,NULL,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("9223372036854775807") && !page.contains("2024-02-29"));
+    assert!(page.contains("Edit purchase</button>"));
+    assert!(page.contains(r#"aria-labelledby="purchase-0 release-0 details-0""#));
+    assert!(page.contains(
+        r#"data-purchase="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/acquisition.js") && page.contains("<option>JPY</option>"));
+    let script = server.send("GET /owner/acquisition.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "wrong"), 403),
+        (format!("{read}X-Caskhead-Revision: 1\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"a".repeat(32)), 404),
+        (read.replace(&id, &"f".repeat(32)).replace(rev, "1"), 409),
+    ] {
+        let reply = server.send(GET, &headers, "", code).await;
+        assert!(!reply.contains("2024-02-29"));
+    }
+    let details = |reply: &str| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let loaded = server.send(GET, &read, "", 200).await;
+    assert_eq!(
+        details(&loaded),
+        json!({"purchase_date":"2024-02-29","cost_minor":"9223372036854775807","currency":"USD","location":"First"})
+    );
+    let headers = format!("{}{cookie}", server.origin());
+    let edit = json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":rev,
+        "purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf"});
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(4097), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", "incorrect".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "1".into(), 409),
+        ("purchase_date", "2023-02-29".into(), 422),
+        ("cost_minor", 0.into(), 400),
+        ("cost_minor", "".into(), 422),
+        ("cost_minor", "-1".into(), 422),
+        ("cost_minor", "01".into(), 422),
+        ("cost_minor", "9223372036854775808".into(), 422),
+        ("currency", "".into(), 422),
+        ("currency", "ZZZ".into(), 422),
+        ("location", "é".repeat(257).into(), 422),
+        ("notes", "bad".into(), 400),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let mut incomplete = edit.clone();
+    incomplete.as_object_mut().unwrap().remove("location");
+    server
+        .request(POST, &headers, JSON, incomplete.to_string(), 400)
+        .await;
+    let mut other = edit.clone();
+    other["bottle"] = "f".repeat(32).into();
+    other["revision"] = "1".into();
+    server
+        .request(POST, &headers, JSON, other.to_string(), 409)
+        .await;
+    server.request(POST, &headers, JSON, &body, 303).await;
+    server.request(POST, &headers, JSON, &body, 409).await;
+    server.send(GET, &read, "", 409).await;
+    let next = "9007199254740994";
+    let saved = server.send(GET, &read.replace(rev, next), "", 200).await;
+    assert_eq!(
+        details(&saved),
+        json!({"purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf"})
+    );
+    let blanks = json!({"purchase_date":"","cost_minor":"","currency":"","location":""});
+    let mut clear = blanks.clone();
+    for field in ["csrf", "confirm", "bottle"] {
+        clear[field] = edit[field].clone();
+    }
+    clear["revision"] = next.into();
+    server
+        .request(POST, &headers, JSON, clear.to_string(), 303)
+        .await;
+    let empty = server
+        .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+        .await;
+    assert_eq!(details(&empty), blanks);
+    let rows: Vec<(i64, i64, Option<String>)> =
+        sqlx::query_as("SELECT revision,remaining_ml,location FROM bottle ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (9007199254740995, 500, None),
+            (1, 600, Some("Other".into()))
+        ]
+    );
     pool.close().await;
 }
 
@@ -677,6 +1411,7 @@ async fn contents_correction_is_private_confirmed_and_revision_checked() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("Second") && page.contains("First"));
     assert_eq!(page.matches("Edit contents</button>").count(), 1);
+    assert_eq!(page.matches("Edit purchase</button>").count(), 1);
     assert!(page.contains(
         r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740993""#
     ));
@@ -962,6 +1697,24 @@ async fn assert_current_png(
 
 #[tokio::test]
 async fn photo_read_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/photo", "").await;
+}
+
+#[tokio::test]
+async fn acquisition_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/acquisition", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+#[tokio::test]
+async fn shared_release_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read(
+        "GET /owner/release",
+        "X-Caskhead-Release: 00000000000000000000000000000000\r\nX-Caskhead-Revision: 1\r\n",
+    )
+    .await;
+}
+
+async fn logout_during_bottle_read(route: &str, extra: &str) {
     let (server, started, resume) = paused_collection().await;
     let cookie = server.login().await;
     let page = server.send("GET /owner", &cookie, "", 200).await;
@@ -970,7 +1723,8 @@ async fn photo_read_rechecks_logout_after_database_wait() {
         "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\n",
         0
     );
-    let read = server.send("GET /owner/photo", &headers, "", 401);
+    let headers = format!("{headers}{extra}");
+    let read = server.send(route, &headers, "", 401);
     let logout = async {
         timeout(Duration::from_secs(3), started.notified())
             .await
@@ -987,6 +1741,7 @@ async fn photo_read_rechecks_logout_after_database_wait() {
     };
     let (reply, ()) = tokio::join!(read, logout);
     assert!(!reply.contains("x-caskhead-revision") && !reply.contains(csrf));
+    assert!(!reply.contains("purchase_date"));
 }
 
 #[tokio::test]

@@ -94,20 +94,25 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
     let controls = filters::controls(query, csrf);
     let can_add = results.items.iter().any(|item| !item.release_archived);
     let entry_script = if can_add {
-        r#"<script type="module" src="/owner/new.js"></script>"#
+        r#"<script type="module" src="/owner/new.js"></script>
+<script type="module" src="/owner/release.js"></script>"#
     } else {
         ""
     };
     let can_edit = results.items.iter().any(|item| !item.bottle.archived);
-    let contents_script = if can_edit {
-        r#"<script type="module" src="/owner/contents.js"></script>"#
+    let edit_scripts = if can_edit {
+        r#"<script type="module" src="/owner/contents.js"></script>
+<script type="module" src="/owner/acquisition.js"></script>
+<script type="module" src="/owner/metadata.js"></script>"#
     } else {
         ""
     };
-    let photo_script = if results.items.is_empty() {
+    let bottle_scripts = if results.items.is_empty() {
         ""
     } else {
-        r#"<script type="module" src="/owner/photo.js"></script>"#
+        r#"<script type="module" src="/owner/photo.js"></script>
+<script type="module" src="/owner/archive.js"></script>
+<script type="module" src="/owner/retirement.js"></script>"#
     };
     let mut html = format!(
         r#"<!doctype html>
@@ -115,7 +120,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
-<script defer src="/owner/filters.js"></script>{entry_script}{photo_script}{contents_script}
+<script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
@@ -145,37 +150,60 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
-            if !item.release_archived {
-                let release: String = item
-                    .bottle
-                    .release_id
-                    .0
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
+            let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
+            let (action, label) = if item.release_archived {
+                ("restore", "Restore shared release")
+            } else {
                 html.push_str(&format!(
-                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{}">Add another of this release</button>"#,
-                    item.release_revision
+                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} release-{index} details-{index}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
+                    revision = item.release_revision
                 ));
-            }
+                ("retire", "Retire shared release")
+            };
+            html.push_str(&format!(
+                r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} release-{index} details-{index}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
+                item.release_revision
+            ));
             let bottle = u128::from_be_bytes(item.bottle.id.0);
             if !item.bottle.archived {
                 html.push_str(&format!(
                     r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} release-{index} details-{index}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
                     item.bottle.revision, status.to_ascii_lowercase(), contents.capacity_ml(), contents.remaining_ml()
                 ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="purchase-{index}" aria-labelledby="purchase-{index} release-{index} details-{index}" data-purchase="{bottle:032x}" data-revision="{}">Edit purchase</button>"#,
+                    item.bottle.revision
+                ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} release-{index} details-{index}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
+                    item.bottle.revision
+                ));
             }
             html.push_str(&format!(
-                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button></li>"#,
+                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
                 item.bottle.revision, item.bottle.archived
+            ));
+            let (action, label) = if item.bottle.archived {
+                ("restore", "Restore bottle")
+            } else {
+                ("archive", "Archive bottle")
+            };
+            html.push_str(&format!(
+                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></li>"#,
+                item.bottle.revision
             ));
         }
         html.push_str("</ul>");
         html.push_str(include_str!("photo.html"));
+        html.push_str(include_str!("archive.html"));
+        html.push_str(include_str!("retirement.html"));
         if can_edit {
             html.push_str(include_str!("contents.html"));
+            html.push_str(&super::acquisition::form());
+            html.push_str(include_str!("metadata.html"));
         }
         if can_add {
+            html.push_str(include_str!("release.html"));
             html.push_str(
                 &include_str!("another.html")
                     .replace("{csrf}", csrf)

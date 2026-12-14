@@ -1,5 +1,6 @@
 mod bottles;
 mod export;
+pub(crate) use bottles::editable_metadata;
 pub use bottles::{
     BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,
     create_bottle, create_bottle_at_revision, create_release_with_bottle, duplicate_bottle,
@@ -119,6 +120,53 @@ pub async fn create_release(
     Ok(created)
 }
 
+// One snapshot for both the form values and the number of affected purchases.
+pub(crate) async fn shared_release(
+    pool: &SqlitePool,
+    id: ReleaseId,
+    revision: i64,
+) -> Result<(Release, i64), InventoryError> {
+    let mut tx = pool.begin().await?;
+    let current = load(&mut tx, id).await?;
+    if current.revision != revision {
+        return Err(InventoryError::Conflict);
+    }
+    let purchases = catalog::purchases(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok((current, purchases))
+}
+
+pub(crate) async fn change_shared_release(
+    pool: &SqlitePool,
+    id: ReleaseId,
+    revision: i64,
+    purchases: i64,
+    change: ReleaseChange<'_>,
+) -> Result<(), InventoryError> {
+    // New purchases do not advance the release revision. Reserve the writer
+    // before checking impact so another purchase cannot slip in before save.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let current = load(&mut tx, id).await?;
+    if current.revision != revision || catalog::purchases(&mut tx, id).await? != purchases {
+        return Err(InventoryError::Conflict);
+    }
+    // The collection editor cannot reassign a distillery.
+    let retained;
+    let change = match change {
+        ReleaseChange::Edit(details) => {
+            retained = ReleaseDetails {
+                distillery_id: current.details.distillery_id,
+                ..details.clone()
+            };
+            ReleaseChange::Edit(&retained)
+        }
+        other => other,
+    };
+    apply_release(&mut tx, current, change).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Change exactly the revision that the caller saw. Returns the committed state.
 pub async fn change_release(
     pool: &SqlitePool,
@@ -133,6 +181,18 @@ pub async fn change_release(
     if current.revision != revision {
         return Err(InventoryError::Conflict);
     }
+    apply_release(&mut tx, current, change).await?;
+    let saved = load(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+async fn apply_release(
+    db: &mut SqliteConnection,
+    current: Release,
+    change: ReleaseChange<'_>,
+) -> Result<(), InventoryError> {
+    let Release { id, revision, .. } = current;
     match change {
         ReleaseChange::Restore if !current.archived => {
             return Err(InventoryError::Invalid("restore"));
@@ -140,14 +200,12 @@ pub async fn change_release(
         ReleaseChange::Edit(_) | ReleaseChange::Archive if current.archived => {
             return Err(InventoryError::Archived);
         }
-        ReleaseChange::Edit(details) => save(&mut tx, id, details, Some(revision)).await?,
+        ReleaseChange::Edit(details) => save(db, id, details, Some(revision)).await?,
         ReleaseChange::Archive | ReleaseChange::Restore => {
-            if !catalog::set_archived(&mut tx, id, revision, !current.archived).await? {
+            if !catalog::set_archived(db, id, revision, !current.archived).await? {
                 return Err(InventoryError::Conflict);
             }
         }
     }
-    let saved = load(&mut tx, id).await?;
-    tx.commit().await?;
-    Ok(saved)
+    Ok(())
 }
