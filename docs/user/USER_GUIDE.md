@@ -26,7 +26,7 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 ## Add a sealed bottle
 
 1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, location, price or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
-2. Enter the full capacity in whole mL (for example, `700`) and an optional location. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet. If a field needs correction, follow the error link to return to it, edit it and review again.
+2. Enter the full capacity in whole mL (for example, `700`) and an optional location. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet. If a field needs correction, follow the error link to return to it. The link stays until the value is valid. Choose **Review bottle** again when ready.
 3. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
@@ -35,7 +35,7 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 
 1. Choose **Edit shared release** on a bottle. Check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
 2. Keep a name. Clear an optional value to remove it. Text fields accept up to 512 UTF-8 bytes each, except release notes (16 KiB). Enter ABV as a percentage, for example `45.25`, not proof. The distillery link and individual purchases stay unchanged.
-3. Choose **Review changes**. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** to discard, or **Save shared changes** to confirm.
+3. Choose **Review changes**. If a warning appears, use its link to correct the field and review again. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** to discard, or **Save shared changes** to confirm.
 
 If the release or purchase count changed, reopen it for a fresh review. If a save is not confirmed, check before trying again. Clear filters if the old name, brand or type no longer matches.
 
@@ -75,7 +75,7 @@ For recovery, use **Full backup** on the native **Owner session** page. [Downloa
 
 In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.
 
-Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. The [library exporter](../../src/application/export.rs) also supports writing to a trusted local file. CLI export and import are pending.
+Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. For a local file without a browser, use [command-line export](CLI_REFERENCE.md#export-bottles-as-csv). It supports spreadsheet-safe CSV with an optional tag filter and an option to include archived bottles. It does not use the filters set in your browser. CSV import is pending.
 
 The normal download protects against formulas. **Never open raw CSV in a spreadsheet.** Only for machine transfer, check **Raw text for machine import only**, then **Download raw CSV** for `caskhead-raw.csv`. The checkbox resets after each request.
 
@@ -109,14 +109,14 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 
 1. Choose **Edit purchase** on an active bottle. Check the name, size and location to distinguish purchases. Only this editor loads the saved price. If the bottle changed, return to the collection and select it again.
 2. Enter a real date as `YYYY-MM-DD`, a price in whole minor units with its currency, and a location (up to 512 UTF-8 bytes). For USD 12.50, enter `1250` and select USD. For JPY 500, enter `500` and select JPY. Changing currency does not convert the amount. Use `0` with a currency for a free bottle. For unknown price, clear the amount and choose **Unknown**. Clearing the date or location removes that value.
-3. Choose **Review changes**. Compare the current and proposed details. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm once.
+3. Choose **Review changes**. If a price warning appears, check both the amount and currency. The link points to the field that still needs attention. Correct it and review again. Compare the current and proposed details. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm once.
 4. A new location or date can move the bottle out of the current filter or page. If the save was interrupted, clear filters and open **Edit purchase** again to check what was saved before trying another change. Earlier prices and locations remain in the bottle’s private history.
 
 ## Bottle contents
 
 1. Choose **Edit contents** on an active bottle. Check the name, capacity and location to distinguish purchases of the same release.
 2. Correct the capacity, status and remaining amount in whole mL. **Sealed** means full. **Opened** can be full but must have at least 1 mL left. **Finished** means 0 mL. This corrects the record; it does not log a pour.
-3. Choose **Review changes**. Compare the current and proposed contents. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
+3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
 The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.

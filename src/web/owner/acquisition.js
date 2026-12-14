@@ -57,47 +57,78 @@ async function purchase(button) {
   }
   // Textareas normalize line endings. Preserve the stored bytes on unrelated edits.
   const initialShelf = shelf.value;
-  let draft;
-  function invalid(input, message) {
+  let draft, reported;
+  function showError(check, input, message) {
+    if (reported?.input === input) {
+      if (reported.link.textContent !== message) reported.link.textContent = message;
+      return;
+    }
+    clearError();
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = message;
     link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
     error.replaceChildren(link);
     input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', error.id);
-    input.focus();
+    input.setAttribute('aria-describedby', input === amount ? `price-help ${error.id}` : error.id);
+    reported = {check, input, link};
   }
   function clearError() {
-    const field = fields.querySelector('[aria-invalid]');
-    field?.removeAttribute('aria-invalid');
-    field?.removeAttribute('aria-describedby');
-    amount.setAttribute('aria-describedby', 'price-help');
+    if (!reported) return;
+    const {input} = reported;
+    input.removeAttribute('aria-invalid');
+    if (input === amount) input.setAttribute('aria-describedby', 'price-help');
+    else input.removeAttribute('aria-describedby');
     error.replaceChildren();
+    reported = undefined;
   }
-  form.addEventListener('input', event => {
-    if (event.target.hasAttribute('aria-invalid')) clearError();
-  });
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    if (fields.disabled) return;
-    clearError();
+  function checkDate() {
     const day = date.value;
     if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000') ||
         !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day)) {
-      return invalid(date, 'Enter a real date as YYYY-MM-DD or leave it blank.');
+      return [date, 'Enter a real date as YYYY-MM-DD or leave it blank.'];
     }
+  }
+  function checkPrice() {
     const price = amount.value;
     if (price && (!/^(0|[1-9][0-9]{0,18})$/.test(price) || BigInt(price) > 9223372036854775807n)) {
-      return invalid(amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.');
+      return [amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
     }
-    if (price && !currency.value) return invalid(currency, 'Choose a currency for this price.');
-    if (!price && currency.value) return invalid(amount, 'Enter a price or choose Unknown for currency.');
-    const location = shelf.value === initialShelf ? original.location : shelf.value;
+    if (price && !currency.value) return [currency, 'Choose a currency for this price.'];
+    if (!price && currency.value) return [amount, 'Enter a price or choose Unknown for currency.'];
+  }
+  const shelfValue = () => shelf.value === initialShelf ? original.location : shelf.value;
+  function checkShelf() {
+    const location = shelfValue();
     if (location && (!location.trim() || location.includes('\0') || new TextEncoder().encode(location).length > 512)) {
-      return invalid(shelf, 'Enter a location up to 512 UTF-8 bytes, not just spaces, or leave it blank.');
+      return [shelf, 'Enter a location up to 512 UTF-8 bytes, not just spaces, or leave it blank.'];
     }
-    draft = {purchase_date: day, cost_minor: price, currency: currency.value, location};
+  }
+  // Only recheck what was reported. Price and currency can correct each other.
+  function refreshError({target}) {
+    if (!reported || fields.disabled) return;
+    const {check, input} = reported;
+    if (target !== input && !(check === checkPrice && (target === amount || target === currency))) return;
+    const problem = check();
+    if (problem) showError(check, ...problem);
+    else clearError();
+  }
+  form.addEventListener('input', refreshError);
+  form.addEventListener('change', refreshError);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    for (const check of [checkDate, checkPrice, checkShelf]) {
+      const problem = check();
+      if (problem) {
+        const [input, message] = problem;
+        showError(check, input, message);
+        input.focus();
+        return;
+      }
+    }
+    clearError();
+    draft = {purchase_date: date.value, cost_minor: amount.value, currency: currency.value, location: shelfValue()};
     describe(get('before'), original);
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;

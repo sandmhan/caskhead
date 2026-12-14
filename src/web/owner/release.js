@@ -80,39 +80,45 @@ async function openRelease(button) {
     field?.removeAttribute('aria-describedby');
     error.replaceChildren();
   }
+  function readInput(input) {
+    const {id, value} = input;
+    if (id === 'abv_bp' && value) {
+      // Convert decimal digits directly, without floating-point rounding.
+      const parts = /^(0|[1-9]\d{0,2})(?:\.(\d{1,2}))?$/.exec(value);
+      const points = parts && Number(parts[1] + (parts[2] || '').padEnd(2, '0'));
+      if (!parts || points > 10000) return {message: 'Enter 0 to 100 with up to two decimal places, e.g. 45.25.'};
+      return {value: String(points)};
+    }
+    if ((id === 'age_years' || id === 'release_year') && value) {
+      const [min, max] = id === 'age_years' ? [0, 65535] : [1, 9999];
+      if (!/^(0|[1-9]\d{0,4})$/.test(value) || Number(value) < min || Number(value) > max) {
+        return {message: `Enter a whole number from ${min} to ${max} without leading zeros.`};
+      }
+      return {value};
+    }
+    // Preserve stored CRLF on untouched textareas, even after review and re-edit.
+    const text = value === initial[id] ? original[id] : value;
+    const limit = id === 'notes' ? 16384 : 512;
+    if ((text || input.required) && (!text.trim() || text.includes('\0') || new TextEncoder().encode(text).length > limit)) {
+      return {message: `Enter text up to ${limit} UTF-8 bytes, not just spaces.`};
+    }
+    return {value: text};
+  }
   let draft;
-  form.addEventListener('input', event => {
-    if (event.target.hasAttribute('aria-invalid')) clearError();
+  form.addEventListener('input', ({target}) => {
+    if (target.hasAttribute('aria-invalid') && !readInput(target).message) clearError();
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (fields.disabled) return;
     clearError();
-    draft = {};
+    const values = {};
     for (const input of inputs) {
-      const {id, value} = input;
-      if (id === 'abv_bp' && value) {
-        // Convert decimal digits directly, without floating-point rounding.
-        const parts = /^(0|[1-9]\d{0,2})(?:\.(\d{1,2}))?$/.exec(value);
-        const points = parts && Number(parts[1] + (parts[2] || '').padEnd(2, '0'));
-        if (!parts || points > 10000) return invalid(input, 'Enter 0 to 100 with up to two decimal places, e.g. 45.25.');
-        draft[id] = String(points);
-      } else if ((id === 'age_years' || id === 'release_year') && value) {
-        const [min, max] = id === 'age_years' ? [0, 65535] : [1, 9999];
-        if (!/^(0|[1-9]\d{0,4})$/.test(value) || Number(value) < min || Number(value) > max) {
-          return invalid(input, `Enter a whole number from ${min} to ${max} without leading zeros.`);
-        }
-        draft[id] = value;
-      } else {
-        // Preserve stored CRLF on untouched textareas, even after review and re-edit.
-        const text = value === initial[id] ? original[id] : value;
-        const limit = id === 'notes' ? 16384 : 512;
-        if ((text || input.required) && (!text.trim() || text.includes('\0') || new TextEncoder().encode(text).length > limit)) {
-          return invalid(input, `Enter text up to ${limit} UTF-8 bytes, not just spaces.`);
-        }
-        draft[id] = text;
-      }
+      const {value, message} = readInput(input);
+      if (message) return invalid(input, message);
+      values[input.id] = value;
     }
+    draft = values;
     describe(get('before'), original);
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;
