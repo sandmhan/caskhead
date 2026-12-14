@@ -45,11 +45,14 @@ filters.addEventListener('submit', async event => {
   try {
     // As on sign-in, send the public root only so WebKit supplies Origin.
     const response = await fetch(filters.action, {
-      method: 'POST', mode: 'same-origin', referrer: location.origin + '/', referrerPolicy: 'same-origin',
+      method: 'POST', mode: 'same-origin', redirect: 'manual',
+      referrer: location.origin + '/', referrerPolicy: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
     });
-    if (response.redirected && response.ok) {
-      location.assign(response.url);
+    // Only success redirects. Navigate once so a failed read shows the
+    // collection recovery page, not a rejection of an already-applied filter.
+    if (response.type === 'opaqueredirect') {
+      location.assign('/owner/collection');
       return;
     }
     message.textContent = response.status === 401 ? 'Session expired. Restart Caskhead to sign in.'

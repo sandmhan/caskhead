@@ -19,7 +19,7 @@ Search for part of a release name or brand. `%` and `_` are ordinary characters,
 
 Under **Filter and sort**, choose release name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Tag accepts up to 64 UTF-8 bytes; other text fields accept 512 each. Some characters use multiple bytes. If an entry is too long or contains only spaces, the results stay unchanged. Select the error message to return to that field, correct the text and apply the filters again.
 
-**Clear filters** returns to the first unarchived page in name order, even when nothing matched. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The browser omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
+**Clear filters** returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The browser omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
 ## Tags and custom fields (library only)
 
