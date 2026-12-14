@@ -1,10 +1,16 @@
 mod acquisition;
 mod collection;
+mod gtin;
+/// Tentative, source-linked candidates from optional offline label text.
+pub mod label_suggestions;
 mod metadata;
+pub(crate) mod pairing_limits;
+pub(crate) mod pairing_policy;
 mod rating;
 mod tasting;
 pub use acquisition::{Acquisition, Price};
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
+pub use gtin::{Barcode, BarcodeError, Symbology};
 pub use metadata::{BottleMetadata, FieldValue};
 pub use rating::{Rating, RatingError};
 pub use tasting::{TastingDraft, TastingNote};

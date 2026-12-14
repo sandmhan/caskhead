@@ -4,6 +4,7 @@ mod archive;
 mod collection;
 mod contents;
 mod entry;
+mod export;
 mod filters;
 mod metadata;
 mod photo;
@@ -55,6 +56,7 @@ struct Session {
     start: Instant,
     last: Instant,
     filters: crate::domain::CollectionQuery,
+    filter_version: u64,
 }
 
 impl Access {
@@ -110,6 +112,7 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
     } else {
         format!("127.0.0.1:{port}")
     };
+    let downloads = export::Slot::default();
     let owner = Router::new()
         .route("/owner/login", get(login_page).post(login))
         .route("/owner", get(account))
@@ -118,7 +121,12 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/collection.css", get(collection::style))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
+        .route("/owner/backup.js", get(export::backup_script))
         .route("/owner/history.js", get(history_script))
+        .route(
+            "/owner/backup.zip",
+            post(export::backup).layer(axum::Extension(downloads.clone())),
+        )
         .layer(DefaultBodyLimit::max(128))
         .route("/owner/new.js", get(entry::script))
         .route("/owner/acquisition.js", get(acquisition::script))
@@ -173,6 +181,10 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
             get(photo::current)
                 .post(photo::upload)
                 .layer(axum::Extension(photo::Transfers::default())),
+        )
+        .route(
+            "/owner/export.csv",
+            get(export::download).layer(axum::Extension(downloads)),
         )
         .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
@@ -313,6 +325,7 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
         start: now,
         last: now,
         filters: Default::default(),
+        filter_version: 0,
     });
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
 }
@@ -382,6 +395,61 @@ async fn form_script() -> impl IntoResponse {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn backup_download_keeps_admission_on_disconnect_and_rechecks_logout() {
+        use axum::Extension;
+        use std::task::Poll;
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let slot = export::Slot::default();
+        for disconnect in [true, false] {
+            let now = Instant::now();
+            let csrf = secret().unwrap();
+            let session = secret().unwrap();
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::COOKIE,
+                format!("{COOKIE}={session}").parse().unwrap(),
+            );
+            let state = Arc::new(Mutex::new(Access::Active(Session {
+                session,
+                csrf: csrf.clone(),
+                start: now,
+                last: now,
+                filters: Default::default(),
+                filter_version: 0,
+            })));
+            let mut pending = Box::pin(export::backup(
+                State(state.clone()),
+                Extension(pool.clone()),
+                Extension(slot.clone()),
+                headers,
+                format!("csrf={csrf}&confirm=full").into(),
+            ));
+            // Poll once on this single-thread runtime. The spawned ZIP task
+            // has the slot but cannot have run yet.
+            std::future::poll_fn(|cx| {
+                assert!(pending.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+            if disconnect {
+                drop(pending);
+                assert!(slot.try_lock().is_err());
+                drop(
+                    tokio::time::timeout(Duration::from_secs(5), slot.lock())
+                        .await
+                        .unwrap(),
+                );
+            } else {
+                *state.lock().unwrap() = Access::Closed;
+                assert!(matches!(pending.await, Err(StatusCode::UNAUTHORIZED)));
+                assert!(slot.try_lock().is_ok());
+            }
+        }
+        pool.close().await;
+    }
+
     #[test]
     fn sign_in_deadlines_are_exclusive() {
         let start = Instant::now();
@@ -401,6 +469,7 @@ mod tests {
                 start,
                 last: start + Duration::from_secs(last_activity),
                 filters: Default::default(),
+                filter_version: 0,
             });
             active.expire(start + Duration::from_secs(limit - 1));
             assert!(matches!(active, Access::Active(_)));

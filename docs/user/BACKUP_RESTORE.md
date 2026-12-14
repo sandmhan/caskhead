@@ -1,5 +1,13 @@
 # Backup and restore
 
+## Download a full backup (native desktop)
+
+1. Check where your browser saves files. Choose a private folder outside the data directory, not a shared or synced folder. Allow free space in the data directory for a temporary database copy, photo history and the ZIP.
+2. On the signed-in **Owner session** page, read the warning under **Full backup**. Check **I will keep this backup private**, then select **Download full backup**. This includes archived bottles, private details and earlier photos regardless of collection filters. Even tags and custom fields you cleared remain in the backup’s bottle history. It is **not encrypted**.
+3. Check your browser’s downloads for a completed `caskhead.zip`. Give each copy a distinct name; do not overwrite a known-good backup. Keep a copy on separate protected storage. Signing out does not remove downloads or cancel transfers already sent to the browser. [Verification](#verify-a-backup-library-only) currently needs the library.
+
+The browser accepts a complete ZIP up to 64 MiB and waits up to five seconds for preparation. A timeout can leave the download slot busy while staging finishes. Wait before retrying. For larger or slower backups use the [library writer](#zip-backup-library-only); filters cannot shrink a backup. If creation fails, preserve the data folder and earlier copies. Check free space and original photos. Do not rely on an incomplete file or substitute CSV for a backup.
+
 ## Upgrade snapshots (available now)
 
 Stop other instances before changing versions. Use a private local directory with room for the database, snapshot and SQLite temporary files. Opening an older supported schema creates a new `pre-upgrade-*/snapshot.sqlite3` inside the data directory before updating the database. Each snapshot includes committed database changes, even those still in the write-ahead log (WAL). A new database or ordinary restart does not create a snapshot. A failed check or migration stops startup; don't delete the database, WAL or snapshots to fix it. Ignore incomplete `partial.sqlite3` files.
@@ -24,7 +32,7 @@ The [format limits](../architecture/decisions/0010-backup-zip.md) apply to the e
 
 ## Verify a backup (library only)
 
-Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. This checks the archive, database, photo history and checksums before returning a temporary folder. Open the copy with `storage::open`, compare counts, prices, tags and photos, then close the pool and drop the temporary folder guard. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery.
+Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. This checks the archive, database, photo history and checksums before returning a temporary folder. Open the copy with `storage::open`, compare counts, prices, tags, custom fields and photos, then close the pool and drop the temporary folder guard. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery.
 
 Use your own protected backups and the same build that created them. Checksums detect damage but do not prove who created the archive. The preview accepts only format 1, the current schema and images that match the current PNG encoder. If validation fails, leave the original untouched, check space and permissions, then try another protected copy. There is no restore command or automatic replacement yet.
 

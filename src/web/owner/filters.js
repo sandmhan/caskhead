@@ -63,3 +63,74 @@ filters.addEventListener('submit', async event => {
     fields.disabled = false;
   }
 });
+
+// Compare with server-rendered defaults, not potentially restored form values.
+function unapplied() {
+  return [...filters.querySelectorAll('input, select')].some(input => {
+    if (input.type === 'checkbox' || input.type === 'radio') return input.checked !== input.defaultChecked;
+    if (input.options) return !input.selectedOptions[0]?.defaultSelected;
+    return input.value !== input.defaultValue;
+  });
+}
+
+const csv = document.querySelector('#csv');
+const raw = csv.querySelector('#csv-raw');
+const download = csv.querySelector('#csv-download');
+const result = csv.querySelector('#csv-result');
+let releaseFile = () => {};
+window.addEventListener('pagehide', () => releaseFile());
+raw.checked = false;
+raw.addEventListener('change', () => {
+  download.textContent = raw.checked ? 'Download raw CSV' : 'Download CSV';
+});
+
+download.addEventListener('click', async () => {
+  const fields = filters.querySelector('fieldset');
+  if (fields.disabled || unapplied()) {
+    result.textContent = 'Apply filters and wait for the collection to reload before downloading.';
+    result.focus();
+    return;
+  }
+  const headers = {
+    'X-Caskhead-Csrf': filters.elements.namedItem('csrf').value,
+    'X-Caskhead-Filters': csv.dataset.filterVersion,
+  };
+  const machine = raw.checked;
+  if (machine) headers['X-Caskhead-Csv'] = 'raw-confirmed';
+  raw.checked = false;
+  download.textContent = 'Download CSV';
+  fields.disabled = csv.disabled = true;
+  result.textContent = 'Preparing CSV…';
+  try {
+    const response = await fetch('/owner/export.csv', {
+      mode: 'same-origin', redirect: 'error', headers,
+    });
+    if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
+    else if (response.status === 409) result.textContent = 'Filters changed. Reload the collection and check the filters.';
+    else if ([408, 413].includes(response.status)) result.textContent = 'Export timed out or exceeded 64 MiB. Try narrower filters.';
+    else if (response.status === 429) result.textContent = 'Another download is in progress. Try again when it finishes.';
+    else if (response.status === 200) {
+      const file = await response.blob();
+      if (!csv.isConnected) return;
+      if (!file.size || file.size !== Number(response.headers.get('Content-Length'))) throw new Error();
+      const link = document.createElement('a');
+      link.download = machine ? 'caskhead-raw.csv' : 'caskhead.csv';
+      // Keep at most one object URL while the browser starts saving.
+      releaseFile();
+      link.href = URL.createObjectURL(file);
+      const timer = setTimeout(() => releaseFile(), 30000);
+      releaseFile = () => {
+        clearTimeout(timer);
+        URL.revokeObjectURL(link.href);
+        releaseFile = () => {};
+      };
+      link.click();
+      result.textContent = `Check your downloads for ${link.download}. Keep it private.`;
+    } else throw new Error();
+  } catch {
+    result.textContent = 'Could not download CSV. Check that Caskhead is running and reload.';
+  } finally {
+    fields.disabled = csv.disabled = false;
+    result.focus();
+  }
+});

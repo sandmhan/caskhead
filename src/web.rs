@@ -1,5 +1,6 @@
-//! Loopback HTTP transport.
+//! Loopback HTTP transport and phone request policies. No LAN listener.
 
+pub mod lan_address;
 mod listener;
 mod owner;
 pub use listener::serve;
