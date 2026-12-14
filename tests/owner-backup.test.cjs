@@ -105,6 +105,22 @@ test('rejects empty, truncated and non-ZIP bodies without offering a download', 
   }
 });
 
+test('a ZIP footer and matching length are not enough without a central directory', async () => {
+  const footer = Buffer.from(zip.subarray(-22));
+  const directoryOffset = footer.readUInt32LE(16);
+  footer.writeUInt32LE(0, 12);
+  const missingDirectory = Buffer.concat([zip.subarray(0, directoryOffset), footer]);
+  const damagedDirectory = Buffer.from(zip);
+  damagedDirectory.fill(0, directoryOffset, directoryOffset + 4);
+  for (const bytes of [missingDirectory, damagedDirectory]) {
+    const ui = setup();
+    await reply(ui.start(), response(bytes));
+    assert.equal(ui.links.length, 0);
+    assert.equal(ui.timers.size, 0);
+    assert.match(ui.get('#backup-result').textContent, /keep previous/i);
+  }
+});
+
 test('pagehide during blob read cannot trigger a late download or focus', async () => {
   const ui = setup();
   let finish;
@@ -124,16 +140,17 @@ test('pagehide during ZIP framing read discards the completed body', async () =>
   const ui = setup();
   let finish;
   const file = new Blob([zip]);
-  const blocked = {size: file.size, slice: (...args) => ({arrayBuffer: () => new Promise((resolve) => {
-    finish = () => file.slice(...args).arrayBuffer().then(resolve);
-  })})};
+  const blocked = {size: file.size, slice: (...args) => {
+    const part = file.slice(...args);
+    if (finish) return part;
+    return {arrayBuffer: () => new Promise((resolve) => {
+      finish = () => part.arrayBuffer().then(resolve);
+    })};
+  }};
   await reply(ui.start(), response(zip, {blob: Promise.resolve(blocked)}));
   assert.equal(typeof finish, 'function');
   ui.window.fire('pagehide');
-  finish();
-  await settle();
-  // If the script requests the tail after the header, finish that read too.
-  finish();
+  await finish();
   await settle();
   assert.equal(ui.links.length, 0);
   assert.equal(ui.timers.size, 0);

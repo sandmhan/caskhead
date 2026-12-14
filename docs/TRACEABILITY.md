@@ -212,6 +212,10 @@ Isolation follow-up: [PR #65](https://github.com/sandmhan/caskhead/pull/65), `cb
 
 Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with a filtered collection. No request before acknowledgement. One click after confirmation reset the checkbox and focused the result. Checked the actual downloaded ZIP: only manifest and database, matching SHA-256 and size, SQLite integrity and foreign keys valid, all 29 synthetic purchases including one archived. Renaming the bottle table and renaming it back changed the stored DDL. The next request failed visibly without another download. Sign-out, Back and shutdown passed. Not assistive technology, platform or live restore qualification.
 
+F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8) confirmation and download follow-up. `node --test tests/owner-backup.test.cjs` passed six [simulated UI tests](../tests/owner-backup.test.cjs): fresh confirmation, no duplicate POST, refusal of incomplete responses and missing directory framing, no late download or focus after page exit, and URL release. This does not exercise an actual browser download or verify ZIP contents; the WebKit evidence above predates this follow-up.
+
+F16 — [#8](https://github.com/sandmhan/caskhead/issues/8) [WAL regression](../tests/bottles.rs): `cargo test --locked --test bottles backup_zip_isolates_uncommitted_wal_purchase_changes` checks two ZIPs made while a purchase change is uncommitted and after it commits. It reopens both after deleting the synthetic source store and compares purchase fields, revisions, history and PNG bytes. Execution on the combined candidate remains pending. No live replacement or platform qualification.
+
 ## Browser pairing
 
 Owner challenge and revocation endpoints: [PR #69](https://github.com/sandmhan/caskhead/pull/69), `7643225d1805dc1eb27b9b346ad664e5eb228332` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49365020170)). The browser controls below build on these endpoints: [PR #70](https://github.com/sandmhan/caskhead/pull/70), `797df88c72efd86ecb97f519bf74cda4be0c492e` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49368031294)).

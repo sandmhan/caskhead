@@ -14,11 +14,16 @@ async function hasZipFraming(file) {
   const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
   for (let i = tail.length - 22; i >= 0; i--) {
     if (view.getUint32(i, true) !== 0x06054b50 || i + 22 + view.getUint16(i + 20, true) !== tail.length) continue;
+    const entries = view.getUint16(i + 8, true);
     const directorySize = view.getUint32(i + 12, true);
     const directoryOffset = view.getUint32(i + 16, true);
-    return view.getUint16(i + 4, true) === 0 && view.getUint16(i + 6, true) === 0 &&
-      view.getUint16(i + 8, true) > 0 && view.getUint16(i + 8, true) === view.getUint16(i + 10, true) &&
-      directoryOffset + directorySize === file.size - tail.length + i;
+    // A local header is at least 30 bytes and each directory header at least 46.
+    if (view.getUint16(i + 4, true) !== 0 || view.getUint16(i + 6, true) !== 0 ||
+        entries === 0 || entries !== view.getUint16(i + 10, true) ||
+        directoryOffset < 30 || directorySize < entries * 46 ||
+        directoryOffset + directorySize !== file.size - tail.length + i) return false;
+    const directory = new DataView(await file.slice(directoryOffset, directoryOffset + 4).arrayBuffer());
+    return directory.getUint32(0, true) === 0x02014b50;
   }
   return false;
 }
