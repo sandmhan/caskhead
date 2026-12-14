@@ -1,0 +1,104 @@
+name: Reviewed delivery
+on:
+  push:
+    branches: ['feature/**', 'bugfix/**']
+permissions: {}
+concurrency:
+  group: delivery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  record:
+    if: github.repository == 'sandmhan/caskhead' && github.actor == 'sandmhan' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_REF_NAME =~ ^(feature|bugfix)/([0-9]+)-[a-z0-9-]+$ ]]
+          issue=${BASH_REMATCH[2]}
+          title=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')
+          body=$(mktemp)
+          printf 'Refs #%s\n\nHead: %s\n\n' "$issue" "$GITHUB_SHA" > "$body"
+          gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message' >> "$body"
+          printf '\n[CI evidence](%s/%s/actions/runs/%s)\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID" >> "$body"
+          number=$(gh pr list --head "$GITHUB_REF_NAME" --base develop --state open --json number,headRepositoryOwner --jq '.[] | select(.headRepositoryOwner.login=="sandmhan") | .number')
+          if [[ -z $number ]]; then
+            url=$(gh pr create --base develop --head "$GITHUB_REF_NAME" --title "$title" --body-file "$body")
+            number=${url##*/}
+          else
+            gh pr comment "$number" --body-file "$body"
+          fi
+          [[ $number =~ ^[0-9]+$ ]]
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+  verify:
+    needs: record
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require a recorded PR even if the previous job failed or skipped
+        env:
+          RECORD_RESULT: ${{ needs.record.result }}
+        run: test "$RECORD_RESULT" = success
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check reviewed tree, current base and specification
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor origin/develop HEAD
+          test "$(git show -s --format=%P HEAD)" = "$(git rev-parse HEAD^)"
+          test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$(git rev-parse HEAD^)"
+          git diff --exit-code HEAD^ HEAD
+          git diff --check origin/develop HEAD
+          test -s AGENTS.md
+          test -s docs/ROADMAP.md
+          for id in F{01..18} N{01..07}; do
+            grep -Fq "| $id |" docs/TRACEABILITY.md
+            grep -Fq "| $id |" docs/PRODUCT_REQUIREMENTS.md
+          done
+          if git cat-file -e origin/develop:Cargo.toml 2>/dev/null || [[ -d src ]]; then test -s Cargo.toml; fi
+      - name: Rust gates once scaffolded
+        if: hashFiles('Cargo.toml') != ''
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+  integrate:
+    needs: [record, verify]
+    concurrency:
+      group: caskhead-develop-integration
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Merge only the reviewed PR into develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ needs.record.outputs.number }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GH_REPO/pulls/$NUMBER")
+          jq -e --arg repo "$GH_REPO" --arg ref "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '.base.ref=="develop" and .head.repo.full_name==$repo and .head.ref==$ref and .head.sha==$sha and .draft==false and .state=="open"' <<< "$pr"
+          # Strict develop protection also enforces freshness server-side at merge time.
+          base=$(gh api "repos/$GH_REPO/branches/develop" --jq .commit.sha)
+          test "$(gh api "repos/$GH_REPO/compare/$base...$GITHUB_SHA" --jq .merge_base_commit.sha)" = "$base"
+          gh api -X PUT "repos/$GH_REPO/pulls/$NUMBER/merge" -f sha="$GITHUB_SHA" -f merge_method=merge | jq -e .merged
+          issue=${GITHUB_REF_NAME#*/}; issue=${issue%%-*}
+          if gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq .commit.message | grep -Fx "Completes #$issue"; then
+            gh issue close "$issue" --reason completed --comment "Integrated via #$NUMBER at $GITHUB_SHA after independent Pi review and CI."
+          fi

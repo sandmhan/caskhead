@@ -1,0 +1,10 @@
+# Roadmap
+Gate sign-off stays sequential. Independent implementation may proceed ahead of a blocked gate when its actual technical prerequisites are met. Record missing evidence and keep downstream sign-off pending. See [queue and execution rules](development/AGENT_WORKFLOW.md).
+
+- [00_FOUNDATION](phases/00_FOUNDATION.md): Initialize Cargo, module skeleton, config, health endpoint, migrations harness, flake/lock, Docker/Compose, CI, test fixtures and asset provenance. Prototype decoder on target platforms; ADR selection.
+- [01_INVENTORY](phases/01_INVENTORY.md): Implement catalog/bottle CRUD, tags/photos, filters, basic CSV export and consistent backup; desktop responsive UI.
+- [02_MOBILE_SCANNING](phases/02_MOBILE_SCANNING.md): Owner session, LAN opt-in, PIN pairing, capture, decoder, catalog lookup, manual fallback, optional OCR, security tests.
+- [03_TASTING_AND_WISHLIST](phases/03_TASTING_AND_WISHLIST.md): Journal, wishlist conversion, dashboard analytics and flavor summaries.
+- [04_COLLECTOR_TOOLS](phases/04_COLLECTOR_TOOLS.md): Blind flights, infinity ledger, collectible sets, print view.
+- [05_DATA_PORTABILITY](phases/05_DATA_PORTABILITY.md): Complete CSV import, JSON schema, full backup/restore, CLI parity and cross-platform migration.
+- [06_RELEASE_HARDENING](phases/06_RELEASE_HARDENING.md): Full regression, security, accessibility, performance, platform tests, docs and release artifacts.
