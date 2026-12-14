@@ -323,6 +323,169 @@ async fn manual_scan_is_protected_bounded_and_never_writes() {
 }
 
 #[tokio::test]
+async fn scan_choices_are_private_ordered_and_read_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    // Insert in reverse order so ordering cannot be an insertion-order accident.
+    for (id, name, brand, archived, revision) in [
+        (
+            [3_u8; 16],
+            "Retired",
+            Some("Hidden"),
+            Some("2024-01-01"),
+            1_i64,
+        ),
+        ([2_u8; 16], "Second", None, None, 42),
+        ([1_u8; 16], "First", Some("Synthetic"), None, 7),
+    ] {
+        sqlx::query("INSERT INTO release (id, name, brand, notes, archive_at, revision) VALUES (?, ?, ?, 'private release notes', ?, ?)")
+            .bind(id.as_slice()).bind(name).bind(brand).bind(archived).bind(revision)
+            .execute(&pool).await.unwrap();
+    }
+    sqlx::query("INSERT INTO bottle (id, release_id, purchase_date, cost_minor, currency, capacity_ml, remaining_ml, status, location) VALUES (?, ?, '2024-01-01', 12345, 'USD', 700, 700, 'sealed', 'Private shelf')")
+        .bind([4_u8; 16].as_slice()).bind([1_u8; 16].as_slice())
+        .execute(&pool).await.unwrap();
+    for (id, ml) in [
+        ([3_u8; 16], 750_i64),
+        ([2_u8; 16], 700),
+        ([1_u8; 16], 750),
+        ([1_u8; 16], 500),
+    ] {
+        sqlx::query(
+            "INSERT INTO barcode (gtin14, release_id, package_ml) VALUES ('00012000003455', ?, ?)",
+        )
+        .bind(id.as_slice())
+        .bind(ml)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // A separate connection sees commits from the server, including updates and deletes.
+    let mut observer = pool.acquire().await.unwrap();
+    let version_before: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let router = web::phone_router_with_entry(address, sessions.clone(), &pool);
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let pin = sessions.lock().await.challenge().unwrap();
+    let response = post(addr, "/pair/redeem", ORIGIN, pin.digits(), 200).await;
+    let (head, csrf) = response.split_once("\r\n\r\n").unwrap();
+    let cookie = head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .unwrap()
+        .split_once(';')
+        .unwrap()
+        .0;
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    let choices = async |headers: &str, body: &[u8], status| {
+        phone_http::post_as(
+            addr,
+            "/scan/choices",
+            headers,
+            "application/json",
+            body,
+            status,
+        )
+        .await
+    };
+    let upc = br#"{"format":"UPC_A","digits":"012000003455"}"#;
+    let ean = br#"{"format":"EAN_13","digits":"0012000003455"}"#;
+    let expected = serde_json::json!({
+        "gtin14": "00012000003455",
+        "choices": [
+            {"release": "01010101010101010101010101010101", "revision": "7", "name": "First", "brand": "Synthetic", "package_ml": 500},
+            {"release": "01010101010101010101010101010101", "revision": "7", "name": "First", "brand": "Synthetic", "package_ml": 750},
+            {"release": "02020202020202020202020202020202", "revision": "42", "name": "Second", "brand": null, "package_ml": 700}
+        ]
+    });
+    for body in [upc.as_slice(), ean.as_slice()] {
+        let response = choices(&auth, body, 200).await;
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(head.contains("content-type: application/json"));
+        assert!(head.contains("cache-control: no-store"));
+        assert!(!head.contains("set-cookie:"));
+        assert!(!head.contains("access-control-allow-origin:"));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            expected
+        );
+    }
+    let unknown = choices(&auth, br#"{"format":"EAN_8","digits":"00000116"}"#, 200).await;
+    let (head, body) = unknown.split_once("\r\n\r\n").unwrap();
+    assert!(head.contains("cache-control: no-store"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(body).unwrap(),
+        serde_json::json!({"gtin14": "00000000000116", "choices": []})
+    );
+    let mut boundary = upc.to_vec();
+    boundary.resize(256, b' ');
+    choices(&auth, &boundary, 200).await;
+    boundary.push(b' ');
+    choices(&auth, &boundary, 413).await;
+    choices(&auth, br#"{"format":"EAN_8","digits":"00000117"}"#, 422).await;
+    choices(&auth, br#"{"format":"EAN_8"}"#, 400).await;
+    choices(
+        &auth,
+        br#"{"format":"UPC_A","digits":"012000003455","extra":true}"#,
+        400,
+    )
+    .await;
+    phone_http::post_as(addr, "/scan/choices", &auth, "text/plain", upc, 415).await;
+    choices(&format!("{auth}Content-Encoding: gzip\r\n"), upc, 415).await;
+    phone_http::post_as(
+        addr,
+        "/scan/choices?x=1",
+        &auth,
+        "application/json",
+        upc,
+        400,
+    )
+    .await;
+    choices(ORIGIN, upc, 403).await;
+    choices(&format!("{ORIGIN}Cookie: {cookie}\r\n"), upc, 403).await;
+    choices(
+        &format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: wrong\r\n"),
+        upc,
+        403,
+    )
+    .await;
+    choices(
+        &format!("Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n"),
+        upc,
+        403,
+    )
+    .await;
+    choices(
+        &format!("Origin: http://other.invalid\r\nCookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n"),
+        upc,
+        403,
+    )
+    .await;
+    sessions.lock().await.revoke();
+    choices(&auth, upc, 403).await;
+    let version_after: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    assert_eq!(
+        version_before, version_after,
+        "scan choices committed a database write"
+    );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn malformed_attempts_charge_the_socket_ip_even_across_challenges() {
     let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
     let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
