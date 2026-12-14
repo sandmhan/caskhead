@@ -26,9 +26,13 @@ async fn loopback_health_is_minimal_and_read_only() {
     let addr = listener.local_addr().unwrap();
     assert_eq!(addr.ip(), std::net::Ipv4Addr::LOCALHOST);
     let server = tokio::spawn(async move {
-        axum::serve(listener, caskhead::web::router(addr.port()))
-            .await
-            .unwrap();
+        caskhead::web::serve(
+            listener,
+            caskhead::web::router(addr.port()),
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
     });
     let host = addr.to_string();
     let response = request(addr, "GET", &host).await;
@@ -56,6 +60,34 @@ async fn loopback_health_is_minimal_and_read_only() {
                 .starts_with("HTTP/1.1 4")
         );
     }
+    server.abort();
+}
+
+#[tokio::test]
+async fn reject_excess_headers_before_routing_and_still_serve_health() {
+    let listener = caskhead::web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        caskhead::web::serve(
+            listener,
+            caskhead::web::router(addr.port()),
+            std::future::pending(),
+        )
+        .await
+        .unwrap();
+    });
+    for extra in [
+        "\r\nX-Test: a".repeat(64),
+        format!("\r\nX-Test: {}", "a".repeat(17_000)),
+    ] {
+        let response = request(addr, "GET", &format!("{addr}{extra}")).await;
+        assert!(response.starts_with("HTTP/1.1 431 "));
+    }
+    assert!(
+        request(addr, "GET", &addr.to_string())
+            .await
+            .starts_with("HTTP/1.1 200 ")
+    );
     server.abort();
 }
 
