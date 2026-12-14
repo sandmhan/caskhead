@@ -3,40 +3,12 @@ use caskhead::{
     application::phone_credentials::PhoneSessions,
     web::{self, lan_address::LanAddress},
 };
-use std::{net::SocketAddr, sync::Arc};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
-    sync::{Mutex, oneshot},
-};
+use std::sync::Arc;
+use tokio::sync::{Mutex, oneshot};
 
-const HOST: &str = "192.168.1.10:8080";
-const ORIGIN: &str = "Origin: http://192.168.1.10:8080\r\n";
-
-async fn post(addr: SocketAddr, path: &str, headers: &str, body: &[u8], status: u16) -> String {
-    let mut socket = TcpStream::connect(addr).await.unwrap();
-    let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: {HOST}\r\n{headers}Content-Type: text/plain\r\nContent-Length: {}\r\n\r\n",
-        body.len()
-    );
-    socket.write_all(request.as_bytes()).await.unwrap();
-    socket.write_all(body).await.unwrap();
-    let mut response = String::new();
-    socket.read_to_string(&mut response).await.unwrap();
-    assert!(
-        response.starts_with(&format!("HTTP/1.1 {status} ")),
-        "expected {status}"
-    );
-    if status != 200 {
-        assert!(!response.to_ascii_lowercase().contains("set-cookie:"));
-        assert!(response.ends_with("\r\n\r\n"));
-        if status != 404 {
-            assert!(response.contains("\r\ncache-control: no-store\r\n"));
-            assert!(response.contains("\r\nreferrer-policy: no-referrer\r\n"));
-        }
-    }
-    response
-}
+#[path = "support/phone_http.rs"]
+mod phone_http;
+use phone_http::{HOST, ORIGIN, post};
 
 #[tokio::test]
 async fn only_a_matching_request_can_pair_and_revocation_stops_reuse() {
@@ -51,7 +23,13 @@ async fn only_a_matching_request_can_pair_and_revocation_stops_reuse() {
         stopped.await.unwrap()
     }));
     let path = "/pair/redeem";
-    for private in ["/pair/challenge", "/pair/revoke", "/owner/backup.zip"] {
+    for private in [
+        "/pair/challenge",
+        "/pair/revoke",
+        "/owner/pair/challenge",
+        "/owner/pair/revoke",
+        "/owner/backup.zip",
+    ] {
         post(addr, private, ORIGIN, b"", 404).await;
     }
     post(addr, path, "", pin.digits(), 403).await;

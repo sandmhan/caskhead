@@ -6,6 +6,9 @@ use tokio::{
     time::timeout,
 };
 
+#[path = "support/phone_http.rs"]
+mod phone_http;
+
 struct Server {
     addr: SocketAddr,
     router: axum::Router,
@@ -35,9 +38,17 @@ impl Server {
     }
 
     async fn with_pool(dir: tempfile::TempDir, pool: sqlx::SqlitePool) -> Self {
+        Self::with_router(dir, pool, caskhead::web::owner_router).await
+    }
+
+    async fn with_router(
+        dir: tempfile::TempDir,
+        pool: sqlx::SqlitePool,
+        make_router: impl FnOnce(u16, &sqlx::SqlitePool) -> std::io::Result<axum::Router>,
+    ) -> Self {
         let listener = caskhead::web::bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let router = caskhead::web::owner_router(addr.port(), &pool).unwrap();
+        let router = make_router(addr.port(), &pool).unwrap();
         let file = launch_files(dir.path()).next().unwrap();
         assert!(file.file_name().to_str().unwrap().starts_with("owner-"));
         #[cfg(unix)]
@@ -187,6 +198,105 @@ async fn rejects_cross_origin_rebinding_replay_and_oversize() {
     next.send("GET /owner", &cookie, "", 401).await;
     next.send("POST /owner/login", &next.origin(), &body, 401)
         .await;
+}
+
+#[tokio::test]
+async fn owner_pair_controls_are_absent_by_default() {
+    use axum::{body::Body, http::Request};
+    use hyper::service::Service;
+    use hyper_util::service::TowerToHyperService;
+
+    let server = Server::start().await;
+    for path in ["/owner/pair/challenge", "/owner/pair/revoke"] {
+        let request = Request::post(path)
+            .header("host", server.addr.to_string())
+            .header("origin", format!("http://{}", server.addr))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::empty())
+            .unwrap();
+        let response = TowerToHyperService::new(server.router.clone())
+            .call(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 404);
+    }
+}
+
+#[tokio::test]
+async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending_pin() {
+    use caskhead::web::{self, lan_address::LanAddress};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
+    let server = Server::with_router(dir, pool, |port, pool| {
+        caskhead::web::owner_router_with_pairing(port, pool, sessions.clone())
+    })
+    .await;
+    let cookie = server.login().await;
+    let headers = format!("{}{}", server.origin(), cookie);
+    let account = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&account);
+    let challenge = "POST /owner/pair/challenge";
+    let revoke = "POST /owner/pair/revoke";
+    let pair_body = format!("csrf={csrf}&confirm=pair");
+    let revoke_body = format!("csrf={csrf}&confirm=revoke");
+    let issue = || async {
+        let response = server.send(challenge, &headers, &pair_body, 200).await;
+        let (head, digits) = response.split_once("\r\n\r\n").unwrap();
+        assert!(!head.contains("set-cookie:"));
+        assert!(head.contains("content-type: text/plain"));
+        assert!(digits.len() == 8 && digits.bytes().all(|d| d.is_ascii_digit()));
+        digits.to_owned()
+    };
+    let first = issue().await;
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let router = web::phone_router(address.clone(), sessions.clone());
+    let listener = web::bind(0).await.unwrap();
+    let phone_addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let phone = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let redeem = |digits, status| {
+        phone_http::post(
+            phone_addr,
+            "/pair/redeem",
+            phone_http::ORIGIN,
+            digits,
+            status,
+        )
+    };
+    let response = redeem(first.as_bytes(), 200).await;
+    let (head, secret) = response.split_once("\r\n\r\n").unwrap();
+    let phone_cookie = head
+        .lines()
+        .find_map(|l| l.strip_prefix("set-cookie: "))
+        .unwrap();
+    let request = axum::http::Request::post("/bottles")
+        .header("host", phone_http::HOST)
+        .header("origin", address.origin())
+        .header("cookie", phone_cookie.split_once(';').unwrap().0)
+        .header("x-caskhead-csrf", secret)
+        .body(())
+        .unwrap();
+    let pending = issue().await;
+    for (route, body) in [(challenge, &pair_body), (revoke, &revoke_body)] {
+        server.send(route, &server.origin(), body, 401).await;
+        server.send(route, &cookie, body, 403).await;
+        server
+            .send(route, &headers, "csrf=wrong&confirm=pair", 403)
+            .await;
+        server.send(route, &headers, &"x".repeat(129), 413).await;
+        server
+            .request(route, &headers, "text/plain", body, 415)
+            .await;
+    }
+    assert!(address.authorize_entry_write(request.headers(), &mut *sessions.lock().await));
+    server.send(revoke, &headers, &revoke_body, 204).await;
+    assert!(!address.authorize_entry_write(request.headers(), &mut *sessions.lock().await));
+    redeem(pending.as_bytes(), 401).await;
+    stop.send(()).unwrap();
+    phone.await.unwrap().unwrap();
 }
 
 #[tokio::test]
