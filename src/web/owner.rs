@@ -1,4 +1,5 @@
 //! One native owner per process. No bridge or LAN access.
+mod archive;
 mod collection;
 mod contents;
 mod entry;
@@ -117,6 +118,11 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/history.js", get(history_script))
         .layer(DefaultBodyLimit::max(128))
         .route("/owner/new.js", get(entry::script))
+        .route("/owner/archive.js", get(archive::script))
+        .route(
+            archive::PATH,
+            post(archive::save).layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/owner/contents.js", get(contents::script))
         .route(
             contents::PATH,
@@ -156,7 +162,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let content_type = match req.uri().path() {
-        filters::PATH | entry::PATH | contents::PATH => "application/json",
+        filters::PATH | entry::PATH | contents::PATH | archive::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };

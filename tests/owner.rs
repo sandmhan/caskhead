@@ -653,6 +653,92 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
 }
 
 #[tokio::test]
+async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
+    const POST: &str = "POST /owner/archive";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision) VALUES
+         (zeroblob(16),zeroblob(16),700,300,'opened','First',9007199254740993),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'sealed','Second',1);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    assert_eq!(page.matches("Archive bottle</button>").count(), 2);
+    assert!(page.contains(r#"data-archive="00000000000000000000000000000000" data-revision="9007199254740993" data-action="archive""#));
+    assert!(page.contains(r#"aria-labelledby="archive-0 release-0 details-0""#));
+    assert!(page.contains("/owner/archive.js") && page.contains("Include archived bottles"));
+    let script = server.send("GET /owner/archive.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    let mut edit = serde_json::json!({"csrf":csrf,"confirm":true,"bottle":"0".repeat(32),"revision":"9007199254740993","action":"archive"});
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("revision", "9007199254740992".into(), 409),
+        ("revision", "01".into(), 422),
+        ("bottle", "a".repeat(32).into(), 404),
+        ("action", "restore".into(), 422),
+        ("action", "delete".into(), 400),
+        ("action", serde_json::json!({"archive":null}), 400),
+        ("release", "0".repeat(32).into(), 400),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let saved = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, JSON, &body, 409).await;
+    let active = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!active.contains("Location: First") && active.contains("Location: Second"));
+    let filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"First","tag":"","status":"","sort":"name","archived":true});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let archived = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(archived.contains("Archived · Opened · 300 of 700 mL"));
+    assert!(archived.contains("Restore bottle</button>") && archived.contains("/owner/archive.js"));
+    assert!(archived.contains(r#"data-revision="9007199254740994" data-action="restore""#));
+    edit["revision"] = "9007199254740994".into();
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    edit["action"] = "restore".into();
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 409)
+        .await;
+    let restored = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(restored.contains("Edit contents</button>") && !restored.contains("Archived ·"));
+    let rows: Vec<(i64, i64, bool)> = sqlx::query_as(
+        "SELECT revision,remaining_ml,archive_at IS NOT NULL FROM bottle ORDER BY location",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, [(9007199254740995, 300, false), (1, 500, false)]);
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn contents_correction_is_private_confirmed_and_revision_checked() {
     const POST: &str = "POST /owner/contents";
     const JSON: &str = "application/json";

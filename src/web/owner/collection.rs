@@ -104,10 +104,11 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
     } else {
         ""
     };
-    let photo_script = if results.items.is_empty() {
+    let bottle_scripts = if results.items.is_empty() {
         ""
     } else {
-        r#"<script type="module" src="/owner/photo.js"></script>"#
+        r#"<script type="module" src="/owner/photo.js"></script>
+<script type="module" src="/owner/archive.js"></script>"#
     };
     let mut html = format!(
         r#"<!doctype html>
@@ -115,7 +116,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
-<script defer src="/owner/filters.js"></script>{entry_script}{photo_script}{contents_script}
+<script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{contents_script}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
@@ -166,12 +167,22 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 ));
             }
             html.push_str(&format!(
-                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button></li>"#,
+                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
                 item.bottle.revision, item.bottle.archived
+            ));
+            let (action, label) = if item.bottle.archived {
+                ("restore", "Restore bottle")
+            } else {
+                ("archive", "Archive bottle")
+            };
+            html.push_str(&format!(
+                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></li>"#,
+                item.bottle.revision
             ));
         }
         html.push_str("</ul>");
         html.push_str(include_str!("photo.html"));
+        html.push_str(include_str!("archive.html"));
         if can_edit {
             html.push_str(include_str!("contents.html"));
         }
