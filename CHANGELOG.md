@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Validate bottle contents and reject pours that exceed the remaining volume in the library. Inventory entry is not yet available.
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.

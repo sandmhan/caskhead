@@ -3,10 +3,10 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 
 | ID | Phase(s) | Test/evidence | Status |
 |---|---|---|---|
-| F01 | 01 | Pending | Planned |
+| F01 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [SQLite tests](../tests/inventory.rs) `separate_bottles_retain_history_and_price_across_restart`, `invalid_edits_leave_no_history`; [upgrade](../tests/storage.rs) `inventory_upgrade_preserves_origin_and_v2_rollback_point`. [Storage only](architecture/decisions/0005-bottle-history.md); application CRUD and duplicate workflow pending. | In progress |
 | F02 | 01 | Pending | Planned |
 | F03 | 01 | Pending | Planned |
-| F04 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [domain](../src/domain.rs) `validates_volume_for_each_status`, `opening_and_pouring_are_one_way`, `correction_is_explicit_and_atomic`. Acquisition, location, persistence and editing pending. | In progress |
+| F04 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [domain](../src/domain.rs) `validates_volume_for_each_status`, `opening_and_pouring_are_one_way`, `correction_is_explicit_and_atomic`. [SQLite constraints and restart](../tests/inventory.rs); application entry and editing pending. | In progress |
 | F05 | 02 | Pending | Planned |
 | F06 | 02 | Pending | Planned |
 | F07 | 02 | Pending | Planned |

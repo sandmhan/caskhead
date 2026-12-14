@@ -4,9 +4,10 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | Entity | Fields / relations |
 |---|---|
 | distillery | id, name, country, region; optional on release |
-| release | id, distillery_id, brand, name, type, age_years, abv_bp, batch, release_year, mash_bill, cask, notes |
+| release | id, distillery_id, brand, name, type, age_years, abv_bp, batch, release_year, mash_bill, cask, notes, archive_at, revision |
 | barcode | normalized GTIN, release_id, package_volume; many mappings allowed, ambiguity explicit |
 | bottle | id, release_id, purchase_date, cost_minor, currency, capacity_ml, remaining_ml, status, location, archive_at, revision |
+| bottle_history | bottle_id and previous revision, release_id, prior purchase, contents, location, archive state and update time ([ADR 0005](decisions/0005-bottle-history.md)) |
 | photo | id, bottle_id or release_id, relative path, MIME, hash, dimensions |
 | tasting | id, bottle_id, date, rating, nose, palate, finish, notes |
 | tag / links | normalized tag and entity-specific join tables |
