@@ -36,7 +36,7 @@ async fn rejects_invalid_inventory_paths_headers_and_links() {
     drop(restore_scratch(&input, root).await.unwrap());
     for bytes in [
         archive(&db, None, |m| m["format_version"] = json!(2)),
-        archive(&db, None, |m| m["schema_version"] = json!(4)),
+        archive(&db, None, |m| m["schema_version"] = json!(5)),
         archive(&db, None, |m| m["files"][0]["size"] = json!(1)),
         archive(&db, None, |m| {
             m["files"][0]["sha256"] = json!("0".repeat(64))
@@ -86,7 +86,7 @@ async fn matching_manifest_does_not_excuse_bad_schema_references_or_media() {
     let parent = tempdir().unwrap();
     let root = parent.path();
     for (statement, expected_fk) in [
-        ("PRAGMA user_version=4", false),
+        ("PRAGMA user_version=5", false),
         ("CREATE TABLE unexpected(id INTEGER)", false),
         // Reject unfamiliar schema before evaluating integrity or relations from it.
         (
