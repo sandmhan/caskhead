@@ -10,7 +10,7 @@ Use the SQLite header's `application_id` (`0x4341534b`, CASK) and `user_version`
 
 ## Schema 6: barcode mappings
 
-[Migration 006](../../../migrations/006_barcode.sql) adds an initially empty strict table without altering existing rows. Store the validated GTIN-14 as text to keep leading zeros, a foreign key to the release, and a positive whole-mL `u32` package volume. Use the three fields as the natural key: the same product can have multiple sizes, and the same barcode can refer to multiple releases. The library validates the checksum and checks release activity at save time. The database checks key shape, volume and the reference. Do not store the scan's original digits or guessed metadata in the mapping table. Roll back by starting the matching older build on a copy of the pre-upgrade snapshot, not by undoing SQL on the active collection.
+[Migration 006](../../../migrations/006_barcode.sql) adds an initially empty strict table without altering existing rows. Store the validated GTIN-14 as text to keep leading zeros, a foreign key to the release, and a positive whole-mL `u32` package volume. Use the three fields as the natural key: the same product can have multiple sizes, and the same barcode can refer to multiple releases. The library validates the checksum and checks release activity at save time. The database checks key shape, volume and the reference. Do not store the scan's original digits or guessed metadata in the mapping table. For [rollback](../../user/BACKUP_RESTORE.md#upgrade-snapshots-available-now), start the matching older build on a copy of the pre-upgrade snapshot **with the retained photo files**, not by undoing SQL on the active collection. The database snapshot alone cannot recover images.
 
 ## Failure model
 
