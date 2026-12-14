@@ -21,6 +21,8 @@ pub struct CollectionQuery {
     pub kind: Option<String>,
     /// Exact storage location, when specified.
     pub location: Option<String>,
+    /// Entire current tag, trimmed and ASCII case-insensitive (64 UTF-8 bytes).
+    pub tag: Option<String>,
     /// Physical state, independent of archive status.
     pub status: Option<BottleStatus>,
     /// Include archived bottles. Retired releases never hide owned bottles.
@@ -39,6 +41,7 @@ impl Default for CollectionQuery {
             search: String::new(),
             kind: None,
             location: None,
+            tag: None,
             status: None,
             include_archived: false,
             sort: CollectionSort::Name,
@@ -55,6 +58,9 @@ impl CollectionQuery {
         }
         if !(1..=100).contains(&self.page_size) {
             return Err("page_size");
+        }
+        if self.tag.as_ref().is_some_and(|s| !valid_text(s, 64)) {
+            return Err("tag");
         }
         if !self.search.is_empty() && !valid_text(&self.search, 512) {
             return Err("search");

@@ -1,6 +1,7 @@
 mod bottles;
 pub use bottles::{
-    BottleChange, bottle, bottle_revision, change_bottle, create_bottle, duplicate_bottle,
+    BottleChange, bottle, bottle_metadata, bottle_revision, change_bottle, create_bottle,
+    duplicate_bottle,
 };
 
 use crate::{
@@ -34,7 +35,7 @@ pub enum InventoryError {
 
 /// List current bottles for the owner only. Text matches ignore ASCII case;
 /// other characters match literally. Nonempty filters must be nonblank, NUL-free
-/// and at most 512 UTF-8 bytes. Changes between requests can shift page boundaries.
+/// and at most 512 UTF-8 bytes (64 for tags). Changes between requests can shift page boundaries.
 ///
 /// ```no_run
 /// # async fn example(pool: &sqlx::SqlitePool) -> Result<(), caskhead::application::InventoryError> {

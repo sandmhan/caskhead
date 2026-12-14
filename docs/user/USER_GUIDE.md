@@ -6,13 +6,19 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Finding bottles (library only)
 
-Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location and bottle status together. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
+Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
 
 Sort by name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Results default to 25 per page. Clear the filters by starting again with `CollectionQuery::default()`. After changes to the collection, refresh from the first page because bottles may have moved between pages. This [library operation](../../src/application.rs) returns private acquisition details. No collection page is served yet.
 
+## Tags and custom fields (library only)
+
+Use `BottleChange::Metadata` to replace all tags and custom fields together. You can supply up to 32 of each. Tags like `Gift` and `gift` count as the same tag. Field names are case-sensitive. Use text for a number with leading zeros, an integer for a count or a yes/no flag. [Size limits and examples](../../src/domain/metadata.rs).
+
+A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. No photo upload or metadata export is available yet.
+
 ## Bottle contents
 
-Inventory entry is currently a library feature, not a web page or CLI command. Startup now upgrades the local database to schema 3 and keeps a [rollback snapshot](BACKUP_RESTORE.md) for existing databases. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+Inventory entry is currently a library feature, not a web page or CLI command. Startup now upgrades the local database to schema 4 and keeps a [rollback snapshot](BACKUP_RESTORE.md) for existing databases. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
