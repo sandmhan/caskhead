@@ -4,7 +4,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | Route | Scope |
 |---|---|
 | GET /, /collection, /bottles/:id | owner; limited mobile collection view |
-| GET /bottles/new; POST /bottles; POST /bottles/:id/edit, /archive | owner or paired entry scope as appropriate |
+| GET /bottles/new; POST /bottles/:id/edit, /archive | owner (planned) |
+| POST /bottles | Paired phone only on the opt-in entry router. New release with one sealed bottle. |
 | GET /catalog; POST /catalog/releases | owner; paired creation during entry |
 | GET /owner/pair.js | Static script, opt-in native owner router only. No credentials in this asset. |
 | POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, library opt-in only. Issue an eight-digit PIN or revoke access. |
@@ -42,7 +43,15 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 
 For the phone PIN page and script, send one matching Host (otherwise 403), no query and no absolute request target (otherwise 400). JavaScript is required. A successful exchange hides the form, but does not save a bottle. Leaving the page discards the CSRF value; ask the owner for a fresh PIN to resume. This is not server-side revocation.
 
-[Phone redemption](decisions/0012-pairing-gate.md) is available only on the separate library `web::phone_router`, not the CLI. Send `POST /pair/redeem` with one matching Host and Origin, exactly one `Content-Type: text/plain`, no Content-Encoding and a body of eight ASCII PIN digits (keep leading zeros, no newline). Use an origin-form request target without a query. On 200 keep the `caskhead_phone` session cookie and use the 64 lowercase hexadecimal characters of the plain-text response as `X-Caskhead-Csrf` on entry writes. Never put either value or the PIN in a URL or log. No automatic retries. Invalid target: 400. Failed Host, Origin or missing peer check: 403. Unsupported media type or encoding: 415. Body exceeds eight bytes or cannot be read: 413. Rejected PIN, including replay and quota denial: 401. These errors return no credentials. The phone router has no challenge, revoke, owner or inventory routes.
+[Phone redemption](decisions/0012-pairing-gate.md) is available only on the separate library phone routers, not the CLI. Send `POST /pair/redeem` with one matching Host and Origin, exactly one `Content-Type: text/plain`, no Content-Encoding and a body of eight ASCII PIN digits (keep leading zeros, no newline). Use an origin-form request target without a query. On 200 keep the `caskhead_phone` session cookie and use the 64 lowercase hexadecimal characters of the plain-text response as `X-Caskhead-Csrf` on entry writes. Never put either value or the PIN in a URL or log. No automatic retries. Invalid target: 400. Failed Host, Origin or missing peer check: 403. Unsupported media type or encoding: 415. Body exceeds eight bytes or cannot be read: 413. Rejected PIN, including replay and quota denial: 401. These errors return no credentials. Neither phone router exposes challenge, revoke or owner routes. `web::phone_router` has no inventory routes.
+
+Only `web::phone_router_with_entry` accepts `POST /bottles`. Use the same target, Host, Origin and encoding rules as redemption, with the phone cookie, `X-Caskhead-Csrf` and exactly one `Content-Type: application/json`. Send one object up to 12 KiB. Required fields, each exactly once, no others:
+
+- `draft`: two fresh UUIDv4s (release then bottle), concatenated as 64 lowercase hex digits without hyphens. Keep the same IDs for the same purchase.
+- `confirm`: `true` after review. `capacity_ml`: integer 1–4294967295.
+- `name`, `brand`, `location`: single-line nonblank strings, up to 512 UTF-8 bytes each, no NUL. Use the empty string for absent brand or location.
+
+Empty responses: 201 created, 400 malformed object or target, 403 request or credentials denied, 409 ID conflict (including replay), 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid field value or `confirm: false`. Missing required fields count as a malformed object. If the outcome is uncertain, check the desktop collection before creating another draft. Do not retry automatically.
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 

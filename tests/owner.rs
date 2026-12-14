@@ -236,7 +236,7 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
     let dir = tempfile::tempdir().unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
     let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
-    let server = Server::with_router(dir, pool, |port, pool| {
+    let server = Server::with_router(dir, pool.clone(), |port, pool| {
         caskhead::web::owner_router_with_pairing(port, pool, sessions.clone())
     })
     .await;
@@ -264,7 +264,7 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
     };
     let first = issue().await;
     let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
-    let router = web::phone_router(address.clone(), sessions.clone());
+    let router = web::phone_router_with_entry(address.clone(), sessions.clone(), &pool);
     let listener = web::bind(0).await.unwrap();
     let phone_addr = listener.local_addr().unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel();
@@ -306,7 +306,64 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
             .await;
     }
     assert!(address.authorize_entry_write(request.headers(), &mut *sessions.lock().await));
+    let draft = br#"{"draft":"0000000000004000800000000000000100000000000040008000000000000002","confirm":true,"name":"Phone release","brand":"Synthetic","capacity_ml":700,"location":"Kitchen"}"#;
+    let credentials = format!(
+        "Cookie: {}\r\nX-Caskhead-Csrf: {secret}\r\n",
+        phone_cookie.split_once(';').unwrap().0
+    );
+    let authorized = format!("{}{credentials}", phone_http::ORIGIN);
+    let save = |fields, body, status| {
+        phone_http::post_as(
+            phone_addr,
+            "/bottles",
+            fields,
+            "application/json",
+            body,
+            status,
+        )
+    };
+    save(phone_http::ORIGIN, draft, 403).await;
+    save(&credentials, draft, 403).await;
+    let no_csrf = authorized.split_once("X-Caskhead-Csrf:").unwrap().0;
+    save(no_csrf, draft, 403).await;
+    let wrong_csrf = format!("{no_csrf}X-Caskhead-Csrf: {csrf}\r\n");
+    save(&wrong_csrf, draft, 403).await;
+    let duplicate_csrf = format!("{authorized}X-Caskhead-Csrf: {secret}\r\n");
+    save(&duplicate_csrf, draft, 403).await;
+    let repeated = format!("{authorized}Content-Type: application/json\r\n");
+    save(&repeated, draft, 415).await;
+    let compressed = format!("{authorized}Content-Encoding: gzip\r\n");
+    save(&compressed, draft, 415).await;
+    phone_http::post(phone_addr, "/bottles", &authorized, draft, 415).await;
+    phone_http::post_as(
+        phone_addr,
+        "/bottles?save",
+        &authorized,
+        "application/json",
+        draft,
+        400,
+    )
+    .await;
+    let oversized = vec![b' '; 12 * 1024 + 1];
+    save(&authorized, &oversized, 413).await;
+    save(&authorized, b"[]", 400).await;
+    let unconfirmed = std::str::from_utf8(draft).unwrap().replace("true", "false");
+    save(&authorized, unconfirmed.as_bytes(), 422).await;
+    save(&authorized, draft, 201).await;
+    save(&authorized, draft, 409).await;
     server.send(revoke, &headers, &revoke_body, 204).await;
+    let fresh = std::str::from_utf8(draft)
+        .unwrap()
+        .replace("0001", "0003")
+        .replace("0002", "0004");
+    save(&authorized, fresh.as_bytes(), 403).await;
+    let collection = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(collection.contains("Phone release") && collection.contains("Kitchen"));
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bottle")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
     assert!(!address.authorize_entry_write(request.headers(), &mut *sessions.lock().await));
     redeem(pending.as_bytes(), 401).await;
     stop.send(()).unwrap();
