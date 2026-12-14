@@ -1,8 +1,8 @@
-# User guide (planned)
+# User guide
 
 Scanning is not available in the server yet. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
 
-Add a release and bottle from Collection; reuse release for duplicates. Use scan from paired phone to identify existing catalog entry; unknown barcode requires manual confirmation. Edit remaining volume/status and record tastings. Wishlist converts to owned bottle. Flights select opened bottles and reveal after scoring. Infinity ledger tracks estimated blend under perfect mixing. Sets track slots. Filter collection and export CSV or print; full backup includes photos. Settings controls units, currency, theme and LAN access. No online metadata or automatic prices. See installation and backup guide.
+Start with [desktop sign-in](#desktop-sign-in-native-only). For a second bottle of an existing release, use the desktop collection. The optional [phone preview](#pair-a-phone-native-preview) always creates a new release. See the [roadmap](../ROADMAP.md) for planned features.
 
 ## Desktop sign-in (native only)
 
@@ -12,6 +12,16 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
 3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles. If you see **Invalid page number** or **Collection timed out**, choose **Try the first page**. If timeouts or **Collection unavailable** persist, return to your owner session and sign out. Keep your data directory intact.
 4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
+
+## Pair a phone (native preview)
+
+**Only use trusted private Wi-Fi.** This preview uses unencrypted HTTP. People on the network could read the PIN and session, impersonate a phone or change traffic. Use desktop-only mode if unsure. Never use public Wi-Fi, port forwarding, an internet-facing proxy or host networking. Avoid other web services on the same IP: cookies are shared across ports. Real phone qualification is still pending.
+
+1. Stop the existing server. Find your computer’s private Wi-Fi IPv4 address, not the router’s. Substitute it for `192.168.1.10` in `caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext`. Keep the same private data directory. The desktop stays on loopback. This is not a Compose option.
+2. [Sign in on the computer](#desktop-sign-in-native-only). On the phone, open the exact printed `http://…/mobile` address with cookies and JavaScript enabled. **Never put the desktop sign-in code on the phone.** If the page won’t load, check both devices are on the same trusted network. Guest networks may isolate clients. Check firewall access for the phone to the selected TCP port only; don’t disable the firewall.
+3. On **Owner session**, confirm the network warning and choose **Generate a one-time PIN**. Type all eight digits into **Pairing PIN** on the phone and choose **Pair phone**. A PIN lasts five minutes, works once and locks after five wrong attempts. A new PIN cancels the old PIN; pairing replaces the previous phone. If refused repeatedly, wait a minute before trying a fresh PIN.
+4. Check the desktop collection first. Phone entry always creates a new release and one sealed bottle. Enter a name and whole mL capacity, optionally brand and location. Choose **Review bottle**, then **Edit bottle** or **Save bottle**. If you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
+5. Back on the desktop, confirm cancellation and choose **Revoke phone access** before signing out. This cancels the PIN and disconnects the phone. **Desktop sign-out alone does not revoke access.** Phone access expires after 30 minutes idle or eight hours total. Stop the server to close both listeners and clear pairing. Restart without `--lan` and `--accept-plaintext` to stay desktop-only.
 
 ## Add a sealed bottle
 
