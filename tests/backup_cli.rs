@@ -1,0 +1,260 @@
+use std::{
+    ffi::OsStr,
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+    process::{Command, Output},
+};
+
+use caskhead::storage;
+use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+use tempfile::tempdir;
+
+const DATABASE: &str = "caskhead.sqlite3";
+
+fn run(root: &Path, live: &Path, args: &[&OsStr]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .current_dir(root)
+        .env("TMPDIR", root)
+        .env("CASKHEAD_DATA_DIR", live)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn assert_redacted(root: &Path, output: &Output) {
+    for stream in [&output.stdout, &output.stderr] {
+        let text = String::from_utf8_lossy(stream);
+        assert!(!text.contains("private-"));
+        assert!(!text.contains(root.to_str().unwrap()));
+    }
+}
+
+fn assert_failed(root: &Path, output: &Output, code: i32) {
+    assert_eq!(output.status.code(), Some(code));
+    assert!(output.stdout.is_empty());
+    assert!(!output.stderr.is_empty());
+    assert_redacted(root, output);
+}
+
+#[tokio::test]
+async fn backup_writes_private_zip_that_restore_preview_verifies() {
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    let ignored = root.path().join("private-ignored-dir");
+    storage::open(&live).await.unwrap().close().await;
+    let database = live.join(DATABASE);
+    let before = fs::read(&database).unwrap();
+    let filename = "private-backup.zip";
+    let output = run(
+        root.path(),
+        &ignored,
+        &[
+            "backup".as_ref(),
+            "--data-dir".as_ref(),
+            live.as_os_str(),
+            "--output".as_ref(),
+            filename.as_ref(),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty());
+    assert_redacted(root.path(), &output);
+    assert!(!ignored.exists());
+    assert_eq!(fs::read(&database).unwrap(), before);
+
+    let archive = root.path().join(filename);
+    let metadata = fs::symlink_metadata(&archive).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.permissions().mode() & 0o077, 0);
+    let bytes = fs::read(&archive).unwrap();
+    let preview = run(
+        root.path(),
+        &ignored,
+        &[
+            "restore".as_ref(),
+            archive.as_os_str(),
+            "--preview".as_ref(),
+        ],
+    );
+    assert!(preview.status.success(), "{preview:?}");
+    assert!(String::from_utf8_lossy(&preview.stdout).contains("Backup verified"));
+    assert_redacted(root.path(), &preview);
+    assert_eq!(fs::read(&archive).unwrap(), bytes);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+}
+
+#[tokio::test]
+async fn backup_leaves_existing_destination_and_dangling_symlink_unchanged() {
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    storage::open(&live).await.unwrap().close().await;
+    let database = live.join(DATABASE);
+    let before = fs::read(&database).unwrap();
+    let destination = root.path().join("private-existing.zip");
+    fs::write(&destination, b"private-previous-backup").unwrap();
+    let dangling = root.path().join("private-dangling.zip");
+    let target = root.path().join("private-absent-target.zip");
+    symlink(&target, &dangling).unwrap();
+    for path in [&destination, &dangling] {
+        let output = run(
+            root.path(),
+            &live,
+            &["backup".as_ref(), "--output".as_ref(), path.as_os_str()],
+        );
+        assert_failed(root.path(), &output, 1);
+    }
+    assert_eq!(fs::read(&destination).unwrap(), b"private-previous-backup");
+    assert_eq!(fs::read_link(&dangling).unwrap(), target);
+    assert!(!target.exists());
+    assert_eq!(fs::read(&database).unwrap(), before);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 3);
+}
+
+#[tokio::test]
+async fn backup_refuses_missing_empty_invalid_or_old_store_without_initializing_or_upgrading() {
+    let root = tempdir().unwrap();
+    let missing = root.path().join("private-missing-dir");
+    let live = root.path().join("private-live-dir");
+    fs::create_dir(&live).unwrap();
+    let database = live.join(DATABASE);
+    let destination = root.path().join("private-backup.zip");
+    let attempt = |source: &Path| {
+        let output = run(
+            root.path(),
+            source,
+            &[
+                "backup".as_ref(),
+                "--output".as_ref(),
+                destination.as_os_str(),
+            ],
+        );
+        assert_failed(root.path(), &output, 1);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    };
+    attempt(&missing);
+    assert!(!missing.exists());
+    attempt(&live);
+    assert_eq!(fs::read_dir(&live).unwrap().count(), 0);
+    for bytes in [&b""[..], &b"private-not-a-database"[..]] {
+        fs::write(&database, bytes).unwrap();
+        attempt(&live);
+        assert_eq!(fs::read(&database).unwrap(), bytes);
+        assert_eq!(fs::read_dir(&live).unwrap().count(), 1);
+    }
+    fs::remove_file(&database).unwrap();
+    let mut db = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(&database)
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../fixtures/storage-v1.sql"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    db.close().await.unwrap();
+    let before = fs::read(&database).unwrap();
+    attempt(&live);
+    assert_eq!(fs::read(&database).unwrap(), before);
+    assert_eq!(fs::read_dir(&live).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn backup_does_not_follow_a_symlink_to_a_current_database() {
+    let root = tempdir().unwrap();
+    let source = root.path().join("private-current-dir");
+    let live = root.path().join("private-alias-dir");
+    storage::open(&source).await.unwrap().close().await;
+    fs::create_dir(&live).unwrap();
+    let database = source.join(DATABASE);
+    let before = fs::read(&database).unwrap();
+    let link = live.join(DATABASE);
+    symlink(&database, &link).unwrap();
+    let output = run(
+        root.path(),
+        &live,
+        &["backup".as_ref(), "--output=private-backup.zip".as_ref()],
+    );
+    assert_failed(root.path(), &output, 1);
+    assert_eq!(fs::read_link(&link).unwrap(), database);
+    assert_eq!(fs::read(&database).unwrap(), before);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+    assert_eq!(fs::read_dir(&live).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn backup_opener_forbids_writes_and_refuses_non_regular_sidecars() {
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    storage::open(&live).await.unwrap().close().await;
+    let pool = storage::open_current_read_only(&live).await.unwrap();
+    let error = sqlx::query("CREATE TABLE unexpected (id INTEGER)")
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("8")
+    );
+    pool.close().await;
+
+    let target = root.path().join("private-target");
+    fs::write(&target, b"untouched").unwrap();
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let path = live.join(format!("{DATABASE}{suffix}"));
+        // Only the disposable fixture may have SQLite-created sidecars.
+        if path.exists() {
+            fs::remove_file(&path).unwrap();
+        }
+        symlink(&target, &path).unwrap();
+        let output = run(
+            root.path(),
+            &live,
+            &["backup".as_ref(), "--output=private-output.zip".as_ref()],
+        );
+        assert_failed(root.path(), &output, 1);
+        assert!(!root.path().join("private-output.zip").exists());
+        assert_eq!(fs::read_link(&path).unwrap(), target);
+        assert_eq!(fs::read(&target).unwrap(), b"untouched");
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn backup_requires_output_and_does_not_echo_malformed_paths() {
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    let help = run(root.path(), &live, &["backup".as_ref(), "--help".as_ref()]);
+    assert!(help.status.success());
+    let usage = String::from_utf8_lossy(&help.stdout);
+    assert!(usage.contains("--output <FILE>"));
+    assert!(usage.contains("unencrypted"));
+    for args in [
+        &["backup"][..],
+        &["backup", "--output"],
+        &["backup", "private-stray-positional"],
+        &[
+            "backup",
+            "--output",
+            "private-output.zip",
+            "--output=private-extra.zip",
+        ],
+        &[
+            "--data-dir=private-live-dir",
+            "backup",
+            "private-extra-path",
+        ],
+        &[
+            "--private-bad-flag",
+            "backup",
+            "--output=private-output.zip",
+        ],
+    ] {
+        let args: Vec<_> = args.iter().map(OsStr::new).collect();
+        let output = run(root.path(), &live, &args);
+        assert_failed(root.path(), &output, 2);
+    }
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+}

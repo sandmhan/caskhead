@@ -6,7 +6,7 @@
 2. On the signed-in **Owner session** page, read the warning under **Full backup**. Check **I will keep this backup private**, then select **Download full backup**. This includes archived bottles, private details and earlier photos regardless of collection filters. Even tags and custom fields you cleared remain in the backup’s bottle history. It is **not encrypted**.
 3. Check your browser’s downloads for a completed `caskhead.zip`. Give each copy a distinct name; do not overwrite a known-good backup. Keep a copy on separate protected storage. Signing out does not remove downloads or cancel transfers already sent to the browser. [Verify the completed ZIP](#verify-a-backup) before relying on it.
 
-Each attempt needs a fresh confirmation. The browser checks the received byte count and basic ZIP structure before offering a download up to 64 MiB. This is not verification of the contents; use [restore preview](#verify-a-backup) for that. The server allows up to five seconds for preparation. A timeout can leave the download slot busy while staging finishes. Wait before retrying. For larger or slower backups use the [library writer](#zip-backup-library-only); filters cannot shrink a backup. If creation fails, preserve the data folder and earlier copies. Check free space and original photos. Do not rely on an incomplete file or substitute CSV for a backup.
+Each attempt needs a fresh confirmation. The browser checks the received byte count and basic ZIP structure before offering a download up to 64 MiB. This is not verification of the contents; use [restore preview](#verify-a-backup) for that. The server allows up to five seconds for preparation. A timeout can leave the download slot busy while staging finishes. Wait before retrying. For larger or slower backups use the [command line](#create-a-backup-from-the-command-line) or [library writer](#zip-backup-library); filters cannot shrink a backup. If creation fails, preserve the data folder and earlier copies. Check free space and original photos. Do not rely on an incomplete file or substitute CSV for a backup.
 
 ## Upgrade snapshots (available now)
 
@@ -24,7 +24,18 @@ Snapshots are retained until you remove them. They are not independent backups: 
 
 This is not a retained backup. The copy excludes unreferenced files and upgrade snapshots. Missing or damaged referenced images and broken links to bottle history stop the copy before a ZIP can be published; preserve the source and check your protected copies.
 
-## ZIP backup (library only)
+## Create a backup from the command line
+
+Use an existing collection and a private local backup folder **outside** its data directory. Substitute your own paths and choose a new filename each time:
+
+```sh
+caskhead backup --data-dir "/private/cellar" --output "/private/backups/cellar-01.zip"
+caskhead restore "/private/backups/cellar-01.zip" --preview
+```
+
+The ZIP is **not encrypted**. It includes private details, archived purchases and referenced photo history regardless of desktop filters. Keep verified copies on separate protected storage. The [backup command](CLI_REFERENCE.md#create-a-backup) reads the current database without migrating it. SQLite may create coordination files (`-wal`, `-shm`) alongside the database; leave these in place. If the database needs recovery or an upgrade, preserve the original and use the matching application version. Never substitute a new empty collection.
+
+## ZIP backup (library)
 
 [`storage::backup_zip`](../../src/storage/backup.rs) takes an open pool and a **new** filename outside the data directory. Use an existing, private local folder with room for a complete scratch copy and an uncompressed archive. Use a different filename each time, such as `cellar-01.zip`. A directory path ending in `/` or `/.` is rejected. The library never overwrites an existing backup. Keep multiple copies, including one on separate protected storage. Archives include private prices and historical photos and are **not encrypted**. Keep the destination stable until completion.
 
