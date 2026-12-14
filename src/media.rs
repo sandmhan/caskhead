@@ -7,6 +7,8 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
+mod scan;
+
 /// Maximum encoded photo size in bytes. Also enforce this while reading a body.
 pub const MAX_PHOTO_BYTES: usize = 10 * 1024 * 1024;
 const MAX_PIXELS: u64 = 20_000_000;

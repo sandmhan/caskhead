@@ -109,7 +109,20 @@ async fn blank_and_fully_transparent_hidden_bars_are_not_codes() {
     // Compositing against white must make it indistinguishable from blank.
     let rgba: Vec<_> = luma.iter().flat_map(|&p| [p, p, p, 0]).collect();
     let encoded = png(width, height, png::ColorType::Rgba, &rgba);
-    assert!(processor.scan_png(encoded).await.unwrap().is_none());
+    assert!(processor.scan_png(encoded.clone()).await.unwrap().is_none());
+
+    // The shared PNG validator must not apply scan compositing to stored photos.
+    let photo = processor.prepare(encoded).await.unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(photo.png()))
+        .read_info()
+        .unwrap();
+    let mut restored = vec![0; rgba.len()];
+    let frame = reader.next_frame(&mut restored).unwrap();
+    reader.finish().unwrap();
+    assert_eq!(frame.color_type, png::ColorType::Rgba);
+    assert_eq!(restored, rgba);
+    let canonical = processor.prepare(photo.png().to_vec()).await.unwrap();
+    assert_eq!(canonical.png(), photo.png());
 
     // An opaque alpha channel must not suppress an otherwise valid barcode.
     let opaque: Vec<_> = luma.iter().flat_map(|&p| [p, p, p, 255]).collect();

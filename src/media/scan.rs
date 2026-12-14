@@ -8,10 +8,11 @@ const SCAN_BUDGET: Duration = Duration::from_secs(5);
 impl PhotoProcessor {
     /// Scan a still, non-interlaced PNG for a supported retail barcode offline.
     ///
-    /// Returns `Ok(None)` for a valid PNG with no readable UPC/EAN code. Uses
-    /// the same input limits as [`Self::prepare`] (including 10 MiB encoded and
-    /// 20 million pixels) and shares its worker slot. After checking input size
-    /// and signature, it returns [`PhotoError::Busy`] if the slot is occupied.
+    /// Returns `Ok(None)` for a valid PNG with no readable UPC/EAN code or
+    /// conflicting codes on sampled lines. Uses the same input limits as
+    /// [`Self::prepare`] (including 10 MiB encoded and 20 million pixels) and
+    /// shares its worker slot. After checking input size and signature, it
+    /// returns [`PhotoError::Busy`] if the slot is occupied.
     ///
     /// The five-second deadline includes time in the blocking executor's queue.
     /// Synchronous decoding is not preemptible: a timed-out or cancelled scan
