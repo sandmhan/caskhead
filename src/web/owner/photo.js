@@ -1,0 +1,136 @@
+// Give each opening its own DOM and request lifetime. A late response from a
+// closed dialog must never supply the image or revision for another purchase.
+const template = document.querySelector('#photo-template');
+const csrf = document.querySelector('[name=csrf]').value;
+for (const button of document.querySelectorAll('button[data-bottle]')) {
+  button.addEventListener('click', () => openPhoto(button));
+}
+
+function openPhoto(button) {
+  const {bottle, revision, archived} = button.dataset;
+  const headers = {'X-Caskhead-Bottle': bottle, 'X-Caskhead-Csrf': csrf};
+  const dialog = template.content.querySelector('dialog').cloneNode(true);
+  const status = dialog.querySelector('#photo-status');
+  const canvas = dialog.querySelector('canvas');
+  const fields = dialog.querySelector('fieldset');
+  const file = dialog.querySelector('input');
+  const error = dialog.querySelector('#photo-error');
+  const save = dialog.querySelector('#photo-save');
+  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent).join(' · ');
+  dialog.querySelector('#photo-details').textContent = details;
+  const lifetime = new AbortController();
+  const options = {mode: 'same-origin', cache: 'no-store', signal: lifetime.signal};
+  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const changed = 'Bottle changed. Reload the collection before editing.';
+
+  function dispose() {
+    lifetime.abort();
+    window.removeEventListener('pagehide', dispose);
+    file.value = '';
+    canvas.width = 0;
+    dialog.remove();
+  }
+  window.addEventListener('pagehide', dispose);
+  dialog.addEventListener('close', dispose, {once: true});
+  dialog.querySelector('#photo-close').addEventListener('click', () => dialog.close());
+
+  // Only decode verified server output. Do not display arbitrary local files
+  // or put a filename, secret or identifier in an image URL.
+  async function current(afterSave) {
+    status.textContent = afterSave ? 'Saved. Checking the photo…' : 'Checking the photo…';
+    try {
+      const response = await fetch('/owner/photo', {...options, headers, redirect: 'error'});
+      if (response.status === 401) {
+        status.textContent = expired;
+        return;
+      }
+      const version = response.headers.get('X-Caskhead-Revision');
+      const present = response.status === 200;
+      if (!version || (!present && response.status !== 204)) throw new Error();
+      if (present) {
+        if (response.headers.get('Content-Type') !== 'image/png') throw new Error();
+        const image = await createImageBitmap(await response.blob());
+        try {
+          if (!dialog.open) return;
+          const scale = Math.min(1, 1024 / Math.max(image.width, image.height));
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.hidden = false;
+        } finally {
+          image.close();
+        }
+      }
+      const summary = present ? 'Current photo.' : 'No photo saved.';
+      if (afterSave && present && version === String(BigInt(revision) + 1n)) {
+        status.textContent = 'Photo saved. Reload the collection before further edits.';
+      } else if (afterSave || version !== revision) {
+        status.textContent = `${summary} ${changed}`;
+      } else if (archived === 'true') {
+        status.textContent = `${summary} Archived bottles are read-only.`;
+      } else {
+        status.textContent = summary;
+        save.textContent = present ? 'Replace photo' : 'Save photo';
+        fields.hidden = false;
+      }
+    } catch {
+      status.textContent = (afterSave ? 'Saved. ' : '') + 'Cannot check the photo. Close and reopen to check again.';
+    }
+  }
+
+  function invalid(message) {
+    save.disabled = true;
+    const link = document.createElement('a');
+    link.href = '#photo-file';
+    link.textContent = message;
+    link.addEventListener('click', event => { event.preventDefault(); file.focus(); });
+    error.replaceChildren(link);
+    file.setAttribute('aria-invalid', 'true');
+    file.setAttribute('aria-describedby', error.id);
+    file.focus();
+  }
+  file.addEventListener('change', () => {
+    error.replaceChildren();
+    file.removeAttribute('aria-invalid');
+    file.removeAttribute('aria-describedby');
+    const selected = file.files[0];
+    save.disabled = !selected;
+    if (selected && (!selected.size || selected.size > 10 * 1024 * 1024)) {
+      invalid('Choose a nonempty PNG up to 10 MiB.');
+    }
+  });
+
+  save.addEventListener('click', async () => {
+    if (save.disabled || fields.hidden || !file.files.length) return;
+    save.disabled = file.disabled = true;
+    canvas.hidden = true;
+    status.textContent = 'Saving…';
+    const uncertain = 'Save not confirmed. Close and reopen to check the current photo before trying again.';
+    try {
+      const response = await fetch('/owner/photo', {
+        ...options, method: 'POST', redirect: 'manual', body: file.files[0],
+        headers: {...headers, 'Content-Type': 'image/png', 'X-Caskhead-Revision': revision},
+        referrer: location.origin + '/', referrerPolicy: 'same-origin',
+      });
+      if ([413, 422].includes(response.status)) {
+        file.disabled = false;
+        canvas.hidden = canvas.width === 0;
+        status.textContent = 'Not saved.';
+        invalid('Choose a smaller, non-interlaced still PNG within the limits.');
+        return;
+      }
+      fields.hidden = true;
+      if (response.type === 'opaqueredirect') await current(true);
+      else if (response.status === 401) status.textContent = expired;
+      else if (response.status === 409) status.textContent = changed;
+      else status.textContent = uncertain;
+    } catch {
+      fields.hidden = true;
+      status.textContent = uncertain;
+    }
+    status.focus();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  current(false);
+}

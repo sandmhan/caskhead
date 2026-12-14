@@ -98,13 +98,25 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
     } else {
         ""
     };
+    let can_edit = results.items.iter().any(|item| !item.bottle.archived);
+    let contents_script = if can_edit {
+        r#"<script type="module" src="/owner/contents.js"></script>"#
+    } else {
+        ""
+    };
+    let bottle_scripts = if results.items.is_empty() {
+        ""
+    } else {
+        r#"<script type="module" src="/owner/photo.js"></script>
+<script type="module" src="/owner/archive.js"></script>"#
+    };
     let mut html = format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
-<script defer src="/owner/filters.js"></script>{entry_script}
+<script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{contents_script}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
@@ -129,7 +141,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 BottleStatus::Finished => "Finished",
             };
             html.push_str(&format!(
-                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p>"#,
+                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
@@ -147,9 +159,33 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                     item.release_revision
                 ));
             }
-            html.push_str("</li>");
+            let bottle = u128::from_be_bytes(item.bottle.id.0);
+            if !item.bottle.archived {
+                html.push_str(&format!(
+                    r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} release-{index} details-{index}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
+                    item.bottle.revision, status.to_ascii_lowercase(), contents.capacity_ml(), contents.remaining_ml()
+                ));
+            }
+            html.push_str(&format!(
+                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
+                item.bottle.revision, item.bottle.archived
+            ));
+            let (action, label) = if item.bottle.archived {
+                ("restore", "Restore bottle")
+            } else {
+                ("archive", "Archive bottle")
+            };
+            html.push_str(&format!(
+                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></li>"#,
+                item.bottle.revision
+            ));
         }
         html.push_str("</ul>");
+        html.push_str(include_str!("photo.html"));
+        html.push_str(include_str!("archive.html"));
+        if can_edit {
+            html.push_str(include_str!("contents.html"));
+        }
         if can_add {
             html.push_str(
                 &include_str!("another.html")
