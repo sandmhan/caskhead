@@ -36,9 +36,11 @@ function setup({ restoredTag } = {}) {
   }
   const element = (props) => Object.assign(new Element(), props);
   const input = (name, value, props) => element({name, value, defaultValue: value, ...props});
-  const tag = input('tag', 'malt', {
-    id: 'filter-tag', dataset: {maxBytes: '64'}, labels: [{textContent: 'Tag'}],
+  const text = (name, value, label, maxBytes = '512') => input(name, value, {
+    id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
   });
+  const search = text('search', '', 'Search name or brand');
+  const tag = text('tag', 'malt', 'Tag', '64');
   if (restoredTag !== undefined) tag.value = restoredTag;
   const status = element({name: 'status', options: [
     {value: '', defaultSelected: false}, {value: 'sealed', defaultSelected: true},
@@ -47,8 +49,8 @@ function setup({ restoredTag } = {}) {
   const newest = input('sort', 'newest', {type: 'radio', checked: true, defaultChecked: true});
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
-  const inputs = [input('csrf', csrf), input('search', ''), input('kind', ''),
-    input('location', ''), tag, status, newest, byName, archived];
+  const textInputs = [search, text('kind', '', 'Type'), text('location', '', 'Location'), tag];
+  const inputs = [input('csrf', csrf), ...textInputs, status, newest, byName, archived];
   const fields = element();
   const alert = element({id: 'filter-error'});
   const filters = element({
@@ -60,7 +62,7 @@ function setup({ restoredTag } = {}) {
       '[aria-invalid="true"]': inputs.find((input) => input.getAttribute('aria-invalid') === 'true'),
     })[selector] ?? null,
     querySelectorAll: (selector) => ({
-      'input[data-max-bytes]': [tag], 'input, select': inputs,
+      'input[data-max-bytes]': textInputs, 'input, select': inputs,
     })[selector],
   });
   const raw = element({checked: false});
@@ -86,6 +88,10 @@ function setup({ restoredTag } = {}) {
     fetch: (url, options) => new Promise((reply) => requests.push({url, options, reply})),
   }, {filename: 'filters.js'});
 
+  function edit(input, value) {
+    input.value = value;
+    filters.fire('input', {target: input});
+  }
   return {
     document, tag, status, archived, fields, alert, download, result, requests, navigations,
     sortByName(on) { byName.checked = on; newest.checked = !on; },
@@ -93,10 +99,8 @@ function setup({ restoredTag } = {}) {
       const event = filters.fire('submit', {submitter: {name}});
       assert.equal(event.defaultPrevented, true, 'do not fall back to native form submission');
     },
-    editTag(value) {
-      tag.value = value;
-      filters.fire('input', {target: tag});
-    },
+    editSearch(value) { edit(search, value); },
+    editTag(value) { edit(tag, value); },
   };
 }
 
@@ -181,6 +185,27 @@ test('tag error stays while an edit is invalid and clears when corrected to 64 U
   assert.equal(ui.requests.length, 1);
   assertPost(ui.requests[0], {
     csrf, search: '', kind: '', location: '', tag: corrected,
+    status: 'sealed', sort: 'newest', archived: true,
+  });
+});
+
+test('a linked whitespace error survives edits elsewhere and clears for an empty tag', () => {
+  const ui = setup();
+  ui.editTag(' ');
+  ui.apply();
+  const [link] = ui.alert.children;
+  ui.editSearch('Rye');
+  ui.editTag('\u0085');
+  assert.equal(ui.tag.getAttribute('aria-invalid'), 'true');
+  assert.equal(ui.tag.getAttribute('aria-describedby'), ui.alert.id);
+  assert.equal(ui.alert.children[0], link);
+  ui.editTag('');
+  assertCleared(ui);
+  assert.equal(ui.requests.length, 0);
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {
+    csrf, search: 'Rye', kind: '', location: '', tag: '',
     status: 'sealed', sort: 'newest', archived: true,
   });
 });

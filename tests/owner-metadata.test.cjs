@@ -45,6 +45,7 @@ function setup(original = {tags: [], fields: []}) {
         Object.defineProperty(event, 'target', {value: this});
         for (let p = this.parent; p; p = p.parent) p.dispatchEvent(event);
       }
+      return event;
     }
   }
   const el = (tag, id) => Object.assign(new Element(tag), {id});
@@ -120,6 +121,51 @@ test('loaded and newly added tag and field labels stay unique across both lists'
   assert.deepEqual(labels.map(l => l.htmlFor), controls.map(c => c.id));
 });
 
+test('the linked error survives invalid edits and unrelated removal without moving focus', async () => {
+  const ui = await open({tags: ['one', 'two'], fields: []});
+  ui.get('add-field').fire('click');
+  const [name, type, value] = inputs(ui.fields.children[0]);
+  ui.form.fire('submit');
+  const link = ui.error.children[0];
+  name.value = ' '; name.fire('input');
+  assert.equal(name.attributes['aria-invalid'], 'true');
+  assert.equal(name.attributes['aria-describedby'], 'metadata-error');
+  remove(ui.tags.children[0]);
+  assert.equal(ui.error.children[0], link);
+  assert.equal(ui.active(), inputs(ui.tags.children[0])[0]);
+  name.value = 'Batch'; name.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  type.value = 'integer'; value.value = '01'; ui.form.fire('submit');
+  value.value = '02'; value.fire('input');
+  assert.equal(value.attributes['aria-invalid'], 'true');
+  type.focus(); type.value = 'flag'; type.fire('input');
+  assert.match(ui.error.children[0].textContent, /true or false/);
+  assert.equal(ui.active(), type);
+  type.value = 'text'; type.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(value.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('duplicate name error clears when the conflicting row changes or is removed', async () => {
+  const ui = await open({tags: [], fields: [['Batch', 'text', 'one'], ['Batch 2', 'text', 'two']]});
+  const [first, second] = ui.fields.children.map(row => inputs(row)[0]);
+  second.value = ' Batch '; ui.form.fire('submit');
+  assert.equal(ui.active(), second);
+  first.value = 'Other'; first.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  first.value = 'Batch'; ui.form.fire('submit');
+  assert.equal(second.attributes['aria-invalid'], 'true');
+  remove(ui.fields.children[0]);
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(second.hasAttribute('aria-invalid'), false);
+  second.value = ''; ui.form.fire('submit');
+  assert.equal(second.attributes['aria-invalid'], 'true');
+  remove(ui.fields.children[0]);
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.active(), ui.get('add-field'));
+});
+
 test('invalid rows expose a focusable error link, clear on correction, and require explicit save', async () => {
   const ui = await open({tags: ['existing'], fields: []});
   assert.match(html, /<p id="metadata-error" role="alert">/);
@@ -130,15 +176,22 @@ test('invalid rows expose a focusable error link, clear on correction, and requi
   assert.equal(ui.active(), name); assert.equal(name.attributes['aria-invalid'], 'true');
   assert.equal(name.attributes['aria-describedby'], 'metadata-error');
   const link = ui.error.children[0]; assert.equal(link.href, '#' + name.id);
-  ui.get('add-tag').focus(); link.fire('click'); assert.equal(ui.active(), name);
+  link.focus();
+  assert.equal(link.fire('click').defaultPrevented, true, 'do not navigate to the URL fragment');
+  assert.equal(ui.active(), name);
   name.value = 'Batch'; name.fire('input');
-  assert.equal(name.hasAttribute('aria-invalid'), false); assert.equal(ui.error.children.length, 0);
+  assert.equal(name.hasAttribute('aria-invalid'), false);
+  assert.equal(name.hasAttribute('aria-describedby'), false);
+  assert.equal(ui.error.children.length, 0);
   type.value = 'integer'; value.value = '01'; ui.form.fire('submit');
   assert.equal(ui.active(), value); assert.equal(value.attributes['aria-invalid'], 'true');
   value.value = '1'; value.fire('input'); ui.form.fire('submit');
   assert.equal(ui.review.hidden, false); assert.equal(ui.active(), ui.review.querySelector('h2'));
   assert.equal(ui.requests.length, 1, 'loading and reviewing do not persist');
-  ui.get('edit').fire('click'); assert.equal(ui.requests.length, 1);
+  ui.get('edit').fire('click');
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.active(), inputs(ui.tags.children[0])[0]);
+  assert.equal(ui.requests.length, 1);
   value.value = '2'; ui.form.fire('submit'); assert.equal(ui.requests.length, 1);
   ui.get('save').fire('click'); await settle();
   assert.equal(ui.requests.length, 2);
