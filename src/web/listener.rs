@@ -9,6 +9,7 @@ use std::{io, time::Duration};
 use tokio::{net::TcpListener, task::JoinSet, time::timeout};
 
 const CONNECTIONS: usize = 32;
+const HEADER_BYTES: usize = 16 * 1024;
 const HEADERS: Duration = Duration::from_secs(5);
 const LIFETIME: Duration = Duration::from_secs(15);
 
@@ -42,7 +43,7 @@ pub async fn serve(
                 }
             }
             accepted = listener.accept() => {
-                let socket = match accepted {
+                let mut socket = match accepted {
                     Ok((socket, _)) => socket,
                     Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted | io::ErrorKind::ConnectionReset) => continue,
                     Err(e) => break Err(e),
@@ -55,11 +56,16 @@ pub async fn serve(
                     let connection = http1::Builder::new()
                         .keep_alive(false)
                         .max_headers(64)
-                        .max_buf_size(16 * 1024)
+                        .max_header_size(HEADER_BYTES)
+                        .max_buf_size(HEADER_BYTES)
                         .timer(TokioTimer::new())
                         .header_read_timeout(HEADERS)
-                        .serve_connection(TokioIo::new(socket), service);
+                        .serve_connection(TokioIo::new(&mut socket), service);
                     let _ = timeout(LIFETIME, connection).await;
+                    // Closing with unread input can reset TCP and lose a 431.
+                    // Discard one bounded chunk already queued by the kernel;
+                    // never wait for more input or parse a second request.
+                    let _ = socket.try_read(&mut [0; 8192]);
                 });
             }
         }

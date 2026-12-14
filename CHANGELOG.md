@@ -24,4 +24,4 @@
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
 
 ### Security
-- Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server.
+- Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server. Reduce connection resets when returning an oversized-header error.
