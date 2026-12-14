@@ -566,6 +566,8 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains(&format!(r#"data-release="{ID}" data-revision="1""#)));
     assert!(page.contains("Add another") && page.contains("/owner/new.js"));
+    assert!(page.contains(r#"<div id="release-0"><h2>&lt;Rye&gt;</h2><p>A &amp; B</p></div>"#));
+    assert!(page.contains(r#"id="another-0" aria-labelledby="another-0 release-0""#));
     let draft = page
         .split_once("name=\"draft\" value=\"")
         .unwrap()
@@ -617,6 +619,15 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
     server.request(POST, &headers, JSON, &updated, 409).await;
     let saved = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert_eq!(saved.matches("<h2>Changed</h2>").count(), 2);
+    for index in 0..2 {
+        let label =
+            format!(r#"id="another-{index}" aria-labelledby="another-{index} release-{index}""#);
+        assert_eq!(saved.matches(&label).count(), 1);
+        assert_eq!(
+            saved.matches(&format!(r#"id="release-{index}""#)).count(),
+            1
+        );
+    }
     assert!(saved.contains("Opened · 250 of 750 mL") && saved.contains("Sealed · 700 of 700 mL"));
     assert!(saved.contains("Location: Old") && saved.contains("Location: New"));
     assert_eq!(
