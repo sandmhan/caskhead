@@ -7,6 +7,7 @@ use crate::{
 use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use sqlx::SqlitePool;
+use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub(super) const MAX_BODY: usize = 12 * 1024;
@@ -40,7 +41,7 @@ fn uuid(hex: &str) -> Option<[u8; 16]> {
 /// Caller must enforce the route, request framing, media type and response policy.
 pub(super) async fn save(
     address: &LanAddress,
-    sessions: &Mutex<PhoneSessions>,
+    sessions: &Arc<Mutex<PhoneSessions>>,
     pool: &SqlitePool,
     headers: &HeaderMap,
     body: &[u8],
@@ -85,20 +86,29 @@ pub(super) async fn save(
         return StatusCode::UNPROCESSABLE_ENTITY;
     }
     // Revocation and replacement pairing must wait until this write completes.
-    let mut sessions = sessions.lock().await;
+    let mut sessions = Arc::clone(sessions).lock_owned().await;
     if !address.authorize_entry_write(headers, &mut sessions) {
         return StatusCode::FORBIDDEN;
     }
-    let result = create_release_with_bottle(
-        pool,
-        ReleaseId(release),
-        &details,
-        BottleId(bottle),
-        contents,
-        acquisition,
-    )
-    .await;
-    drop(sessions);
+    // Once admitted, a request timeout or disconnect must not release the
+    // guard while SQLite's worker can still commit. Dropping the join handle
+    // detaches this single writer; no other save can enter until it finishes.
+    let pool = pool.clone();
+    let write = tokio::spawn(async move {
+        let _guard = sessions;
+        create_release_with_bottle(
+            &pool,
+            ReleaseId(release),
+            &details,
+            BottleId(bottle),
+            contents,
+            acquisition,
+        )
+        .await
+    });
+    let Ok(result) = write.await else {
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    };
     match result {
         Ok(_) => StatusCode::CREATED,
         Err(InventoryError::Conflict | InventoryError::Archived) => StatusCode::CONFLICT,
@@ -121,7 +131,7 @@ mod tests {
         tempfile::TempDir,
         SqlitePool,
         LanAddress,
-        Mutex<PhoneSessions>,
+        Arc<Mutex<PhoneSessions>>,
         HeaderMap,
     ) {
         let dir = tempfile::tempdir().unwrap();
@@ -143,7 +153,7 @@ mod tests {
                 .unwrap(),
         );
         headers.insert("x-caskhead-csrf", hex(creds.csrf()).parse().unwrap());
-        (dir, pool, address, Mutex::new(sessions), headers)
+        (dir, pool, address, Arc::new(Mutex::new(sessions)), headers)
     }
 
     async fn counts(pool: &SqlitePool) -> (i64, i64) {
@@ -180,6 +190,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cancelling_during_commit_keeps_revocation_behind_the_write() {
+        use std::time::Duration;
+        use tokio::time::timeout;
+
+        let (_dir, reader, address, sessions, headers) = fixture().await;
+        // A dedicated writer makes the hook deterministic. Read committed state
+        // from a separate connection, not one waiting on the blocked worker.
+        let writer = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with((*reader.connect_options()).clone())
+            .await
+            .unwrap();
+        let (arrived, committing) = tokio::sync::oneshot::channel();
+        let (resume, paused) = std::sync::mpsc::channel();
+        let mut arrived = Some(arrived);
+        let mut connection = writer.acquire().await.unwrap();
+        connection
+            .lock_handle()
+            .await
+            .unwrap()
+            .set_commit_hook(move || {
+                let Some(notify) = arrived.take() else {
+                    return true;
+                };
+                let _ = notify.send(());
+                paused.recv_timeout(Duration::from_secs(10)).is_ok()
+            });
+        drop(connection);
+
+        // Drop the request future just as SQLite is committing.
+        tokio::select! {
+            status = save(&address, &sessions, &writer, &headers, BODY) => panic!("early response: {status}"),
+            reached = timeout(Duration::from_secs(5), committing) => reached.unwrap().unwrap(),
+        }
+        assert_eq!(counts(&reader).await, (0, 0));
+        let revoke = async { sessions.lock().await.revoke() };
+        tokio::pin!(revoke);
+        tokio::select! {
+            biased;
+            () = &mut revoke => panic!("revoked before SQLite finished committing"),
+            () = std::future::ready(()) => (),
+        }
+        resume.send(()).unwrap();
+        timeout(Duration::from_secs(5), revoke).await.unwrap();
+        assert_eq!(counts(&reader).await, (1, 1));
+        assert_eq!(
+            save(&address, &sessions, &writer, &headers, BODY).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    #[tokio::test]
     async fn reopening_preserves_the_purchase_but_not_phone_access() {
         let (dir, pool, address, sessions, headers) = fixture().await;
         assert_eq!(
@@ -190,7 +252,7 @@ mod tests {
         pool.close().await;
 
         let pool = crate::storage::open(dir.path()).await.unwrap();
-        let restarted = Mutex::new(PhoneSessions::default());
+        let restarted = Arc::new(Mutex::new(PhoneSessions::default()));
         let mut fresh: serde_json::Value = serde_json::from_slice(BODY).unwrap();
         fresh["draft"] = "0000000000004000800000000000000300000000000040008000000000000004".into();
         let fresh = serde_json::to_vec(&fresh).unwrap();
