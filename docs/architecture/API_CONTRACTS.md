@@ -6,6 +6,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /, /collection, /bottles/:id | owner; limited mobile collection view |
 | GET /bottles/new; POST /bottles/:id/edit, /archive | owner (planned) |
 | POST /bottles | Paired phone only on the opt-in entry router. New release with one sealed bottle. |
+| POST /bottles/mapped | Paired phone only on the opt-in entry router. Confirm one sealed bottle for a reviewed barcode choice. |
 | GET /catalog; POST /catalog/releases | owner; paired creation during entry |
 | GET /owner/pair.js | Static script, opt-in native owner router only. No credentials in this asset. |
 | POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, phone opt-in only. Issue an eight-digit PIN or revoke access. |
@@ -49,15 +50,25 @@ For the phone PIN page and script, send one matching Host (otherwise 403), no qu
 
 [Phone redemption](decisions/0012-pairing-gate.md) is available only on the separate phone listener, never the owner or Compose listener. Send `POST /pair/redeem` with one matching Host and Origin, exactly one `Content-Type: text/plain`, no Content-Encoding and a body of eight ASCII PIN digits (keep leading zeros, no newline). Use an origin-form request target without a query. On 200 keep the `caskhead_phone` session cookie and use the 64 lowercase hexadecimal characters of the plain-text response as `X-Caskhead-Csrf` on entry writes. Never put either value or the PIN in a URL or log. No automatic retries. Invalid target: 400. Failed Host, Origin or missing peer check: 403. Unsupported media type or encoding: 415. Body exceeds eight bytes or cannot be read: 413. Rejected PIN, including replay and quota denial: 401. These errors return no credentials. Neither phone router exposes challenge, revoke or owner routes. `web::phone_router` has no inventory routes.
 
-Only `web::phone_router_with_entry` adds a bottle form to `/mobile` and accepts `POST /bottles`. After pairing, enter a new release and its first sealed bottle, then choose **Review bottle**. Editing does not send the draft. Only **Save bottle** submits the reviewed values. On denial, reload and pair with a fresh PIN. If the page closes or a response is lost during a save, check the desktop before entering the purchase again.
+Only `web::phone_router_with_entry` adds a bottle form to `/mobile` and accepts `POST /bottles` and `POST /bottles/mapped`. After pairing, enter a new release or select a barcode match, then choose **Review bottle**. Editing does not send the draft. Only **Save bottle** submits the reviewed values. On denial, reload and pair with a fresh PIN. If the page closes or a response is lost during a save, check the desktop before entering the purchase again.
 
-For the save request: Use the same target, Host, Origin and encoding rules as redemption, with the phone cookie, `X-Caskhead-Csrf` and exactly one `Content-Type: application/json`. Send one object up to 12 KiB. Required fields, each exactly once, no others:
+For manual `POST /bottles` entry, use the same target, Host, Origin and encoding rules as redemption, with the phone cookie, `X-Caskhead-Csrf` and exactly one `Content-Type: application/json`. Send one object up to 12 KiB. Required fields, each exactly once, no others:
 
 - `draft`: two fresh UUIDv4s (release then bottle), concatenated as 64 lowercase hex digits without hyphens. Keep the same IDs for the same purchase.
 - `confirm`: `true` after review. `capacity_ml`: integer 1–4294967295.
 - `name`, `brand`, `location`: single-line nonblank strings, up to 512 UTF-8 bytes each, no NUL. Use the empty string for absent brand or location.
 
 Empty responses: 201 created, 400 malformed object or target, 403 request or credentials denied, 409 ID conflict (including replay), 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid field value or `confirm: false`. Missing required fields count as a malformed object. If the outcome is uncertain, check the desktop collection before creating another draft. Do not retry automatically.
+
+For `POST /bottles/mapped`, use the same target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. The router reads at most 12 KiB, then checks phone credentials and CSRF before parsing. Send one object with exactly these fields:
+
+- `draft`: one fresh bottle UUIDv4 as 32 lowercase hex digits without hyphens. Keep it for the same purchase.
+- `confirm`: `true` only after reviewing the selected release and package size.
+- `release`: selected release ID as 32 lowercase hex digits without hyphens. `revision`: reviewed positive i64 revision as a decimal **string** without leading zeros.
+- `format`: `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. `digits`: original ASCII digits with leading zeros. `package_ml`: reviewed package size as a JSON integer from 1 to 4294967295.
+- `location`: optional value; send `""` for unknown, otherwise a nonblank single-line string of at most 512 UTF-8 bytes with no NUL.
+
+The server checks the exact `(GTIN-14, release, package size)` mapping and active release revision in the transaction that adds the full sealed bottle. It does not create or change a release or mapping, or return any catalog data. Empty no-store responses: 201 created, 400 invalid target or malformed shape (including duplicate, missing, extra or mistyped fields), 403 denied, 409 missing mapping or release, changed or retired release, or reused bottle ID, 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid fields or unconfirmed draft, 500 storage or internal failure. After an uncertain outcome, check desktop before entering the purchase again; never retry automatically.
 
 For `POST /scan`, use the same request-target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. Send one object up to 256 bytes with exactly two string fields, e.g. `{"format":"EAN_8","digits":"00000116"}`. Choose exactly `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. Include all original ASCII digits, including any leading zeros. Success is 200, `text/plain; charset=utf-8`, exactly 14 digits with no newline (here `00000000000116`). This does not read or change the collection. Handler responses use `Cache-Control: no-store`.
 
@@ -69,7 +80,7 @@ Empty errors: 400 for an invalid target or malformed object (including missing, 
 {"gtin14":"00000000000116","choices":[{"release":"00000000000000000000000000000001","revision":"1","name":"Sample Rye","brand":null,"package_ml":750}]}
 ```
 
-The `gtin14` is a 14-digit string; no match is `choices: []`. Each item is one active release and package size, ordered by release ID bytes then ascending `package_ml` (positive u32). `release` is 32 lowercase hex digits and `revision` is a positive decimal i64 string, not a JSON number. `name` and `brand` are catalog text; `brand` is `null` if absent. The same snapshot supplies the choices, labels and revisions. An empty 409 means more than 256 active choices (no partial result); an empty 500 means a lookup or response failure. Neither is an unknown code. The route never selects a choice, writes inventory or saves a mapping. The phone form still calls `/scan` for validation only and does not consume these choices.
+The `gtin14` is a 14-digit string; no match is `choices: []`. Each item is one active release and package size, ordered by release ID bytes then ascending `package_ml` (positive u32). `release` is 32 lowercase hex digits and `revision` is a positive decimal i64 string, not a JSON number. `name` and `brand` are catalog text; `brand` is `null` if absent. The same snapshot supplies the choices, labels and revisions. An empty 409 means more than 256 active choices (no partial result); an empty 500 means a lookup or response failure. Neither is an unknown code. The route never selects a choice, writes inventory or saves a mapping. The phone form prefills a single match. When several choices exist, the user must select one or explicitly choose manual entry.
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 

@@ -526,6 +526,23 @@ test('single match fills locked fields, edits location, and saves only the exact
   cleanup();
 });
 
+test('identically labelled releases can be distinguished at selection and confirmation', async () => {
+  const {mount, state} = setup();
+  const other = {...single, release: '00000000000000000000000000000002'};
+  const cleanup = mount(() => assert.fail('not saving'), async () => matches(single, other));
+  const {nodes} = state.mounted;
+  await lookup(nodes);
+  assert.equal(nodes.choice.selectedIndex, -1);
+  assert.ok(nodes.choice.options[1].textContent.includes(single.release));
+  assert.ok(nodes.choice.options[2].textContent.includes(other.release));
+  assert.notEqual(nodes.choice.options[1].textContent, nodes.choice.options[2].textContent);
+  pick(nodes, '1');
+  review(nodes);
+  assert.ok(nodes['reviewed-code'].textContent.includes(other.release));
+  assert.ok(!nodes['reviewed-code'].textContent.includes(single.release));
+  cleanup();
+});
+
 test('ambiguous sizes require selection (including manual) and code edits restore the manual draft', async () => {
   const {mount, state} = setup();
   const saves = [];

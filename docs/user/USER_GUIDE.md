@@ -1,8 +1,6 @@
 # User guide
 
-The paired phone can [check typed codes](#check-a-barcode). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). Camera scanning is not available yet. The library can [save and look up barcode mappings](../architecture/BARCODE_PIPELINE.md) on the local database. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
-
-Start with [desktop sign-in](#desktop-sign-in-native-only). For a second bottle of an existing release, use the desktop collection. The optional [phone preview](#pair-a-phone-native-preview) always creates a new release. See the [roadmap](../ROADMAP.md) for planned features.
+Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can [look up typed barcodes](#check-a-barcode) in your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. Camera scanning is not available yet. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
 
 ## Desktop sign-in (native only)
 
@@ -15,21 +13,25 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 ## Pair a phone (native preview)
 
-**Pair only a phone you trust.** A paired phone can add bottles. It can also use the [entry API](../architecture/API_CONTRACTS.md) to look up active release names, brands, identifiers, revisions and package sizes by barcode, even though the phone form does not show matches yet. The lookup does not include notes or purchase details.
+**Pair only a phone you trust.** A paired phone can add bottles and look up active release names, brands, and package sizes by barcode. The [entry API](../architecture/API_CONTRACTS.md) also returns release identifiers and revisions, but not notes or purchase details.
 
 **Only use trusted private Wi-Fi.** This preview uses unencrypted HTTP. People on the network could read the PIN and session, impersonate a phone or change traffic. Use desktop-only mode if unsure. Never use public Wi-Fi, port forwarding, an internet-facing proxy or host networking. Avoid other web services on the same IP: cookies are shared across ports. Real phone qualification is still pending.
 
 1. Stop the existing server. Find your computer’s private Wi-Fi IPv4 address, not the router’s. Substitute it for `192.168.1.10` in `caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext`. Keep the same private data directory. The desktop stays on loopback. This is not a Compose option.
 2. [Sign in on the computer](#desktop-sign-in-native-only). On the phone, open the exact printed `http://…/mobile` address with cookies and JavaScript enabled. **Never put the desktop sign-in code on the phone.** If the page won’t load, check both devices are on the same trusted network. Guest networks may isolate clients. Check firewall access for the phone to the selected TCP port only; don’t disable the firewall.
 3. On **Owner session**, confirm the network warning and choose **Generate a one-time PIN**. Type all eight digits into **Pairing PIN** on the phone and choose **Pair phone**. A PIN lasts five minutes, works once and locks after five wrong attempts. If the phone asks for exactly eight digits, enter them again. Correcting the format clears that message but does not pair the phone until you choose **Pair phone** again. Generating a new PIN cancels the pending PIN, not the previous phone’s access. Redeeming it replaces the previous phone. If refused repeatedly, wait a minute before trying a fresh PIN.
-4. Optionally [check a typed barcode](#check-a-barcode). Check the desktop collection before adding a bottle. Phone entry always creates a new release and one sealed bottle. Enter a name and whole mL capacity, optionally brand and location. Choose **Review bottle**. If a field needs correction, follow the error link to return to it. The error stays until the field is valid. After correcting it, choose **Review bottle** again. In the review, choose **Edit bottle** or **Save bottle**. If you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
+4. Optionally [check a typed barcode](#check-a-barcode) to use a matching release and package size. Otherwise, check the desktop collection before entering a name and whole mL capacity, and optionally a brand: manual entry creates a new release even if the name already exists. You can enter a location in either mode. Choose **Review bottle**. If needed, follow the error link to the field, correct it and review again. In the review, choose **Edit bottle** or **Save bottle**. If the collection changed or you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
 5. Back on the desktop, confirm cancellation and choose **Revoke phone access** before signing out. This cancels the PIN and disconnects the phone. **Desktop sign-out alone does not revoke access.** Phone access expires after 30 minutes idle or eight hours total. Stop the server to close both listeners and clear pairing. Restart without `--lan` and `--accept-plaintext` to stay desktop-only.
 
 ### Check a barcode
 
-After pairing, choose the format shown on the label under **Check a barcode (optional)**: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits alone do not tell you which format to choose. Enter all digits, including leading zeros, without spaces or punctuation, then choose **Check barcode**. A valid code shows its 14-digit identifier (`GTIN-14`), not a product match. Nothing is saved and the bottle fields are unchanged.
+After pairing, choose the format shown on the label under **Check a barcode (optional)**: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits alone do not tell you which format to choose. Enter all digits, including leading zeros, without spaces or punctuation, then choose **Check barcode**. A successful lookup shows the normalized 14-digit identifier (`GTIN-14`) and checks only your local catalog.
 
-If the code is invalid, use the linked error to return to the field, correct the format or digits and choose **Check barcode** again. You can skip the check or continue entering the bottle if the check fails. If access is denied, reload and ask the owner for a fresh PIN before saving.
+- **One match:** The form fills in the release and package size. Confirm that they match your bottle, or choose **Enter manually (new release)**.
+- **Multiple matches:** Choose the right release and size, or choose **Enter manually (new release)**, before reviewing. If labels look alike, compare the release ID on the review screen with the ID shown when you open **Save barcode** on the desktop card. Use **Edit bottle** to change your choice. If unsure, don’t save.
+- **No match or lookup unavailable:** You can continue with manual entry. If the code is invalid, use the linked error to return to the field and correct it before checking again. If access is denied, reload and ask the owner for a fresh PIN before saving.
+
+Editing the format or digits clears the selection and restores any manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
 
 ## Add a sealed bottle
 
@@ -53,7 +55,7 @@ If the release or purchase count changed, reopen it for a fresh review. If a sav
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
 3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
 
-Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The browser does not list or remove saved mappings, and the phone form still only checks typed codes without looking them up.
+Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The desktop form does not list or remove saved mappings. The paired phone can [look them up by code](#check-a-barcode).
 
 If the release changed, return to the collection and select it again. If the save is not confirmed, do not automatically resend it or assume it failed: a request already sent can finish after you leave, and the collection does not show whether a mapping was saved.
 

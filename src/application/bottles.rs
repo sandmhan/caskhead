@@ -2,7 +2,7 @@ use super::InventoryError;
 use crate::{
     domain::{
         Acquisition, Bottle, BottleContents, BottleId, BottleMetadata, BottleStatus,
-        ReleaseDetails, ReleaseId,
+        ReleaseDetails, ReleaseId, catalog_matches::CatalogMapping,
     },
     media::Photo,
     storage::{bottles, metadata, photos},
@@ -187,6 +187,53 @@ pub async fn create_bottle_at_revision(
     acquisition: Acquisition,
 ) -> Result<Bottle, InventoryError> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let new = insert(
+        &mut tx,
+        id,
+        release_id,
+        contents,
+        acquisition,
+        Some(revision),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(new)
+}
+
+/// Add a full, sealed bottle for the exact reviewed GTIN-14, release and
+/// package size. The mapping and active release revision are checked under the
+/// same writer reservation as the insert. No release or mapping is changed.
+/// An absent mapping, stale release revision or reused bottle ID conflicts;
+/// a matching revision on a retired release returns [`InventoryError::Archived`].
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, id: caskhead::domain::BottleId, choice: &caskhead::domain::catalog_matches::CatalogMapping, reviewed_revision: i64) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::{application::create_mapped_bottle, domain::Acquisition};
+/// create_mapped_bottle(pool, id, choice, reviewed_revision, Acquisition::default()).await?;
+/// # Ok(()) }
+/// ```
+pub async fn create_mapped_bottle(
+    pool: &SqlitePool,
+    id: BottleId,
+    mapping: &CatalogMapping,
+    revision: i64,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let release_id = mapping.choice.release_id;
+    let capacity = mapping.choice.package_ml.get();
+    let mapped: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM barcode WHERE gtin14 = ? AND release_id = ? AND package_ml = ?)",
+    )
+    .bind(mapping.barcode.gtin14())
+    .bind(release_id.0)
+    .bind(i64::from(capacity))
+    .fetch_one(&mut *tx)
+    .await?;
+    if !mapped {
+        return Err(InventoryError::Conflict);
+    }
+    let contents = BottleContents::new(capacity, capacity, BottleStatus::Sealed)?;
     let new = insert(
         &mut tx,
         id,

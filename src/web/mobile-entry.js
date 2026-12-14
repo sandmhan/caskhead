@@ -143,7 +143,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped) {
       draft = {send: saveMapped, payload: {...details, release, revision, format, digits, package_ml}};
       bottle = {name: choice.name, brand: choice.brand, capacity_ml: package_ml};
       reviewTitle.textContent = 'Confirm sealed bottle for an existing release';
-      reviewedCode.textContent = `Barcode: ${format.replace('_', '-')} ${digits} (GTIN-14: ${text})`;
+      reviewedCode.textContent = `Barcode: ${format.replace('_', '-')} ${digits} (GTIN-14: ${text}). Release ID: ${release}`;
       reviewedCode.hidden = false;
     } else {
       bottle = {name: name.value, brand: brand.value, capacity_ml: Number(capacity.value)};
@@ -308,8 +308,10 @@ function bindBarcodeCheck(get, check, setMatch, signal) {
       return node;
     };
     select.replaceChildren(option('', 'Enter manually (new release)'), ...choices.map((choice, index) => {
-      const {name, brand, package_ml} = choice;
-      return option(String(index), `${name}${brand ? ` — ${brand}` : ''} — ${package_ml} mL`);
+      const {name, brand, package_ml, release} = choice;
+      // A narrow picker may truncate the label. Keep its position and size first,
+      // then show the same stable ID as the desktop barcode confirmation.
+      return option(String(index), `${index + 1}. ${package_ml} mL — ${name}${brand ? ` — ${brand}` : ''} — ID: ${release}`);
     }));
     select.selectedIndex = choices.length === 1 ? 1 : -1;
     matches.hidden = false;
