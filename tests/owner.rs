@@ -472,8 +472,10 @@ async fn paused_collection() -> (
 async fn backup_download_requires_confirmation_and_restores_private_history() {
     use axum::{body, http::Request};
     use caskhead::{
-        application::{BottleChange, bottle, bottle_photo, change_bottle, set_bottle_photo},
-        domain::BottleId,
+        application::{
+            BottleChange, bottle, bottle_metadata, bottle_photo, change_bottle, set_bottle_photo,
+        },
+        domain::{BottleId, BottleMetadata, FieldValue},
         media::PhotoProcessor,
         storage,
     };
@@ -506,20 +508,60 @@ async fn backup_download_requires_confirmation_and_restores_private_history() {
     sqlx::raw_sql(
         "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
-        VALUES(zeroblob(16),zeroblob(16),700,700,'sealed','Private shelf');",
+        VALUES(zeroblob(16),zeroblob(16),700,700,'sealed','Private shelf'),
+              (x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),700,700,'sealed','Other shelf');",
     )
     .execute(&pool)
     .await
     .unwrap();
     let id = BottleId([0; 16]);
+    let other = BottleId([0xaa; 16]);
+    let metadata = BottleMetadata::new(
+        vec!["gift".into(), "oak".into()],
+        vec![
+            ("Count".into(), FieldValue::Integer(0)),
+            ("Note".into(), FieldValue::Text("燻製 🥃 café".into())),
+            ("Signed".into(), FieldValue::Flag(false)),
+        ],
+    )
+    .unwrap();
+    let edit = serde_json::json!({
+        "csrf": csrf, "confirm": true, "bottle": "0".repeat(32), "revision": "1",
+        "tags": [" Gift ", "Oak"],
+        "fields": [["Count", "integer", "0"], ["Note", "text", "燻製 🥃 café"],
+                   ["Signed", "flag", "false"]]
+    });
+    server
+        .request(
+            "POST /owner/metadata",
+            &headers,
+            "application/json",
+            edit.to_string(),
+            303,
+        )
+        .await;
     let mut png = Vec::new();
     let mut writer = png::Encoder::new(&mut png, 2, 1).write_header().unwrap();
     writer.write_image_data(&[1, 2]).unwrap();
     writer.finish().unwrap();
     let photo = PhotoProcessor::default().prepare(png).await.unwrap();
     let expected = photo.png().to_vec();
-    set_bottle_photo(&pool, id, 1, photo).await.unwrap();
-    change_bottle(&pool, id, 2, BottleChange::Archive)
+    set_bottle_photo(&pool, id, 2, photo).await.unwrap();
+    // Clearing the current set must neither erase its history nor resurrect it on restore.
+    let clear = serde_json::json!({
+        "csrf": csrf, "confirm": true, "bottle": "0".repeat(32), "revision": "3",
+        "tags": [], "fields": []
+    });
+    server
+        .request(
+            "POST /owner/metadata",
+            &headers,
+            "application/json",
+            clear.to_string(),
+            303,
+        )
+        .await;
+    change_bottle(&pool, id, 4, BottleChange::Archive)
         .await
         .unwrap();
     let saved = bottle(&pool, id).await.unwrap();
@@ -561,9 +603,27 @@ async fn backup_download_requires_confirmation_and_restores_private_history() {
     std::fs::write(&zip, bytes).unwrap();
     let stage = storage::restore_scratch(&zip, copies.path()).await.unwrap();
     let restored = storage::open(stage.path()).await.unwrap();
+    restored.close().await;
+    let restored = storage::open(stage.path()).await.unwrap();
     assert_eq!(bottle(&restored, id).await.unwrap(), saved);
     assert_eq!(
-        bottle_photo(&restored, id, 2).await.unwrap().unwrap(),
+        bottle_metadata(&restored, id, 1).await.unwrap(),
+        BottleMetadata::default()
+    );
+    assert_eq!(bottle_metadata(&restored, id, 2).await.unwrap(), metadata);
+    assert_eq!(bottle_metadata(&restored, id, 3).await.unwrap(), metadata);
+    for revision in [4, 5] {
+        assert_eq!(
+            bottle_metadata(&restored, id, revision).await.unwrap(),
+            BottleMetadata::default()
+        );
+    }
+    assert_eq!(
+        bottle_metadata(&restored, other, 1).await.unwrap(),
+        BottleMetadata::default()
+    );
+    assert_eq!(
+        bottle_photo(&restored, id, 3).await.unwrap().unwrap(),
         expected
     );
     restored.close().await;
