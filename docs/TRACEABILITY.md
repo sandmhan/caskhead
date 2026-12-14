@@ -66,6 +66,8 @@ F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://gi
 
 ## Desktop bottle entry
 
+Add another bottle of an existing release: [PR #44](https://github.com/sandmhan/caskhead/pull/44), `2b05eb60391ab3dcd69be78ec193c4c613d698e1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49264579317)).
+
 Desktop entry for a new release: [PR #43](https://github.com/sandmhan/caskhead/pull/43), `a40319fd4605aab47fba7741ceb8d57d4a352dbe` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49261356151)).
 
 N04 (partial) — The collection connects each **Add another of this release** button to its card’s release name and brand. `another_bottle_uses_only_the_reviewed_release_once` checks unique label references even when two cards share a release. At 320 CSS px WebKit’s WebDriver computed the name `Add another of this release Sample <Rye> A & B` both before the stale selection and after reloading. This is not a screen-reader check.
