@@ -49,7 +49,7 @@ Preview never opens the configured live collection or starts the server. It does
 
 ### Compare a temporary copy in the library
 
-Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. This checks the archive, database, photo history and checksums before returning a temporary folder. Open the copy with `storage::open`, compare counts, prices, tags, custom fields and photos, then close the pool and drop the temporary folder guard. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery.
+Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. This checks the archive, database, photo history and checksums before returning a temporary folder. Open the copy with `storage::open` to check counts, prices and tags. To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields and photos separately; CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery.
 
 Use your own protected backups and the same build that created them. Checksums detect damage but do not prove who created the archive. The preview accepts only format 1, the current schema and images that match the current PNG encoder. If validation fails, leave the original untouched, check space and permissions, then try another protected copy. There is no live replacement yet.
 
