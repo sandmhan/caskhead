@@ -1,5 +1,7 @@
 mod acquisition;
+mod collection;
 pub use acquisition::{Acquisition, Price};
+pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
 
 /// Stable catalog UUID in network byte order, distinct from a bottle ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

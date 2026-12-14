@@ -4,7 +4,7 @@ pub use bottles::{
 };
 
 use crate::{
-    domain::{ContentsError, Release, ReleaseDetails, ReleaseId},
+    domain::{CollectionPage, CollectionQuery, ContentsError, Release, ReleaseDetails, ReleaseId},
     storage::catalog,
 };
 use sqlx::{SqliteConnection, SqlitePool};
@@ -30,6 +30,26 @@ pub enum InventoryError {
     /// Storage failed. Keep details out of responses.
     #[error("inventory storage operation failed")]
     Storage(#[from] sqlx::Error),
+}
+
+/// List current bottles for the owner only. Text matches ignore ASCII case;
+/// other characters match literally. Nonempty filters must be nonblank, NUL-free
+/// and at most 512 UTF-8 bytes. Changes between requests can shift page boundaries.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::{application::collection, domain::{BottleStatus, CollectionQuery}};
+/// let query = CollectionQuery { status: Some(BottleStatus::Opened), ..Default::default() };
+/// let page = collection(pool, &query).await?;
+/// assert!(page.items.len() <= usize::from(query.page_size));
+/// # Ok(()) }
+/// ```
+pub async fn collection(
+    pool: &SqlitePool,
+    query: &CollectionQuery,
+) -> Result<CollectionPage, InventoryError> {
+    query.validate().map_err(InventoryError::Invalid)?;
+    Ok(crate::storage::bottles::collection(pool, query).await?)
 }
 
 /// Catalog actions never delete a release or change a bottle's own state.
