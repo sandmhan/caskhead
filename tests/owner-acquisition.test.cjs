@@ -1,0 +1,254 @@
+// Run with node --test tests/owner-acquisition.test.cjs. No server or dependencies.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
+
+const script = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.js'), 'utf8');
+const settle = () => new Promise(setImmediate);
+
+async function open(original = {purchase_date: '', cost_minor: '', currency: '', location: ''}) {
+  let active;
+  let focusCount = 0;
+  class Element extends EventTarget {
+    constructor(tag, id) {
+      super();
+      Object.assign(this, {tag, id, children: [], attributes: new Map(), textContent: '', value: ''});
+    }
+    set value(value) { this.rawValue = this.tag === 'textarea' ? value.replace(/\r\n?/g, '\n') : value; }
+    get value() { return this.rawValue; }
+    append(...children) {
+      for (const child of children) { child.parent = this; this.children.push(child); }
+    }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      for (const child of children) this.append(...(child.tag === 'fragment' ? child.children.splice(0) : [child]));
+    }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    hasAttribute(name) { return this.attributes.has(name); }
+    removeAttribute(name) { this.attributes.delete(name); }
+    querySelector(selector) {
+      for (const child of this.children) {
+        if (selector === child.tag || selector === '#' + child.id ||
+            (selector === '[aria-invalid]' && child.hasAttribute('aria-invalid'))) return child;
+        const nested = child.querySelector(selector);
+        if (nested) return nested;
+      }
+      return null;
+    }
+    focus() { active = this; focusCount++; }
+    fire(type) {
+      const event = new Event(type, {cancelable: true});
+      Object.defineProperty(event, 'target', {value: this});
+      this.dispatchEvent(event);
+      if (type === 'input' || type === 'change') {
+        for (let parent = this.parent; parent; parent = parent.parent) parent.dispatchEvent(event);
+      }
+      return event;
+    }
+  }
+  const el = (tag, id) => new Element(tag, id);
+  const main = el('main'), content = el('fragment');
+  const form = Object.assign(el('form'), {action: '/owner/acquisition'});
+  const fields = Object.assign(el('fieldset'), {hidden: true, disabled: true});
+  const error = el('p', 'purchase-error');
+  const date = el('input', 'purchased'), amount = el('input', 'amount');
+  const currency = el('select', 'currency'), shelf = el('textarea', 'shelf');
+  amount.setAttribute('aria-describedby', 'price-help');
+  fields.append(date, amount, el('p', 'price-help'), currency, shelf);
+  form.append(error, fields);
+  const review = Object.assign(el('section', 'review'), {hidden: true});
+  review.append(el('h2'), el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
+  content.append(el('h1'), el('strong', 'selected'), form, review, el('p', 'result'));
+  const button = Object.assign(el('button'), {
+    dataset: {purchase: 'bottle-id', revision: '9007199254740993'},
+    closest: () => ({querySelectorAll: () => [{textContent: 'Synthetic bottle'}]}),
+  });
+  const document = {
+    querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#purchase-editor': {content}})[selector],
+    querySelectorAll: selector => selector === 'button[data-purchase]' ? [button] : [],
+    createElement: el,
+  };
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push({url, options});
+    return options.method === 'POST' ? {type: 'opaqueredirect'} : {status: 200, json: async () => original};
+  };
+  runInNewContext(script, {document, fetch, TextEncoder, location: {origin: 'http://localhost'}});
+  button.fire('click');
+  await settle();
+  assert.equal(fields.disabled, false, 'the editor loaded');
+  return {form, fields, error, date, amount, currency, shelf, review, requests,
+    get: id => main.querySelector('#' + id), active: () => active, focusCount: () => focusCount};
+}
+
+function update(field, value, event = 'input') { field.value = value; field.fire(event); }
+
+function linkedError(ui, field, message) {
+  assert.equal(ui.error.children.length, 1, 'exactly one linked error');
+  const [link] = ui.error.children;
+  assert.equal(link.tag, 'a');
+  assert.equal(link.href, '#' + field.id);
+  assert.match(link.textContent, message);
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
+  const describedBy = field.getAttribute('aria-describedby').split(/\s+/);
+  assert.ok(describedBy.includes(ui.error.id));
+  if (field === ui.amount) assert.ok(describedBy.includes('price-help'));
+  return link;
+}
+
+function unmarked(ui, field) {
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  assert.equal(field.getAttribute('aria-describedby'), field === ui.amount ? 'price-help' : null);
+}
+
+function stillEditing(ui) {
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.fields.disabled, false);
+  assert.equal(ui.requests.length, 1, 'no write before explicit review and save');
+}
+
+test('typing a third leading zero keeps linked amount feedback and price help until corrected', async () => {
+  const ui = await open();
+  update(ui.currency, 'USD', 'change');
+  update(ui.amount, '00');
+  assert.equal(ui.error.children.length, 0, 'no feedback before submit');
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.amount);
+  const link = ui.error.children[0];
+  const beforeTyping = ui.focusCount();
+  update(ui.amount, '000');
+  assert.equal(linkedError(ui, ui.amount, /without leading zeros/), link);
+  assert.equal(ui.focusCount(), beforeTyping);
+  ui.date.focus();
+  update(ui.date, 'invalid');
+  assert.equal(linkedError(ui, ui.amount, /without leading zeros/), link);
+  assert.equal(ui.active(), ui.date);
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.active(), ui.amount);
+  const beforeCorrection = ui.focusCount();
+  update(ui.amount, '0');
+  assert.equal(ui.error.children.length, 0);
+  unmarked(ui, ui.amount);
+  unmarked(ui, ui.date);
+  assert.equal(ui.focusCount(), beforeCorrection);
+  stillEditing(ui);
+});
+
+test('clearing either side of a reported incomplete price pair resolves it without moving focus', async () => {
+  const ui = await open();
+  update(ui.amount, '0');
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.currency);
+  linkedError(ui, ui.currency, /Choose a currency/);
+  ui.amount.focus();
+  const beforeClearAmount = ui.focusCount();
+  update(ui.amount, '');
+  assert.equal(ui.error.children.length, 0);
+  unmarked(ui, ui.currency);
+  assert.equal(ui.focusCount(), beforeClearAmount);
+  update(ui.currency, 'USD', 'change');
+  assert.equal(ui.error.children.length, 0);
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.amount);
+  linkedError(ui, ui.amount, /Enter a price or choose Unknown/);
+  ui.currency.focus();
+  const beforeClearCurrency = ui.focusCount();
+  update(ui.currency, '', 'change');
+  assert.equal(ui.error.children.length, 0);
+  unmarked(ui, ui.amount);
+  assert.equal(ui.focusCount(), beforeClearCurrency);
+  stillEditing(ui);
+});
+
+test('editing a reported price pair updates the link and ARIA if the invalid field changes', async () => {
+  const ui = await open();
+  update(ui.amount, '00');
+  ui.form.fire('submit');
+  const link = linkedError(ui, ui.amount, /without leading zeros/);
+  ui.currency.focus();
+  const beforeCurrency = ui.focusCount();
+  update(ui.currency, 'JPY', 'change');
+  assert.equal(linkedError(ui, ui.amount, /without leading zeros/), link);
+  update(ui.currency, '', 'change');
+  assert.equal(ui.focusCount(), beforeCurrency);
+  ui.amount.focus();
+  const beforeTyping = ui.focusCount();
+  update(ui.amount, '0');
+  linkedError(ui, ui.currency, /Choose a currency/);
+  unmarked(ui, ui.amount);
+  update(ui.amount, '9223372036854775808');
+  linkedError(ui, ui.amount, /without leading zeros/);
+  unmarked(ui, ui.currency);
+  update(ui.amount, '9223372036854775807');
+  linkedError(ui, ui.currency, /Choose a currency/);
+  unmarked(ui, ui.amount);
+  assert.equal(ui.focusCount(), beforeTyping);
+  ui.currency.focus();
+  const beforeCorrection = ui.focusCount();
+  update(ui.currency, 'JPY', 'change');
+  assert.equal(ui.error.children.length, 0);
+  unmarked(ui, ui.currency);
+  assert.equal(ui.focusCount(), beforeCorrection);
+  stillEditing(ui);
+});
+
+test('reported date and location errors stay linked through still-invalid edits', async () => {
+  const ui = await open();
+  update(ui.date, '2024-02-30');
+  update(ui.shelf, ' ');
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.date);
+  const dateLink = linkedError(ui, ui.date, /real date/);
+  const beforeDate = ui.focusCount();
+  update(ui.date, '2024-02-3');
+  assert.equal(linkedError(ui, ui.date, /real date/), dateLink);
+  update(ui.date, '2024-02-29');
+  assert.equal(ui.error.children.length, 0, 'do not surface the unrelated location error yet');
+  unmarked(ui, ui.date);
+  unmarked(ui, ui.shelf);
+  assert.equal(ui.focusCount(), beforeDate);
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.shelf);
+  const locationLink = linkedError(ui, ui.shelf, /512 UTF-8 bytes/);
+  const beforeLocation = ui.focusCount();
+  update(ui.shelf, 'é'.repeat(257));
+  assert.equal(linkedError(ui, ui.shelf, /512 UTF-8 bytes/), locationLink);
+  update(ui.shelf, 'é'.repeat(256));
+  assert.equal(ui.error.children.length, 0);
+  unmarked(ui, ui.shelf);
+  assert.equal(ui.focusCount(), beforeLocation);
+  stillEditing(ui);
+});
+
+test('review and explicit save preserve exact minor units and untouched location bytes', async () => {
+  const original = {purchase_date: '2000-02-29', cost_minor: '9007199254740993', currency: 'JPY', location: ' Shelf A\r\nShelf B\rShelf C '};
+  const ui = await open(original);
+  assert.equal(ui.amount.value, original.cost_minor);
+  assert.equal(ui.shelf.value, ' Shelf A\nShelf B\nShelf C ');
+  update(ui.amount, '9223372036854775807');
+  ui.get('save').fire('click');
+  stillEditing(ui);
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.active(), ui.review.querySelector('h2'));
+  const proposed = ui.get('after').children.filter(child => child.tag === 'dd');
+  assert.deepEqual(proposed.map(child => child.textContent), [original.purchase_date, '9223372036854775807 JPY (minor units)', original.location]);
+  ui.get('edit').fire('click');
+  stillEditing(ui);
+  ui.form.fire('submit');
+  assert.equal(ui.requests.length, 1);
+  ui.get('save').fire('click');
+  await settle();
+  assert.equal(ui.requests.length, 2);
+  const {url, options} = ui.requests[1];
+  assert.equal(url, '/owner/acquisition');
+  assert.equal(options.method, 'POST');
+  assert.deepEqual(JSON.parse(options.body), {
+    ...original, cost_minor: '9223372036854775807', csrf: 'csrf-token', bottle: 'bottle-id',
+    revision: '9007199254740993', confirm: true,
+  });
+});
