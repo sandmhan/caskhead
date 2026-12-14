@@ -1,0 +1,16 @@
+services:
+  caskhead:
+    build: .
+    user: "${CASKHEAD_UID:-1000}:${CASKHEAD_GID:-1000}"
+    command: ["container-serve"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
