@@ -100,6 +100,8 @@ F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issue
 
 ## Desktop bottle archive and restore
 
+Bottle archive and restore: [PR #49](https://github.com/sandmhan/caskhead/pull/49), `0d8a1839b5aa206d538eb91d82737304e01e361d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49290768605)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner archive_and_restore` checks cookie, Origin, CSRF, size and shape, explicit confirmation, stale and replayed operations, missing bottles and incorrect state. A revision beyond JavaScript’s safe integer range survives both changes. The other purchase stays at revision 1.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to one purchase. Both computed action names included the release, brand, volume and location. Review focused the heading; cancel made no write. Advancing the revision before confirming blocked the archive. A fresh archive hid the bottle until **Include archived bottles** was applied. Restore brought back **Edit contents**. Simulating a lost response after a second archive focused **Save not confirmed**. A second click sent no further POST. The next read showed the archived purchase and allowed restoration. SQLite showed unchanged volume and no change to the other purchase. This is not a screen-reader check.
