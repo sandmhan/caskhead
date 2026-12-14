@@ -4,3 +4,5 @@
 !LICENSE
 !src/
 !migrations/
+!tests/decoder.rs
+!fixtures/retail-codes.txt

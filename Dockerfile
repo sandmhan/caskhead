@@ -5,6 +5,13 @@ COPY src/ src/
 COPY migrations/ migrations/
 RUN cargo build --release --locked --features container
 
+# CI-only prototype. The runtime below copies from build, not this stage.
+FROM build AS decoder-test
+COPY tests/decoder.rs tests/
+COPY fixtures/retail-codes.txt fixtures/
+RUN cargo test --release --locked --features container --test decoder --no-run
+RUN --network=none cargo test --release --locked --offline --features container --test decoder
+
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 COPY --from=build /build/target/release/caskhead /usr/local/bin/caskhead
 COPY LICENSE /usr/share/doc/caskhead/LICENSE
