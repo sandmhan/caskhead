@@ -36,4 +36,9 @@ Packaging [#4](https://github.com/sandmhan/caskhead/issues/4) (N01, N02, N05):
 
 ## Decoder experiment
 
-N01, N05 — [#5](https://github.com/sandmhan/caskhead/issues/5), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F5-decoder): [offline_retail_codes](../tests/decoder.rs), [asset origins](../fixtures/README.md), [ADR 0004 and reproduction](architecture/decisions/0004-retail-decoder.md). Two decoders tested without networking on Linux x86_64. Synthetic UPC-A/E and EAN-8/13, rotations and invalid checksums; not platform sign-off or an F06 implementation.
+N01, N05 — [#5](https://github.com/sandmhan/caskhead/issues/5), [PR #27](https://github.com/sandmhan/caskhead/pull/27), reviewed commit `4a401f35d56af6d6c50e9fafcbf39d12476e2592`.
+
+- On Linux x86_64 without networking, [offline_retail_codes](../tests/decoder.rs) and the ZXing-C++ probe each matched 21 rotated UPC-A/E and EAN-8/13 samples and rejected 12 invalid checksums. Only rxing preserved the original digits for all positives. See [synthetic asset origins](../fixtures/README.md) and [ADR 0004](architecture/decisions/0004-retail-decoder.md) for commands, licenses and the dev-only decision.
+- `nix build --no-update-lock-file -L .` with Rust package tests passed on [Ubuntu](https://github.com/sandmhan/caskhead/actions/runs/49214130532/job/151400944531) and [macOS](https://github.com/sandmhan/caskhead/actions/runs/49214130532/job/151400944522). [Ubuntu Compose](https://github.com/sandmhan/caskhead/actions/runs/49214130532/job/151403673667) passed `bash tests/compose-smoke.sh`, including the [Docker decoder-test stage](../Dockerfile) running the locked release test with `--network=none`.
+
+Other architectures, Docker Desktop and real Android/iOS captures remain unverified. The prototype is not in the runtime and does not establish F06 or the N06 time bound.
