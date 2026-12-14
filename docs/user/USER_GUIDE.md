@@ -41,11 +41,11 @@ Use [`export_csv`](../../src/application/export.rs) with the same filters and so
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
-## Photo preparation (library only)
+## Bottle photos (library and native API)
 
 [PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB and 20 million pixels. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Resize the image or convert it locally to a smaller PNG if necessary. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
 
-Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. Browser uploads are not available yet.
+Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can also attach a PNG to one active bottle at its current revision. There is no photo picker or viewer in the browser yet. If an upload is interrupted, check the bottle revision and saved photo in the library before trying again.
 
 Keep the entire data directory private, including `photos/`. A missing or changed photo causes a read error rather than showing another version. Preserve the directory and check your protected copy before trying to recover it. [Upgrade snapshots](BACKUP_RESTORE.md) contain the database only.
 

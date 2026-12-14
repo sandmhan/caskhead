@@ -89,15 +89,17 @@ impl Server {
         route: &str,
         headers: &str,
         mime: &str,
-        body: &str,
+        body: impl AsRef<[u8]>,
         status: u16,
     ) -> String {
+        let body = body.as_ref();
         // Only the deliberate handler timeout needs more than five seconds.
         let limit = if status == 408 { 8 } else { 5 };
         timeout(Duration::from_secs(limit), async {
             let mut conn = TcpStream::connect(self.addr).await.unwrap();
-            let request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", self.addr, body.len());
-            conn.write_all(request.as_bytes()).await.unwrap();
+            let mut request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", self.addr, body.len()).into_bytes();
+            request.extend_from_slice(body);
+            conn.write_all(&request).await.unwrap();
             let mut response = String::new();
             conn.read_to_string(&mut response).await.unwrap();
             assert!(response.starts_with(&format!("HTTP/1.1 {status} ")), "unexpected status: {}", response.lines().next().unwrap_or_default());
@@ -637,6 +639,174 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
         .request(POST, &headers, JSON, &entry.to_string(), 409)
         .await;
     pool.close().await;
+}
+
+#[tokio::test]
+async fn photo_upload_checks_access_replay_and_restart() {
+    use caskhead::{
+        application::{bottle, bottle_photo},
+        domain::BottleId,
+        storage,
+    };
+    const POST: &str = "POST /owner/photo";
+    const PNG: &str = "image/png";
+    const ID: &str = "4216a803f80e46b18b70f45356a22103";
+    let id = BottleId(0x4216a803_f80e_46b1_8b70_f45356a22103_u128.to_be_bytes());
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+        VALUES(x'4216a803f80e46b18b70f45356a22103',zeroblob(16),700,700,'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 2, 1);
+    encoder
+        .add_text_chunk("Comment".into(), "private sample".into())
+        .unwrap();
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&[1, 2])
+        .unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let origin = server.origin();
+    let target = format!("X-Caskhead-Bottle: {ID}\r\nX-Caskhead-Revision: 1\r\n");
+    let access = format!("{origin}{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let headers = format!("{access}{target}");
+    for (bad, code) in [
+        (format!("{origin}{target}"), 401),
+        (headers.replace(&origin, ""), 403),
+        (headers.replace(csrf, "invalid"), 403),
+        (format!("{headers}X-Caskhead-Csrf: {csrf}\r\n"), 403),
+        (format!("{headers}{target}"), 400),
+        (format!("{headers}Content-Encoding: gzip\r\n"), 415),
+        (headers.replace(ID, "../bad"), 422),
+        (headers.replace("Revision: 1", "Revision: 01"), 422),
+        (headers.replace(ID, &"0".repeat(32)), 404),
+    ] {
+        server.request(POST, &bad, PNG, &png, code).await;
+    }
+    server
+        .request(POST, &headers, "text/plain", &png, 415)
+        .await;
+    for bad in [b"<svg>private sample</svg>".as_slice(), &png[..24]] {
+        let reply = server.request(POST, &headers, PNG, bad, 422).await;
+        assert!(!reply.contains("private sample") && !reply.contains(csrf));
+    }
+    assert_eq!(bottle(&pool, id).await.unwrap().revision, 1);
+    let saved = server.request(POST, &headers, PNG, &png, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, PNG, &png, 409).await;
+    pool.close().await;
+    server.task.abort();
+    let pool = storage::open(server.dir.path()).await.unwrap();
+    assert_eq!(bottle(&pool, id).await.unwrap().revision, 2);
+    assert!(bottle_photo(&pool, id, 1).await.unwrap().is_none());
+    let image = bottle_photo(&pool, id, 2).await.unwrap().unwrap();
+    assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(
+        !image
+            .windows(b"private sample".len())
+            .any(|w| w == b"private sample")
+    );
+    pool.close().await;
+}
+
+async fn begin_upload(server: &Server, headers: &str, framing: &str) -> TcpStream {
+    let mut conn = TcpStream::connect(server.addr).await.unwrap();
+    let request = format!(
+        "POST /owner/photo HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: image/png\r\nExpect: 100-continue\r\n{framing}\r\nConnection: close\r\n\r\n",
+        server.addr
+    );
+    conn.write_all(request.as_bytes()).await.unwrap();
+    conn
+}
+
+async fn upload_response(mut conn: TcpStream, expected: u16) {
+    let mut response = String::new();
+    timeout(Duration::from_secs(7), conn.read_to_string(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        response.starts_with(&format!("HTTP/1.1 {expected} ")),
+        "expected {expected}, got {}",
+        response.lines().next().unwrap_or_default()
+    );
+    assert!(response.contains("cache-control: no-store"));
+}
+
+#[tokio::test]
+async fn photo_upload_limits_declared_and_streamed_bytes() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let headers = format!(
+        "{}{cookie}X-Caskhead-Csrf: {}\r\nX-Caskhead-Bottle: {:032x}\r\nX-Caskhead-Revision: 1\r\n",
+        server.origin(),
+        csrf_value(&page),
+        1
+    );
+    let limit = 10 * 1024 * 1024;
+    let length = format!("Content-Length: {}", limit + 1);
+    upload_response(begin_upload(&server, &headers, &length).await, 413).await;
+    for (size, expected) in [(limit, 422), (limit + 1, 413)] {
+        let mut conn = begin_upload(&server, &headers, "Transfer-Encoding: chunked").await;
+        wait_for_continue(&mut conn).await;
+        let mut chunk = format!("1\r\nA\r\n{:x}\r\n", size - 1).into_bytes();
+        chunk.resize(chunk.len() + size - 1, 0);
+        chunk.extend_from_slice(b"\r\n0\r\n\r\n");
+        conn.write_all(&chunk).await.unwrap();
+        upload_response(conn, expected).await;
+    }
+}
+
+async fn wait_for_continue(conn: &mut TcpStream) {
+    const EXPECTED: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
+    let mut response = [0; EXPECTED.len()];
+    timeout(Duration::from_secs(5), conn.read_exact(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&response, EXPECTED);
+}
+
+#[tokio::test]
+async fn photo_upload_reserves_before_buffering_and_rechecks_logout() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let access = format!("{}{cookie}", server.origin());
+    let headers = format!(
+        "{access}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\nX-Caskhead-Revision: 1\r\n",
+        1
+    );
+    let mut png = Vec::new();
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[0])
+        .unwrap();
+    let length = format!("Content-Length: {}", png.len());
+    upload_response(begin_upload(&server, &server.origin(), &length).await, 401).await;
+    upload_response(begin_upload(&server, &access, &length).await, 403).await;
+    let mut first = begin_upload(&server, &headers, &length).await;
+    // HTTP 100 confirms admission without races or sleeps. Hold the body back.
+    wait_for_continue(&mut first).await;
+    upload_response(begin_upload(&server, &headers, &length).await, 429).await;
+    server
+        .send("POST /owner/logout", &access, &format!("csrf={csrf}"), 303)
+        .await;
+    first.write_all(&png).await.unwrap();
+    upload_response(first, 401).await;
 }
 
 fn csrf_value(page: &str) -> &str {
