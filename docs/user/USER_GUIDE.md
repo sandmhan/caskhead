@@ -1,6 +1,6 @@
 # User guide
 
-Scanning is not available in the server yet. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
+Camera scanning is not available in the server yet. The [offline decoder trial](../architecture/decisions/0004-retail-decoder.md) uses synthetic barcodes, not phone photos.
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). For a second bottle of an existing release, use the desktop collection. The optional [phone preview](#pair-a-phone-native-preview) always creates a new release. See the [roadmap](../ROADMAP.md) for planned features.
 
@@ -20,8 +20,14 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 1. Stop the existing server. Find your computer’s private Wi-Fi IPv4 address, not the router’s. Substitute it for `192.168.1.10` in `caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext`. Keep the same private data directory. The desktop stays on loopback. This is not a Compose option.
 2. [Sign in on the computer](#desktop-sign-in-native-only). On the phone, open the exact printed `http://…/mobile` address with cookies and JavaScript enabled. **Never put the desktop sign-in code on the phone.** If the page won’t load, check both devices are on the same trusted network. Guest networks may isolate clients. Check firewall access for the phone to the selected TCP port only; don’t disable the firewall.
 3. On **Owner session**, confirm the network warning and choose **Generate a one-time PIN**. Type all eight digits into **Pairing PIN** on the phone and choose **Pair phone**. A PIN lasts five minutes, works once and locks after five wrong attempts. If the phone asks for exactly eight digits, enter them again. Correcting the format clears that message but does not pair the phone until you choose **Pair phone** again. Generating a new PIN cancels the pending PIN, not the previous phone’s access. Redeeming it replaces the previous phone. If refused repeatedly, wait a minute before trying a fresh PIN.
-4. Check the desktop collection first. Phone entry always creates a new release and one sealed bottle. Enter a name and whole mL capacity, optionally brand and location. Choose **Review bottle**. If a field needs correction, follow the error link to return to it. The error stays until the field is valid. After correcting it, choose **Review bottle** again. In the review, choose **Edit bottle** or **Save bottle**. If you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
+4. Optionally [check a typed barcode](#check-a-barcode). Check the desktop collection before adding a bottle. Phone entry always creates a new release and one sealed bottle. Enter a name and whole mL capacity, optionally brand and location. Choose **Review bottle**. If a field needs correction, follow the error link to return to it. The error stays until the field is valid. After correcting it, choose **Review bottle** again. In the review, choose **Edit bottle** or **Save bottle**. If you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
 5. Back on the desktop, confirm cancellation and choose **Revoke phone access** before signing out. This cancels the PIN and disconnects the phone. **Desktop sign-out alone does not revoke access.** Phone access expires after 30 minutes idle or eight hours total. Stop the server to close both listeners and clear pairing. Restart without `--lan` and `--accept-plaintext` to stay desktop-only.
+
+### Check a barcode
+
+After pairing, choose the format shown on the label under **Check a barcode (optional)**: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits alone do not tell you which format to choose. Enter all digits, including leading zeros, without spaces or punctuation, then choose **Check barcode**. A valid code shows its 14-digit identifier (`GTIN-14`), not a product match. Nothing is saved and the bottle fields are unchanged.
+
+If the code is invalid, use the linked error to return to the field, correct the format or digits and choose **Check barcode** again. You can skip the check or continue entering the bottle if the check fails. If access is denied, reload and ask the owner for a fresh PIN before saving.
 
 ## Add a sealed bottle
 
