@@ -18,8 +18,8 @@ impl PairingPin {
     }
 }
 
-/// Share one gate across all peers for the server lifetime. Serialize owner
-/// issuance and submissions under the same lock. Discard on shutdown.
+/// Share one gate across all peers for the server lifetime. Serialize PIN
+/// issuance, cancellation and submissions under the same lock. Discard on shutdown.
 #[derive(Default)]
 pub struct PhonePairing {
     limits: PairingLimits,
@@ -30,7 +30,7 @@ impl PhonePairing {
     /// Invalidate any old challenge before generating a new one, even if the
     /// operating system cannot supply randomness. Only for an authorized owner.
     pub fn issue(&mut self) -> Result<PairingPin, getrandom::Error> {
-        self.current = None;
+        self.cancel();
         let mut digits = [0; 8];
         // Exactly 42 full ranges of 100,000,000 fit in u32. Reject the
         // incomplete range rather than favoring smaller PINs.
@@ -44,6 +44,12 @@ impl PhonePairing {
         }
         self.replace(digits, Instant::now());
         Ok(PairingPin(digits))
+    }
+
+    /// Invalidate the pending PIN without resetting per-peer or global limits.
+    /// If no PIN is pending, do nothing. Call only for the authenticated owner.
+    pub fn cancel(&mut self) {
+        self.current = None;
     }
 
     fn replace(&mut self, digits: [u8; 8], now: Instant) {
@@ -114,6 +120,57 @@ mod tests {
         pairing.replace(*b"01234567", now);
         assert!(pairing.redeem_at(FIRST, b"01234567", now).is_none());
         assert!(pairing.redeem_at(SECOND, b"01234567", now).is_some());
+    }
+
+    #[test]
+    fn cancel_invalidates_pending_pin_and_is_idempotent() {
+        let now = Instant::now();
+        let mut pairing = PhonePairing::default();
+        pairing.cancel();
+        pairing.replace(*b"12345678", now);
+        pairing.cancel();
+        assert!(pairing.redeem_at(FIRST, b"12345678", now).is_none());
+        pairing.cancel();
+        assert!(pairing.redeem_at(SECOND, b"12345678", now).is_none());
+
+        let later = now + Duration::from_secs(1);
+        pairing.replace(*b"00123456", later);
+        assert!(pairing.redeem_at(FIRST, b"00123456", later).is_some());
+    }
+
+    #[test]
+    fn per_peer_quota_survives_cancel_and_replacement() {
+        let now = Instant::now();
+        let mut pairing = PhonePairing::default();
+        pairing.replace(*b"12345678", now);
+        for _ in 0..4 {
+            assert!(pairing.redeem_at(FIRST, b"00000000", now).is_none());
+        }
+        pairing.cancel();
+        // Even an attempt with no pending challenge uses the peer's last slot.
+        assert!(pairing.redeem_at(FIRST, b"12345678", now).is_none());
+        pairing.replace(*b"00123456", now);
+        assert!(pairing.redeem_at(FIRST, b"00123456", now).is_none());
+        assert!(pairing.redeem_at(SECOND, b"00123456", now).is_some());
+    }
+
+    #[test]
+    fn global_quota_survives_cancel_and_replacement_until_window_expires() {
+        let now = Instant::now();
+        let mut pairing = PhonePairing::default();
+        let source = |n| IpAddr::V4(Ipv4Addr::new(192, 0, 2, n));
+        for n in 1..=19 {
+            assert!(pairing.redeem_at(source(n), b"00000000", now).is_none());
+        }
+        pairing.replace(*b"12345678", now);
+        assert!(pairing.redeem_at(source(20), b"00000000", now).is_none());
+        pairing.cancel();
+        pairing.replace(*b"00123456", now);
+
+        let cutoff = now + Duration::from_secs(60);
+        let before = cutoff - Duration::from_nanos(1);
+        assert!(pairing.redeem_at(source(21), b"00123456", before).is_none());
+        assert!(pairing.redeem_at(source(21), b"00123456", cutoff).is_some());
     }
 
     #[test]
