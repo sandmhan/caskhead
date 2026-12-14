@@ -1,11 +1,12 @@
 //! Entry-side pairing. The owner endpoints belong on a separate listener.
 use super::{
     lan_address::LanAddress,
+    phone_entry,
     phone_response::{pairing_response, protect, refusal},
 };
 use crate::application::phone_credentials::PhoneSessions;
 use axum::{
-    Router,
+    Extension, Router,
     body::to_bytes,
     extract::{ConnectInfo, Request, State},
     http::{HeaderValue, StatusCode, header},
@@ -34,11 +35,37 @@ struct Phone {
 /// let router = phone_router(endpoint, sessions);
 /// ```
 pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) -> Router {
+    pairing_routes().with_state(Phone { address, sessions })
+}
+
+/// Opt into `POST /bottles` as well as [`phone_router`] pairing. A paired
+/// phone may create a new release with one sealed bottle, not edit or list
+/// the collection. Share the session lock with the loopback owner controls.
+/// This library adapter does not open a listener.
+///
+/// ```no_run
+/// # fn example(pool: &sqlx::SqlitePool) {
+/// use caskhead::web::{lan_address::LanAddress, phone_router_with_entry};
+/// let endpoint = LanAddress::parse("192.168.1.10", 8080).unwrap();
+/// let sessions = Default::default();
+/// let router = phone_router_with_entry(endpoint, sessions, pool);
+/// # }
+/// ```
+pub fn phone_router_with_entry(
+    address: LanAddress,
+    sessions: Arc<Mutex<PhoneSessions>>,
+    pool: &sqlx::SqlitePool,
+) -> Router {
+    pairing_routes()
+        .route("/bottles", post(create).layer(Extension(pool.clone())))
+        .with_state(Phone { address, sessions })
+}
+
+fn pairing_routes() -> Router<Phone> {
     Router::new()
         .route("/mobile", get(asset))
         .route("/mobile-pair.js", get(asset))
         .route("/pair/redeem", post(redeem))
-        .with_state(Phone { address, sessions })
 }
 
 async fn asset(State(phone): State<Phone>, request: Request) -> Response {
@@ -73,24 +100,59 @@ async fn asset(State(phone): State<Phone>, request: Request) -> Response {
     }
 }
 
-async fn redeem(State(phone): State<Phone>, request: Request) -> Response {
-    let (parts, body) = request.into_parts();
+fn check_post(
+    phone: &Phone,
+    parts: &axum::http::request::Parts,
+    media_type: &str,
+) -> Result<SocketAddr, StatusCode> {
     if parts.uri.authority().is_some() || parts.uri.query().is_some() {
-        return refusal(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST);
     }
     if !phone.address.matches_mutation(&parts.headers) {
-        return refusal(StatusCode::FORBIDDEN);
+        return Err(StatusCode::FORBIDDEN);
     }
     let Some(&ConnectInfo(peer)) = parts.extensions.get::<ConnectInfo<SocketAddr>>() else {
-        return refusal(StatusCode::FORBIDDEN);
+        return Err(StatusCode::FORBIDDEN);
     };
     let mut types = parts.headers.get_all(header::CONTENT_TYPE).iter();
-    if !types.next().is_some_and(|value| value == "text/plain")
+    if !types.next().is_some_and(|value| value == media_type)
         || types.next().is_some()
         || parts.headers.contains_key(header::CONTENT_ENCODING)
     {
-        return refusal(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
+    Ok(peer)
+}
+
+async fn create(
+    State(phone): State<Phone>,
+    Extension(pool): Extension<sqlx::SqlitePool>,
+    request: Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    if let Err(status) = check_post(&phone, &parts, "application/json") {
+        return refusal(status);
+    }
+    let Ok(body) = to_bytes(body, phone_entry::MAX_BODY).await else {
+        return refusal(StatusCode::PAYLOAD_TOO_LARGE);
+    };
+    let status = phone_entry::save(
+        &phone.address,
+        &phone.sessions,
+        &pool,
+        &parts.headers,
+        &body,
+    )
+    .await;
+    protect(status.into_response())
+}
+
+async fn redeem(State(phone): State<Phone>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let peer = match check_post(&phone, &parts, "text/plain") {
+        Ok(peer) => peer,
+        Err(status) => return refusal(status),
+    };
 
     // Never hold the session lock while waiting on the client. Pass even a
     // malformed submission to the gate, without testing any truncated prefix.
