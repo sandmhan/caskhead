@@ -145,6 +145,17 @@ async function openEditor(button) {
     return list.children;
   }
   const tags = rows('tag', original.tags), fields = rows('field', original.fields);
+  // Submit points at the second occurrence. During correction, a conflict can
+  // move to a later row without making the reported name unique.
+  function conflictsWithAnotherName(input, key) {
+    for (const row of fields) {
+      const other = row.elements[0];
+      if (other === input) continue;
+      const candidate = value(other);
+      if (valid(candidate, 64) && trim(candidate) === key) return true;
+    }
+    return false;
+  }
   function* problems() {
     for (const row of tags) {
       const input = row.elements[0];
@@ -155,8 +166,9 @@ async function openEditor(button) {
       const [name, type, input] = row.elements;
       const key = value(name), raw = value(input);
       if (!valid(key, 64)) yield [name, 'Enter a field name up to 64 UTF-8 bytes or remove the row.'];
-      else if (names.has(trim(key))) yield [name, 'Use a different name for each field.'];
-      else names.add(trim(key));
+      else if (names.has(trim(key)) || (name === reported && conflictsWithAnotherName(name, trim(key)))) {
+        yield [name, 'Use a different name for each field.'];
+      } else names.add(trim(key));
       if (type.value === 'text' && !valid(raw, 1024)) yield [input, 'Enter nonblank text up to 1024 UTF-8 bytes.'];
       if (type.value === 'flag' && !['true', 'false'].includes(raw)) yield [input, 'Enter true or false.'];
       if (type.value === 'integer' && (!/^(0|-?[1-9][0-9]{0,18})$/.test(raw) ||

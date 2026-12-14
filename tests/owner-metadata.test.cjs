@@ -147,6 +147,25 @@ test('the linked error survives invalid edits and unrelated removal without movi
   assert.equal(ui.requests.length, 1);
 });
 
+test('a reported name stays linked when its conflict moves to a later row', async () => {
+  const ui = await open({tags: [], fields: [['A', 'text', 'one'], ['B', 'text', 'two'], ['AB', 'text', 'three']]});
+  const [, second, third] = ui.fields.children.map(row => inputs(row)[0]);
+  second.value = 'A'; ui.form.fire('submit');
+  const link = ui.error.children[0];
+  assert.equal(ui.active(), second);
+  second.value = 'AB'; second.fire('input');
+  assert.equal(second.attributes['aria-invalid'], 'true');
+  assert.equal(second.attributes['aria-describedby'], 'metadata-error');
+  assert.equal(ui.error.children[0], link);
+  assert.equal(link.href, '#' + second.id);
+  third.value = ' AB '; third.fire('input');
+  assert.equal(ui.error.children[0], link);
+  third.value = 'C'; third.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(second.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.requests.length, 1);
+});
+
 test('duplicate name error clears when the conflicting row changes or is removed', async () => {
   const ui = await open({tags: [], fields: [['Batch', 'text', 'one'], ['Batch 2', 'text', 'two']]});
   const [first, second] = ui.fields.children.map(row => inputs(row)[0]);
