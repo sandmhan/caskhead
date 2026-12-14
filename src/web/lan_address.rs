@@ -1,7 +1,7 @@
 //! Explicit endpoint and header allowlist for the plaintext HTTP phone listener.
 //!
-//! This validates the configured endpoint, not interface ownership, credentials,
-//! or CSRF tokens. Do not use forwarded headers as inputs to this policy.
+//! Address parsing does not establish interface ownership or trust. Entry writes
+//! also require phone credentials and CSRF. Never use forwarded headers here.
 
 use std::{
     fmt,
@@ -93,16 +93,15 @@ impl LanAddress {
     }
 
     /// Final admission check for a phone-only entry write, never an owner route.
-    /// Supply uniquely decoded credentials. Reject invalid headers before touching
-    /// idle time. Serialize with pairing and revocation through the write.
+    /// Read the cookie and CSRF secret from this request only. Reject ambiguous
+    /// headers before touching idle time. Serialize with revocation through the write.
     #[must_use]
     pub fn authorize_entry_write(
         &self,
         headers: &axum::http::HeaderMap,
         sessions: &mut crate::application::phone_credentials::PhoneSessions,
-        token: &[u8],
-        csrf: Option<&[u8]>,
     ) -> bool {
+        use super::phone_headers::{phone_csrf, phone_token};
         use crate::application::phone_credentials::PhoneAccess;
         use axum::http::{HeaderValue, header};
 
@@ -116,7 +115,15 @@ impl LanAddress {
                 .get_all(header::ORIGIN)
                 .iter()
                 .map(HeaderValue::as_bytes),
-        ) && sessions.authorize(token, PhoneAccess::Write { csrf })
+        ) && phone_token(headers).is_some_and(|token| {
+            let csrf = phone_csrf(headers);
+            sessions.authorize(
+                &token,
+                PhoneAccess::Write {
+                    csrf: csrf.as_ref().map(|v| v.as_slice()),
+                },
+            )
+        })
     }
 
     fn matches_authority(&self, value: &[u8]) -> bool {
@@ -240,23 +247,38 @@ mod tests {
             header::ORIGIN,
             HeaderValue::from_static("http://192.168.1.2:8080"),
         );
-        let token = creds.token();
-        let csrf = Some(creds.csrf().as_slice());
-        for name in [header::HOST, header::ORIGIN] {
+        let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let token = hex(creds.token());
+        let cookie = format!("caskhead_phone={token}");
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        let csrf = header::HeaderName::from_static("x-caskhead-csrf");
+        headers.insert(&csrf, hex(creds.csrf()).parse().unwrap());
+        for name in [header::HOST, header::ORIGIN, header::COOKIE, csrf.clone()] {
             let mut bad = headers.clone();
             let original = bad.remove(&name).unwrap();
-            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions, token, csrf));
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions));
             bad.insert(&name, HeaderValue::from_static("other.test"));
-            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions, token, csrf));
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions));
             bad.insert(&name, original.clone());
             bad.append(&name, original);
-            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions, token, csrf));
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions));
         }
-        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions, token, None));
-        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions, &[], csrf));
-        assert!(endpoint.authorize_entry_write(&headers, &mut sessions, token, csrf));
+        for invalid in [
+            format!("caskhead_owner={token}"),
+            format!("{cookie}; {cookie}"),
+        ] {
+            let mut bad = headers.clone();
+            bad.insert(header::COOKIE, invalid.parse().unwrap());
+            assert!(!endpoint.authorize_entry_write(&bad, &mut sessions));
+        }
+        let mut wrong = headers.clone();
+        let mut altered = *creds.csrf();
+        altered[0] ^= 1;
+        wrong.insert(csrf, hex(&altered).parse().unwrap());
+        assert!(!endpoint.authorize_entry_write(&wrong, &mut sessions));
+        assert!(endpoint.authorize_entry_write(&headers, &mut sessions));
         sessions.revoke();
-        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions, token, csrf));
+        assert!(!endpoint.authorize_entry_write(&headers, &mut sessions));
     }
 
     #[test]
