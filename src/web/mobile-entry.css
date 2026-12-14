@@ -7,14 +7,14 @@ body {
 }
 fieldset { min-inline-size: 0; }
 label { display: block; }
-input, button {
+input, select, button {
   box-sizing: border-box;
   max-width: 100%;
   min-height: 2.75rem;
   padding: .5rem;
   font: inherit;
 }
-input { width: 100%; }
+input, select { width: 100%; }
 button { margin-bottom: .5rem; }
 :focus-visible { outline: .2rem solid currentColor; outline-offset: .15rem; }
 dt { font-weight: bold; }
