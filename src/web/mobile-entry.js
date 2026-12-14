@@ -148,6 +148,9 @@ function mountPhoneEntry(save, checkBarcode) {
     if (signal.aborted) return;
     if (status === 201) {
       form.reset();
+      // These optional controls are outside the bottle form.
+      get('barcode-format').value = '';
+      get('barcode-digits').value = '';
       showFields();
       result.textContent = 'Bottle saved. You can add another bottle.';
     } else if (status === 403) {

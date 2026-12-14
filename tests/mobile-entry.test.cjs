@@ -235,9 +235,17 @@ test('422 links the invalid barcode without taking focus or blocking a manual bo
   assert.equal(saves.length, 0);
   code.type('00000116');
   assertNoBarcodeError(code);
+  code.type('00000117');
+  code.check();
+  await turn();
+  assertLinkedError(code, code.digits);
   review(nodes);
+  assert.equal(nodes.review.hidden, false);
   nodes.save.fire('click');
   await turn();
+  assert.equal(code.digits.value, '', 'do not carry a previous barcode into the next purchase');
+  assert.equal(code.format.value, '');
+  assertNoBarcodeError(code);
   assert.deepEqual(saves, [{
     draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
     confirm: true, name: 'Cask sample', brand: '', capacity_ml: 750, location: '',
