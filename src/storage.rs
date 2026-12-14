@@ -3,6 +3,7 @@
 mod backup;
 pub(crate) use backup::backup_download;
 pub use backup::{backup_zip, restore_scratch};
+pub mod barcodes;
 pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod metadata;
@@ -23,6 +24,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/003_inventory.sql"),
     include_str!("../migrations/004_metadata.sql"),
     include_str!("../migrations/005_photo.sql"),
+    include_str!("../migrations/006_barcode.sql"),
 ];
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.

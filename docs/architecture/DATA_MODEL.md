@@ -7,7 +7,7 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 |---|---|
 | distillery | id, name, country, region; optional on release |
 | release | id, distillery_id, brand, name, type, age_years, abv_bp, batch, release_year, mash_bill, cask, notes, archive_at, revision |
-| barcode | normalized GTIN, release_id, package_volume; many mappings allowed, ambiguity explicit |
+| barcode | `gtin14`, `release_id`, `package_ml` composite key ([schema 6](decisions/0002-sqlite-upgrades.md#schema-6-barcode-mappings)); different releases or package sizes remain separate choices |
 | bottle | id, release_id, purchase_date, cost_minor, currency, capacity_ml, remaining_ml, status, location, archive_at, revision |
 | bottle_history | bottle_id and previous revision, release_id, prior purchase, contents, location, archive state and update time ([ADR 0005](decisions/0005-bottle-history.md)) |
 | photo | id, bottle_id, revision, generated relative path, MIME, SHA-256, width, height, created_at ([ADR 0008](decisions/0008-bottle-photos.md)) |
