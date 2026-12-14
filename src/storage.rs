@@ -1,5 +1,7 @@
 //! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
 
+mod backup;
+pub use backup::backup_zip;
 pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod metadata;
@@ -31,6 +33,9 @@ pub enum Error {
     /// SQLite could not open, back up or migrate the database.
     #[error("database operation failed; check disk space and stop other instances")]
     Database(#[from] sqlx::Error),
+    /// The complete collection does not fit in the supported archive format.
+    #[error("collection exceeds backup format limits; no archive created")]
+    BackupLimit,
     /// Not a supported Caskhead database.
     #[error("unrecognized database or failed integrity check; check --data-dir")]
     Invalid,
