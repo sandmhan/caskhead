@@ -109,6 +109,8 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https
 
 ## Native CSV download
 
+[PR #56](https://github.com/sandmhan/caskhead/pull/56), `c5780145131e676b2eef112d428698f7447ac8ef` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49327203179)).
+
 F14, N03, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). `cargo test --locked --test owner csv_download` checks owner authentication, CSRF, stale filters, duplicate headers, all pages, order, archive inclusion, empty results, spreadsheet protection and explicit raw opt-in. It pauses the database read during logout and filter reset, holds a response open to verify transfer admission, then compares a multi-chunk download with the library bytes. `cargo test --locked --lib csv_limit` checks rejection before writing an overflowing record.
 
 In isolated Linux WebKitGTK 2.52.6 at 320 CSS px, an unapplied location blocked the download without a request. The default file included 26 active purchases across two pages. Applied search, location, status and sort, opted into raw once and received one matching row. Both files in private temporary storage matched the browser blobs byte for byte and included the synthetic private release note. Checked focus, raw reset, stale version recovery message, sign-out and Back. Not screen-reader or platform qualification.
