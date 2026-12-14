@@ -1,6 +1,6 @@
-// The phone page calls this after pairing. Only its save callback owns transport
-// and credentials. Call cleanup before mounting again; it does not undo a write.
-function mountPhoneEntry(save) {
+// The phone page calls this after pairing. Its callbacks own transport and
+// credentials. Call cleanup before mounting again; it does not undo a write.
+function mountPhoneEntry(save, checkBarcode) {
   if (document.getElementById('phone-entry')) throw new Error('Phone entry is already mounted');
   const template = document.getElementById('mobile-entry');
   const entry = template.content.cloneNode(true).firstElementChild;
@@ -17,6 +17,8 @@ function mountPhoneEntry(save) {
   const encoder = new TextEncoder();
   const listeners = new AbortController();
   const {signal} = listeners;
+  const barcode = get('barcode');
+  const leaveBarcodeCheck = bindBarcodeCheck(get, checkBarcode, signal);
   let invalidField;
   let draft;
 
@@ -73,7 +75,7 @@ function mountPhoneEntry(save) {
   function showFields() {
     draft = undefined;
     review.hidden = true;
-    fields.disabled = fields.hidden = false;
+    fields.disabled = fields.hidden = barcode.hidden = false;
     edit.disabled = submit.disabled = false;
     for (const id of ['name', 'brand', 'capacity', 'location']) get(`${id}-value`).textContent = '';
   }
@@ -117,7 +119,8 @@ function mountPhoneEntry(save) {
     get('brand-value').textContent = draft.brand || 'Not specified';
     get('capacity-value').textContent = `${draft.capacity_ml} mL`;
     get('location-value').textContent = draft.location || 'Not specified';
-    fields.disabled = fields.hidden = true;
+    leaveBarcodeCheck();
+    fields.disabled = fields.hidden = barcode.hidden = true;
     review.hidden = false;
     get('review-title').focus();
   }, {signal});
@@ -162,5 +165,105 @@ function mountPhoneEntry(save) {
     listeners.abort();
     draft = undefined;
     entry.remove();
+  };
+}
+
+function bindBarcodeCheck(get, check, signal) {
+  const panel = get('barcode');
+  const format = get('barcode-format');
+  const digits = get('barcode-digits');
+  const hint = get('barcode-hint').id;
+  const error = get('barcode-error').id;
+  const link = get('barcode-error-link');
+  const result = get('barcode-result');
+  const lengths = new Map([['UPC_A', 12], ['UPC_E', 8], ['EAN_8', 8], ['EAN_13', 13]]);
+  let pending;
+  let invalidField;
+  let rejectedByServer = false;
+
+  function validDigits() {
+    return digits.value.length === lengths.get(format.value) && !/[^0-9]/.test(digits.value);
+  }
+
+  function clearError() {
+    if (!invalidField) return;
+    invalidField.removeAttribute('aria-invalid');
+    invalidField.setAttribute('aria-describedby', hint);
+    invalidField = undefined;
+    rejectedByServer = false;
+    link.removeAttribute('href');
+    link.textContent = '';
+  }
+
+  function showError(input, message) {
+    invalidField = input;
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', `${hint} ${error}`);
+    link.setAttribute('href', `#${input.id}`);
+    link.textContent = message;
+  }
+
+  function clearResult() {
+    pending = undefined;
+    result.textContent = '';
+  }
+
+  function edited(event) {
+    clearResult();
+    if (rejectedByServer || (invalidField === format && lengths.has(format.value))
+        || (invalidField === digits && (event.target === format || validDigits()))) clearError();
+  }
+
+  format.addEventListener('change', edited, {signal});
+  digits.addEventListener('input', edited, {signal});
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    invalidField?.focus();
+  }, {signal});
+
+  get('barcode-check').addEventListener('click', async () => {
+    if (panel.hidden || pending) return;
+    clearError();
+    clearResult();
+    if (!lengths.has(format.value)) {
+      showError(format, 'Choose the barcode format.');
+      format.focus();
+      return;
+    }
+    if (!validDigits()) {
+      showError(digits, `Enter exactly ${lengths.get(format.value)} digits (0 to 9).`);
+      digits.focus();
+      return;
+    }
+
+    const payload = {format: format.value, digits: digits.value};
+    pending = payload;
+    result.textContent = 'Checking barcode…';
+    let response;
+    try {
+      response = await check(payload);
+    } catch {
+      // No retry; manual entry and a new explicit check remain available.
+    }
+    // An earlier check must not replace feedback after an edit or exit.
+    if (signal.aborted || pending !== payload) return;
+    clearResult();
+    if (format.value !== payload.format || digits.value !== payload.digits) return;
+    const {status, text} = response ?? {};
+    if (status === 200 && typeof text === 'string' && text.length === 14 && /^[0-9]{14}$/.test(text)) {
+      result.textContent = `GTIN-14: ${text}`;
+    } else if (status === 422) {
+      showError(digits, 'Invalid barcode. Check the format and digits.');
+      rejectedByServer = true;
+    } else if (status === 403) {
+      result.textContent = 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.';
+    } else {
+      result.textContent = 'Barcode check could not be confirmed. You can still enter the bottle manually.';
+    }
+  }, {signal});
+
+  return () => {
+    clearResult();
+    clearError();
   };
 }

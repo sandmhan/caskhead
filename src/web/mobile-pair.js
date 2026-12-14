@@ -15,7 +15,7 @@
     let entryRequest;
 
     // Use the public origin root for WebKit's POST Origin calculation, not
-    // the current page URL. Do not follow redirects or retry either operation.
+    // the current page URL. Do not follow redirects or retry.
     function post(path, headers, body, signal) {
       return view.fetch(path, {
         method: 'POST', mode: 'same-origin', credentials: 'same-origin',
@@ -28,13 +28,22 @@
     function startEntry() {
       const controller = new AbortController();
       entryRequest = controller;
-      unmount = mountPhoneEntry(async draft => {
-        if (controller.signal.aborted || !csrf) return 403;
-        const response = await post('/bottles', {
+      function postJson(path, payload) {
+        if (controller.signal.aborted || !csrf) return;
+        return post(path, {
           'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf,
-        }, JSON.stringify(draft), controller.signal);
-        return response.status;
-      });
+        }, JSON.stringify(payload), controller.signal);
+      }
+      unmount = mountPhoneEntry(
+        async draft => (await postJson('/bottles', draft))?.status ?? 403,
+        async barcode => {
+          const response = await postJson('/scan', barcode);
+          if (!response || controller.signal.aborted) return {status: 403};
+          if (response.status !== 200) return {status: response.status};
+          const text = await response.text();
+          return controller.signal.aborted ? {status: 403} : {status: 200, text};
+        },
+      );
     }
 
     function isPin(digits) {
