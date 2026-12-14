@@ -42,6 +42,8 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https
 
 ## Native photo upload
 
+Upload endpoint: [PR #45](https://github.com/sandmhan/caskhead/pull/45), `a37597f6bc014d6bda8310e9afde74f4187d5a91` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49269366577)).
+
 F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_upload` over Linux loopback with a temporary collection:
 
 - `photo_upload_checks_access_replay_and_restart`: checks cookie, Origin, CSRF, duplicate headers, encoding, target and revision, spoofed and truncated PNGs. One valid upload advances the bottle once. Replaying returns 409. After closing and reopening SQLite, the earlier revision has no photo and the current PNG lacks the synthetic comment.
@@ -52,7 +54,7 @@ In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch`
 
 ### Check the current photo
 
-F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). A held upload blocks a competing read (429). Signing out during a paused database read yields 401 without a revision.
+F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). Duplicating the purchase leaves the new bottle without a photo (204, revision 1). Opening the original advances the returned revision from 2 to 3 without changing the PNG. A held upload blocks a competing read (429). `photo_read_returns_only_verified_current_png` retains the response bytes from the same router in-process, so the test does not depend on socket buffer size. Both a loopback GET and a stale POST return 429 while those bytes are held. Once dropped, GET returns the PNG (200) and POST reaches the revision check (409). Signing out during a paused database read yields 401 without a revision.
 
 In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
 
@@ -75,6 +77,8 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https
 F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://github.com/sandmhan/caskhead/pull/34), `7b5e1f2b46c2b25b3b5eb1d4335187a3bf0addb8`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49227322224) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test collection csv` exercises filtered export, raw and spreadsheet-safe modes and consistent results during a concurrent archive. This covers the library, not desktop interaction or import.
 
 ## Desktop bottle entry
+
+Add another bottle of an existing release: [PR #44](https://github.com/sandmhan/caskhead/pull/44), `2b05eb60391ab3dcd69be78ec193c4c613d698e1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49264579317)).
 
 Desktop entry for a new release: [PR #43](https://github.com/sandmhan/caskhead/pull/43), `a40319fd4605aab47fba7741ceb8d57d4a352dbe` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49261356151)).
 
