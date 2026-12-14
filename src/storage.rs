@@ -65,7 +65,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
         .busy_timeout(Duration::from_secs(5));
     // Journal mode is persistent. Don't change it on unsupported files.
     let mut db = SqliteConnection::connect_with(&options).await?;
-    migrate(&mut db, &dir, &options).await?;
+    migrate(&mut db, &dir, &options, MIGRATIONS).await?;
     db.close().await?;
     Ok(SqlitePoolOptions::new()
         .max_connections(4)
@@ -77,6 +77,7 @@ async fn migrate(
     db: &mut SqliteConnection,
     dir: &Path,
     options: &SqliteConnectOptions,
+    migrations: &[&'static str],
 ) -> Result<(), Error> {
     // Reserve the writer before inspecting the version. No committed changes
     // can slip between the snapshot on a second connection and the upgrade.
@@ -97,35 +98,30 @@ async fn migrate(
     } else if app != APP_ID || version < 0 {
         return Err(Error::Invalid);
     }
-    if version > MIGRATIONS.len() as i64 {
+    if version > migrations.len() as i64 {
         return Err(Error::Newer(version));
     }
-    let pending = &MIGRATIONS[version as usize..];
-    if version > 0 && !pending.is_empty() {
-        check(&mut tx, version).await?;
-        snapshot(dir, options, version).await?;
+    let (applied, pending) = migrations.split_at(version as usize);
+    if !applied.is_empty() && !pending.is_empty() {
+        check(&mut tx, applied).await?;
+        snapshot(dir, options, applied).await?;
     }
     for &sql in pending {
         sqlx::raw_sql(sql).execute(&mut *tx).await?;
     }
-    check(&mut tx, MIGRATIONS.len() as i64).await?;
-    sqlx::query(
-        "SELECT id, name, created_at, updated_at, revision, country, region FROM distillery LIMIT 0",
-    )
-    .execute(&mut *tx)
-    .await?;
+    check(&mut tx, migrations).await?;
     tx.commit().await?;
     Ok(())
 }
 
-async fn check(db: &mut SqliteConnection, expected: i64) -> Result<(), Error> {
+async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
     let version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&mut *db)
         .await?;
     let app: i64 = sqlx::query_scalar("PRAGMA application_id")
         .fetch_one(&mut *db)
         .await?;
-    if version != expected || app != APP_ID {
+    if version != applied.len() as i64 || app != APP_ID {
         return Err(Error::Invalid);
     }
     let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
@@ -133,16 +129,41 @@ async fn check(db: &mut SqliteConnection, expected: i64) -> Result<(), Error> {
         .await?;
     if integrity != "ok"
         || sqlx::query("PRAGMA foreign_key_check")
-            .fetch_optional(db)
+            .fetch_optional(&mut *db)
             .await?
             .is_some()
     {
         return Err(Error::Invalid);
     }
+    // Column names and integrity_check alone cannot prove that CHECK, key,
+    // default and STRICT constraints match the claimed version. Compare all
+    // application DDL with a fresh replay, independent of the on-disk header.
+    let mut reference = SqliteConnection::connect("sqlite::memory:").await?;
+    for &sql in applied {
+        sqlx::raw_sql(sql).execute(&mut reference).await?;
+    }
+    const SCHEMA: &str = "SELECT type, name, tbl_name, replace(sql, char(13,10), char(10))
+        FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name LIMIT ?";
+    type Definition = (String, String, String, String);
+    let expected = sqlx::query_as::<_, Definition>(SCHEMA)
+        .bind(-1)
+        .fetch_all(&mut reference)
+        .await?;
+    let actual = sqlx::query_as::<_, Definition>(SCHEMA)
+        .bind(expected.len() as i64 + 1)
+        .fetch_all(db)
+        .await?;
+    if actual != expected {
+        return Err(Error::Invalid);
+    }
     Ok(())
 }
 
-async fn snapshot(dir: &Path, options: &SqliteConnectOptions, version: i64) -> Result<(), Error> {
+async fn snapshot(
+    dir: &Path,
+    options: &SqliteConnectOptions,
+    applied: &[&'static str],
+) -> Result<(), Error> {
     let mut builder = tempfile::Builder::new();
     builder.prefix("pre-upgrade-");
     #[cfg(unix)]
@@ -160,7 +181,7 @@ async fn snapshot(dir: &Path, options: &SqliteConnectOptions, version: i64) -> R
     reader.close().await?;
     let mut copy =
         SqliteConnection::connect_with(&options.clone().filename(&path).read_only(true)).await?;
-    check(&mut copy, version).await?;
+    check(&mut copy, applied).await?;
     copy.close().await?;
     fs::OpenOptions::new()
         .write(true)
@@ -175,4 +196,41 @@ async fn snapshot(dir: &Path, options: &SqliteConnectOptions, version: i64) -> R
     }
     let _ = staging.keep();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn migration_failure_rolls_back_all_ddl() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = SqliteConnectOptions::new().filename(dir.path().join("caskhead.sqlite3"));
+        let mut db = SqliteConnection::connect_with(&options.clone().create_if_missing(true))
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../fixtures/storage-v1.sql"))
+            .execute(&mut db)
+            .await
+            .unwrap();
+        // Start with a valid v1, then inject a failure after real migration DDL.
+        let broken = [
+            MIGRATIONS[0],
+            MIGRATIONS[1],
+            "ALTER TABLE distillery ADD COLUMN region TEXT",
+        ];
+        let Err(Error::Database(error)) = migrate(&mut db, dir.path(), &options, &broken).await
+        else {
+            panic!("expected DDL conflict");
+        };
+        assert!(error.to_string().contains("duplicate column name: region"));
+        db.close().await.unwrap();
+        let mut reopened = SqliteConnection::connect_with(&options).await.unwrap();
+        check(&mut reopened, &MIGRATIONS[..1]).await.unwrap();
+        let row: (String, i64) = sqlx::query_as("SELECT name, revision FROM distillery")
+            .fetch_one(&mut reopened)
+            .await
+            .unwrap();
+        assert_eq!(row, ("Fixture".into(), 6));
+    }
 }

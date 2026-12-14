@@ -25,6 +25,6 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 | N02 | 00, 06 | Pending | Planned |
 | N03 | 02, 06 | Pending | Planned |
 | N04 | 06 | Pending | Planned |
-| N05 | 00, 06 | #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. #3 `migration_failure_rolls_back_all_ddl`, `rejects_existing_foreign_key_violations`, `rejects_newer_and_unrelated_databases_without_modification`, `serve_migrates_before_listening_and_refuses_downgrade`. | In progress |
+| N05 | 00, 06 | #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. #3 [unit rollback](../src/storage.rs) `migration_failure_rolls_back_all_ddl`, `rejects_incompatible_v1_before_upgrade`, `rejects_incompatible_v2_before_serving`, `rejects_partially_applied_migration_before_snapshot`, `rejects_existing_foreign_key_violations`, `rejects_newer_and_unrelated_databases_without_modification`, `serve_migrates_before_listening_and_refuses_downgrade`. | In progress |
 | N06 | 06 | Pending | Planned |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). Independent backup pending. | In progress |

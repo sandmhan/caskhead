@@ -78,6 +78,11 @@ async fn pool_enforces_foreign_keys_and_survives_restart() {
             .unwrap_err();
         assert!(err.as_database_error().unwrap().is_foreign_key_violation());
     }
+    // Remove the synthetic FK probe; startup rejects extra schema objects.
+    sqlx::query("DROP TABLE child")
+        .execute(&mut *held[0])
+        .await
+        .unwrap();
     drop(held);
     sqlx::query("INSERT INTO distillery(id, name) VALUES (randomblob(16), ?)")
         .bind("Synthetic")
@@ -136,20 +141,25 @@ async fn upgrade_preserves_wal_data_and_recoverable_snapshot() {
 }
 
 #[tokio::test]
-async fn migration_failure_rolls_back_all_ddl() {
+async fn rejects_partially_applied_migration_before_snapshot() {
     let dir = tempdir().unwrap();
     let mut db = old_database(dir.path()).await;
-    // Conflict on the second ALTER, after the first would have added country.
+    // An extra column is schema drift even when the original constraints match.
     sqlx::raw_sql(
         "UPDATE distillery SET revision=7; ALTER TABLE distillery ADD COLUMN region TEXT",
     )
     .execute(&mut db)
     .await
     .unwrap();
-    let storage::Error::Database(error) = storage::open(dir.path()).await.unwrap_err() else {
-        panic!("expected DDL conflict");
-    };
-    assert!(error.to_string().contains("duplicate column name: region"));
+    assert!(matches!(
+        storage::open(dir.path()).await,
+        Err(storage::Error::Invalid)
+    ));
+    assert!(
+        !std::fs::read_dir(dir.path())
+            .unwrap()
+            .any(|p| p.unwrap().path().is_dir())
+    );
     check_original(&mut db).await;
 }
 
@@ -243,6 +253,35 @@ async fn private_files_and_no_database_symlinks() {
         storage::open(root.path()).await,
         Err(storage::Error::Invalid)
     ));
+}
+
+async fn reject_incompatible(sql: &'static str) {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("caskhead.sqlite3");
+    let mut db = connect(&file).await;
+    sqlx::raw_sql("PRAGMA application_id=0x4341534b;
+                   CREATE TABLE distillery(id TEXT, name TEXT, created_at TEXT, updated_at TEXT, revision INTEGER);
+                   INSERT INTO distillery(name) VALUES ('Fixture');")
+        .execute(&mut db).await.unwrap();
+    sqlx::raw_sql(sql).execute(&mut db).await.unwrap();
+    db.close().await.unwrap();
+    let before = std::fs::read(&file).unwrap();
+    assert!(matches!(
+        storage::open(dir.path()).await,
+        Err(storage::Error::Invalid)
+    ));
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn rejects_incompatible_v1_before_upgrade() {
+    reject_incompatible("PRAGMA user_version=1").await;
+}
+
+#[tokio::test]
+async fn rejects_incompatible_v2_before_serving() {
+    reject_incompatible(include_str!("../migrations/002_origin.sql")).await;
 }
 
 #[tokio::test]
