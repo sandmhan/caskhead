@@ -56,7 +56,8 @@ jobs:
           test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$(git rev-parse HEAD^)"
           git diff --exit-code HEAD^ HEAD
           git diff --check origin/develop HEAD
-          test -s AGENTS.md && test -s docs/ROADMAP.md
+          test -s AGENTS.md
+          test -s docs/ROADMAP.md
           for id in F{01..18} N{01..07}; do
             grep -Fq "| $id |" docs/TRACEABILITY.md
             grep -Fq "| $id |" docs/PRODUCT_REQUIREMENTS.md
@@ -70,6 +71,9 @@ jobs:
           cargo test --locked
   integrate:
     needs: [record, verify]
+    concurrency:
+      group: caskhead-develop-integration
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,6 +89,9 @@ jobs:
           set -euo pipefail
           pr=$(gh api "repos/$GH_REPO/pulls/$NUMBER")
           jq -e --arg repo "$GH_REPO" --arg ref "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '.base.ref=="develop" and .head.repo.full_name==$repo and .head.ref==$ref and .head.sha==$sha and .draft==false and .state=="open"' <<< "$pr"
+          # Strict develop protection also enforces freshness server-side at merge time.
+          base=$(gh api "repos/$GH_REPO/branches/develop" --jq .commit.sha)
+          test "$(gh api "repos/$GH_REPO/compare/$base...$GITHUB_SHA" --jq .merge_base_commit.sha)" = "$base"
           gh api -X PUT "repos/$GH_REPO/pulls/$NUMBER/merge" -f sha="$GITHUB_SHA" -f merge_method=merge | jq -e .merged
           issue=${GITHUB_REF_NAME#*/}; issue=${issue%%-*}
           if gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq .commit.message | grep -Fx "Completes #$issue"; then
