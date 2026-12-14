@@ -1,5 +1,6 @@
 //! One native owner per process. No bridge or LAN access.
 mod collection;
+mod filters;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
@@ -37,20 +38,23 @@ enum Access {
         start: Instant,
         _file: NamedTempFile,
     },
-    Active {
-        session: String,
-        csrf: String,
-        start: Instant,
-        last: Instant,
-    },
+    Active(Session),
     Closed,
+}
+
+struct Session {
+    session: String,
+    csrf: String,
+    start: Instant,
+    last: Instant,
+    filters: crate::domain::CollectionQuery,
 }
 
 impl Access {
     fn expire(&mut self, now: Instant) {
         let expired = match self {
             Self::Waiting { start, .. } => now.duration_since(*start) >= LAUNCH,
-            Self::Active { start, last, .. } => {
+            Self::Active(Session { start, last, .. }) => {
                 now.duration_since(*start) >= ABSOLUTE || now.duration_since(*last) >= IDLE
             }
             Self::Closed => false,
@@ -109,8 +113,13 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
         .route("/owner/history.js", get(history_script))
-        .with_state(state)
         .layer(DefaultBodyLimit::max(128))
+        .route("/owner/filters.js", get(filters::script))
+        .route(
+            filters::PATH,
+            post(filters::apply).layer(DefaultBodyLimit::max(12 * 1024)),
+        )
+        .with_state(state)
         .layer(middleware::from_fn_with_state(host, guard));
     Ok(super::router(port).merge(owner))
 }
@@ -124,6 +133,11 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
 async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
+    let content_type = if req.uri().path() == filters::PATH {
+        "application/json"
+    } else {
+        "application/x-www-form-urlencoded"
+    };
     let mut response = if unique(headers, header::HOST) != Some(host.as_str())
         || req.uri().query().is_some()
         || req.uri().authority().is_some()
@@ -134,7 +148,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     {
         StatusCode::FORBIDDEN.into_response()
     } else if req.method() == Method::POST
-        && unique(headers, header::CONTENT_TYPE) != Some("application/x-www-form-urlencoded")
+        && unique(headers, header::CONTENT_TYPE) != Some(content_type)
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
     } else {
@@ -185,12 +199,13 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
     let session = secret().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let csrf = secret().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let cookie = format!("{COOKIE}={session}; {ATTRS}");
-    *access = Access::Active {
+    *access = Access::Active(Session {
         session,
         csrf,
         start: now,
         last: now,
-    };
+        filters: Default::default(),
+    });
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
 }
 
@@ -198,15 +213,9 @@ fn authenticate<'a>(
     access: &'a mut Access,
     headers: &HeaderMap,
     now: Instant,
-) -> Result<(&'a str, &'a mut Instant), StatusCode> {
+) -> Result<&'a mut Session, StatusCode> {
     access.expire(now);
-    let Access::Active {
-        session,
-        csrf,
-        last,
-        ..
-    } = access
-    else {
+    let Access::Active(owner) = access else {
         return Err(StatusCode::UNAUTHORIZED);
     };
     let cookies = unique(headers, header::COOKIE).ok_or(StatusCode::UNAUTHORIZED)?;
@@ -215,10 +224,10 @@ fn authenticate<'a>(
         .filter_map(|item| item.trim().split_once('='))
         .filter(|(name, _)| *name == COOKIE);
     let (_, value) = values.next().ok_or(StatusCode::UNAUTHORIZED)?;
-    if values.next().is_some() || !constant_time_eq(value.as_bytes(), session.as_bytes()) {
+    if values.next().is_some() || !constant_time_eq(value.as_bytes(), owner.session.as_bytes()) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    Ok((csrf, last))
+    Ok(owner)
 }
 
 async fn account(State(state): State<Shared>, headers: HeaderMap) -> Reply {
@@ -226,16 +235,16 @@ async fn account(State(state): State<Shared>, headers: HeaderMap) -> Reply {
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let now = Instant::now();
-    let (csrf, last) = authenticate(&mut access, &headers, now)?;
-    *last = now;
-    Ok(Html(include_str!("account.html").replace("{csrf}", csrf)).into_response())
+    let owner = authenticate(&mut access, &headers, now)?;
+    owner.last = now;
+    Ok(Html(include_str!("account.html").replace("{csrf}", &owner.csrf)).into_response())
 }
 
 async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Reply {
     let mut access = state
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let (csrf, _) = authenticate(&mut access, &headers, Instant::now())?;
+    let csrf = &authenticate(&mut access, &headers, Instant::now())?.csrf;
     if !constant_time_eq(&body, format!("csrf={csrf}").as_bytes()) {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -278,14 +287,15 @@ mod tests {
         launch.expire(start + Duration::from_secs(300));
         assert!(matches!(launch, Access::Closed));
         for (last_activity, limit) in [(0, 1800), (28790, 28800)] {
-            let mut active = Access::Active {
+            let mut active = Access::Active(Session {
                 session: secret().unwrap(),
                 csrf: secret().unwrap(),
                 start,
                 last: start + Duration::from_secs(last_activity),
-            };
+                filters: Default::default(),
+            });
             active.expire(start + Duration::from_secs(limit - 1));
-            assert!(matches!(active, Access::Active { .. }));
+            assert!(matches!(active, Access::Active(_)));
             active.expire(start + Duration::from_secs(limit));
             assert!(matches!(active, Access::Closed));
         }
