@@ -1,5 +1,6 @@
 mod acquisition;
 mod collection;
+pub mod infinity;
 mod metadata;
 pub use acquisition::{Acquisition, Price};
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
