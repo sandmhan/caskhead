@@ -19,4 +19,6 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 
+[Listener limits](decisions/0011-desktop-owner.md#listener-limits-7-follow-up) apply before routing. One HTTP/1 request per connection. Excess headers can return 431; saturation or timeouts can close a connection without a response. Check current state before retrying a write.
+
 Use pagination and allowlisted sort keys; parameterized SQL. Import preview token bound to session and content hash, expires; commit atomic. CLI calls application directly, not HTTP. Exit 0 success, 2 usage/validation, 1 operational failure; JSON stdout, diagnostics stderr. Never print secrets.

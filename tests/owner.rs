@@ -42,7 +42,9 @@ impl Server {
             .to_string();
         assert_eq!(launch.len(), 64);
         let task = tokio::spawn(async move {
-            axum::serve(listener, router).await.unwrap();
+            caskhead::web::serve(listener, router, std::future::pending())
+                .await
+                .unwrap();
         });
         Self {
             addr,
@@ -159,6 +161,20 @@ async fn logout_requires_current_cookie_origin_and_csrf() {
     assert!(!cookie.contains(csrf));
     let body = format!("csrf={csrf}");
     let headers = format!("{}{cookie}", server.origin());
+    // Loopback cookies share a host across ports. A different live server's
+    // cookie must not read this account or sign it out, even with valid CSRF.
+    let other = Server::start().await;
+    let wrong_cookie = other.login().await;
+    server.send("GET /owner", &wrong_cookie, "", 401).await;
+    server
+        .send(
+            "POST /owner/logout",
+            &format!("{}{wrong_cookie}", server.origin()),
+            &body,
+            401,
+        )
+        .await;
+    server.send("GET /owner", &cookie, "", 200).await;
     server.send("POST /owner/logout", &cookie, &body, 403).await;
     server
         .send("POST /owner/logout", &server.origin(), &body, 401)

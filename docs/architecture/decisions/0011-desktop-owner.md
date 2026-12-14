@@ -13,7 +13,15 @@ The code expires after five minutes. Under one lock, consume it once and issue i
 - Require a single canonical `127.0.0.1` Host with the listener port (omit default port 80). Reject absolute targets and queries. POST requires exact Origin and a single form content type. No CORS. The single-use code protects login itself; sign-out needs both the cookie and an independent session-bound CSRF field. Only an authenticated session read refreshes idle time.
 - Host-only, HttpOnly, SameSite=Strict cookie scoped to `/owner`. HTTP loopback only. Browser cookies are not isolated by port: use a trusted machine, avoid other loopback services and sign out before stopping. Do not reuse this configuration on a bridge, LAN or proxy. TLS requires Secure cookies and its own origin policy.
 - No-store, no-referrer, nosniff, no framing, only local scripts and requests. The embedded pages contain no collection data. Only substitution is generated fixed-length hex; use escaped templates for future user text. A small local script submits the forms with strict same-origin fetch and only the public root as referrer, not a page path. An empty fetch referrer caused WebKit to fail the Origin check; never accept a null Origin instead.
-- Form extraction limited to 128 bytes and route handling to five seconds, not a connection or header budget. Add listener resource limits before private inventory access. No session secrets in URLs, logs, database or API errors. Never include the code file in diagnostic reports.
+- Form extraction limited to 128 bytes and route handling to five seconds, independent of the listener limits below. No session secrets in URLs, logs, database or API errors. Never include the code file in diagnostic reports.
+
+## Listener limits (#7 follow-up)
+
+Use the existing Hyper 1.13.1 HTTP/1 server and hyper-util 0.1.22 Tokio and Tower adapters (both MIT) directly with Axum routing. A route timeout alone cannot limit incomplete headers or idle sockets. Apply the same [listener](../../../src/web/listener.rs) to health, native owner and container modes. No additional bind addresses or privileges.
+
+Allow 32 active connection tasks, dropping excess sockets without parsing. Limit headers to 64 fields and 16 KiB including the request line, with a 16 KiB HTTP/1 buffer and five seconds to receive headers. Serve one request per socket with a 15-second overall deadline, including response writes. This trades reuse for predictable bounds in a single-owner preview. On shutdown stop accepting and drain admitted clients within the same deadlines. Do not log raw client errors. This does not provide source rate limiting, enforce upload sizes or bound blocking work; future routes must keep separate limits and account for disconnects during writes.
+
+Closing TCP with unread input can reset the connection even after writing a 431. After HTTP processing ends, discard up to 8 KiB of already queued input in one nonblocking read. Never route that input or wait for the peer. This is best effort: large or late sends can still cause a reset. The [loopback test](../../../tests/serve.rs) waits for server shutdown with a 17,000-byte header value, checks for a pending socket error and requires the 431 response through EOF.
 
 ## Verification
 
