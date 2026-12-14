@@ -74,17 +74,23 @@ Isolated Linux WebKitGTK 2.52.6, 320 CSS px, using the same-release purchases be
 
 ## Desktop release retirement
 
+Release retirement and restoration: [PR #53](https://github.com/sandmhan/caskhead/pull/53), `20f4e1869cfe170c0e1d3875c939d6a948b57674` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49312082500)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner retirement` checks authentication, Origin, CSRF, logout during a paused read, strict confirmation, count including archived purchases, stale revision and count, replay, unchanged bottle revisions and history, and restoration of collection controls.
 
 In isolated Linux WebKitGTK at 320 CSS px, filter two purchases to one card. Both action labels included the release, brand, contents and location. A stale read disabled confirmation. Cancelling left the revision unchanged. Adding a third, archived purchase before confirmation prevented retirement until a fresh review. Retirement kept the card visible but removed add and shared edit. Dropping the restore response after commit produced one POST and an uncertain result. Returning showed both actions again; all three purchases retained their revisions and the archived one stayed archived. Sign-out and Back did not restore private content. This is not screen-reader or platform qualification.
 
 ## Desktop shared release
 
+Shared release edits: [PR #52](https://github.com/sandmhan/caskhead/pull/52), `afe8dfc08e8fa24b952b08b5d13e3791b6940eaf` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49303900945)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner shared_release` covers authentication, Origin, CSRF, logout during a paused read, selected revision beyond JS safe integers, maximum escaped text, invalid and missing fields, archival, competing additions, retained distillery, replay and unchanged bottle history. `cargo test --locked --test catalog` covers the underlying release operations.
 
 In isolated Linux WebKitGTK at 320 CSS px, **Edit shared release** included name, brand, volume and location in its computed label. One filtered card led to two affected purchases. A stale load blocked editing. Adding an archived third purchase after review caused a conflict. Reopening showed three purchases both before editing and beside Save. A linked error rejected 100.01% ABV. Review and re-edit made no write. Saving 45.20% preserved CRLF notes and both original purchases. A simulated lost response after setting 0% issued one POST and directed the owner to check the result. Filters persisted; Back after sign-out showed no private collection. Not screen-reader or platform qualification.
 
 ## Desktop tags and fields
+
+Tags and typed fields: [PR #51](https://github.com/sandmhan/caskhead/pull/51), `6cac8a10e439733777ecf9902bfd1a2cde44a4f3` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49298795373)).
 
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner metadata_` covers access controls, logout during a paused read, archived-only results, a full 32-tag and 32-field set with six-byte JSON escapes, the 224 KiB limit, malformed and incomplete sets, typed round trips, isolation between purchases, stale reads and writes, replay and clearing both lists.
 
@@ -124,11 +130,15 @@ F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issue
 
 ## Desktop bottle archive and restore
 
+Bottle archive and restore: [PR #49](https://github.com/sandmhan/caskhead/pull/49), `0d8a1839b5aa206d538eb91d82737304e01e361d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49290768605)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner archive_and_restore` checks cookie, Origin, CSRF, size and shape, explicit confirmation, stale and replayed operations, missing bottles and incorrect state. A revision beyond JavaScript’s safe integer range survives both changes. The other purchase stays at revision 1.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to one purchase. Both computed action names included the release, brand, volume and location. Review focused the heading; cancel made no write. Advancing the revision before confirming blocked the archive. A fresh archive hid the bottle until **Include archived bottles** was applied. Restore brought back **Edit contents**. Simulating a lost response after a second archive focused **Save not confirmed**. A second click sent no further POST. The next read showed the archived purchase and allowed restoration. SQLite showed unchanged volume and no change to the other purchase. This is not a screen-reader check.
 
 ## Desktop purchase details
+
+Purchase details: [PR #50](https://github.com/sandmhan/caskhead/pull/50), `f4e04f8e5d30299e68601789931ad04a7147bac2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49294784594)).
 
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner acquisition` checks owner, Origin, CSRF, logout during a paused read, strict request limits and fields, archived and stale selections, current-only saves, replay, valid dates, maximum i64 price, zero versus unknown, paired currency, multiline location, clearing and isolation from other bottles.
 
