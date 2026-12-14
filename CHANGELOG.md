@@ -30,6 +30,7 @@
 - Sign in and out on a trusted desktop with `serve --owner` and a private one-time code. Browse bottles 25 at a time, including their status, remaining volume and location. Sign-in and collection pages share larger controls and visible keyboard focus.
 - Review and save a new release and sealed bottle together on the native desktop. Replaying the same draft cannot add a second bottle.
 - Search, combine filters, include archived bottles and change sort order in the desktop collection. Filter choices stay in the current session, out of URLs. Overlong entries show a linked error instead of applying a shortened filter.
+- Validate dated tasting notes and flavor tags in the library. Ratings use exact tenths from 0 to 10, and unrated notes stay distinct from zero. Saving notes is not yet available.
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.

@@ -19,6 +19,13 @@ pub struct BottleMetadata {
     fields: BTreeMap<String, FieldValue>,
 }
 
+pub(super) fn normalize_tags(tags: &[String]) -> Result<BTreeSet<String>, &'static str> {
+    if tags.len() > 32 || tags.iter().any(|t| !valid_text(t, 64)) {
+        return Err("tags");
+    }
+    Ok(tags.iter().map(|t| t.trim().to_ascii_lowercase()).collect())
+}
+
 impl BottleMetadata {
     /// Accept up to 32 tags and 32 fields. Names must be nonblank, NUL-free
     /// and at most 64 UTF-8 bytes before trimming. Tag duplicates collapse
@@ -32,9 +39,7 @@ impl BottleMetadata {
     /// # Ok::<(), &'static str>(())
     /// ```
     pub fn new(tags: Vec<String>, fields: Vec<(String, FieldValue)>) -> Result<Self, &'static str> {
-        if tags.len() > 32 || tags.iter().any(|t| !valid_text(t, 64)) {
-            return Err("tags");
-        }
+        let tags = normalize_tags(&tags)?;
         if fields.len() > 32 {
             return Err("fields");
         }
@@ -48,7 +53,7 @@ impl BottleMetadata {
             }
         }
         Ok(Self {
-            tags: tags.iter().map(|t| t.trim().to_ascii_lowercase()).collect(),
+            tags,
             fields: unique,
         })
     }
