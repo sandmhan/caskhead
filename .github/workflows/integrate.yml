@@ -118,6 +118,10 @@ jobs:
             ~/.cargo/registry/cache
           key: cargo-registry-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.ref }}/${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-registry-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.ref }}/
+      - name: Check browser scripts with the runner's Node.js
+        run: |
+          node --version
+          node --test tests/*.test.cjs
       - name: Locked Rust build and checks
         run: |
           rustc -Vv
