@@ -3,6 +3,23 @@
     <h2 id="phone-entry-title" tabindex="-1">Add a sealed bottle</h2>
     <p>This creates a new release, even if the name already exists. Check your desktop collection first.</p>
     <p id="phone-entry-result" role="status" tabindex="-1"></p>
+    <fieldset id="phone-entry-barcode">
+      <legend>Check a barcode (optional)</legend>
+      <p id="phone-entry-barcode-hint">Choose the format shown on the label and include any leading zeros. The barcode is only checked, not saved or looked up. You can enter the bottle without it.</p>
+      <p id="phone-entry-barcode-error" role="alert"><a id="phone-entry-barcode-error-link"></a></p>
+      <p><label for="phone-entry-barcode-format">Barcode format</label>
+        <select id="phone-entry-barcode-format" aria-describedby="phone-entry-barcode-hint">
+          <option value="" selected>Choose a format</option>
+          <option value="UPC_A">UPC-A</option>
+          <option value="UPC_E">UPC-E</option>
+          <option value="EAN_8">EAN-8</option>
+          <option value="EAN_13">EAN-13</option>
+        </select></p>
+      <p><label for="phone-entry-barcode-digits">Barcode digits</label>
+        <input id="phone-entry-barcode-digits" type="text" inputmode="numeric" autocomplete="off" aria-describedby="phone-entry-barcode-hint"></p>
+      <button id="phone-entry-barcode-check" type="button">Check barcode</button>
+      <p id="phone-entry-barcode-result" role="status"></p>
+    </fieldset>
     <form id="phone-entry-form" method="post" autocomplete="off" novalidate>
       <fieldset id="phone-entry-fields">
         <legend>New release and sealed bottle</legend>

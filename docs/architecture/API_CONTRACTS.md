@@ -12,7 +12,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /pair/redeem | Anonymous PIN submission on the separate phone router only. |
 | GET /mobile; GET /mobile-pair.js | Public PIN page and script on the separate phone router. No collection data or write access. |
 | GET /mobile-entry.js; GET /mobile-entry.css | Public static assets on `phone_router_with_entry` only. Same Host and target restrictions as the PIN page. |
-| POST /scan; POST /ocr | paired or owner (planned) |
+| POST /scan | Paired phone only on the opt-in entry router. Check a typed retail barcode; no image decoding or catalog lookup. |
+| POST /ocr | paired or owner (planned) |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
@@ -55,6 +56,10 @@ For the save request: Use the same target, Host, Origin and encoding rules as re
 - `name`, `brand`, `location`: single-line nonblank strings, up to 512 UTF-8 bytes each, no NUL. Use the empty string for absent brand or location.
 
 Empty responses: 201 created, 400 malformed object or target, 403 request or credentials denied, 409 ID conflict (including replay), 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid field value or `confirm: false`. Missing required fields count as a malformed object. If the outcome is uncertain, check the desktop collection before creating another draft. Do not retry automatically.
+
+For `POST /scan`, use the same request-target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. Send one object up to 256 bytes with exactly two string fields, e.g. `{"format":"EAN_8","digits":"00000116"}`. Choose exactly `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. Include all original ASCII digits, including any leading zeros. Success is 200, `text/plain; charset=utf-8`, exactly 14 digits with no newline (here `00000000000116`). This does not read or change the collection. Handler responses use `Cache-Control: no-store`.
+
+Empty errors: 400 for an invalid target or malformed object (including missing, duplicate, extra or mistyped fields), 403 for denied request or credentials, 413 for an oversized or unreadable body, 415 for unsupported media type or encoding, 422 for an invalid format, digit string or checksum. Validation occurs after phone authorization. No automatic retry.
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 
