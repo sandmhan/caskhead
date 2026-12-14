@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Add a library for single-use phone PINs, rate limits and revocable session timers. Phone access is not yet enabled.
+- Add library checks for single-use phone PINs, rate limits and matching Host, Origin and CSRF values on entry writes. Revoking phone access also cancels any pending PIN. Phone access is not yet enabled.
 - Jump directly to collection results or page controls without tabbing through every filter and bottle action.
 - Retire or restore a shared release in the desktop collection without hiding your bottles or changing their histories.
 - Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
