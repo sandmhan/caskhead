@@ -8,6 +8,7 @@ use tokio::{
 
 struct Server {
     addr: SocketAddr,
+    router: axum::Router,
     task: tokio::task::JoinHandle<()>,
     dir: tempfile::TempDir,
     launch: String,
@@ -49,13 +50,15 @@ impl Server {
             .trim()
             .to_string();
         assert_eq!(launch.len(), 64);
+        let serving = router.clone();
         let task = tokio::spawn(async move {
-            caskhead::web::serve(listener, router, std::future::pending())
+            caskhead::web::serve(listener, serving, std::future::pending())
                 .await
                 .unwrap();
         });
         Self {
             addr,
+            router,
             task,
             dir,
             launch,
@@ -705,7 +708,20 @@ async fn photo_read_returns_only_verified_current_png() {
         .await;
     let first = BottleId([0; 16]);
     let expected = bottle_photo(&pool, first, 2).await.unwrap().unwrap();
+    // Hold the actual response bytes in-process, independent of how fast a
+    // particular platform can drain its TCP buffers. The listener shares the
+    // router's transfer slot. A stale replay must not even reach revision checks.
+    let held = hold_download(&server, &cookie, csrf).await;
+    assert_eq!(held.as_ref(), expected.as_slice());
+    server.send(GET, &headers, "", 429).await;
+    server
+        .request("POST /owner/photo", &upload, "image/png", &png, 429)
+        .await;
+    drop(held);
     assert_current_png(&server, &headers, csrf, 2, &expected).await;
+    server
+        .request("POST /owner/photo", &upload, "image/png", &png, 409)
+        .await;
 
     // The photo belongs to a purchase, not its release. Opening the original
     // advances its response revision even though the photo bytes do not change.
@@ -732,6 +748,31 @@ async fn photo_read_returns_only_verified_current_png() {
     let failed = server.send(GET, &headers, "", 500).await;
     assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
     pool.close().await;
+}
+
+async fn hold_download(server: &Server, cookie: &str, csrf: &str) -> axum::body::Bytes {
+    use axum::{body, http::Request};
+    use hyper::service::Service;
+    use hyper_util::service::TowerToHyperService;
+
+    let request = Request::get("/owner/photo")
+        .header("host", server.addr.to_string())
+        .header(
+            "cookie",
+            cookie.strip_prefix("Cookie: ").unwrap().trim_end(),
+        )
+        .header("x-caskhead-csrf", csrf)
+        .header("x-caskhead-bottle", "0".repeat(32))
+        .body(body::Body::empty())
+        .unwrap();
+    let response = TowerToHyperService::new(server.router.clone())
+        .call(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    body::to_bytes(response.into_body(), caskhead::media::MAX_PHOTO_BYTES)
+        .await
+        .unwrap()
 }
 
 async fn assert_current_png(
