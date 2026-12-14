@@ -11,7 +11,7 @@ use caskhead::{
     },
     storage::{
         self,
-        barcodes::{Error, lookup, save_mapping},
+        barcodes::{Error, lookup, save_mapping, save_mapping_at_revision},
     },
 };
 use sqlx::SqlitePool;
@@ -103,6 +103,44 @@ async fn explicit_equivalent_mappings_persist_once_without_editing_inventory() {
     assert_eq!(keys, [scanned.gtin14().to_owned()]);
     assert_eq!(release(&pool, FIRST).await.unwrap(), product);
     assert_eq!(bottle(&pool, purchase.id).await.unwrap(), purchase);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn a_confirmation_cannot_follow_a_release_across_retirement_and_restore() {
+    let (_dir, pool) = setup().await;
+    let shown = add_release(&pool, FIRST).await;
+    let scanned = scanned_upc();
+    let selected = mapping(&scanned, choice(FIRST, 750));
+    let retired = change_release(&pool, FIRST, shown.revision, ReleaseChange::Archive)
+        .await
+        .unwrap();
+    let current = change_release(&pool, FIRST, retired.revision, ReleaseChange::Restore)
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        save_mapping_at_revision(&pool, &selected, shown.revision).await,
+        Err(Error::ReleaseNotActive)
+    ));
+    assert_eq!(
+        lookup(&pool, &scanned).await.unwrap().matches,
+        CatalogMatches::Unknown
+    );
+    for _ in 0..2 {
+        save_mapping_at_revision(&pool, &selected, current.revision)
+            .await
+            .unwrap();
+    }
+    assert!(matches!(
+        save_mapping_at_revision(&pool, &selected, shown.revision).await,
+        Err(Error::ReleaseNotActive)
+    ));
+    assert_eq!(
+        lookup(&pool, &scanned).await.unwrap().matches,
+        CatalogMatches::Single(selected.choice)
+    );
+    assert_eq!(release(&pool, FIRST).await.unwrap(), current);
     pool.close().await;
 }
 
