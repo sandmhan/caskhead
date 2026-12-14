@@ -90,6 +90,108 @@ async fn only_a_matching_request_can_pair_and_revocation_stops_reuse() {
 }
 
 #[tokio::test]
+async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let router = web::phone_router_with_entry(address, sessions.clone(), &pool);
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+
+    fn credentials(response: &str) -> (String, String) {
+        let (head, csrf) = response.split_once("\r\n\r\n").unwrap();
+        let cookie = head
+            .lines()
+            .find_map(|line| line.strip_prefix("set-cookie: "))
+            .unwrap()
+            .split_once(';')
+            .unwrap()
+            .0;
+        (cookie.to_owned(), csrf.to_owned())
+    }
+    let pin = sessions.lock().await.challenge().unwrap();
+    let first = post(addr, "/pair/redeem", ORIGIN, pin.digits(), 200).await;
+    let (old_cookie, old_csrf) = credentials(&first);
+    let replacement = sessions.lock().await.challenge().unwrap();
+    let headers = |cookie: &str, csrf: &str| {
+        format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n")
+    };
+    let old = headers(&old_cookie, &old_csrf);
+    let before = br#"{"draft":"0000000000004000800000000000000100000000000040008000000000000002","confirm":true,"name":"Before replacement","brand":"Synthetic","capacity_ml":700,"location":"Shelf A"}"#;
+    let after = br#"{"draft":"0000000000004000800000000000000300000000000040008000000000000004","confirm":true,"name":"After replacement","brand":"Synthetic","capacity_ml":750,"location":"Shelf B"}"#;
+    let save = |headers, body, status| {
+        phone_http::post_as(addr, "/bottles", headers, "application/json", body, status)
+    };
+    // Issuing a replacement does not interrupt the existing phone.
+    save(&old, before, 201).await;
+    let response = post(addr, "/pair/redeem", ORIGIN, replacement.digits(), 200).await;
+    let (new_cookie, new_csrf) = credentials(&response);
+    for denied in [
+        old,
+        headers(&old_cookie, &new_csrf),
+        headers(&new_cookie, &old_csrf),
+    ] {
+        save(&denied, after, 403).await;
+    }
+    save(&headers(&new_cookie, &new_csrf), after, 201).await;
+
+    let releases: Vec<(String, String, Option<String>)> =
+        sqlx::query_as("SELECT hex(id), name, brand FROM release ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        releases,
+        vec![
+            (
+                "00000000000040008000000000000001".into(),
+                "Before replacement".into(),
+                Some("Synthetic".into())
+            ),
+            (
+                "00000000000040008000000000000003".into(),
+                "After replacement".into(),
+                Some("Synthetic".into())
+            ),
+        ]
+    );
+    let bottles: Vec<(String, String, i64, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT hex(id), hex(release_id), capacity_ml, remaining_ml, status, location FROM bottle ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        bottles,
+        vec![
+            (
+                "00000000000040008000000000000002".into(),
+                "00000000000040008000000000000001".into(),
+                700,
+                700,
+                "sealed".into(),
+                Some("Shelf A".into())
+            ),
+            (
+                "00000000000040008000000000000004".into(),
+                "00000000000040008000000000000003".into(),
+                750,
+                750,
+                "sealed".into(),
+                Some("Shelf B".into())
+            ),
+        ]
+    );
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn malformed_attempts_charge_the_socket_ip_even_across_challenges() {
     let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
     let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
