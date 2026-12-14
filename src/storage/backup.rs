@@ -1,5 +1,5 @@
 //! Owner-only, uncompressed ZIP of a private, checked snapshot.
-use super::{Error, MIGRATIONS, stage_snapshot};
+use super::{Error, MIGRATIONS, limited_snapshot};
 use crate::media::MAX_PHOTO_BYTES;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -71,7 +71,39 @@ pub async fn backup_zip(pool: &SqlitePool, destination: &Path) -> Result<(), Err
         return Err(invalid().into());
     }
     let target = parent.join(name);
-    let stage = stage_snapshot(pool, &parent).await?;
+    let temp = archive(pool, &parent, MAX_PAYLOAD).await?;
+    tokio::task::spawn_blocking(move || {
+        temp.persist_noclobber(target).map_err(|e| e.error)?;
+        File::open(parent)?.sync_all()
+    })
+    .await
+    .map_err(io::Error::from)??;
+    Ok(())
+}
+
+// Staging only: never publish a retained backup in the live directory. Unlink
+// the private file before returning it, even for an interrupted download.
+pub(crate) async fn backup_download(pool: &SqlitePool, limit: u64) -> Result<(File, u64), Error> {
+    let options = pool.connect_options();
+    let dir = options.get_filename().parent().ok_or(Error::Invalid)?;
+    let temp = archive(pool, dir, limit.min(MAX_PAYLOAD)).await?;
+    let (file, path) = temp.into_parts();
+    path.close()?;
+    let length = file.metadata()?.len();
+    // Include framing and manifest in the browser budget as well.
+    if length > limit {
+        return Err(Error::BackupLimit);
+    }
+    Ok((file, length))
+}
+
+async fn archive(
+    pool: &SqlitePool,
+    parent: &Path,
+    limit: u64,
+) -> Result<tempfile::NamedTempFile, Error> {
+    let stage = limited_snapshot(pool, parent, limit).await?;
+    let parent = parent.to_owned();
     // Enumerate only rows of the frozen database, not directory entries or
     // a second view of the live collection. Check each digest again at write.
     let options = SqliteConnectOptions::new()
@@ -124,9 +156,7 @@ pub async fn backup_zip(pool: &SqlitePool, destination: &Path) -> Result<(), Err
             .map_err(io::Error::from)?;
         zip.write_all(&manifest)?;
         zip.finish().map_err(io::Error::from)?.sync_all()?;
-        temp.persist_noclobber(target).map_err(|e| e.error)?;
-        File::open(parent)?.sync_all()?;
-        Ok(())
+        Ok(temp)
     })
     .await
     .map_err(io::Error::from)?
@@ -194,6 +224,32 @@ fn hex(hash: [u8; 32]) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn backup_download_budget_includes_manifest_and_framing() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let (file, size) = backup_download(&pool, 1 << 20).await.unwrap();
+        assert_eq!(file.metadata().unwrap().len(), size);
+        for limit in [1, size - 1] {
+            assert!(matches!(
+                backup_download(&pool, limit).await,
+                Err(Error::BackupLimit)
+            ));
+        }
+        assert!(backup_download(&pool, size).await.is_ok());
+        for entry in dir.path().read_dir().unwrap() {
+            assert!(
+                entry
+                    .unwrap()
+                    .file_name()
+                    .to_str()
+                    .unwrap()
+                    .starts_with(DATABASE)
+            );
+        }
+        pool.close().await;
+    }
 
     #[test]
     fn rejects_size_overruns_and_changed_staging_bytes() {

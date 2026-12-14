@@ -31,10 +31,13 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /owner/photo | Native owner only. Current verified `image/png` (200) or no photo (204). Both include `X-Caskhead-Revision`. |
 | GET /owner/export.csv | Native owner only. Download all matches for the applied filters in collection order, not only the visible page. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
+| POST /owner/backup.zip | Native owner only. Confirm a full unencrypted backup independent of filters. No server destination or restore option. |
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
+
+[Full backup](decisions/0010-backup-zip.md#desktop-download): POST exactly `application/x-www-form-urlencoded` with `csrf=<64 lowercase hex digits>&confirm=full`, at most 128 bytes. Success: 200 `application/zip`, attachment `caskhead.zip` with Content-Length. Invalid session: 401. Invalid Origin, CSRF or confirmation: 403. Timeout: 408. Request too large or backup limit exceeded: 413. Wrong media type: 415. Concurrent CSV or ZIP: 429. Staging or verification failure: 500. Never use partial bytes.
 
 [Filtered CSV](decisions/0009-filtered-csv.md): send `X-Caskhead-Csrf` and `X-Caskhead-Filters` (exact decimal `data-filter-version` from the collection’s export fieldset). Omit `X-Caskhead-Csv` for spreadsheet protection. Only after the raw warning and opt-in, send `X-Caskhead-Csv: raw-confirmed`. Success: 200 `text/csv; charset=utf-8`, attachment `caskhead.csv` or `caskhead-raw.csv`. Missing or duplicate filter header or invalid mode: 400. Invalid session: 401. Invalid CSRF: 403. Changed filters: 409. Staging timeout: 408. Over 64 MiB: 413. Concurrent export: 429. Do not use partial downloads.
 

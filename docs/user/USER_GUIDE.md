@@ -57,6 +57,8 @@ A duplicate starts without tags or fields. Archiving and restoring keeps them. C
 
 ## Exporting a collection
 
+For recovery, use **Full backup** on the native **Owner session** page. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
+
 In the native owner collection, **Apply filters** and check the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.
 
 Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. The [library exporter](../../src/application/export.rs) also supports writing to a trusted local file. CLI export and import are pending.
