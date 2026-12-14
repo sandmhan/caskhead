@@ -42,6 +42,8 @@ F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https
 
 ## Native photo upload
 
+Upload endpoint: [PR #45](https://github.com/sandmhan/caskhead/pull/45), `a37597f6bc014d6bda8310e9afde74f4187d5a91` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49269366577)).
+
 F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_upload` over Linux loopback with a temporary collection:
 
 - `photo_upload_checks_access_replay_and_restart`: checks cookie, Origin, CSRF, duplicate headers, encoding, target and revision, spoofed and truncated PNGs. One valid upload advances the bottle once. Replaying returns 409. After closing and reopening SQLite, the earlier revision has no photo and the current PNG lacks the synthetic comment.
@@ -49,6 +51,12 @@ F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `car
 - `photo_upload_reserves_before_buffering_and_rechecks_logout`: holds back the body after HTTP 100. Missing cookie, missing CSRF or concurrent upload return 401, 403 or 429 without requesting a body. Signing out before completing the first PNG returns 401 instead of admitting a write.
 
 In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch` requests from the authenticated collection with a synthetic bottle ID and revision from SQLite. SVG labeled PNG returned 422. A 2 × 1 canvas PNG produced a manual redirect. A deliberate replay at the old revision returned 409. One photo row at revision 2 had the expected dimensions, a generated filename and a SHA-256 matching the private PNG. This tests the API only; browser upload and display controls remain pending.
+
+### Check the current photo
+
+F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). Duplicating the purchase leaves the new bottle without a photo (204, revision 1). Opening the original advances the returned revision from 2 to 3 without changing the PNG. A held upload blocks a competing read (429). `photo_read_returns_only_verified_current_png` retains the response bytes from the same router in-process, so the test does not depend on socket buffer size. Both a loopback GET and a stale POST return 429 while those bytes are held. Once dropped, GET returns the PNG (200) and POST reaches the revision check (409). Signing out during a paused database read yields 401 without a revision.
+
+In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
 
 ## Photo persistence
 

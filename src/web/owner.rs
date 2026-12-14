@@ -124,7 +124,9 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         )
         .route(
             photo::PATH,
-            post(photo::upload).layer(axum::Extension(photo::Uploads::default())),
+            get(photo::current)
+                .post(photo::upload)
+                .layer(axum::Extension(photo::Transfers::default())),
         )
         .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
