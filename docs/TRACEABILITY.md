@@ -8,7 +8,7 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 | F03 | 01 | Pending | Planned |
 | F04 | 01 | Pending | Planned |
 | F05 | 02 | Pending | Planned |
-| F06 | 02 | Pending | Planned |
+| F06 | 02 | [Phase 00 experiment](#decoder-experiment) only; capture, lookup and manual fallback pending. | Planned |
 | F07 | 02 | Pending | Planned |
 | F08 | 03 | Pending | Planned |
 | F09 | 03 | Pending | Planned |
@@ -28,3 +28,7 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 | N05 | 00, 06 | #4 locked [flake](../flake.nix), development shell, four-system evaluation. #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. #3 [unit rollback](../src/storage.rs) `migration_failure_rolls_back_all_ddl`, `rejects_incompatible_v1_before_upgrade`, `rejects_incompatible_v2_before_serving`, `rejects_partially_applied_migration_before_snapshot`, `foreign_key_check_rejects_orphans_in_matching_schema`, `rejects_existing_foreign_key_violations`, `recovers_interrupted_upgrade_before_migrating`, `leaves_newer_hot_journal_untouched`, `rejects_newer_schema_without_checkpointing_wal`, `rejects_newer_and_unrelated_databases_without_modification`, `serve_migrates_before_listening_and_refuses_downgrade`. | In progress |
 | N06 | 06 | Pending | Planned |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `refuses_orphaned_sidecars_without_touching_files`, `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). Independent backup pending. | In progress |
+
+## Decoder experiment
+
+N01, N05 — [#5](https://github.com/sandmhan/caskhead/issues/5), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F5-decoder): [offline_retail_codes](../tests/decoder.rs), [asset origins](../fixtures/README.md), [ADR 0004 and reproduction](architecture/decisions/0004-retail-decoder.md). Two decoders tested without networking on Linux x86_64. Synthetic UPC-A/E and EAN-8/13, rotations and invalid checksums; not platform sign-off or an F06 implementation.
