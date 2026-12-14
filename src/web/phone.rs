@@ -7,7 +7,6 @@ use super::{
 use crate::{
     application::phone_credentials::PhoneSessions,
     domain::{Barcode, Symbology},
-    media::PhotoProcessor,
     storage::barcodes,
 };
 use axum::{
@@ -87,8 +86,16 @@ pub fn phone_router_with_entry(
     sessions: Arc<Mutex<PhoneSessions>>,
     pool: &sqlx::SqlitePool,
 ) -> Router {
+    build_entry(address, sessions, pool, Default::default())
+}
+
+pub(super) fn build_entry(
+    address: LanAddress,
+    sessions: Arc<Mutex<PhoneSessions>>,
+    pool: &sqlx::SqlitePool,
+    scanner: super::MediaTransfers,
+) -> Router {
     let purchase = post(create).layer(Extension(pool.clone()));
-    let scanner = Arc::new(Mutex::new(PhotoProcessor::default()));
     pairing_routes(true)
         .route("/bottles", purchase.clone())
         .route("/bottles/mapped", purchase)

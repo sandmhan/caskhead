@@ -1,10 +1,13 @@
-//! Local photo validation. Never pass through bytes from an upload as an asset.
+//! Local PNG validation for photo storage and barcode scans.
+//! Never pass through bytes from an upload as an asset.
 use std::{
     io::{self, Cursor, Write},
     sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
+
+mod scan;
 
 /// Maximum encoded photo size in bytes. Also enforce this while reading a body.
 pub const MAX_PHOTO_BYTES: usize = 10 * 1024 * 1024;
@@ -70,12 +73,7 @@ impl PhotoProcessor {
     /// # Ok(()) }
     /// ```
     pub async fn prepare(&self, input: Vec<u8>) -> Result<Photo, PhotoError> {
-        if input.len() > MAX_PHOTO_BYTES {
-            return Err(PhotoError::TooLarge);
-        }
-        if !input.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(PhotoError::Invalid);
-        }
+        check_png_input(&input)?;
         let permit = self
             .0
             .clone()
@@ -95,6 +93,16 @@ impl PhotoProcessor {
     }
 }
 
+fn check_png_input(input: &[u8]) -> Result<(), PhotoError> {
+    if input.len() > MAX_PHOTO_BYTES {
+        return Err(PhotoError::TooLarge);
+    }
+    if !input.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(PhotoError::Invalid);
+    }
+    Ok(())
+}
+
 fn check_time(deadline: Instant) -> Result<(), PhotoError> {
     if Instant::now() >= deadline {
         Err(PhotoError::Timeout)
@@ -103,15 +111,20 @@ fn check_time(deadline: Instant) -> Result<(), PhotoError> {
     }
 }
 
-fn transcode(input: &[u8], deadline: Instant) -> Result<Photo, PhotoError> {
+type PngReader<'cursor, 'input> = png::Reader<&'cursor mut Cursor<&'input [u8]>>;
+
+fn open_png<'cursor, 'input>(
+    cursor: &'cursor mut Cursor<&'input [u8]>,
+    deadline: Instant,
+) -> Result<PngReader<'cursor, 'input>, PhotoError> {
     check_time(deadline)?;
-    let mut cursor = Cursor::new(input);
+    check_png_input(cursor.get_ref())?;
     let mut options = png::DecodeOptions::default();
     options.set_ignore_checksums(false);
     options.set_skip_ancillary_crc_failures(false);
     options.set_ignore_text_chunk(true);
     options.set_ignore_iccp_chunk(true);
-    let mut decoder = png::Decoder::new_with_options(&mut cursor, options);
+    let mut decoder = png::Decoder::new_with_options(cursor, options);
     decoder.set_limits(png::Limits {
         bytes: 16 * 1024 * 1024,
     });
@@ -127,27 +140,33 @@ fn transcode(input: &[u8], deadline: Instant) -> Result<Photo, PhotoError> {
     if header.interlaced {
         return Err(PhotoError::Invalid);
     }
-    let mut reader = decoder.read_info().map_err(|_| PhotoError::Invalid)?;
-    if reader.info().animation_control.is_some() || reader.info().frame_control.is_some() {
+    check_time(deadline)?;
+    let reader = decoder.read_info().map_err(|_| PhotoError::Invalid)?;
+    check_still_png(reader.info())?;
+    Ok(reader)
+}
+
+fn check_still_png(info: &png::Info<'_>) -> Result<(), PhotoError> {
+    if info.animation_control.is_some() || info.frame_control.is_some() {
         return Err(PhotoError::Invalid);
     }
+    Ok(())
+}
 
-    let mut output = LimitedOutput::default();
-    let mut encoder = png::Encoder::new(&mut output, width, height);
-    let (color, depth) = reader.output_color_type();
-    encoder.set_color(color);
-    encoder.set_depth(depth);
-    encoder.set_compression(png::Compression::Fast);
-    let mut writer = encoder.write_header().map_err(encoding_error)?;
-    let mut stream = writer.stream_writer().map_err(encoding_error)?;
-    for _ in 0..height {
+fn read_png_rows(
+    mut reader: PngReader<'_, '_>,
+    deadline: Instant,
+    mut consume: impl FnMut(&[u8]) -> Result<(), PhotoError>,
+) -> Result<(), PhotoError> {
+    for _ in 0..reader.info().height {
         check_time(deadline)?;
         let row = reader
             .next_row()
             .map_err(|_| PhotoError::Invalid)?
             .ok_or(PhotoError::Invalid)?;
-        stream.write_all(row.data()).map_err(io_error)?;
+        consume(row.data())?;
     }
+    check_time(deadline)?;
     if reader
         .next_row()
         .map_err(|_| PhotoError::Invalid)?
@@ -156,9 +175,32 @@ fn transcode(input: &[u8], deadline: Instant) -> Result<Photo, PhotoError> {
         return Err(PhotoError::Invalid);
     }
     reader.finish().map_err(|_| PhotoError::Invalid)?;
-    if cursor.position() != input.len() as u64 {
+    check_still_png(reader.info())
+}
+
+fn check_png_end(cursor: &Cursor<&[u8]>) -> Result<(), PhotoError> {
+    if cursor.position() != cursor.get_ref().len() as u64 {
         return Err(PhotoError::Invalid);
     }
+    Ok(())
+}
+
+fn transcode(input: &[u8], deadline: Instant) -> Result<Photo, PhotoError> {
+    let mut cursor = Cursor::new(input);
+    let reader = open_png(&mut cursor, deadline)?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    let mut output = LimitedOutput::default();
+    let mut encoder = png::Encoder::new(&mut output, width, height);
+    let (color, depth) = reader.output_color_type();
+    encoder.set_color(color);
+    encoder.set_depth(depth);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().map_err(encoding_error)?;
+    let mut stream = writer.stream_writer().map_err(encoding_error)?;
+    read_png_rows(reader, deadline, |row| {
+        stream.write_all(row).map_err(io_error)
+    })?;
+    check_png_end(&cursor)?;
     stream.finish().map_err(encoding_error)?;
     writer.finish().map_err(encoding_error)?;
     check_time(deadline)?;
@@ -166,6 +208,68 @@ fn transcode(input: &[u8], deadline: Instant) -> Result<Photo, PhotoError> {
         dimensions: (width, height),
         png: output.bytes,
     })
+}
+
+/// Validate a still PNG and return only its dimensions and row-major luma.
+/// Transparent pixels are composited over white; metadata is not returned.
+fn scan_luma(input: &[u8], deadline: Instant) -> Result<(u32, u32, Vec<u8>), PhotoError> {
+    let mut cursor = Cursor::new(input);
+    let reader = open_png(&mut cursor, deadline)?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    let (color, depth) = reader.output_color_type();
+    if depth != png::BitDepth::Eight {
+        return Err(PhotoError::Invalid);
+    }
+
+    check_time(deadline)?;
+    let mut pixels = Vec::with_capacity(width as usize * height as usize);
+    read_png_rows(reader, deadline, |row| {
+        if row.len() != width as usize * color.samples() {
+            return Err(PhotoError::Invalid);
+        }
+        append_luma(&mut pixels, color, row)
+    })?;
+    check_png_end(&cursor)?;
+    check_time(deadline)?;
+    Ok((width, height, pixels))
+}
+
+fn append_luma(pixels: &mut Vec<u8>, color: png::ColorType, row: &[u8]) -> Result<(), PhotoError> {
+    use png::ColorType::{Grayscale, GrayscaleAlpha, Indexed, Rgb, Rgba};
+    match color {
+        Grayscale => pixels.extend_from_slice(row),
+        GrayscaleAlpha => pixels.extend(
+            row.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[gray, a]| over_white(gray, a)),
+        ),
+        Rgb => pixels.extend(
+            row.as_chunks::<3>()
+                .0
+                .iter()
+                .map(|&[r, g, b]| rgb_luma(r, g, b)),
+        ),
+        Rgba => pixels.extend(
+            row.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[r, g, b, a]| over_white(rgb_luma(r, g, b), a)),
+        ),
+        Indexed => return Err(PhotoError::Invalid), // Normalization expands palettes.
+    }
+    Ok(())
+}
+
+fn rgb_luma(r: u8, g: u8, b: u8) -> u8 {
+    // BT.601 luma, rounded to the nearest byte.
+    let (r, g, b) = (u32::from(r), u32::from(g), u32::from(b));
+    ((299 * r + 587 * g + 114 * b + 500) / 1000) as u8
+}
+
+fn over_white(luma: u8, alpha: u8) -> u8 {
+    let alpha = u16::from(alpha);
+    ((u16::from(luma) * alpha + 255 * (255 - alpha) + 127) / 255) as u8
 }
 
 // Compressed input size is not an upper bound on re-encoded size.
@@ -209,6 +313,156 @@ fn encoding_error(error: png::EncodingError) -> PhotoError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scan_fixture(
+        (width, height): (u32, u32),
+        color: png::ColorType,
+        depth: png::BitDepth,
+        data: &[u8],
+        configure: impl FnOnce(&mut png::Encoder<'_, &mut Vec<u8>>),
+    ) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, width, height);
+        encoder.set_color(color);
+        encoder.set_depth(depth);
+        configure(&mut encoder);
+        let mut writer = encoder.write_header().unwrap();
+        if !data.is_empty() {
+            writer.write_image_data(data).unwrap();
+        }
+        writer.finish().unwrap();
+        bytes
+    }
+
+    #[test]
+    fn scan_normalizes_color_and_composites_alpha_over_white() {
+        use png::{BitDepth::*, ColorType::*};
+
+        let deadline = Instant::now() + BUDGET;
+        for (color, depth, data, expected) in [
+            (
+                Grayscale,
+                One,
+                &[0b1000_0000, 0b0100_0000][..],
+                [255, 0, 0, 255],
+            ),
+            (
+                Grayscale,
+                Sixteen,
+                &[1, 255, 73, 0, 216, 128, 254, 255],
+                [1, 73, 216, 254],
+            ),
+            (
+                GrayscaleAlpha,
+                Eight,
+                &[0, 0, 0, 128, 42, 255, 127, 128],
+                [255, 127, 42, 191],
+            ),
+            (
+                Rgb,
+                Eight,
+                &[255, 0, 0, 0, 255, 0, 0, 0, 255, 17, 17, 17],
+                [76, 150, 29, 17],
+            ),
+            (
+                Rgba,
+                Eight,
+                &[255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0, 0, 0, 0, 255],
+                [76, 202, 255, 0],
+            ),
+        ] {
+            let input = scan_fixture((2, 2), color, depth, data, |_| {});
+            assert_eq!(
+                scan_luma(&input, deadline),
+                Ok((2, 2, expected.to_vec())),
+                "{color:?} {depth:?}"
+            );
+        }
+
+        let palette = scan_fixture(
+            (2, 2),
+            Indexed,
+            Two,
+            &[0b0001_0000, 0b1011_0000],
+            |encoder| {
+                encoder.set_palette([255, 0, 0, 0, 255, 0, 0, 0, 255, 17, 17, 17].to_vec());
+                encoder.set_trns([255, 128, 0].to_vec());
+            },
+        );
+        assert_eq!(
+            scan_luma(&palette, deadline),
+            Ok((2, 2, vec![76, 202, 255, 17]))
+        );
+    }
+
+    #[test]
+    fn scan_requires_a_complete_still_png_with_valid_checksums() {
+        let good = scan_fixture(
+            (1, 1),
+            png::ColorType::Grayscale,
+            png::BitDepth::Eight,
+            &[31],
+            |encoder| {
+                encoder
+                    .add_text_chunk("Comment".into(), "synthetic".into())
+                    .unwrap();
+            },
+        );
+        let animated = scan_fixture(
+            (1, 1),
+            png::ColorType::Grayscale,
+            png::BitDepth::Eight,
+            &[31],
+            |encoder| {
+                encoder.set_animated(1, 0).unwrap();
+            },
+        );
+        let mut interlaced = good.clone();
+        // A single pixel uses the same scanline in Adam7's single nonempty pass.
+        interlaced[28..33].copy_from_slice(&[1, 77, 121, 171, 195]);
+        let deadline = Instant::now() + BUDGET;
+        assert_eq!(scan_luma(&good, deadline), Ok((1, 1, vec![31])));
+        for input in [
+            b"<svg/>".to_vec(),
+            good[..good.len() - 1].to_vec(),
+            [good.as_slice(), b"trailing"].concat(),
+            animated,
+            interlaced,
+        ] {
+            assert_eq!(scan_luma(&input, deadline), Err(PhotoError::Invalid));
+        }
+        for kind in [b"IDAT", b"tEXt", b"IEND"] {
+            let mut corrupt = good.clone();
+            let offset = good.windows(4).position(|w| w == kind).unwrap();
+            let size = u32::from_be_bytes(good[offset - 4..offset].try_into().unwrap()) as usize;
+            corrupt[offset + 4 + size] ^= 1; // Corrupt only the chunk CRC.
+            assert_eq!(
+                scan_luma(&corrupt, deadline),
+                Err(PhotoError::Invalid),
+                "{kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn scan_enforces_encoded_pixel_width_and_time_limits() {
+        let deadline = Instant::now() + BUDGET;
+        for dimensions in [(5000, 4001), (131_073, 1)] {
+            let input = scan_fixture(
+                dimensions,
+                png::ColorType::Grayscale,
+                png::BitDepth::Eight,
+                &[],
+                |_| {},
+            );
+            assert_eq!(scan_luma(&input, deadline), Err(PhotoError::TooLarge));
+        }
+        assert_eq!(
+            scan_luma(&vec![0; MAX_PHOTO_BYTES + 1], deadline),
+            Err(PhotoError::TooLarge)
+        );
+        assert_eq!(scan_luma(&[], Instant::now()), Err(PhotoError::Timeout));
+    }
 
     #[tokio::test]
     async fn busy_worker_does_not_queue_more_input() {

@@ -14,7 +14,7 @@ The reader itself adds no dependencies and does not open image files, accept upl
 
 ## Paired PNG decoding API
 
-Only the opt-in phone entry router exposes [`POST /scan/png`](API_CONTRACTS.md#decode-a-paired-png). The handler reserves one transfer slot before reading authorized bytes, without holding the session lock during upload or decode. The upload has a 15-second read budget; the native listener independently caps the entire connection at 15 seconds. A blocking worker has its own five-second processing deadline, including waiting to start, PNG validation and the barcode read. A timeout or disconnect does not forcibly stop synchronous work; the worker retains its permit until it exits. Revocation or replacement before the final check discards the result; it cannot recall a response already authorized.
+Only the opt-in phone entry router exposes [`POST /scan/png`](API_CONTRACTS.md#decode-a-paired-png). The native desktop photo and paired PNG routes share one transfer slot and blocking processor. The handler reserves the transfer slot before reading authorized bytes, without holding the session lock during upload or decode. The upload has a 15-second read budget; the native listener independently caps the entire connection at 15 seconds. A blocking worker has its own five-second processing deadline, including waiting to start, PNG validation and the barcode read. A timeout or disconnect does not forcibly stop synchronous work; the worker retains its permit until it exits. Revocation or replacement before the final check discards the result; it cannot recall a response already authorized.
 
 [PNG validation](decisions/0007-photo-validation.md) supplies the encoded size, dimensions, CRC, still-image and complete-file checks. Normalize rows to 8-bit samples, composite alpha over white and collect only a bounded grayscale plane. No re-encoding, file retention, catalog lookup or writes. No camera or file picker in the phone form. See [candidate coverage](../TRACEABILITY.md#paired-png-decoding).
 
@@ -37,6 +37,14 @@ The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) send
 ## Confirm a mapped purchase
 
 [`POST /bottles/mapped`](API_CONTRACTS.md) accepts an explicit confirmation for a choice already reviewed by the caller. [`create_mapped_bottle`](../../src/application/bottles.rs) checks the exact normalized key, release and package size plus the active release revision in the same SQLite write transaction as the bottle insert. Equivalent codes can use the same mapping; sharing only the digits, release or package size is not sufficient. An invalidated choice or reused bottle ID does not create a purchase. No release or mapping is created or edited. The phone shows the code, release ID and package size before confirmation. Only **Save bottle** submits the reviewed choice. It never retries a failed purchase as manual entry.
+
+## Offline PNG scan (library only)
+
+[`PhotoProcessor::scan_png`](../../src/media/scan.rs) takes an in-memory still, non-interlaced PNG. It shares the [photo validator's limits](decisions/0007-photo-validation.md), including 10 MiB encoded, 20 million pixels and a width of at most 131,072. It validates the whole PNG before passing an 8-bit grayscale raster to the retail reader. It composites transparency over white for scanning only; photo re-encoding still preserves alpha.
+
+A match contains the format, original digits and GTIN-14. A valid PNG with no readable code or conflicting codes on sampled lines returns `Ok(None)`; invalid or oversized PNGs and busy or timed-out workers return errors instead. The scan shares one worker slot with photo processing on the same processor and its clones. The five-second deadline includes blocking-executor queue time. A synchronous call can outlive cancellation or timeout; it retains the slot until it exits.
+
+The library neither stores the scan image nor looks up or writes catalog data. The [paired PNG route](#paired-png-decoding-api) uses this library; the phone form does not yet accept images. Keep typed entry available. See [synthetic coverage and remaining checks](../TRACEABILITY.md#offline-png-scan).
 
 ## Label text review
 
