@@ -47,7 +47,7 @@ For the same health check without Docker, run `nix run . -- serve` or, with curr
 
 ## Owner access and data safety
 
-Use the desktop preview on a trusted computer. LAN access and phone pairing are not available. Don’t forward the port, expose the service to the internet, or use host networking with Compose.
+Use the desktop preview on a trusted computer. By default, access stays on this computer. The optional [native phone preview](docs/user/USER_GUIDE.md#pair-a-phone-native-preview) adds a sealed bottle on trusted private Wi-Fi only. It uses unencrypted HTTP. Don’t forward the port, expose the service to the internet, or use host networking with Compose.
 
 Keep the entire data directory private and out of version control. Use the same directory on each launch and don’t run two instances against it. If you use Compose, preserve `./data` before replacing or deleting the checkout.
 
@@ -60,7 +60,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Roadmap
 
-Planned work includes trusted-LAN phone pairing, offline barcode scanning and optional OCR, tasting notes, wishlists, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
+Planned work includes real phone qualification, offline barcode scanning and optional OCR, tasting notes, wishlists, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
 
 ## Contributing and license
 

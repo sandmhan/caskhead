@@ -35,10 +35,11 @@ struct Phone {
 /// let router = phone_router(endpoint, sessions);
 /// ```
 pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) -> Router {
-    pairing_routes().with_state(Phone { address, sessions })
+    pairing_routes(false).with_state(Phone { address, sessions })
 }
 
-/// Opt into `POST /bottles` as well as [`phone_router`] pairing. A paired
+/// Opt into the `/mobile` entry form and `POST /bottles` in addition to
+/// [`phone_router`] pairing. A paired
 /// phone may create a new release with one sealed bottle, not edit or list
 /// the collection. Share the session lock with the loopback owner controls.
 /// This library adapter does not open a listener.
@@ -56,19 +57,51 @@ pub fn phone_router_with_entry(
     sessions: Arc<Mutex<PhoneSessions>>,
     pool: &sqlx::SqlitePool,
 ) -> Router {
-    pairing_routes()
+    pairing_routes(true)
         .route("/bottles", post(create).layer(Extension(pool.clone())))
         .with_state(Phone { address, sessions })
 }
 
-fn pairing_routes() -> Router<Phone> {
-    Router::new()
-        .route("/mobile", get(asset))
-        .route("/mobile-pair.js", get(asset))
-        .route("/pair/redeem", post(redeem))
+fn pairing_routes(entry: bool) -> Router<Phone> {
+    let assets = get(move |state, request| asset(state, request, entry));
+    let router = Router::new()
+        .route("/mobile", assets.clone())
+        .route("/mobile-pair.js", assets.clone())
+        .route("/pair/redeem", post(redeem));
+    if entry {
+        router
+            .route("/mobile-entry.js", assets.clone())
+            .route("/mobile-entry.css", assets)
+    } else {
+        router
+    }
 }
 
-async fn asset(State(phone): State<Phone>, request: Request) -> Response {
+fn mobile_page(entry: bool) -> Response {
+    let template = include_str!("mobile-pair.html");
+    let (html, policy) = if entry {
+        let html = template
+            .replace("<!--entry-assets-->", r#"<link rel="stylesheet" href="/mobile-entry.css"><script defer src="/mobile-entry.js"></script>"#)
+            .replace("<!--entry-form-->", include_str!("mobile-entry.html"));
+        (
+            html,
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+        )
+    } else {
+        (
+            template.to_owned(),
+            "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+        )
+    };
+    let mut page = protect(Html(html).into_response());
+    page.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(policy),
+    );
+    page
+}
+
+async fn asset(State(phone): State<Phone>, request: Request, entry: bool) -> Response {
     let uri = request.uri();
     if uri.authority().is_some() || uri.query().is_some() {
         return refusal(StatusCode::BAD_REQUEST);
@@ -81,23 +114,28 @@ async fn asset(State(phone): State<Phone>, request: Request) -> Response {
         return refusal(StatusCode::FORBIDDEN);
     }
     match uri.path() {
-        "/mobile" => {
-            let mut page = protect(Html(include_str!("mobile-pair.html")).into_response());
-            // Only this public page needs a local script and same-origin fetch.
-            page.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-                "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
-            ));
-            page
-        }
-        "/mobile-pair.js" => protect(
+        "/mobile" => mobile_page(entry),
+        "/mobile-pair.js" => script(include_str!("mobile-pair.js")),
+        "/mobile-entry.js" if entry => script(include_str!("mobile-entry.js")),
+        "/mobile-entry.css" if entry => protect(
             (
-                [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                include_str!("mobile-pair.js"),
+                [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+                include_str!("mobile-entry.css"),
             )
                 .into_response(),
         ),
         _ => refusal(StatusCode::NOT_FOUND),
     }
+}
+
+fn script(source: &'static str) -> Response {
+    protect(
+        (
+            [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+            source,
+        )
+            .into_response(),
+    )
 }
 
 fn check_post(
