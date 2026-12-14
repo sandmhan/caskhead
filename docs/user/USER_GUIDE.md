@@ -15,6 +15,8 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 ## Pair a phone (native preview)
 
+**Pair only a phone you trust.** A paired phone can add bottles. It can also use the [entry API](../architecture/API_CONTRACTS.md) to look up active release names, brands, identifiers, revisions and package sizes by barcode, even though the phone form does not show matches yet. The lookup does not include notes or purchase details.
+
 **Only use trusted private Wi-Fi.** This preview uses unencrypted HTTP. People on the network could read the PIN and session, impersonate a phone or change traffic. Use desktop-only mode if unsure. Never use public Wi-Fi, port forwarding, an internet-facing proxy or host networking. Avoid other web services on the same IP: cookies are shared across ports. Real phone qualification is still pending.
 
 1. Stop the existing server. Find your computer’s private Wi-Fi IPv4 address, not the router’s. Substitute it for `192.168.1.10` in `caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext`. Keep the same private data directory. The desktop stays on loopback. This is not a Compose option.
@@ -51,7 +53,7 @@ If the release or purchase count changed, reopen it for a fresh review. If a sav
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
 3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
 
-Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The browser does not list or remove saved mappings, and the paired phone still only checks typed codes without looking them up.
+Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The browser does not list or remove saved mappings, and the phone form still only checks typed codes without looking them up.
 
 If the release changed, return to the collection and select it again. If the save is not confirmed, do not automatically resend it or assume it failed: a request already sent can finish after you leave, and the collection does not show whether a mapping was saved.
 
