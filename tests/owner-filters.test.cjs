@@ -3,10 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { test } = require('node:test');
-const { runInNewContext } = require('node:vm');
+const { createContext, runInContext } = require('node:vm');
 
 const source = (name) => readFileSync(resolve(__dirname, '../src/web/owner', name), 'utf8');
 const script = source('filters.js');
+const history = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8');
 const origin = 'http://localhost:8080';
 const csrf = 'a'.repeat(64);
 const settle = () => new Promise(setImmediate);
@@ -66,34 +67,60 @@ function setup({ restoredTag } = {}) {
     })[selector],
   });
   const raw = element({checked: false});
-  const download = element();
+  const download = element({textContent: 'Download CSV'});
   const result = element({id: 'csv-result'});
   const csv = element({
     dataset: {filterVersion: '17'},
     querySelector: (selector) => ({'#csv-raw': raw, '#csv-download': download, '#csv-result': result})[selector],
   });
+  document.body = element();
+  document.body.append(filters);
+  document.body.append(csv);
+  // history.js removes the fieldset from the document on pagehide.
+  Object.defineProperty(csv, 'isConnected', {get: () => document.body.children.includes(csv)});
   document.querySelector = (selector) => ({form: filters, '#csv': csv})[selector];
-  document.createElement = (name) => element({localName: name});
+  const clicks = [];
+  document.createElement = (name) => {
+    const node = element({localName: name});
+    if (name === 'a') node.click = () => clicks.push({filename: node.download, url: node.href});
+    return node;
+  };
 
   const requests = [];
   const navigations = [];
-  runInNewContext(script, {
-    document, window: element(), TextEncoder,
+  const files = [];
+  const revoked = [];
+  const window = element();
+  const context = createContext({
+    document, window, TextEncoder,
+    URL: {
+      createObjectURL(file) {
+        files.push(file);
+        return `blob:${origin}/${files.length}`;
+      },
+      revokeObjectURL: (url) => revoked.push(url),
+    },
+    // No real timers; these tests drive cleanup by replacing a file or leaving the page.
+    setTimeout: () => 1,
+    clearTimeout() {},
     location: {origin, assign: (url) => navigations.push(url)},
     FormData: function (form) {
       assert.equal(form, filters);
       return inputs.filter((input) => !['checkbox', 'radio'].includes(input.type) || input.checked)
         .map((input) => [input.name, input.selectedOptions?.[0]?.value ?? input.value]);
     },
-    fetch: (url, options) => new Promise((reply) => requests.push({url, options, reply})),
-  }, {filename: 'filters.js'});
+    fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
+  });
+  runInContext(history, context, {filename: 'history.js'});
+  runInContext(script, context, {filename: 'filters.js'});
 
   function edit(input, value) {
     input.value = value;
     filters.fire('input', {target: input});
   }
   return {
-    document, tag, status, archived, fields, alert, download, result, requests, navigations,
+    document, window, tag, status, archived, fields, alert, raw, download, result,
+    requests, navigations, files, clicks, revoked,
     sortByName(on) { byName.checked = on; newest.checked = !on; },
     apply(name = '') {
       const event = filters.fire('submit', {submitter: {name}});
@@ -133,12 +160,13 @@ function assertCsvBlocked(ui, expectedRequests = 0) {
 test('collection renders the filter script and accessible targets used by its handlers', () => {
   const form = source('filters.rs');
   const collection = source('collection.rs');
-  assert.match(collection, /<script defer src="\/owner\/filters\.js"><\/script>/);
+  assert.match(collection, /<script src="\/owner\/history\.js"><\/script>[\s\S]*<script defer src="\/owner\/filters\.js"><\/script>/);
   assert.match(form, /<form[^>]+action="\/owner\/filters"/);
   assert.match(form, /<label>Tag<input id="filter-tag"[^>]*data-max-bytes="64"[^>]*><\/label>/);
   assert.doesNotMatch(form.match(/<input id="filter-tag"[^>]*>/)[0], /\bmaxlength\b/);
   assert.match(form, /<p\b[^>]*id="filter-error"[^>]*role="alert"/);
   assert.match(form, /<button\b[^>]*name="clear"[^>]*formnovalidate/);
+  assert.match(collection, /<label[^>]*><input[^>]*id="csv-raw"[^>]*>[^<]*Never open raw CSV in a spreadsheet[^<]*<\/label>/);
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
 });
@@ -250,4 +278,93 @@ test('CSV waits for the collection to reload even if a filter request sends unch
   ui.apply();
   assert.equal(ui.requests.length, 1);
   assertCsvBlocked(ui, 1);
+});
+
+const csvFile = new Blob(['name\r\nSynthetic Rye\r\n'], {type: 'text/csv'});
+const csvResponse = (size = csvFile.size) => ({
+  status: 200,
+  headers: new Headers({'Content-Length': String(size)}),
+  blob: async () => csvFile,
+});
+
+for (const success of [true, false]) {
+  test(`raw consent is used once and the next CSV is safe after ${success ? 'success' : 'failure'}`, async () => {
+    const ui = setup();
+    ui.raw.checked = true;
+    ui.raw.fire('change');
+    assert.equal(ui.download.textContent, 'Download raw CSV');
+
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Csv'], 'raw-confirmed');
+    assert.equal(ui.raw.checked, false, 'consume consent before the response');
+    assert.equal(ui.download.textContent, 'Download CSV');
+    if (success) ui.requests[0].reply(csvResponse());
+    else ui.requests[0].reject(new Error('Network error'));
+    await settle();
+    assert.equal(ui.raw.checked, false);
+    assert.equal(ui.download.textContent, 'Download CSV');
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.match(ui.result.textContent, success ? /caskhead-raw\.csv/ : /could not download CSV/i);
+    assert.deepEqual(ui.clicks.map(({filename}) => filename), success ? ['caskhead-raw.csv'] : []);
+
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 2);
+    assert.equal(Object.hasOwn(ui.requests[1].options.headers, 'X-Caskhead-Csv'), false);
+    ui.requests[1].reply(csvResponse());
+    await settle();
+    assert.deepEqual(ui.clicks.map(({filename}) => filename), success ? ['caskhead-raw.csv', 'caskhead.csv'] : ['caskhead.csv']);
+  });
+}
+
+test('stale CSV filters (409) focus reload guidance without saving a file', async () => {
+  const ui = setup();
+  ui.download.focus();
+  ui.download.fire('click');
+  assert.equal(ui.requests[0].options.headers['X-Caskhead-Filters'], '17');
+  ui.requests[0].reply(new Response(null, {status: 409}));
+  await settle();
+  assert.match(ui.result.textContent, /filters changed.*reload the collection/i);
+  assert.equal(ui.document.activeElement, ui.result);
+  assert.deepEqual(ui.navigations, []);
+  assert.deepEqual(ui.files, []);
+  assert.deepEqual(ui.clicks, []);
+});
+
+test('CSV refuses a body shorter than Content-Length', async () => {
+  const ui = setup();
+  ui.download.focus();
+  ui.download.fire('click');
+  ui.requests[0].reply(csvResponse(csvFile.size + 1));
+  await settle();
+  assert.match(ui.result.textContent, /could not download CSV/i);
+  assert.equal(ui.document.activeElement, ui.result);
+  assert.deepEqual(ui.files, []);
+  assert.deepEqual(ui.clicks, []);
+});
+
+test('pagehide clears the body, releases the previous URL and prevents a late CSV save', async () => {
+  const ui = setup();
+  ui.download.fire('click');
+  ui.requests[0].reply(csvResponse());
+  await settle();
+  assert.equal(ui.clicks.length, 1);
+  assert.deepEqual(ui.revoked, []);
+
+  ui.download.fire('click');
+  let finishBody;
+  ui.requests[1].reply({
+    ...csvResponse(),
+    blob: () => new Promise((resolve) => { finishBody = resolve; }),
+  });
+  await settle();
+  assert.equal(typeof finishBody, 'function', 'start reading the body before leaving');
+  ui.window.fire('pagehide', {persisted: true});
+  assert.deepEqual(ui.document.body.children, []);
+  assert.deepEqual(ui.revoked, [ui.clicks[0].url]);
+
+  finishBody(csvFile);
+  await settle();
+  assert.equal(ui.files.length, 1, 'do not allocate a URL for the late body');
+  assert.equal(ui.clicks.length, 1, 'do not click another download link');
 });
