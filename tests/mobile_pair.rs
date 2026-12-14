@@ -19,6 +19,11 @@ async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
     );
     assert!(!head.contains("set-cookie:"));
     assert!(!head.contains("access-control-allow-origin:"));
+    if status == 404 {
+        // Missing routes have the framework's empty default response.
+        assert!(body.is_empty());
+        return String::new();
+    }
     for required in [
         "cache-control: no-store",
         "referrer-policy: no-referrer",
@@ -35,7 +40,13 @@ async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
             assert!(head.contains("content-type: text/html"));
             assert!(head.contains("script-src 'self'"));
             assert!(head.contains("connect-src 'self'"));
+            assert_eq!(
+                head.contains("style-src 'self'"),
+                body.contains("mobile-entry.css")
+            );
             assert!(!head.contains("unsafe-inline"));
+        } else if path == "/mobile-entry.css" {
+            assert!(head.contains("content-type: text/css"));
         } else {
             assert!(head.contains("content-type: text/javascript"));
         }
@@ -66,9 +77,40 @@ async fn pairing_assets_are_host_bound_and_public_without_granting_access() {
     assert!(page.contains("src=\"/mobile-pair.js\""));
     assert!(page.contains("<template id=\"pairing-template\">"));
     assert!(!page.contains("/owner"));
+    assert!(!page.contains("mobile-entry"));
+    for path in ["/mobile-entry.js", "/mobile-entry.css"] {
+        get(addr, path, host, 404).await;
+    }
     let script = get(addr, "/mobile-pair.js", host, 200).await;
     assert!(script.contains("/pair/redeem"));
     assert!(!script.contains("node:test"));
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let host = address.host();
+    let router = web::phone_router_with_entry(address.clone(), Default::default(), &pool);
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let page = get(addr, "/mobile", host, 200).await;
+    assert!(page.contains("<template id=\"mobile-entry\">"));
+    assert!(page.contains("src=\"/mobile-entry.js\""));
+    assert!(page.contains("href=\"/mobile-entry.css\""));
+    assert!(!page.contains("/owner"));
+    for path in ["/mobile-entry.js", "/mobile-entry.css"] {
+        get(addr, path, "untrusted.invalid", 403).await;
+        get(addr, &format!("{path}?draft=x"), host, 400).await;
+        assert!(!get(addr, path, host, 200).await.is_empty());
+    }
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
 }

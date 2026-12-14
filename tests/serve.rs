@@ -204,11 +204,41 @@ async fn health_accepts_implicit_port_only_for_http_default() {
 }
 
 #[test]
-fn lan_is_not_available() {
-    let status = Command::new(env!("CARGO_BIN_EXE_caskhead"))
-        .args(["serve", "--lan"])
+fn incomplete_phone_opt_in_is_rejected_before_opening_storage() {
+    // A file cannot serve as the data directory. Even a parser regression
+    // must never open a real listener on the test host.
+    let file = tempfile::NamedTempFile::new().unwrap();
+    for flags in [
+        &["--lan"][..],
+        &["--owner", "--lan", "192.168.1.10:8081"],
+        &["--lan", "192.168.1.10:8081", "--accept-plaintext"],
+        &["--owner", "--accept-plaintext"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+            .arg("serve")
+            .args(flags)
+            .env("CASKHEAD_DATA_DIR", file.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("storage error"));
+    }
+}
+
+#[test]
+fn explicit_phone_opt_in_still_requires_valid_storage() {
+    // Stop before binding sockets, even on a host with this address.
+    let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .args([
+            "serve",
+            "--owner",
+            "--lan",
+            "192.168.1.10:8081",
+            "--accept-plaintext",
+        ])
+        .env("CASKHEAD_DATA_DIR", "")
         .output()
-        .unwrap()
-        .status;
-    assert_eq!(status.code(), Some(2));
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("data directory"));
 }

@@ -4,17 +4,42 @@ const download = document.querySelector('#backup-download');
 const result = document.querySelector('#backup-result');
 let releaseFile = () => {};
 let active = true;
+
+// Check ZIP framing, not archive integrity. Full verification still requires restore preview.
+async function hasZipFraming(file) {
+  if (file.size < 22) return false;
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  if (head[0] !== 0x50 || head[1] !== 0x4b || head[2] !== 3 || head[3] !== 4) return false;
+  const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
+  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  for (let i = tail.length - 22; i >= 0; i--) {
+    if (view.getUint32(i, true) !== 0x06054b50 || i + 22 + view.getUint16(i + 20, true) !== tail.length) continue;
+    const entries = view.getUint16(i + 8, true);
+    const directorySize = view.getUint32(i + 12, true);
+    const directoryOffset = view.getUint32(i + 16, true);
+    // A local header is at least 30 bytes and each directory header at least 46.
+    if (view.getUint16(i + 4, true) !== 0 || view.getUint16(i + 6, true) !== 0 ||
+        entries === 0 || entries !== view.getUint16(i + 10, true) ||
+        directoryOffset < 30 || directorySize < entries * 46 ||
+        directoryOffset + directorySize !== file.size - tail.length + i) return false;
+    const directory = new DataView(await file.slice(directoryOffset, directoryOffset + 4).arrayBuffer());
+    return directory.getUint32(0, true) === 0x02014b50;
+  }
+  return false;
+}
+
 window.addEventListener('pagehide', () => {
   active = false;
   releaseFile();
 });
 confirmed.checked = false;
 confirmed.addEventListener('change', () => {
+  if (backup.disabled || !active) confirmed.checked = false;
   download.disabled = !confirmed.checked;
 });
 
 download.addEventListener('click', async () => {
-  if (!confirmed.checked || backup.disabled) return;
+  if (!active || !confirmed.checked || backup.disabled) return;
   confirmed.checked = false;
   download.disabled = backup.disabled = true;
   result.textContent = 'Preparing full backup…';
@@ -25,6 +50,7 @@ download.addEventListener('click', async () => {
       headers: {'Content-Type': 'application/x-www-form-urlencoded'},
       body: new URLSearchParams({csrf: document.querySelector('[name=csrf]').value, confirm: 'full'}),
     });
+    if (!active) return;
     if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
     else if (response.status === 408) result.textContent = 'Preparing the backup took too long. Keep previous backups.';
     else if (response.status === 413) result.textContent = 'The full backup exceeds the 64 MiB browser limit. No partial backup was saved.';
@@ -32,7 +58,8 @@ download.addEventListener('click', async () => {
     else if (response.status === 200 && response.headers.get('Content-Type') === 'application/zip') {
       const file = await response.blob();
       if (!active) return;
-      if (!file.size || file.size !== Number(response.headers.get('Content-Length'))) throw new Error();
+      if (!file.size || file.size !== Number(response.headers.get('Content-Length')) || !await hasZipFraming(file)) throw new Error();
+      if (!active) return;
       releaseFile();
       const link = document.createElement('a');
       link.download = 'caskhead.zip';
@@ -47,9 +74,11 @@ download.addEventListener('click', async () => {
       result.textContent = 'Check your downloads for caskhead.zip. Keep earlier backups until you verify this one.';
     } else throw new Error();
   } catch {
-    result.textContent = 'Cannot download a full backup. Keep previous copies. Check the server, free space and original photos.';
+    if (active) result.textContent = 'Cannot download a full backup. Keep previous copies. Check the server, free space and original photos.';
   } finally {
+    confirmed.checked = false;
+    download.disabled = true;
     backup.disabled = false;
-    result.focus();
+    if (active) result.focus();
   }
 });

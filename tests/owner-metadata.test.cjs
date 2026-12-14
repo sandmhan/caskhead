@@ -1,0 +1,220 @@
+// Run with node --test tests/owner-metadata.test.cjs. No server or dependencies.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
+
+const root = resolve(__dirname, '..');
+const script = readFileSync(resolve(root, 'src/web/owner/metadata.js'), 'utf8');
+const html = readFileSync(resolve(root, 'src/web/owner/metadata.html'), 'utf8');
+
+function setup(original = {tags: [], fields: []}) {
+  let active;
+  class Element extends EventTarget {
+    constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.value = ''; }
+    append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
+    replaceChildren(...children) { for (const c of this.children) c.parent = null; this.children = []; this.append(...children); }
+    remove() { const siblings = this.parent.children; siblings.splice(siblings.indexOf(this), 1); this.parent = null; }
+    get childElementCount() { return this.children.length; }
+    get nextElementSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] || null; }
+    get elements() { return this.children.filter(c => ['textarea', 'select'].includes(c.tagName)); }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
+    focus() { active = this; }
+    add(option) { this.append(option); }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+    querySelectorAll(selector) {
+      const matches = (el, part) => {
+        if (part.startsWith('#')) return el.id === part.slice(1).replace(':not(:disabled)', '') && (!part.includes(':not(:disabled)') || !el.disabled);
+        if (part === '[aria-invalid]') return el.hasAttribute('aria-invalid');
+        return el.tagName === part;
+      };
+      const parts = selector.split(',').map(s => s.trim());
+      const found = [];
+      const walk = el => { for (const child of el.children) { if (parts.some(p => matches(child, p))) found.push(child); walk(child); } };
+      walk(this); return found;
+    }
+    fire(type) {
+      if (type === 'click' && this.disabled) return;
+      const event = new Event(type, {cancelable: true});
+      this.dispatchEvent(event);
+      // Input events bubble to the form in browsers.
+      if (type === 'input') {
+        Object.defineProperty(event, 'target', {value: this});
+        for (let p = this.parent; p; p = p.parent) p.dispatchEvent(event);
+      }
+      return event;
+    }
+  }
+  const el = (tag, id) => Object.assign(new Element(tag), {id});
+  const main = el('main');
+  const heading = el('h1');
+  const form = Object.assign(el('form'), {action: '/owner/metadata'});
+  const editor = Object.assign(el('fieldset'), {hidden: true, disabled: true});
+  const error = el('p', 'metadata-error');
+  const tags = el('div', 'tags'), fields = el('div', 'fields');
+  const addTag = el('button', 'add-tag'), addField = el('button', 'add-field');
+  editor.append(tags, addTag, fields, addField);
+  form.append(error, editor);
+  const review = Object.assign(el('section', 'review'), {hidden: true});
+  review.append(el('h2'), el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
+  const content = el('fragment');
+  content.append(heading, el('strong', 'selected'), form, review, el('p', 'result'));
+  const button = el('button');
+  button.dataset = {metadata: 'bottle-id', revision: '9007199254740993'};
+  button.closest = () => ({querySelectorAll: () => [Object.assign(el('h2'), {textContent: 'Synthetic bottle'})]});
+  const template = {content};
+  const document = {
+    querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#metadata-editor': template})[selector],
+    querySelectorAll: selector => selector === 'button[data-metadata]' ? [button] : [],
+    createElement: tag => el(tag),
+  };
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push({url, options});
+    return options.method === 'POST' ? {type: 'opaqueredirect'} : {status: 200, json: async () => original};
+  };
+  runInNewContext(script, {document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location: {origin: 'http://localhost'}});
+  return {button, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => active};
+}
+const settle = () => new Promise(setImmediate);
+async function open(original) { const ui = setup(original); ui.button.fire('click'); await settle(); return ui; }
+const inputs = row => row.elements;
+const remove = row => row.children.at(-1).fire('click');
+
+for (const type of ['tag', 'field']) {
+  test(`${type} rows keep unique label targets and restore focus on removal`, async () => {
+    const ui = await open();
+    const list = ui[type + 's'], add = ui.get('add-' + type);
+    add.fire('click'); const first = list.children[0];
+    assert.equal(ui.active(), inputs(first)[0]);
+    add.fire('click'); const second = list.children[1];
+    remove(first); assert.equal(ui.active(), inputs(second)[0]);
+    add.fire('click'); const third = list.children[1];
+    remove(third); assert.equal(ui.active(), add);
+    add.fire('click');
+    const labels = list.children.flatMap(row => row.children.filter(c => c.tagName === 'label'));
+    const controls = list.children.flatMap(row => inputs(row));
+    assert.equal(new Set(controls.map(c => c.id)).size, controls.length);
+    assert.deepEqual(labels.map(l => l.htmlFor), controls.map(c => c.id));
+    assert.equal(new Set(list.children.map(row => row.children[0].textContent)).size, list.children.length);
+  });
+  test(`${type} rows stop at 32 and can be added after removal`, async () => {
+    const ui = await open(); const list = ui[type + 's'], add = ui.get('add-' + type);
+    for (let i = 0; i < 32; i++) add.fire('click');
+    assert.equal(list.children.length, 32); assert.equal(add.disabled, true);
+    add.fire('click'); assert.equal(list.children.length, 32);
+    remove(list.children[10]); assert.equal(add.disabled, false);
+    add.fire('click'); assert.equal(list.children.length, 32); assert.equal(add.disabled, true);
+  });
+}
+
+test('loaded and newly added tag and field labels stay unique across both lists', async () => {
+  const ui = await open({tags: ['one'], fields: [['Batch', 'text', '001']]});
+  ui.get('add-tag').fire('click'); ui.get('add-field').fire('click');
+  const rows = [...ui.tags.children, ...ui.fields.children];
+  const controls = rows.flatMap(row => inputs(row));
+  const labels = rows.flatMap(row => row.children.filter(c => c.tagName === 'label'));
+  assert.equal(new Set(controls.map(c => c.id)).size, controls.length);
+  assert.deepEqual(labels.map(l => l.htmlFor), controls.map(c => c.id));
+});
+
+test('the linked error survives invalid edits and unrelated removal without moving focus', async () => {
+  const ui = await open({tags: ['one', 'two'], fields: []});
+  ui.get('add-field').fire('click');
+  const [name, type, value] = inputs(ui.fields.children[0]);
+  ui.form.fire('submit');
+  const link = ui.error.children[0];
+  name.value = ' '; name.fire('input');
+  assert.equal(name.attributes['aria-invalid'], 'true');
+  assert.equal(name.attributes['aria-describedby'], 'metadata-error');
+  remove(ui.tags.children[0]);
+  assert.equal(ui.error.children[0], link);
+  assert.equal(ui.active(), inputs(ui.tags.children[0])[0]);
+  name.value = 'Batch'; name.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  type.value = 'integer'; value.value = '01'; ui.form.fire('submit');
+  value.value = '02'; value.fire('input');
+  assert.equal(value.attributes['aria-invalid'], 'true');
+  type.focus(); type.value = 'flag'; type.fire('input');
+  assert.match(ui.error.children[0].textContent, /true or false/);
+  assert.equal(ui.active(), type);
+  type.value = 'text'; type.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(value.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('a reported name stays linked when its conflict moves to a later row', async () => {
+  const ui = await open({tags: [], fields: [['A', 'text', 'one'], ['B', 'text', 'two'], ['AB', 'text', 'three']]});
+  const [, second, third] = ui.fields.children.map(row => inputs(row)[0]);
+  second.value = 'A'; ui.form.fire('submit');
+  const link = ui.error.children[0];
+  assert.equal(ui.active(), second);
+  second.value = 'AB'; second.fire('input');
+  assert.equal(second.attributes['aria-invalid'], 'true');
+  assert.equal(second.attributes['aria-describedby'], 'metadata-error');
+  assert.equal(ui.error.children[0], link);
+  assert.equal(link.href, '#' + second.id);
+  third.value = ' AB '; third.fire('input');
+  assert.equal(ui.error.children[0], link);
+  third.value = 'C'; third.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(second.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('duplicate name error clears when the conflicting row changes or is removed', async () => {
+  const ui = await open({tags: [], fields: [['Batch', 'text', 'one'], ['Batch 2', 'text', 'two']]});
+  const [first, second] = ui.fields.children.map(row => inputs(row)[0]);
+  second.value = ' Batch '; ui.form.fire('submit');
+  assert.equal(ui.active(), second);
+  first.value = 'Other'; first.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  first.value = 'Batch'; ui.form.fire('submit');
+  assert.equal(second.attributes['aria-invalid'], 'true');
+  remove(ui.fields.children[0]);
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(second.hasAttribute('aria-invalid'), false);
+  second.value = ''; ui.form.fire('submit');
+  assert.equal(second.attributes['aria-invalid'], 'true');
+  remove(ui.fields.children[0]);
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.active(), ui.get('add-field'));
+});
+
+test('invalid rows expose a focusable error link, clear on correction, and require explicit save', async () => {
+  const ui = await open({tags: ['existing'], fields: []});
+  assert.match(html, /<p id="metadata-error" role="alert">/);
+  assert.match(html, /<button id="save">Save changes<\/button>/);
+  ui.get('add-field').fire('click');
+  const [name, type, value] = inputs(ui.fields.children[0]);
+  ui.form.fire('submit');
+  assert.equal(ui.active(), name); assert.equal(name.attributes['aria-invalid'], 'true');
+  assert.equal(name.attributes['aria-describedby'], 'metadata-error');
+  const link = ui.error.children[0]; assert.equal(link.href, '#' + name.id);
+  link.focus();
+  assert.equal(link.fire('click').defaultPrevented, true, 'do not navigate to the URL fragment');
+  assert.equal(ui.active(), name);
+  name.value = 'Batch'; name.fire('input');
+  assert.equal(name.hasAttribute('aria-invalid'), false);
+  assert.equal(name.hasAttribute('aria-describedby'), false);
+  assert.equal(ui.error.children.length, 0);
+  type.value = 'integer'; value.value = '01'; ui.form.fire('submit');
+  assert.equal(ui.active(), value); assert.equal(value.attributes['aria-invalid'], 'true');
+  value.value = '1'; value.fire('input'); ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false); assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.equal(ui.requests.length, 1, 'loading and reviewing do not persist');
+  ui.get('edit').fire('click');
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.active(), inputs(ui.tags.children[0])[0]);
+  assert.equal(ui.requests.length, 1);
+  value.value = '2'; ui.form.fire('submit'); assert.equal(ui.requests.length, 1);
+  ui.get('save').fire('click'); await settle();
+  assert.equal(ui.requests.length, 2);
+  const req = ui.requests[1]; assert.equal(req.url, '/owner/metadata'); assert.equal(req.options.method, 'POST');
+  assert.deepEqual(JSON.parse(req.options.body), {tags: ['existing'], fields: [['Batch', 'integer', '2']], csrf: 'csrf-token', bottle: 'bottle-id', revision: '9007199254740993', confirm: true});
+  assert.equal(ui.active(), ui.get('result'));
+});

@@ -6,7 +6,7 @@
   const test = require('node:test');
   const assert = require('node:assert/strict');
 
-  function fixture(fetch) {
+  function fixture(fetch, mountPhoneEntry) {
     const events = {};
     const pin = { value: '', focus() {}, setAttribute() {}, removeAttribute() {} };
     const button = { disabled: false };
@@ -24,7 +24,7 @@
       'pairing-status': status,
     };
     runInNewContext(script, {
-      AbortController,
+      AbortController, mountPhoneEntry,
       document: { getElementById: (id) => elements[id] },
       window: {
         location: { origin: 'http://192.168.1.10:8080' },
@@ -109,6 +109,42 @@
     assert.equal(requests.length, 2);
     reply({ status: 401 });
     await freshAttempt;
+  });
+
+  test('the current paired page alone can send a confirmed draft with its CSRF', async () => {
+    const writes = [];
+    const csrf = 'ca'.repeat(32);
+    const draft = { draft: 'synthetic', confirm: true, name: 'New purchase' };
+    let save;
+    let removed = 0;
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
+      writes.push({ target, options });
+      return { status: 201 };
+    }, callback => { save = callback; return () => removed++; });
+    assert.equal(save, undefined);
+    await page.submit('00012345');
+    assert.equal(typeof save, 'function');
+    assert.equal(writes.length, 0);
+    assert.equal(await save(draft), 201);
+    const { target, options } = writes[0];
+    assert.equal(target, '/bottles');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.referrer, 'http://192.168.1.10:8080/');
+    assert.equal(options.referrerPolicy, 'same-origin');
+    assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
+    assert.deepEqual(JSON.parse(options.body), draft);
+    const stale = save;
+    page.pagehide();
+    assert.equal(removed, 1);
+    assert.equal(options.signal.aborted, true);
+    await page.submit('00012346');
+    assert.equal(await stale(draft), 403);
+    assert.equal(writes.length, 1);
   });
 
   test('denial, malformed success, and network loss allow a manual retry only', async () => {

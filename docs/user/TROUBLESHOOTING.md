@@ -1,2 +1,7 @@
-# Troubleshooting (planned)
-Phone cannot connect: enable LAN, check same Wi-Fi, firewall and guest isolation, correct host IP/port. HTTP camera live preview unavailable: use capture/upload or manual digits. Unknown barcode: add catalog mapping manually. OCR absent: install optional package or enter manually. Database locked: stop duplicate processes and retry; do not delete WAL. Permission denied: check data mount ownership. Port occupied: choose another port. Restore failure: retain original and inspect validation message. Report OS, version, command and redacted logs; never attach private database by default.
+# Troubleshooting
+
+**Phone cannot connect:** Check the [native phone preview instructions](USER_GUIDE.md#pair-a-phone-native-preview). If the server did not print a phone URL, check the launch flags and whether the computer still has the requested private address. Compose does not provide phone access. Use only trusted private Wi-Fi, not a public network. Check guest isolation and firewall rules without disabling the firewall or forwarding the port.
+
+**Pairing declined:** Reload the phone page and request a fresh PIN on the desktop. If a save was interrupted, check the desktop collection before entering it again. Scanning and OCR are not available yet; type the bottle details manually.
+
+Database locked: stop duplicate processes and retry; do not delete WAL. Permission denied: check data mount ownership. Port occupied: choose another port. Restore failure: retain original and inspect validation message. Report OS, version, command and redacted logs; never attach private database by default.
