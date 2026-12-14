@@ -1,0 +1,82 @@
+use std::{process::Command, time::Duration};
+
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    time::timeout,
+};
+
+async fn request(addr: std::net::SocketAddr, method: &str, host: &str) -> String {
+    timeout(Duration::from_secs(5), async {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        let message =
+            format!("{method} /healthz HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        stream.write_all(message.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        response
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn loopback_health_is_minimal_and_read_only() {
+    let listener = caskhead::web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    assert_eq!(addr.ip(), std::net::Ipv4Addr::LOCALHOST);
+    let server = tokio::spawn(async move {
+        axum::serve(listener, caskhead::web::router(addr.port()))
+            .await
+            .unwrap();
+    });
+    let host = addr.to_string();
+    let response = request(addr, "GET", &host).await;
+    let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(headers.starts_with("HTTP/1.1 200 "));
+    assert_eq!(body, "ok\n");
+    assert!(
+        request(addr, "GET", &format!("localhost:{}", addr.port()))
+            .await
+            .starts_with("HTTP/1.1 200 ")
+    );
+    assert!(
+        request(addr, "POST", &host)
+            .await
+            .starts_with("HTTP/1.1 405 ")
+    );
+    for rejected in [
+        format!("untrusted.invalid:{}", addr.port()),
+        "localhost:0".into(),
+        format!("{host}\r\nHost: untrusted.invalid"),
+    ] {
+        assert!(
+            request(addr, "GET", &rejected)
+                .await
+                .starts_with("HTTP/1.1 4")
+        );
+    }
+    server.abort();
+}
+
+#[test]
+fn invalid_data_directory_fails_before_startup() {
+    let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .arg("serve")
+        .env("CASKHEAD_DATA_DIR", "")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("data directory"));
+}
+
+#[test]
+fn lan_is_not_available() {
+    let status = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .args(["serve", "--lan"])
+        .output()
+        .unwrap()
+        .status;
+    assert_eq!(status.code(), Some(2));
+}
