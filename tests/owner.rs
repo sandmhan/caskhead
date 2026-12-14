@@ -2429,7 +2429,7 @@ async fn logout_during_bottle_read(route: &str, extra: &str) {
 #[tokio::test]
 async fn photo_upload_checks_access_replay_and_restart() {
     use caskhead::{
-        application::{bottle, bottle_photo},
+        application::{bottle, bottle_photo, bottle_revision},
         domain::BottleId,
         storage,
     };
@@ -2485,16 +2485,32 @@ async fn photo_upload_checks_access_replay_and_restart() {
         let reply = server.request(POST, &headers, PNG, bad, 422).await;
         assert!(!reply.contains("private sample") && !reply.contains(csrf));
     }
-    assert_eq!(bottle(&pool, id).await.unwrap().revision, 1);
+    let original = bottle(&pool, id).await.unwrap();
+    assert_eq!(original.revision, 1);
     let saved = server.request(POST, &headers, PNG, &png, 303).await;
     assert!(saved.contains("location: /owner/collection\r\n"));
+    let saved_png = bottle_photo(&pool, id, 2).await.unwrap().unwrap();
     server.request(POST, &headers, PNG, &png, 409).await;
+    let replacement = format!("{access}X-Caskhead-Bottle: {ID}\r\nX-Caskhead-Revision: 2\r\n");
+    server
+        .request(POST, &replacement, PNG, &png[..24], 422)
+        .await;
     pool.close().await;
     server.task.abort();
     let pool = storage::open(server.dir.path()).await.unwrap();
     assert_eq!(bottle(&pool, id).await.unwrap().revision, 2);
+    let history: Vec<i64> = sqlx::query_scalar(
+        "SELECT revision FROM bottle_history WHERE bottle_id = ? ORDER BY revision",
+    )
+    .bind(id.0)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, [1]);
+    assert_eq!(bottle_revision(&pool, id, 1).await.unwrap(), original);
     assert!(bottle_photo(&pool, id, 1).await.unwrap().is_none());
     let image = bottle_photo(&pool, id, 2).await.unwrap().unwrap();
+    assert_eq!(image, saved_png);
     assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
     assert!(
         !image
