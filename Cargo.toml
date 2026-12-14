@@ -25,7 +25,8 @@ tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1.19"
-zip = { version = "9.9.0", default-features = false }
+# The bounded restore visitor uses zip::unstable::stream.
+zip = { version = "=9.9.0", default-features = false }
 
 [dev-dependencies]
 rxing = { version = "0.9.4", default-features = false, features = ["decoders", "oned", "no_character_set_support"] }

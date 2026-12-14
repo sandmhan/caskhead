@@ -14,13 +14,19 @@ Snapshots are retained until you remove them. They are not independent backups: 
 
 [`storage::stage_snapshot`](../../src/storage.rs) takes an open pool and a private, existing scratch directory. Allow space for the database, temporary files and **all** photo versions, including those of archived bottles. The result is a temporary folder with `caskhead.sqlite3` and `photos/`. You can open it separately with `storage::open` to check old and new revisions without the original directory. Close the scratch pool before dropping the temporary folder guard. Dropping it attempts to remove the copy; a crash can leave private data on disk.
 
-This is not a retained backup. The copy excludes unreferenced files and upgrade snapshots. Missing or damaged referenced images stop the operation; preserve the source and check your protected copies.
+This is not a retained backup. The copy excludes unreferenced files and upgrade snapshots. Missing or damaged referenced images and broken links to bottle history stop the copy before a ZIP can be published; preserve the source and check your protected copies.
 
 ## ZIP backup (library only)
 
 [`storage::backup_zip`](../../src/storage/backup.rs) takes an open pool and a **new** filename outside the data directory. Use an existing, private local folder with room for a complete scratch copy and an uncompressed archive. Use a different filename each time, such as `cellar-01.zip`. A directory path ending in `/` or `/.` is rejected. The library never overwrites an existing backup. Keep multiple copies, including one on separate protected storage. Archives include private prices and historical photos and are **not encrypted**. Keep the destination stable until completion.
 
-The [format limits](../architecture/decisions/0010-backup-zip.md) apply to the entire collection. On error or interruption, keep the original and previous backups. A crash can leave private temporary files, and an error syncing the destination can leave a new archive whose durability is uncertain. Retry with a new filename. There is no archive reader, restore command or automatic replacement yet; do not extract untrusted archives into a data folder.
+The [format limits](../architecture/decisions/0010-backup-zip.md) apply to the entire collection. On error or interruption, keep the original and previous backups. A crash can leave private temporary files, and an error syncing the destination can leave a new archive whose durability is uncertain. Retry with a new filename. Do not extract untrusted archives into a data folder.
+
+## Verify a backup (library only)
+
+Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. This checks the archive, database, photo history and checksums before returning a temporary folder. Open the copy with `storage::open`, compare counts, prices, tags and photos, then close the pool and drop the temporary folder guard. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery.
+
+Use your own protected backups and the same build that created them. Checksums detect damage but do not prove who created the archive. The preview accepts only format 1, the current schema and images that match the current PNG encoder. If validation fails, leave the original untouched, check space and permissions, then try another protected copy. There is no restore command or automatic replacement yet.
 
 ## Full backup and restore (planned)
 Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.

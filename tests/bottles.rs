@@ -11,6 +11,9 @@ use caskhead::{
     storage,
 };
 
+#[path = "support/archive.rs"]
+mod fixture;
+
 const PRODUCT: ReleaseId = ReleaseId(0x4216a803_f80e_46b1_8b70_f45356a22103_u128.to_be_bytes());
 const FIRST: BottleId = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22101_u128.to_be_bytes());
 const SECOND: BottleId = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22102_u128.to_be_bytes());
@@ -141,6 +144,66 @@ async fn private_photos_follow_revisions_across_restart() {
 }
 
 #[tokio::test]
+async fn scratch_restore_requires_a_real_unarchived_revision_for_each_photo() {
+    use caskhead::application::set_bottle_photo;
+
+    for damage in [
+        "UPDATE photo SET revision=4",
+        "UPDATE photo SET revision=3",
+        "DELETE FROM bottle_history WHERE revision=2",
+        "UPDATE bottle_history SET archive_at=CURRENT_TIMESTAMP WHERE revision=2",
+    ] {
+        let (live, pool) = setup().await;
+        set_bottle_photo(&pool, FIRST, 1, picture(42).await)
+            .await
+            .unwrap();
+        change_bottle(&pool, FIRST, 2, BottleChange::Archive)
+            .await
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let valid = dir.path().join("valid.zip");
+        storage::backup_zip(&pool, &valid).await.unwrap();
+        drop(storage::restore_scratch(&valid, dir.path()).await.unwrap());
+
+        // Keep a valid FK, image and matching hashes, but break the link to
+        // the revision at which this image could actually have been attached.
+        sqlx::query(damage).execute(&pool).await.unwrap();
+        let damaged = dir.path().join("damaged.zip");
+        assert!(
+            matches!(
+                storage::backup_zip(&pool, &damaged).await,
+                Err(storage::Error::InvalidBackup)
+            ),
+            "published invalid revision: {damage}"
+        );
+        assert!(!damaged.exists());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        drop(storage::restore_scratch(&valid, dir.path()).await.unwrap());
+        let path: String = sqlx::query_scalar("SELECT relative_path FROM photo")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let bytes = std::fs::read(live.path().join(fixture::DB)).unwrap();
+        let png = std::fs::read(live.path().join(&path)).unwrap();
+        // Build the damaged archive independently of the production writer.
+        std::fs::write(
+            &damaged,
+            fixture::archive(&bytes, Some((&path, &png)), |_| {}),
+        )
+        .unwrap();
+        assert!(
+            matches!(
+                storage::restore_scratch(&damaged, dir.path()).await,
+                Err(storage::Error::InvalidBackup)
+            ),
+            "accepted invalid revision: {damage}"
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+}
+
+#[tokio::test]
 async fn backup_zip_rejects_directory_syntax_without_creating_a_file() {
     let (_live, pool) = setup().await;
     let destination = tempfile::tempdir().unwrap();
@@ -267,6 +330,87 @@ async fn backup_zip_contains_only_hashed_snapshot_files() {
         );
     }
     copy.close().await;
+}
+
+#[tokio::test]
+async fn scratch_restore_validates_history_without_the_original() {
+    use caskhead::{
+        application::{CsvMode, bottle_photo, export_csv, set_bottle_photo},
+        domain::CollectionQuery,
+    };
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    let archive = parent.path().join("cellar.zip");
+    change_bottle(&pool, FIRST, 1, BottleChange::Metadata(labels()))
+        .await
+        .unwrap();
+    for i in 2..=3 {
+        set_bottle_photo(&pool, FIRST, i, picture(i as u8).await)
+            .await
+            .unwrap();
+    }
+    let second = duplicate_bottle(&pool, FIRST, 4, SECOND, purchase(7200))
+        .await
+        .unwrap();
+    let query = CollectionQuery {
+        tag: Some("gift".into()),
+        ..Default::default()
+    };
+    let mut before = Vec::new();
+    export_csv(&pool, &query, CsvMode::default(), &mut before)
+        .await
+        .unwrap();
+    let mut csv = csv::Reader::from_reader(before.as_slice());
+    let mut rows = csv.records();
+    let row = rows.next().unwrap().unwrap();
+    assert_eq!(&row[0], "3216a803-f80e-46b1-8b70-f45356a22101");
+    assert_eq!(&row[15], "3400");
+    assert!(rows.next().is_none());
+    storage::backup_zip(&pool, &archive).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    let copy = storage::restore_scratch(&archive, parent.path())
+        .await
+        .unwrap();
+    let photos = copy.path().join("photos");
+    let mut paths = vec![
+        copy.path().to_owned(),
+        copy.path().join("caskhead.sqlite3"),
+        photos.clone(),
+    ];
+    paths.extend(fs::read_dir(photos).unwrap().map(|e| e.unwrap().path()));
+    assert_eq!(paths.len(), 5);
+    for path in paths {
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+    }
+    let restored = storage::open(copy.path()).await.unwrap();
+    let mut after = Vec::new();
+    export_csv(&restored, &query, CsvMode::default(), &mut after)
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+    assert_eq!(bottle(&restored, SECOND).await.unwrap(), second);
+    assert_eq!(
+        bottle(&restored, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    assert_eq!(
+        bottle_metadata(&restored, FIRST, 4).await.unwrap(),
+        labels()
+    );
+    for i in 2..=3 {
+        assert_eq!(
+            bottle_photo(&restored, FIRST, i + 1)
+                .await
+                .unwrap()
+                .unwrap(),
+            picture(i as u8).await.png()
+        );
+    }
+    restored.close().await;
+    drop(copy);
+    assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 1);
 }
 
 #[tokio::test]

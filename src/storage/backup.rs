@@ -1,7 +1,7 @@
 //! Owner-only, uncompressed ZIP of a private, checked snapshot.
 use super::{Error, MIGRATIONS, stage_snapshot};
 use crate::media::MAX_PHOTO_BYTES;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, SqliteConnection, SqlitePool, sqlite::SqliteConnectOptions};
 use std::{
@@ -12,21 +12,26 @@ use std::{
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
+mod restore;
+pub use restore::restore_scratch;
+
 const MAX_PHOTOS: usize = 50_000;
 const MAX_DATABASE: u64 = 2 << 30;
 const MAX_PAYLOAD: u64 = 64 << 30;
 const MAX_MANIFEST: usize = 10 << 20;
 const DATABASE: &str = "caskhead.sqlite3";
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Manifest {
     format_version: u32,
     schema_version: usize,
-    app_version: &'static str,
+    app_version: String,
     files: Vec<Entry>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct Entry {
     path: String,
     size: u64,
@@ -108,7 +113,7 @@ pub async fn backup_zip(pool: &SqlitePool, destination: &Path) -> Result<(), Err
         let manifest = serde_json::to_vec(&Manifest {
             format_version: 1,
             schema_version: MIGRATIONS.len(),
-            app_version: env!("CARGO_PKG_VERSION"),
+            app_version: env!("CARGO_PKG_VERSION").into(),
             files,
         })
         .map_err(io::Error::from)?;
@@ -171,11 +176,19 @@ fn add(
     if copied != size || expected.is_some_and(|h| h != hash) {
         return Err(Error::Invalid);
     }
+    Ok(Entry {
+        path,
+        size,
+        sha256: hex(hash)?,
+    })
+}
+
+fn hex(hash: [u8; 32]) -> io::Result<String> {
     let mut sha256 = String::with_capacity(64);
     for byte in hash {
         write!(sha256, "{byte:02x}").map_err(io::Error::other)?;
     }
-    Ok(Entry { path, size, sha256 })
+    Ok(sha256)
 }
 
 #[cfg(test)]
