@@ -66,6 +66,10 @@ F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://gi
 
 ## Desktop bottle entry
 
+Desktop entry for a new release: [PR #43](https://github.com/sandmhan/caskhead/pull/43), `a40319fd4605aab47fba7741ceb8d57d4a352dbe` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49261356151)).
+
+N04 (partial) — The collection connects each **Add another of this release** button to its card’s release name and brand. `another_bottle_uses_only_the_reviewed_release_once` checks unique label references even when two cards share a release. At 320 CSS px WebKit’s WebDriver computed the name `Add another of this release Sample <Rye> A & B` both before the stale selection and after reloading. This is not a screen-reader check.
+
 Atomic release and bottle creation: [PR #42](https://github.com/sandmhan/caskhead/pull/42), `77b375eb48df375f57532eee3c72f1d1c5bcca2f` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49257296194)).
 
 At 320 CSS px, WebDriver simulated a lost response by throwing after the real save returned a redirect. **Save not confirmed** received focus, Edit and Save were disabled, and clicking Save again from script made no second request. Returning to the collection showed exactly one matching new bottle. Eight Back steps after logout exposed no sample data or CSRF field.

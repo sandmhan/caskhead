@@ -116,7 +116,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         }
     } else {
         html.push_str("<ul>");
-        for item in results.items {
+        for (index, item) in results.items.into_iter().enumerate() {
             let archived = if item.bottle.archived {
                 "Archived · "
             } else {
@@ -129,7 +129,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 BottleStatus::Finished => "Finished",
             };
             html.push_str(&format!(
-                "<li><h2>{}</h2><p>{}</p><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p>",
+                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
@@ -143,7 +143,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                     .map(|b| format!("{b:02x}"))
                     .collect();
                 html.push_str(&format!(
-                    r#"<button type="button" data-release="{release}" data-revision="{}">Add another of this release</button>"#,
+                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{}">Add another of this release</button>"#,
                     item.release_revision
                 ));
             }
