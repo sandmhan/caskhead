@@ -345,7 +345,7 @@ F05, F06, N03 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10
 
 ## Paired barcode selection
 
-F05, F06, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10). [Check a barcode](user/USER_GUIDE.md#check-a-barcode) uses typed codes only. Image capture, real phones and assistive technology remain unverified.
+F05, F06, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10), [PR #93](https://github.com/sandmhan/caskhead/pull/93), `420ecdd39eaa69dd5065691c039d05c70991e2be` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49417797899)). [Check a barcode](user/USER_GUIDE.md#check-a-barcode) uses typed codes only. Image capture, real phones and assistive technology remain unverified.
 
 - `node --test tests/*.test.cjs` passed 109 tests each on Node 22.23.2 and 24.20.0. The [form](../tests/mobile-entry.test.cjs), [markup](../tests/mobile-choice-markup.test.cjs) and [transport](../tests/mobile-pair.test.cjs) tests cover unknown codes, restoring manual drafts, superseded lookups, exact revisions, explicit review and no automatic retry. Two different releases with identical name, brand and size initially had indistinguishable labels; the regression now checks their IDs in the selector and review.
 - On isolated Linux loopback, `cargo test --locked --offline --test mobile_pair --test pairing --test mapped_phone` passed. With synthetic data in the [native preview](#native-phone-preview), Linux WebKitGTK 2.52.6 at 428 CSS px, paired and saved one manual bottle. On the prior build, checking its desktop-saved EAN-8 did not fill 750 mL. The updated form filled the match and switching to manual restored the earlier 375 mL draft.

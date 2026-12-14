@@ -79,11 +79,12 @@ enum Side {
 }
 
 fn read_digits(bits: &[u8], digits: &mut [u8], side: Side) -> Option<u8> {
-    if bits.len() != digits.len() * 7 {
+    let (groups, remainder) = bits.as_chunks::<7>();
+    if !remainder.is_empty() || groups.len() != digits.len() {
         return None;
     }
     let mut parity = 0;
-    for (group, output) in bits.chunks_exact(7).zip(digits) {
+    for (group, output) in groups.iter().zip(digits) {
         let pattern = group
             .iter()
             .try_fold(0_u8, |value, &bit| (bit <= 1).then_some((value << 1) | bit))?;
