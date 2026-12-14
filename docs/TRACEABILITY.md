@@ -214,6 +214,8 @@ Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with a filtered collection. No req
 
 ## Browser pairing
 
+Owner challenge and revocation endpoints: [PR #69](https://github.com/sandmhan/caskhead/pull/69), `7643225d1805dc1eb27b9b346ad664e5eb228332` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49365020170)). The browser controls below build on these endpoints.
+
 F05, N03, N04 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9). Linux WebKitGTK MiniBrowser 2.52.6 via WebDriver on Xvfb, synthetic temporary store. In a network namespace with only loopback, give `lo` an additional RFC1918 /32. Serve `owner_router_with_pairing` on 127.0.0.1 and `phone_router` on the private alias with the same session lock and different ephemeral ports. Use separate tabs for the two origins.
 
 - Sign in and check that generation is disabled before confirmation. Use Space and Enter on the owner controls. Copy the displayed eight digits into `/mobile` and press Enter. Success focused the status; the input was cleared, the URL unchanged, and neither JS-readable cookies nor Web Storage contained credentials. Reload and submit the same PIN: declined.
