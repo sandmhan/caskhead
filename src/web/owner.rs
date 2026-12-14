@@ -1,6 +1,7 @@
 //! One native owner per process. No bridge or LAN access.
 mod acquisition;
 mod archive;
+mod barcode;
 mod collection;
 mod contents;
 mod entry;
@@ -204,6 +205,11 @@ fn build_owner(
             contents::PATH,
             post(contents::save).layer(DefaultBodyLimit::max(1024)),
         )
+        .route("/owner/barcode.js", get(barcode::script))
+        .route(
+            barcode::PATH,
+            post(barcode::save).layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/owner/photo.js", get(photo::script))
         .route(
             entry::PATH,
@@ -299,6 +305,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | entry::PATH
         | contents::PATH
         | archive::PATH
+        | barcode::PATH
         | acquisition::PATH
         | release::PATH
         | release::RETIREMENT

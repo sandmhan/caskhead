@@ -312,6 +312,9 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
         phone_cookie.split_once(';').unwrap().0
     );
     let authorized = format!("{}{credentials}", phone_http::ORIGIN);
+    let mapping = serde_json::json!({"csrf":csrf, "confirm":true,
+        "release":"00000000000040008000000000000001", "revision":"1",
+        "format":"EAN_8", "digits":"00000116", "package_ml":700});
     let save = |fields, body, status| {
         phone_http::post_as(
             phone_addr,
@@ -351,6 +354,15 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
     save(&authorized, unconfirmed.as_bytes(), 422).await;
     save(&authorized, draft, 201).await;
     save(&authorized, draft, 409).await;
+    phone_http::post_as(
+        phone_addr,
+        "/owner/barcode",
+        &authorized,
+        "application/json",
+        mapping.to_string().as_bytes(),
+        404,
+    )
+    .await;
     server.send(revoke, &headers, &revoke_body, 204).await;
     let fresh = std::str::from_utf8(draft)
         .unwrap()
@@ -434,6 +446,9 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
         }
     }
 
+    let mapping = serde_json::json!({"csrf":csrf, "confirm":true, "release":"0".repeat(32),
+        "revision":"1", "format":"EAN_8", "digits":"00000116", "package_ml":700})
+    .to_string();
     for name in ["caskhead_phone", "caskhead_owner"] {
         let headers = format!(
             "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
@@ -445,6 +460,15 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             assert!(!denied.contains(csrf));
         }
         backup(&server, &headers, csrf, 401).await;
+        server
+            .request(
+                "POST /owner/barcode",
+                &headers,
+                "application/json",
+                &mapping,
+                401,
+            )
+            .await;
     }
 
     let collection = server
@@ -1775,6 +1799,172 @@ async fn retirement_needs_current_impact_and_never_archives_bottles() {
     let state:(i64,i64,i64)=sqlx::query_as("SELECT revision,(SELECT count(*) FROM bottle WHERE revision=1),(SELECT count(*) FROM bottle_history) FROM release WHERE archive_at IS NULL AND notes='Private'").fetch_one(&pool).await.unwrap();
     assert_eq!(state, (9007199254740995, 3, 0));
     pool.close().await;
+}
+
+#[tokio::test]
+async fn owner_barcode_save_is_confirmed_revision_checked_and_persistent() {
+    use serde_json::json;
+    const POST: &str = "POST /owner/barcode";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,revision,archive_at) VALUES
+         (zeroblob(16),'Active shared',9007199254740993,NULL),
+         (x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','Retired',7,CURRENT_TIMESTAMP);
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened','Shelf one'),
+         (x'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',zeroblob(16),750,750,'sealed','Shelf two'),
+         (x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',500,500,'sealed','Retired shelf');",
+    ).execute(&pool).await.unwrap();
+    type Purchase = (Vec<u8>, Vec<u8>, i64, i64, String, String, i64);
+    const PURCHASES: &str = "SELECT id,release_id,capacity_ml,remaining_ml,status,location,revision FROM bottle ORDER BY id";
+    let before: Vec<Purchase> = sqlx::query_as(PURCHASES).fetch_all(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let revision = "9007199254740993";
+    let module = r#"<script type="module" src="/owner/barcode.js"></script>"#;
+    let template = r#"<template id="barcode-form">"#;
+    assert_eq!(page.matches(module).count(), 1);
+    assert_eq!(page.matches(template).count(), 1);
+    assert_eq!(
+        page.matches(&format!(
+            r#"data-barcode="{id}" data-revision="{revision}""#
+        ))
+        .count(),
+        2
+    );
+    assert!(!page.contains(r#"data-barcode="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""#));
+    let valid = json!({"csrf":csrf,"confirm":true,"release":id,"revision":revision,
+        "format":"UPC_A","digits":"012000003455","package_ml":700});
+    let body = valid.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server
+        .request(
+            POST,
+            &format!("{cookie}Origin: http://untrusted.invalid\r\n"),
+            JSON,
+            &body,
+            403,
+        )
+        .await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(1025), 413)
+        .await;
+    for malformed in [
+        "[]".to_owned(),
+        body.replacen('{', r#"{"confirm":true,"#, 1),
+        body.replace(r#""confirm":true,"#, ""),
+        body.replace(r#""package_ml":700"#, r#""package_ml":"700""#),
+    ] {
+        server.request(POST, &headers, JSON, malformed, 400).await;
+    }
+    for (field, value, status) in [
+        ("csrf", "wrong".into(), 403),
+        ("confirm", false.into(), 422),
+        ("release", "not-a-release".into(), 422),
+        ("revision", "01".into(), 422),
+        ("revision", "9007199254740992".into(), 409),
+        ("release", "f".repeat(32).into(), 409),
+        ("format", "UNKNOWN".into(), 422),
+        ("digits", "012000003456".into(), 422),
+        ("digits", "123".into(), 422),
+        ("package_ml", 0.into(), 422),
+        ("package_ml", (-1).into(), 422),
+        ("package_ml", 750.5.into(), 422),
+        ("package_ml", 4_294_967_296u64.into(), 422),
+        ("extra", true.into(), 400),
+    ] {
+        let mut bad = valid.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    let mut retired = valid.clone();
+    retired["release"] = "a".repeat(32).into();
+    retired["revision"] = "7".into();
+    server
+        .request(POST, &headers, JSON, retired.to_string(), 409)
+        .await;
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM barcode")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    let reply = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(reply.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, JSON, &body, 303).await;
+    let mut equivalent = valid.clone();
+    equivalent["format"] = "EAN_13".into();
+    equivalent["digits"] = "0012000003455".into();
+    server
+        .request(POST, &headers, JSON, equivalent.to_string(), 303)
+        .await;
+    equivalent["format"] = "UPC_E".into();
+    equivalent["digits"] = "01234505".into();
+    server
+        .request(POST, &headers, JSON, equivalent.to_string(), 303)
+        .await;
+    equivalent["package_ml"] = 750.into();
+    server
+        .request(POST, &headers, JSON, equivalent.to_string(), 303)
+        .await;
+    let mut ean8 = valid.clone();
+    ean8["format"] = "EAN_8".into();
+    ean8["digits"] = "00000116".into();
+    server
+        .request(POST, &headers, JSON, ean8.to_string(), 303)
+        .await;
+    // A once-valid request must not succeed after retirement, even on replay.
+    sqlx::query("UPDATE release SET archive_at=CURRENT_TIMESTAMP, revision=revision+1 WHERE id=zeroblob(16)")
+        .execute(&pool).await.unwrap();
+    server.request(POST, &headers, JSON, &body, 409).await;
+    let mut current_retired = valid.clone();
+    current_retired["revision"] = "9007199254740994".into();
+    server
+        .request(POST, &headers, JSON, current_retired.to_string(), 409)
+        .await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("data-barcode="));
+    assert!(!page.contains(module));
+    assert!(!page.contains(template));
+    pool.close().await;
+    let reopened = caskhead::storage::open(server.dir.path()).await.unwrap();
+    let choices: Vec<(String, Vec<u8>, i64)> = sqlx::query_as(
+        "SELECT gtin14,release_id,package_ml FROM barcode ORDER BY gtin14,release_id,package_ml",
+    )
+    .fetch_all(&reopened)
+    .await
+    .unwrap();
+    assert_eq!(
+        choices,
+        vec![
+            ("00000000000116".to_owned(), vec![0; 16], 700),
+            ("00012000003455".to_owned(), vec![0; 16], 700),
+            ("00012000003455".to_owned(), vec![0; 16], 750),
+        ]
+    );
+    let after: Vec<Purchase> = sqlx::query_as(PURCHASES)
+        .fetch_all(&reopened)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    let history: i64 = sqlx::query_scalar("SELECT count(*) FROM bottle_history")
+        .fetch_one(&reopened)
+        .await
+        .unwrap();
+    assert_eq!(history, 0);
+    reopened.close().await;
 }
 
 #[tokio::test]

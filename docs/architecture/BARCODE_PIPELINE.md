@@ -1,6 +1,6 @@
 # Barcode and OCR
 
-Phase 00: [decoder comparison and selection](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. Validation, matching and saved mappings are library operations. The server does not expose barcode capture or mapping controls yet.
+Phase 00: [decoder comparison and selection](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. The runtime does not support barcode capture.
 
 The library validates a reported symbology and its original ASCII digits with `Barcode::new`. It checks the length and check digit, expands UPC-E, and keeps the original representation alongside the GTIN-14 key. Eight digits alone do not identify a symbology: `00000116` is valid as both UPC-E and EAN-8, with different keys. A manual caller must ask which format it is, not guess. The offline decoder experiment uses this same validator. The native paired phone preview exposes it through [`POST /scan`](API_CONTRACTS.md), which accepts only a typed code and returns its GTIN-14. The optional check neither looks up a product nor fills or persists an entry draft. The runtime still has no image decoder.
 
@@ -11,6 +11,10 @@ The [SQLite mapping API](../../src/storage/barcodes.rs) stores a validated barco
 `lookup` reads only active choices for the scan's key. It returns the original scan alongside `Unknown`, `Single` or `Ambiguous` in the same order as `match_catalog`. If there are more than 256 active choices, the library returns `TooManyChoices`, never a partial list or a guessed match. Treat that error separately from an unknown code and keep manual entry available. Neither lookup operation writes data or makes a network request.
 
 For the planned scan flow, a barcode is an identifier, not product metadata. No remote lookup. Capture via mobile file input accept=image/* capture=environment (browser hint, not guarantee); upload existing image or enter digits manually. HTTP LAN live getUserMedia is not required. Decode on laptop; evaluate local decoder candidates (e.g. ZXing-C++ binding or pure Rust) against fixtures before selecting. Verify UPC-A/E, EAN-8/13 support, checksum, leading zeros and UPC-E expansion; normalize to GTIN-14 while preserving original. Do not promise arbitrary symbologies. Known mapping fills release/package size; multiple matches prompt choice; unknown opens editable form with code. Do not auto-create or overwrite catalog. Subsequent scans reuse saved mapping. Multiple physical bottles per code valid.
+
+## Desktop barcode confirmation
+
+The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) sends the confirmed format, original digits, package size and selected release revision to [`POST /owner/barcode`](API_CONTRACTS.md). The handler validates the code and uses the schema 6 storage adapter's `save_mapping_at_revision` to check the current active release in the same write transaction as the insert. The stored choice contains the normalized key, release and size, not the original representation. The paired phone check stays read-only and does not consult these mappings. Browser lookup, listing and removal are not part of this flow.
 
 ## Label text review
 
