@@ -34,6 +34,8 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 Inventory entry is currently a library feature, not a web page or CLI command. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
+For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of an existing release, use `create_bottle` with the existing release ID and a new bottle ID.
+
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
