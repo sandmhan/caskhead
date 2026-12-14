@@ -4,6 +4,7 @@ mod archive;
 mod collection;
 mod contents;
 mod entry;
+mod export;
 mod filters;
 mod metadata;
 mod photo;
@@ -55,6 +56,7 @@ struct Session {
     start: Instant,
     last: Instant,
     filters: crate::domain::CollectionQuery,
+    filter_version: u64,
 }
 
 impl Access {
@@ -173,6 +175,10 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
             get(photo::current)
                 .post(photo::upload)
                 .layer(axum::Extension(photo::Transfers::default())),
+        )
+        .route(
+            "/owner/export.csv",
+            get(export::download).layer(axum::Extension(export::Slot::default())),
         )
         .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
@@ -313,6 +319,7 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
         start: now,
         last: now,
         filters: Default::default(),
+        filter_version: 0,
     });
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
 }
@@ -401,6 +408,7 @@ mod tests {
                 start,
                 last: start + Duration::from_secs(last_activity),
                 filters: Default::default(),
+                filter_version: 0,
             });
             active.expire(start + Duration::from_secs(limit - 1));
             assert!(matches!(active, Access::Active(_)));

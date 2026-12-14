@@ -55,9 +55,13 @@ Under **Filter and sort**, choose release name, newest purchase (unknown dates l
 
 A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. Only current tags, not custom fields, are included in CSV.
 
-## Exporting a collection (library only)
+## Exporting a collection
 
-Use [`export_csv`](../../src/application/export.rs) with the same filters and sorting as the collection. This exports **all matching bottles**, not just the current page. Archived bottles are excluded unless requested. The file contains private costs, locations and release notes. Keep it private. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. There is no download button, CLI export or importer yet.
+In the native owner collection, **Apply filters** and check the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.
+
+Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. The [library exporter](../../src/application/export.rs) also supports writing to a trusted local file. CLI export and import are pending.
+
+The normal download protects against formulas. **Never open raw CSV in a spreadsheet.** Only for machine transfer, check **Raw text for machine import only**, then **Download raw CSV** for `caskhead-raw.csv`. The checkbox resets after each request.
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 

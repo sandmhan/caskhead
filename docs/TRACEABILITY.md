@@ -23,7 +23,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F11 | 04 | Pending | Planned |
 | F12 | 04 | Pending | Planned |
 | F13 | 04 | Pending | Planned |
-| F14 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8) [library CSV](architecture/decisions/0009-filtered-csv.md): [collection tests](../tests/collection.rs) `csv_exports_all_matching_current_bottles_in_collection_order`, `csv_raw_preserves_text_and_default_neutralizes_formulas`, `csv_keeps_one_snapshot_during_concurrent_archive`. UI, CLI, import preview, duplicate handling and round-trip pending. | In progress |
+| F14 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8) [library CSV](architecture/decisions/0009-filtered-csv.md): [collection tests](../tests/collection.rs) `csv_exports_all_matching_current_bottles_in_collection_order`, `csv_raw_preserves_text_and_default_neutralizes_formulas`, `csv_keeps_one_snapshot_during_concurrent_archive`. [Native download](#native-csv-download). CLI, import preview, duplicate handling and round-trip pending. | In progress |
 | F15 | 05 | Pending | Planned |
 | F16 | 01, 05 | [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #35](https://github.com/sandmhan/caskhead/pull/35), `51f697eb1862af2bea8eccf1a7b40eebbceb47e4` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49229420144)): `cargo test --locked --test bottles staged_snapshot` [scratch tests](../tests/bottles.rs) cover concurrent photo replacement, history, archive, zero photos and multiple batches, missing and damaged versions and independent reopen. [ZIP writer](architecture/decisions/0010-backup-zip.md), [PR #36](https://github.com/sandmhan/caskhead/pull/36), `e7a2f0382e9b69efe951fed3bb92b9837f7a935f` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49232064562)): `cargo test --locked --test bottles backup_zip` checks SHA-256, known-output scratch reopen (including zero bottles), refusal of directory paths and no overwrite; `rejects_size_overruns_and_changed_staging_bytes` checks payload limits and digest failure. [Scratch restore](#scratch-restore). Live replacement and platform drills pending. | In progress |
 | F17 | 05 | Pending | Planned |
@@ -93,6 +93,12 @@ Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with two purchases of one release.
 ## Photo persistence
 
 F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https://github.com/sandmhan/caskhead/pull/33), `68b78e72d6bebf23ee35b9aaa432d57e0084d70e`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49225316198) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test bottles photo` covers [synthetic replacements and failure cases](../tests/bottles.rs): `private_photos_follow_revisions_across_restart`, `competing_photos_publish_only_the_winning_file`, `photo_failure_leaves_no_history_or_files`. [Upgrade](../tests/storage.rs) `photo_upgrade_preserves_tags_and_v4_rollback_point`. [ADR 0008](architecture/decisions/0008-bottle-photos.md) describes commit ordering and limits. See F16 for separate snapshot staging tests.
+
+## Native CSV download
+
+F14, N03, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). `cargo test --locked --test owner csv_download` checks owner authentication, CSRF, stale filters, duplicate headers, all pages, order, archive inclusion, empty results, spreadsheet protection and explicit raw opt-in. It pauses the database read during logout and filter reset, holds a response open to verify transfer admission, then compares a multi-chunk download with the library bytes. `cargo test --locked --lib csv_limit` checks rejection before writing an overflowing record.
+
+In isolated Linux WebKitGTK 2.52.6 at 320 CSS px, an unapplied location blocked the download without a request. The default file included 26 active purchases across two pages. Applied search, location, status and sort, opted into raw once and received one matching row. Both files in private temporary storage matched the browser blobs byte for byte and included the synthetic private release note. Checked focus, raw reset, stale version recovery message, sign-out and Back. Not screen-reader or platform qualification.
 
 ## Filtered CSV
 

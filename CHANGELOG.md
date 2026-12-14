@@ -8,7 +8,7 @@
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
 - Archive and restore individual bottles in the native collection without changing other purchases of the same release.
 - Review and correct a bottle’s capacity, remaining volume and status in the native collection. A stale edit cannot overwrite a newer change.
-- Export all matching bottles from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
+- Download all matching bottles from the native collection or export from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.

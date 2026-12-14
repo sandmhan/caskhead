@@ -26,13 +26,12 @@ pub(super) async fn page(
     headers: HeaderMap,
     uri: Uri,
 ) -> Reply {
-    let mut query = {
+    let (mut query, filter_version) = {
         let mut access = state
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        authenticate(&mut access, &headers, Instant::now())?
-            .filters
-            .clone()
+        let owner = authenticate(&mut access, &headers, Instant::now())?;
+        (owner.filters.clone(), owner.filter_version)
     };
     let page = match uri.path().strip_prefix("/owner/collection/") {
         None => 1,
@@ -54,7 +53,14 @@ pub(super) async fn page(
         owner.csrf.clone()
     };
     match result {
-        Ok(items) => Ok(Html(render(&query, &csrf, items, &entry::draft::<16>()?)).into_response()),
+        Ok(items) => Ok(Html(render(
+            &query,
+            filter_version,
+            &csrf,
+            items,
+            &entry::draft::<16>()?,
+        ))
+        .into_response()),
         Err(_) => Ok(problem(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Collection unavailable",
@@ -89,7 +95,13 @@ pub(super) fn text(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &str) -> String {
+fn render(
+    query: &CollectionQuery,
+    filter_version: u64,
+    csrf: &str,
+    results: CollectionPage,
+    draft: &str,
+) -> String {
     let page = query.page;
     let controls = filters::controls(query, csrf);
     let can_add = results.items.iter().any(|item| !item.release_archived);
@@ -123,7 +135,13 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
-<main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
+<main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}
+<fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
+<p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
+<label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
+<button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
+<p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
+<p>Page {page}</p>"#
     );
     if results.items.is_empty() {
         html.push_str("<p role=\"status\">No bottles on this page.</p>");
