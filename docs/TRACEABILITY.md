@@ -52,7 +52,7 @@ In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch`
 
 ### Check the current photo
 
-F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). A held upload blocks a competing read (429). Signing out during a paused database read yields 401 without a revision.
+F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). Duplicating the purchase leaves the new bottle without a photo (204, revision 1). Opening the original advances the returned revision from 2 to 3 without changing the PNG. A held upload blocks a competing read (429). Signing out during a paused database read yields 401 without a revision.
 
 In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
 

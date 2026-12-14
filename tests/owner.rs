@@ -654,6 +654,10 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
 
 #[tokio::test]
 async fn photo_read_returns_only_verified_current_png() {
+    use caskhead::{
+        application::{BottleChange, bottle_photo, change_bottle, duplicate_bottle},
+        domain::BottleId,
+    };
     const GET: &str = "GET /owner/photo";
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
@@ -699,14 +703,47 @@ async fn photo_read_returns_only_verified_current_png() {
     server
         .request("POST /owner/photo", &upload, "image/png", &png, 303)
         .await;
-    let expected =
-        caskhead::application::bottle_photo(&pool, caskhead::domain::BottleId([0; 16]), 2)
-            .await
-            .unwrap()
-            .unwrap();
+    let first = BottleId([0; 16]);
+    let expected = bottle_photo(&pool, first, 2).await.unwrap().unwrap();
+    assert_current_png(&server, &headers, csrf, 2, &expected).await;
+
+    // The photo belongs to a purchase, not its release. Opening the original
+    // advances its response revision even though the photo bytes do not change.
+    duplicate_bottle(&pool, first, 2, BottleId([1; 16]), Default::default())
+        .await
+        .unwrap();
+    let other = headers.replace(
+        &target,
+        &format!("X-Caskhead-Bottle: {}\r\n", "01".repeat(16)),
+    );
+    let empty = server.send(GET, &other, "", 204).await;
+    assert!(empty.contains("x-caskhead-revision: 1\r\n"));
+    change_bottle(&pool, first, 2, BottleChange::Open)
+        .await
+        .unwrap();
+    assert_current_png(&server, &headers, csrf, 3, &expected).await;
+    let file = std::fs::read_dir(server.dir.path().join("photos"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(file, b"private sample").unwrap();
+    let failed = server.send(GET, &headers, "", 500).await;
+    assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
+    pool.close().await;
+}
+
+async fn assert_current_png(
+    server: &Server,
+    headers: &str,
+    csrf: &str,
+    revision: i64,
+    expected: &[u8],
+) {
     let mut conn = TcpStream::connect(server.addr).await.unwrap();
     let request = format!(
-        "{GET} HTTP/1.1\r\nHost: {}\r\n{headers}Connection: close\r\n\r\n",
+        "GET /owner/photo HTTP/1.1\r\nHost: {}\r\n{headers}Connection: close\r\n\r\n",
         server.addr
     );
     conn.write_all(request.as_bytes()).await.unwrap();
@@ -720,7 +757,7 @@ async fn photo_read_returns_only_verified_current_png() {
     assert!(head.starts_with("HTTP/1.1 200 "));
     for header in [
         "content-type: image/png",
-        "x-caskhead-revision: 2",
+        &format!("x-caskhead-revision: {revision}"),
         "cache-control: no-store",
         "x-content-type-options: nosniff",
     ] {
@@ -728,16 +765,6 @@ async fn photo_read_returns_only_verified_current_png() {
     }
     assert!(!head.contains(csrf) && !head.contains("filename"));
     assert_eq!(&response[boundary..], expected);
-    let file = std::fs::read_dir(server.dir.path().join("photos"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    std::fs::write(file, b"private sample").unwrap();
-    let failed = server.send(GET, &headers, "", 500).await;
-    assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
-    pool.close().await;
 }
 
 #[tokio::test]
