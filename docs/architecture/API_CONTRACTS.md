@@ -6,6 +6,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /, /collection, /bottles/:id | owner; limited mobile collection view |
 | GET /bottles/new; POST /bottles; POST /bottles/:id/edit, /archive | owner or paired entry scope as appropriate |
 | GET /catalog; POST /catalog/releases | owner; paired creation during entry |
+| GET /owner/pair.js | Static script, opt-in native owner router only. No credentials in this asset. |
 | POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, library opt-in only. Issue an eight-digit PIN or revoke access. |
 | POST /pair/redeem | Anonymous PIN submission on the separate library phone router only. |
 | GET /mobile; GET /mobile-pair.js | Public PIN page and script on the separate library phone router. No collection data or write access. |
@@ -37,7 +38,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
 
-[Owner pairing controls](decisions/0012-pairing-gate.md) require `web::owner_router_with_pairing`, not `serve --owner`. POST exactly `application/x-www-form-urlencoded`, at most 128 bytes. For challenge send `csrf=<owner csrf>&confirm=pair` and expect 200 with exactly eight ASCII digits as plain text. For revoke send `csrf=<owner csrf>&confirm=revoke` and expect 204 with no body. A successful revoke cancels both a pending PIN and a paired session. Missing or expired session: 401. Invalid Origin, CSRF or confirmation: 403. Timeout: 408. Oversized: 413. Wrong media type: 415. Never retry automatically or assume an interrupted request succeeded.
+[Owner pairing controls](decisions/0012-pairing-gate.md) require `web::owner_router_with_pairing`, not `serve --owner`. On the authenticated `/owner` page, confirm the plaintext risk to generate a PIN, or confirm disconnection to revoke. JavaScript is required. Sign-out clears the display but is not revocation. POST exactly `application/x-www-form-urlencoded`, at most 128 bytes. For challenge send `csrf=<owner csrf>&confirm=pair` and expect 200 with exactly eight ASCII digits as plain text. For revoke send `csrf=<owner csrf>&confirm=revoke` and expect 204 with no body. A successful revoke cancels both a pending PIN and a paired session. Missing or expired session: 401. Invalid Origin, CSRF or confirmation: 403. Timeout: 408. Oversized: 413. Wrong media type: 415. Never retry automatically or assume an interrupted request succeeded.
 
 For the phone PIN page and script, send one matching Host (otherwise 403), no query and no absolute request target (otherwise 400). JavaScript is required. A successful exchange hides the form, but does not save a bottle. Leaving the page discards the CSRF value; ask the owner for a fresh PIN to resume. This is not server-side revocation.
 
