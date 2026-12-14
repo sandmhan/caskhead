@@ -101,7 +101,8 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
     let can_edit = results.items.iter().any(|item| !item.bottle.archived);
     let edit_scripts = if can_edit {
         r#"<script type="module" src="/owner/contents.js"></script>
-<script type="module" src="/owner/acquisition.js"></script>"#
+<script type="module" src="/owner/acquisition.js"></script>
+<script type="module" src="/owner/metadata.js"></script>"#
     } else {
         ""
     };
@@ -170,6 +171,10 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                     r#"<button type="button" id="purchase-{index}" aria-labelledby="purchase-{index} release-{index} details-{index}" data-purchase="{bottle:032x}" data-revision="{}">Edit purchase</button>"#,
                     item.bottle.revision
                 ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} release-{index} details-{index}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
+                    item.bottle.revision
+                ));
             }
             html.push_str(&format!(
                 r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
@@ -191,6 +196,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
         if can_edit {
             html.push_str(include_str!("contents.html"));
             html.push_str(&super::acquisition::form());
+            html.push_str(include_str!("metadata.html"));
         }
         if can_add {
             html.push_str(

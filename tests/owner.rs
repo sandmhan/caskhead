@@ -742,6 +742,225 @@ async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
 }
 
 #[tokio::test]
+async fn metadata_controls_only_target_active_bottles() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740993,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',1,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains("Edit tags and fields</button>"));
+    assert!(page.contains(r#"aria-labelledby="metadata-0 release-0 details-0""#));
+    assert!(page.contains(
+        r#"data-metadata="00000000000000000000000000000000" data-revision="9007199254740993""#
+    ));
+    assert!(page.contains("/owner/metadata.js") && page.contains("Review changes"));
+    let script = server.send("GET /owner/metadata.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    let filters = serde_json::json!({"csrf":csrf_value(&page),"search":"","kind":"","location":"","tag":"","status":"sealed","sort":"name","archived":true});
+    server
+        .filters(
+            &format!("{}{cookie}", server.origin()),
+            &filters.to_string(),
+            303,
+        )
+        .await;
+    let archived = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(archived.contains("Restore bottle"));
+    assert!(!archived.contains("/owner/metadata.js") && !archived.contains("data-metadata="));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn metadata_allows_a_full_set_even_with_json_escaping() {
+    use serde_json::json;
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',1);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    // Each control character takes six bytes on the wire, one in the domain.
+    let tags: Vec<_> = (0..32)
+        .map(|i| format!("{i:02}{}", "\x01".repeat(62)))
+        .collect();
+    let fields: Vec<_> = tags
+        .iter()
+        .map(|name| (name, "text", "\x01".repeat(1024)))
+        .collect();
+    let body =
+        json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":"1","tags":tags,"fields":fields})
+            .to_string();
+    assert!(body.len() > 214 * 1024);
+    server
+        .request(
+            "POST /owner/metadata",
+            &format!("{}{cookie}", server.origin()),
+            "application/json",
+            body,
+            303,
+        )
+        .await;
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: 2\r\n"
+    );
+    let reply = server.send("GET /owner/metadata", &read, "", 200).await;
+    let data: serde_json::Value =
+        serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(data, json!({"tags":tags,"fields":fields}));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn metadata_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/metadata", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+#[tokio::test]
+async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
+    use serde_json::json;
+    const GET: &str = "GET /owner/metadata";
+    const POST: &str = "POST /owner/metadata";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740993,NULL),
+         (x'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',zeroblob(16),700,700,'sealed',1,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),600,600,'sealed',1,CURRENT_TIMESTAMP);",
+    ).execute(&pool).await.unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let id = "0".repeat(32);
+    let rev = "9007199254740993";
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {rev}\r\n"
+    );
+    for (headers, code) in [
+        (read.replace(&cookie, ""), 401),
+        (read.replace(csrf, "wrong"), 403),
+        (format!("{read}X-Caskhead-Revision: 1\r\n"), 400),
+        (read.replace(rev, "1"), 409),
+        (read.replace(&id, &"b".repeat(32)), 404),
+        (read.replace(&id, &"f".repeat(32)).replace(rev, "1"), 409),
+    ] {
+        server.send(GET, &headers, "", code).await;
+    }
+    let details = |reply: String| {
+        assert!(reply.contains("content-type: application/json\r\n"));
+        serde_json::from_str::<serde_json::Value>(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let empty = json!({"tags":[],"fields":[]});
+    assert_eq!(details(server.send(GET, &read, "", 200).await), empty);
+    let headers = format!("{}{cookie}", server.origin());
+    let fields = json!([
+        ["Batch", "text", "001"],
+        ["Note", "text", "<Private>\r\n&"],
+        ["Offset", "integer", "-9223372036854775808"],
+        ["Signed", "flag", "false"]
+    ]);
+    let mut edit = json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":rev,
+        "tags":[" Gift ","GIFT","Oak"],"fields":fields});
+    let body = edit.to_string();
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, " ".repeat(224 * 1024 + 1), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", json!("incorrect"), 403),
+        ("confirm", json!(false), 422),
+        ("revision", json!("1"), 409),
+        ("extra", json!(true), 400),
+        ("tags", json!([" "]), 422),
+        ("tags", json!(vec!["tag"; 33]), 422),
+        ("fields", json!([["n", "integer", 1]]), 400),
+        ("fields", json!([["n", "integer", "001"]]), 422),
+        (
+            "fields",
+            json!([["n", "integer", "9223372036854775808"]]),
+            422,
+        ),
+        ("fields", json!([["n", "flag", "0"]]), 422),
+        ("fields", json!([["n", "other", "1"]]), 422),
+        (
+            "fields",
+            json!([["n", "text", "x"], [" n ", "flag", "true"]]),
+            422,
+        ),
+        ("fields", json!([["n", "text", "é".repeat(513)]]), 422),
+    ] {
+        let mut bad = edit.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, JSON, bad.to_string(), status)
+            .await;
+    }
+    for key in ["tags", "fields"] {
+        let mut bad = edit.clone();
+        bad.as_object_mut().unwrap().remove(key);
+        server
+            .request(POST, &headers, JSON, bad.to_string(), 400)
+            .await;
+    }
+    let mut archived = edit.clone();
+    archived["bottle"] = "f".repeat(32).into();
+    archived["revision"] = "1".into();
+    server
+        .request(POST, &headers, JSON, archived.to_string(), 409)
+        .await;
+    server.request(POST, &headers, JSON, &body, 303).await;
+    server.request(POST, &headers, JSON, &body, 409).await;
+    assert!(!server.send(GET, &read, "", 409).await.contains("Private"));
+    let next = "9007199254740994";
+    assert_eq!(
+        details(server.send(GET, &read.replace(rev, next), "", 200).await),
+        json!({"tags":["gift","oak"],"fields":fields})
+    );
+    let other = read.replace(&id, &"a".repeat(32)).replace(rev, "1");
+    assert_eq!(details(server.send(GET, &other, "", 200).await), empty);
+    assert!(
+        !server
+            .send("GET /owner/collection", &cookie, "", 200)
+            .await
+            .contains("Private")
+    );
+    edit["revision"] = next.into();
+    edit["tags"] = json!([]);
+    edit["fields"] = json!([]);
+    server
+        .request(POST, &headers, JSON, edit.to_string(), 303)
+        .await;
+    assert_eq!(
+        details(
+            server
+                .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+                .await
+        ),
+        empty
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn acquisition_is_private_lossless_and_revision_checked() {
     use serde_json::json;
     const GET: &str = "GET /owner/acquisition";

@@ -5,6 +5,7 @@ mod collection;
 mod contents;
 mod entry;
 mod filters;
+mod metadata;
 mod photo;
 use std::{
     io::{self, Write},
@@ -126,6 +127,14 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
                 .post(acquisition::save)
                 .layer(DefaultBodyLimit::max(4096)),
         )
+        .route("/owner/metadata.js", get(metadata::script))
+        .route(
+            metadata::PATH,
+            get(metadata::current)
+                .post(metadata::save)
+                // Up to 36 KiB of names and text, each byte escaped as \u00XX, plus framing.
+                .layer(DefaultBodyLimit::max(224 * 1024)),
+        )
         .route("/owner/archive.js", get(archive::script))
         .route(
             archive::PATH,
@@ -203,9 +212,12 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let content_type = match req.uri().path() {
-        filters::PATH | entry::PATH | contents::PATH | archive::PATH | acquisition::PATH => {
-            "application/json"
-        }
+        filters::PATH
+        | entry::PATH
+        | contents::PATH
+        | archive::PATH
+        | acquisition::PATH
+        | metadata::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };
