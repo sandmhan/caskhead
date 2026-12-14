@@ -3,7 +3,7 @@
 /// Shared use cases and transaction boundaries for CLI and web clients.
 pub mod application {}
 /// Business invariants, independent of HTTP and persistence.
-pub mod domain {}
+pub mod domain;
 /// Local barcode and OCR adapters.
 pub mod media {}
 pub mod storage;

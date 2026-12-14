@@ -6,7 +6,7 @@ In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR 
 | F01 | 01 | Pending | Planned |
 | F02 | 01 | Pending | Planned |
 | F03 | 01 | Pending | Planned |
-| F04 | 01 | Pending | Planned |
+| F04 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [domain](../src/domain.rs) `validates_volume_for_each_status`, `opening_and_pouring_are_one_way`, `correction_is_explicit_and_atomic`. Acquisition, location, persistence and editing pending. | In progress |
 | F05 | 02 | Pending | Planned |
 | F06 | 02 | Pending | Planned |
 | F07 | 02 | Pending | Planned |
