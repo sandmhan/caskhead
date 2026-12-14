@@ -109,6 +109,21 @@ async fn matching_manifest_does_not_excuse_bad_schema_references_or_media() {
             (true, Error::ForeignKey) | (false, Error::Invalid)
         ));
     }
+    let text = b"not an image";
+    let db = photo_database(text, 1, 1).await;
+    for photo in [
+        None,
+        Some((PHOTO, &text[..])),
+        Some((PHOTO, &b"different"[..])),
+    ] {
+        assert!(matches!(
+            rejected(root, &archive(&db, photo, |_| {})).await,
+            Error::InvalidBackup
+        ));
+    }
+}
+
+async fn photo_database(bytes: &[u8], width: i64, height: i64) -> Vec<u8> {
     let live = tempdir().unwrap();
     let pool = storage::open(live.path()).await.unwrap();
     sqlx::raw_sql(
@@ -119,25 +134,54 @@ async fn matching_manifest_does_not_excuse_bad_schema_references_or_media() {
     .execute(&pool)
     .await
     .unwrap();
-    let text = b"not an image";
     sqlx::query(
         "INSERT INTO photo(id, bottle_id, revision, sha256, width, height)
-        VALUES(zeroblob(16), zeroblob(16), 2, ?, 1, 1)",
+        VALUES(zeroblob(16), zeroblob(16), 2, ?, ?, ?)",
     )
-    .bind(Sha256::digest(text).to_vec())
+    .bind(Sha256::digest(bytes).to_vec())
+    .bind(width)
+    .bind(height)
     .execute(&pool)
     .await
     .unwrap();
     pool.close().await;
-    let db = fs::read(live.path().join(DB)).unwrap();
-    for photo in [
-        None,
-        Some((PHOTO, &text[..])),
-        Some((PHOTO, &b"different"[..])),
+    fs::read(live.path().join(DB)).unwrap()
+}
+
+#[tokio::test]
+async fn rejects_decodable_png_with_metadata_or_wrong_dimensions_despite_matching_hashes() {
+    let mut tagged = Vec::new();
+    let mut encoder = png::Encoder::new(&mut tagged, 2, 1);
+    encoder
+        .add_text_chunk("Comment".into(), "synthetic".into())
+        .unwrap();
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&[12, 34]).unwrap();
+    writer.finish().unwrap();
+    let clean = caskhead::media::PhotoProcessor::default()
+        .prepare(tagged.clone())
+        .await
+        .unwrap();
+    assert_eq!(clean.dimensions(), (2, 1));
+    assert_ne!(clean.png(), tagged);
+
+    // Control: the same pixels in canonical form with accurate dimensions restore.
+    let parent = tempdir().unwrap();
+    let root = parent.path();
+    let input = root.join("copy.zip");
+    let db = photo_database(clean.png(), 2, 1).await;
+    fs::write(&input, archive(&db, Some((PHOTO, clean.png())), |_| {})).unwrap();
+    let copy = restore_scratch(&input, root).await.unwrap();
+    assert_eq!(fs::read(copy.path().join(PHOTO)).unwrap(), clean.png());
+    drop(copy);
+
+    for (bytes, width, height) in [
+        (tagged.as_slice(), 2, 1),
+        (clean.png(), 1, 1),
+        (clean.png(), 2, 2),
     ] {
-        assert!(matches!(
-            rejected(root, &archive(&db, photo, |_| {})).await,
-            Error::InvalidBackup
-        ));
+        let db = photo_database(bytes, width, height).await;
+        let zip = archive(&db, Some((PHOTO, bytes)), |_| {});
+        assert!(matches!(rejected(root, &zip).await, Error::InvalidBackup));
     }
 }
