@@ -98,13 +98,18 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
     } else {
         ""
     };
+    let photo_script = if results.items.is_empty() {
+        ""
+    } else {
+        r#"<script type="module" src="/owner/photo.js"></script>"#
+    };
     let mut html = format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
-<script defer src="/owner/filters.js"></script>{entry_script}
+<script defer src="/owner/filters.js"></script>{entry_script}{photo_script}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
@@ -129,7 +134,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                 BottleStatus::Finished => "Finished",
             };
             html.push_str(&format!(
-                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p>"#,
+                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
@@ -147,9 +152,14 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage, draft: &
                     item.release_revision
                 ));
             }
-            html.push_str("</li>");
+            let bottle = u128::from_be_bytes(item.bottle.id.0);
+            html.push_str(&format!(
+                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button></li>"#,
+                item.bottle.revision, item.bottle.archived
+            ));
         }
         html.push_str("</ul>");
+        html.push_str(include_str!("photo.html"));
         if can_add {
             html.push_str(
                 &include_str!("another.html")

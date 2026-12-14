@@ -656,6 +656,50 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
 }
 
 #[tokio::test]
+async fn photo_controls_distinguish_purchases_without_public_image_urls() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!empty.contains("/owner/photo.js") && !empty.contains("<dialog"));
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision) VALUES
+         (zeroblob(16),zeroblob(16),700,700,'sealed','<Shelf>',1),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'sealed','Other',9007199254740993);",
+    ).execute(&pool).await.unwrap();
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains(r#"<script type="module" src="/owner/photo.js"></script>"#));
+    assert_eq!(page.matches("<dialog").count(), 1);
+    assert!(page.contains(r#"<label for="photo-file""#));
+    assert!(page.contains(r#"type="file" accept="image/png""#));
+    assert!(page.contains(r#"id="photo-save" disabled"#));
+    assert!(page.contains(r#"<canvas role="img""#));
+    assert!(!page.contains("<img") && !page.contains("/owner/photo?"));
+    let cards: Vec<_> = page.split("<li>").skip(1).collect();
+    assert_eq!(cards.len(), 2);
+    for (index, card) in cards.into_iter().enumerate() {
+        let card = card.split_once("</li>").unwrap().0;
+        let (id, revision) = if card.contains("&lt;Shelf&gt;") {
+            (0, 1)
+        } else {
+            assert!(card.contains("Other"));
+            (u128::MAX, 9007199254740993_i64)
+        };
+        assert!(card.contains(&format!(
+            r#"data-bottle="{id:032x}" data-revision="{revision}""#
+        )));
+        assert!(card.contains(&format!(
+            r#"aria-labelledby="photo-{index} release-{index} details-{index}""#
+        )));
+        assert!(card.contains(&format!(r#"id="details-{index}""#)));
+    }
+    let script = server.send("GET /owner/photo.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn photo_read_returns_only_verified_current_png() {
     use caskhead::{
         application::{BottleChange, bottle_photo, change_bottle, duplicate_bottle},

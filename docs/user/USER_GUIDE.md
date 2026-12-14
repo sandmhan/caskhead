@@ -6,7 +6,7 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles and add sealed bottles to new or existing releases. Editing saved bottles in the browser is not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -41,11 +41,17 @@ Use [`export_csv`](../../src/application/export.rs) with the same filters and so
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
-## Bottle photos (library and native API)
+## Bottle photos
+
+1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity and location. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
+2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
+3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
+
+If a save is interrupted or not confirmed, **do not resend it**. Closing the dialog does not undo a request already sent. Reopen **Bottle photo** to check what is saved. A failed check does not mean the photo is missing. If the bottle changed, reload the collection and review the purchase again.
 
 [PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB and 20 million pixels. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Resize the image or convert it locally to a smaller PNG if necessary. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
 
-Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can attach a PNG to one active bottle and check its current photo. There is no photo picker or viewer in the browser yet. If an upload is interrupted, don’t send it again automatically. Use `GET /owner/photo` to check the saved image and bottle revision. A successful response with no photo (204) is different from a failed read. If the revision changed, review the bottle again before replacing anything.
+Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can attach a PNG to one active bottle and check its current photo. The dialog uses `GET /owner/photo` to check the saved image and bottle revision.
 
 Keep the entire data directory private, including `photos/`. A missing or changed photo causes a read error rather than showing another version. Preserve the directory and check your protected copy before trying to recover it. [Upgrade snapshots](BACKUP_RESTORE.md) contain the database only.
 

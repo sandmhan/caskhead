@@ -116,6 +116,7 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/history.js", get(history_script))
         .layer(DefaultBodyLimit::max(128))
         .route("/owner/new.js", get(entry::script))
+        .route("/owner/photo.js", get(photo::script))
         .route(
             entry::PATH,
             get(entry::form)
