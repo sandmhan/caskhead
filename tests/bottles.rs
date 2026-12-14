@@ -141,6 +141,45 @@ async fn private_photos_follow_revisions_across_restart() {
 }
 
 #[tokio::test]
+async fn scratch_restore_requires_a_real_unarchived_revision_for_each_photo() {
+    use caskhead::application::set_bottle_photo;
+
+    for damage in [
+        "UPDATE photo SET revision=4",
+        "UPDATE photo SET revision=3",
+        "DELETE FROM bottle_history WHERE revision=2",
+        "UPDATE bottle_history SET archive_at=CURRENT_TIMESTAMP WHERE revision=2",
+    ] {
+        let (_live, pool) = setup().await;
+        set_bottle_photo(&pool, FIRST, 1, picture(42).await)
+            .await
+            .unwrap();
+        change_bottle(&pool, FIRST, 2, BottleChange::Archive)
+            .await
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let valid = dir.path().join("valid.zip");
+        storage::backup_zip(&pool, &valid).await.unwrap();
+        drop(storage::restore_scratch(&valid, dir.path()).await.unwrap());
+
+        // Keep a valid FK, image and matching hashes, but break the link to
+        // the revision at which this image could actually have been attached.
+        sqlx::query(damage).execute(&pool).await.unwrap();
+        let damaged = dir.path().join("damaged.zip");
+        storage::backup_zip(&pool, &damaged).await.unwrap();
+        assert!(
+            matches!(
+                storage::restore_scratch(&damaged, dir.path()).await,
+                Err(storage::Error::InvalidBackup)
+            ),
+            "accepted invalid revision: {damage}"
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        pool.close().await;
+    }
+}
+
+#[tokio::test]
 async fn backup_zip_rejects_directory_syntax_without_creating_a_file() {
     let (_live, pool) = setup().await;
     let destination = tempfile::tempdir().unwrap();

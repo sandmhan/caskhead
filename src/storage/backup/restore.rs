@@ -56,8 +56,17 @@ pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::
     // evaluate expressions or foreign_key_check can follow its references.
     check_schema(&mut db, MIGRATIONS).await?;
     check_integrity(&mut db, MIGRATIONS).await?;
-    let photos = sqlx::query_as::<_, ([u8; 16], [u8; 32], u32, u32)>(
-        "SELECT id, sha256, width, height FROM photo ORDER BY id LIMIT ?",
+    // The FK only proves the bottle exists. The insert trigger doesn't run
+    // on restore, so verify the attachment revision, not today's archive flag.
+    let photos = sqlx::query_as::<_, ([u8; 16], [u8; 32], u32, u32, bool)>(
+        "SELECT p.id, p.sha256, p.width, p.height,
+            CASE WHEN p.revision = b.revision THEN b.archive_at IS NULL
+                 WHEN p.revision < b.revision THEN EXISTS (
+                     SELECT 1 FROM bottle_history h
+                     WHERE h.bottle_id = p.bottle_id AND h.revision = p.revision
+                       AND h.archive_at IS NULL)
+                 ELSE 0 END
+         FROM photo p JOIN bottle b ON b.id = p.bottle_id ORDER BY p.id LIMIT ?",
     )
     .bind(MAX_PHOTOS as i64 + 1)
     .fetch_all(&mut db)
@@ -67,9 +76,9 @@ pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::
         return Err(Error::InvalidBackup);
     }
     let processor = PhotoProcessor::default();
-    for (file, (id, hash, width, height)) in files.iter().skip(1).zip(photos) {
+    for (file, (id, hash, width, height, valid_revision)) in files.iter().skip(1).zip(photos) {
         let path = format!("photos/{:032x}.png", u128::from_be_bytes(id));
-        if file.path != path || file.sha256 != hex(hash)? {
+        if !valid_revision || file.path != path || file.sha256 != hex(hash)? {
             return Err(Error::InvalidBackup);
         }
         let bytes = tokio::fs::read(stage.path().join(path)).await?;
