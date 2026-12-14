@@ -1,6 +1,11 @@
 //! Bound resources before a request reaches Axum's route-level limits.
-use axum::Router;
-use hyper::server::conn::http1;
+use axum::{Router, extract::ConnectInfo};
+use hyper::{
+    Request,
+    body::Incoming,
+    server::conn::http1,
+    service::{Service, service_fn},
+};
 use hyper_util::{
     rt::{TokioIo, TokioTimer},
     service::TowerToHyperService,
@@ -16,6 +21,8 @@ const LIFETIME: Duration = Duration::from_secs(15);
 /// Serve one HTTP/1 request per connection. Drop excess sockets without
 /// reading them. On shutdown, stop accepting and drain existing connections
 /// within their original deadlines. Client errors never reach the log.
+/// Each request gets `ConnectInfo<SocketAddr>` from the accepted socket,
+/// not from forwarding headers.
 ///
 /// ```no_run
 /// # async fn example() -> std::io::Result<()> {
@@ -43,8 +50,8 @@ pub async fn serve(
                 }
             }
             accepted = listener.accept() => {
-                let mut socket = match accepted {
-                    Ok((socket, _)) => socket,
+                let (mut socket, peer) = match accepted {
+                    Ok(connection) => connection,
                     Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted | io::ErrorKind::ConnectionReset) => continue,
                     Err(e) => break Err(e),
                 };
@@ -52,6 +59,10 @@ pub async fn serve(
                     continue;
                 }
                 let service = TowerToHyperService::new(router.clone());
+                let service = service_fn(move |mut request: Request<Incoming>| {
+                    request.extensions_mut().insert(ConnectInfo(peer));
+                    service.call(request)
+                });
                 active.spawn(async move {
                     let connection = http1::Builder::new()
                         .keep_alive(false)
@@ -88,6 +99,46 @@ mod tests {
         net::TcpStream,
         sync::oneshot,
     };
+
+    #[tokio::test]
+    async fn connect_info_uses_tcp_peer_not_forwarding_headers() {
+        use axum::routing::get;
+        use std::net::SocketAddr;
+
+        let listener = web::bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = Router::new().route(
+            "/",
+            get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move { peer.to_string() }),
+        );
+        let (stop, stopped) = oneshot::channel();
+        let server = tokio::spawn(serve(listener, router, async {
+            let _ = stopped.await;
+        }));
+
+        timeout(Duration::from_secs(5), async {
+            let mut socket = TcpStream::connect(addr).await.unwrap();
+            let peer = socket.local_addr().unwrap();
+            let request = format!(
+                "GET / HTTP/1.1\r\nHost: {addr}\r\n\
+                 Forwarded: for=\"192.0.2.10:12345\"\r\n\
+                 X-Forwarded-For: 198.51.100.5\r\n\
+                 X-Forwarded-Port: 23456\r\n\
+                 X-Real-IP: 203.0.113.5\r\n\r\n"
+            );
+            socket.write_all(request.as_bytes()).await.unwrap();
+            let mut response = String::new();
+            socket.read_to_string(&mut response).await.unwrap();
+            assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
+            let (_, body) = response.split_once("\r\n\r\n").unwrap();
+            assert_eq!(body, peer.to_string());
+
+            stop.send(()).unwrap();
+            server.await.unwrap().unwrap();
+        })
+        .await
+        .expect("loopback request or shutdown timed out");
+    }
 
     #[tokio::test]
     async fn overall_deadline_closes_a_stalled_response_during_shutdown() {
