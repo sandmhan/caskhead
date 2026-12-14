@@ -50,6 +50,8 @@ F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `car
 - `photo_upload_limits_declared_and_streamed_bytes`: rejects excessive declared length before HTTP 100. Invalid chunked data at 10 MiB reaches validation (422); one more byte returns 413.
 - `photo_upload_reserves_before_buffering_and_rechecks_logout`: holds back the body after HTTP 100. Missing cookie, missing CSRF or concurrent upload return 401, 403 or 429 without requesting a body. Signing out before completing the first PNG returns 401 instead of admitting a write.
 
+F03 replacement regression (separate from the CI run linked above): `cargo test --locked --offline --test owner photo_upload_checks_access_replay_and_restart -- --exact` passed on Linux loopback. A truncated replacement at the current revision returned HTTP 422. After reopening SQLite, the saved bottle, exact revision history and PNG bytes were unchanged and no extra photo file remained.
+
 In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch` requests from the authenticated collection with a synthetic bottle ID and revision from SQLite. SVG labeled PNG returned 422. A 2 × 1 canvas PNG produced a manual redirect. A deliberate replay at the old revision returned 409. One photo row at revision 2 had the expected dimensions, a generated filename and a SHA-256 matching the private PNG. This tests the API only; see [desktop controls](#bottle-photo-dialog) below.
 
 ### Check the current photo
