@@ -1,6 +1,8 @@
 mod acquisition;
 mod collection;
 mod metadata;
+pub(crate) mod pairing_limits;
+pub(crate) mod pairing_policy;
 pub use acquisition::{Acquisition, Price};
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
 pub use metadata::{BottleMetadata, FieldValue};

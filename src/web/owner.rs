@@ -128,6 +128,13 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
                 .post(acquisition::save)
                 .layer(DefaultBodyLimit::max(4096)),
         )
+        .route("/owner/retirement.js", get(release::retirement_script))
+        .route(
+            release::RETIREMENT,
+            get(release::impact)
+                .post(release::retirement)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/owner/release.js", get(release::script))
         .route(
             release::PATH,
@@ -234,6 +241,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | archive::PATH
         | acquisition::PATH
         | release::PATH
+        | release::RETIREMENT
         | metadata::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",

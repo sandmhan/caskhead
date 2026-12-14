@@ -103,7 +103,7 @@ pub enum SessionRejection {
 
 impl SessionPolicy {
     /// Start the idle and absolute timers at session issuance.
-    pub fn new(issued_at: Instant) -> Self {
+    pub(crate) fn new(issued_at: Instant) -> Self {
         Self {
             issued_at,
             last_activity: issued_at,
