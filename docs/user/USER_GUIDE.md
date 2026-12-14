@@ -15,6 +15,8 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 ## Pair a phone (native preview)
 
+**Pair only a phone you trust.** A paired phone can add bottles. It can also use the [entry API](../architecture/API_CONTRACTS.md) to look up active release names, brands, identifiers, revisions and package sizes by barcode and add a sealed bottle for a saved match, even though the phone form does not show matches yet. The lookup does not include notes or purchase details.
+
 **Only use trusted private Wi-Fi.** This preview uses unencrypted HTTP. People on the network could read the PIN and session, impersonate a phone or change traffic. Use desktop-only mode if unsure. Never use public Wi-Fi, port forwarding, an internet-facing proxy or host networking. Avoid other web services on the same IP: cookies are shared across ports. Real phone qualification is still pending.
 
 1. Stop the existing server. Find your computer’s private Wi-Fi IPv4 address, not the router’s. Substitute it for `192.168.1.10` in `caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext`. Keep the same private data directory. The desktop stays on loopback. This is not a Compose option.

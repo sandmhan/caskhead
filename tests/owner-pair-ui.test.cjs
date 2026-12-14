@@ -99,6 +99,7 @@ test('native controls describe the plaintext risk and require fresh confirmation
   const ui = setup();
   assert.match(ui.html, /trusted private Wi-Fi/i);
   assert.match(ui.html, /plaintext/i);
+  assert.match(ui.html, /paired phone can.*look up.*release names, brands and package sizes.*barcode/i);
   assert.match(ui.html, /signing out does not revoke phone access/i);
   assert.match(ui.html, /pairing a new phone disconnects the previous one/i);
   assert.match(ui.html, /<script defer src="\/owner\/pair\.js"><\/script>/);

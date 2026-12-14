@@ -23,6 +23,7 @@
 - Confirm a sealed bottle for an exact saved barcode choice through the paired phone API. The phone form does not offer this action yet.
 - Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Save confirmed barcode mappings in the local catalog and look them up offline in the library. Retiring a release hides its mappings without deleting them.
+- Look up active releases and package sizes for a typed code through the paired phone entry API. The desktop pairing page explains this access. The phone form still only checks the code; it does not show matches or change the draft.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
 - Add another sealed bottle from a collection card without copying the first bottle’s purchase details. A changed release requires a fresh selection.
