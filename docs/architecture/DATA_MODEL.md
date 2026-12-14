@@ -10,7 +10,7 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | barcode | normalized GTIN, release_id, package_volume; many mappings allowed, ambiguity explicit |
 | bottle | id, release_id, purchase_date, cost_minor, currency, capacity_ml, remaining_ml, status, location, archive_at, revision |
 | bottle_history | bottle_id and previous revision, release_id, prior purchase, contents, location, archive state and update time ([ADR 0005](decisions/0005-bottle-history.md)) |
-| photo | id, bottle_id or release_id, relative path, MIME, hash, dimensions |
+| photo | id, bottle_id, revision, generated relative path, MIME, SHA-256, width, height, created_at ([ADR 0008](decisions/0008-bottle-photos.md)) |
 | tasting | id, bottle_id, date, rating, nose, palate, finish, notes |
 | bottle_metadata | bottle_id, revision; a replacement set, including explicit clears ([ADR 0006](decisions/0006-bottle-metadata.md)) |
 | bottle_tag | bottle_id, revision, normalized tag; other entities use separate links |

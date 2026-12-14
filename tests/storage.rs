@@ -54,7 +54,7 @@ async fn pool_enforces_foreign_keys_and_survives_restart() {
     let mut held = Vec::new();
     for _ in 0..4 {
         let mut db = pool.acquire().await.unwrap();
-        assert_eq!(version(&mut db).await, 4);
+        assert_eq!(version(&mut db).await, 5);
         let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
             .fetch_one(&mut *db)
             .await
@@ -121,7 +121,7 @@ async fn upgrade_preserves_wal_data_and_recoverable_snapshot() {
             .await
             .unwrap();
     assert_eq!(row, ("Fixture".into(), 7, None));
-    assert_eq!(version(&mut old).await, 4);
+    assert_eq!(version(&mut old).await, 5);
     pool.close().await;
     old.close().await.unwrap();
     let snapshots: Vec<_> = std::fs::read_dir(dir.path())
@@ -238,6 +238,70 @@ async fn metadata_upgrade_preserves_inventory_and_v3_rollback_point() {
 }
 
 #[tokio::test]
+async fn photo_upgrade_preserves_tags_and_v4_rollback_point() {
+    let dir = tempdir().unwrap();
+    let mut old = old_database(dir.path()).await;
+    for script in [
+        include_str!("../fixtures/storage-v2-upgrade.sql"),
+        include_str!("../migrations/003_inventory.sql"),
+        include_str!("../migrations/004_metadata.sql"),
+        "INSERT INTO release (id,name) VALUES (zeroblob(16),'Example');
+         INSERT INTO bottle (id,release_id,capacity_ml,remaining_ml,status)
+             VALUES (zeroblob(16),zeroblob(16),750,750,'sealed');
+         UPDATE bottle SET revision=2;
+         INSERT INTO bottle_metadata VALUES (zeroblob(16),2);
+         INSERT INTO bottle_tag VALUES (zeroblob(16),2,'gift');",
+    ] {
+        sqlx::raw_sql(script).execute(&mut old).await.unwrap();
+    }
+    assert_eq!(version(&mut old).await, 4);
+    old.close().await.unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let tag = "SELECT tag FROM bottle_tag JOIN bottle_history USING (bottle_id)
+               WHERE bottle_tag.revision=2 AND bottle_history.revision=1";
+    assert_eq!(
+        sqlx::query_scalar::<_, String>(tag)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        "gift"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM photo")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    pool.close().await;
+
+    let snapshot = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|p| p.unwrap().path())
+        .find(|p| p.join("snapshot.sqlite3").is_file())
+        .unwrap();
+    let recovery = tempdir().unwrap();
+    let path = recovery.path().join("caskhead.sqlite3");
+    std::fs::copy(snapshot.join("snapshot.sqlite3"), &path).unwrap();
+    let mut restored = connect(&path).await;
+    assert_eq!(version(&mut restored).await, 4);
+    assert_eq!(
+        sqlx::query_scalar::<_, String>(tag)
+            .fetch_one(&mut restored)
+            .await
+            .unwrap(),
+        "gift"
+    );
+    let tables: i64 = sqlx::query_scalar("SELECT count(*) FROM sqlite_schema WHERE name='photo'")
+        .fetch_one(&mut restored)
+        .await
+        .unwrap();
+    assert_eq!(tables, 0);
+    restored.close().await.unwrap();
+    storage::open(recovery.path()).await.unwrap().close().await;
+}
+
+#[tokio::test]
 async fn rejects_partially_applied_migration_before_snapshot() {
     let dir = tempdir().unwrap();
     let mut db = old_database(dir.path()).await;
@@ -291,7 +355,7 @@ async fn serve_migrates_before_listening_and_refuses_downgrade() {
             "{message}"
         );
         let mut db = connect(&dir.path().join("caskhead.sqlite3")).await;
-        assert_eq!(version(&mut db).await, 4);
+        assert_eq!(version(&mut db).await, 5);
         let name: String = sqlx::query_scalar("SELECT name FROM distillery")
             .fetch_one(&mut db)
             .await
@@ -460,7 +524,7 @@ async fn rejects_newer_schema_without_checkpointing_wal() {
     let wal = dir.path().join("caskhead.sqlite3-wal");
     let main_bytes = std::fs::read(source.path().join("caskhead.sqlite3")).unwrap();
     let wal_bytes = std::fs::read(source.path().join("caskhead.sqlite3-wal")).unwrap();
-    assert_eq!(&main_bytes[60..64], &4_i32.to_be_bytes());
+    assert_eq!(&main_bytes[60..64], &5_i32.to_be_bytes());
     assert!(!wal_bytes.is_empty());
     std::fs::write(&file, &main_bytes).unwrap();
     std::fs::write(&wal, &wal_bytes).unwrap();
