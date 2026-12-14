@@ -25,6 +25,7 @@ async fn only_a_matching_request_can_pair_and_revocation_stops_reuse() {
     let path = "/pair/redeem";
     for private in [
         "/bottles",
+        "/bottles/mapped",
         "/scan",
         "/scan/choices",
         "/pair/challenge",

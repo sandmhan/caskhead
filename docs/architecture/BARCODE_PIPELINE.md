@@ -18,6 +18,10 @@ For the planned scan flow, a barcode is an identifier, not product metadata. No 
 
 The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) sends the confirmed format, original digits, package size and selected release revision to [`POST /owner/barcode`](API_CONTRACTS.md). The handler validates the code and uses the schema 6 storage adapter's `save_mapping_at_revision` to check the current active release in the same write transaction as the insert. The stored choice contains the normalized key, release and size, not the original representation. The phone API can look up the saved mapping by code. The browser form still checks the digits only. Listing and removal are not part of this flow.
 
+## Confirm a mapped purchase (API only)
+
+[`POST /bottles/mapped`](API_CONTRACTS.md) accepts an explicit confirmation for a choice already reviewed by the caller. [`create_mapped_bottle`](../../src/application/bottles.rs) checks the exact normalized key, release and package size plus the active release revision in the same SQLite write transaction as the bottle insert. Equivalent codes can use the same mapping; sharing only the digits, release or package size is not sufficient. An invalidated choice or reused bottle ID does not create a purchase. No release or mapping is created or edited. The shipped phone page still checks typed barcodes without looking up choices and uses manual entry for a new release; it does not call this endpoint.
+
 ## Label text review
 
 The library's [`suggest_label`](../../src/domain/label_suggestions.rs) takes optional UTF-8 text, not an image. Missing text yields no suggestions; more than 16 KiB returns an error rather than a partial result. A line starting with `Name:` supplies only a name (up to 512 bytes). Other lines may supply whole years (`12 years`, `8-year-old`), percentages in basis points or package sizes in whole mL (`ml`, `cl`, `l`). Units are ASCII case-insensitive. Use a decimal point, not a comma. Inexact conversions are ignored.
