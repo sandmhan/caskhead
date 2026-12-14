@@ -12,8 +12,9 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | bottle_history | bottle_id and previous revision, release_id, prior purchase, contents, location, archive state and update time ([ADR 0005](decisions/0005-bottle-history.md)) |
 | photo | id, bottle_id or release_id, relative path, MIME, hash, dimensions |
 | tasting | id, bottle_id, date, rating, nose, palate, finish, notes |
-| tag / links | normalized tag and entity-specific join tables |
-| custom_field | entity, key, typed value; validated size and type |
+| bottle_metadata | bottle_id, revision; a replacement set, including explicit clears ([ADR 0006](decisions/0006-bottle-metadata.md)) |
+| bottle_tag | bottle_id, revision, normalized tag; other entities use separate links |
+| bottle_field | bottle_id, revision, trimmed name, one of text, signed integer or boolean |
 | wishlist | release_id or draft name, target cost/currency, priority, rarity, date, links, notes |
 | flight / flight_item | session, opaque slot, bottle_id, score, revealed state |
 | infinity / ledger | container, capacity, ordered additions/withdrawals, source snapshot, volume, ABV |
@@ -21,5 +22,7 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | pairing/session | hashed token, expiry, scope, revoked_at; ephemeral preferred |
 
 [BottleContents](../../src/domain.rs) validates initial and corrected states. Capacity is positive; sealed implies full, finished implies zero, opened permits 0 < remaining <= capacity. Opening preserves volume. Only an opened bottle permits a positive pour, at most the remaining volume. `BottleContents::correct` preserves capacity. To correct a mistaken package size, `BottleChange::Correct` accepts a complete validated replacement. Adapters must reject negative or out-of-range input before converting to whole `u32` milliliters. [Inventory operations](../../src/application/bottles.rs) check revisions on changes and duplication. `bottle_revision` reads the requested version from either current state or history in one SQLite snapshot; a missing version never returns another revision.
+
+[BottleMetadata](../../src/domain/metadata.rs) accepts at most 32 submitted tags and 32 fields. Names are nonblank and NUL-free, at most 64 UTF-8 bytes before trimming. Tag identity uses trimmed text with ASCII letters lowercased; duplicates collapse. Field names retain case and must be unique after trimming. Values are nonblank NUL-free text up to 1024 UTF-8 bytes, signed 64-bit integers or flags. Absence is distinct from zero or false. `bottle_metadata` reads the matching set separately from `bottle_revision`.
 
 Archive instead of destructive deletion by default. Prevent deleting referenced releases; user-confirmed purge with documented cascading behavior. Infinity additions and source volume updates atomic when linked; withdrawals reduce all component fractions proportionally under perfect-mixing assumption. Store ledger snapshots, calculate using decimal/rational precision, round only display; reject overflow and overdraw. Example 100mL at 40% + 100mL at 60% = 200mL at 50%; withdrawal 50mL leaves 150mL at 50%.

@@ -1,7 +1,9 @@
 use super::InventoryError;
 use crate::{
-    domain::{Acquisition, Bottle, BottleContents, BottleId, BottleStatus, ReleaseId},
-    storage::bottles,
+    domain::{
+        Acquisition, Bottle, BottleContents, BottleId, BottleMetadata, BottleStatus, ReleaseId,
+    },
+    storage::{bottles, metadata},
 };
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -16,6 +18,8 @@ pub enum BottleChange {
     Correct(BottleContents),
     /// Replace purchase and location details, clearing omitted values.
     Acquisition(Acquisition),
+    /// Replace all tags and custom fields together, retaining prior versions.
+    Metadata(BottleMetadata),
     /// Retire a bottle while keeping all of its history.
     Archive,
     /// Return an archived bottle to active inventory.
@@ -42,6 +46,22 @@ pub async fn bottle_revision(
     bottles::revision(&mut *pool.acquire().await?, id, revision)
         .await?
         .ok_or(InventoryError::Missing)
+}
+
+/// Read private tags and custom fields for an exact bottle revision. Existing
+/// revisions before the first metadata edit have an empty set. Owner only.
+pub async fn bottle_metadata(
+    pool: &SqlitePool,
+    id: BottleId,
+    revision: i64,
+) -> Result<BottleMetadata, InventoryError> {
+    let mut tx = pool.begin().await?;
+    bottles::revision(&mut tx, id, revision)
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    let labels = metadata::get(&mut tx, id, revision).await?;
+    tx.commit().await?;
+    Ok(labels)
 }
 
 async fn insert(
@@ -137,6 +157,7 @@ pub async fn change_bottle(
 ) -> Result<Bottle, InventoryError> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let mut current = checked(&mut tx, id, revision).await?;
+    let mut labels = None;
     match change {
         BottleChange::Restore if !current.archived => {
             return Err(InventoryError::Invalid("restore"));
@@ -150,12 +171,16 @@ pub async fn change_bottle(
             details.validate().map_err(InventoryError::Invalid)?;
             current.acquisition = details;
         }
+        BottleChange::Metadata(values) => labels = Some(values),
         BottleChange::Archive => current.archived = true,
     }
     if !bottles::save(&mut tx, &current, Some(revision)).await? {
         return Err(InventoryError::Conflict);
     }
     let saved = load(&mut tx, id).await?;
+    if let Some(values) = labels {
+        metadata::append(&mut tx, &saved, &values).await?;
+    }
     tx.commit().await?;
     Ok(saved)
 }
