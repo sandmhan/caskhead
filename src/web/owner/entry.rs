@@ -39,7 +39,16 @@ pub(super) fn draft<const N: usize>() -> Result<String, StatusCode> {
     Ok(ids.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn identifier(hex: &str) -> Result<[u8; 16], StatusCode> {
+// Decimal text avoids rounding a 64-bit revision in the browser.
+pub(super) fn version(revision: &str) -> Result<i64, StatusCode> {
+    let value = revision.parse::<i64>().map_err(|_| INVALID)?;
+    if value < 1 || value.to_string() != revision {
+        return Err(INVALID);
+    }
+    Ok(value)
+}
+
+pub(super) fn identifier(hex: &str) -> Result<[u8; 16], StatusCode> {
     if hex.len() != 32 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(INVALID);
     }
@@ -140,12 +149,15 @@ pub(super) async fn save(
         Target::Existing { release, revision } => {
             let bottle = BottleId(uuid(&entry.draft)?);
             let release = ReleaseId(identifier(&release)?);
-            // Decimal text avoids rounding a 64-bit revision in the browser.
-            let version = revision.parse::<i64>().map_err(|_| INVALID)?;
-            if version < 1 || version.to_string() != revision {
-                return Err(INVALID);
-            }
-            create_bottle_at_revision(&pool, bottle, release, version, contents, acquisition).await
+            create_bottle_at_revision(
+                &pool,
+                bottle,
+                release,
+                version(&revision)?,
+                contents,
+                acquisition,
+            )
+            .await
         }
     }
     .map_err(|error| match error {

@@ -2,6 +2,7 @@
 mod collection;
 mod entry;
 mod filters;
+mod photo;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
@@ -121,6 +122,10 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
                 .post(entry::save)
                 .layer(DefaultBodyLimit::max(12 * 1024)),
         )
+        .route(
+            photo::PATH,
+            post(photo::upload).layer(axum::Extension(photo::Uploads::default())),
+        )
         .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
         .route(
@@ -141,10 +146,10 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
 async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
-    let content_type = if matches!(req.uri().path(), filters::PATH | entry::PATH) {
-        "application/json"
-    } else {
-        "application/x-www-form-urlencoded"
+    let content_type = match req.uri().path() {
+        filters::PATH | entry::PATH => "application/json",
+        photo::PATH => "image/png",
+        _ => "application/x-www-form-urlencoded",
     };
     let mut response = if unique(headers, header::HOST) != Some(host.as_str())
         || req.uri().query().is_some()
