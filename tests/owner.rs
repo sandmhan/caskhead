@@ -190,6 +190,96 @@ async fn rejects_cross_origin_rebinding_replay_and_oversize() {
 }
 
 #[tokio::test]
+async fn paired_phone_cannot_use_desktop_owner_authority() {
+    use caskhead::application::phone_credentials::{PhoneAccess, PhoneSessions};
+    use std::fmt::Write;
+
+    // A real issued phone credential is independent of the live desktop session.
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Synthetic private sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
+         VALUES(zeroblob(16),zeroblob(16),700,700,'sealed','Synthetic shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let owner_cookie = server.login().await;
+    let page = server.send("GET /owner", &owner_cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+
+    let mut sessions = PhoneSessions::default();
+    let pin = sessions.challenge().unwrap();
+    let phone = sessions.redeem(server.addr.ip(), pin.digits()).unwrap();
+    assert!(sessions.check(phone.token(), PhoneAccess::Read));
+    assert!(sessions.check(
+        phone.token(),
+        PhoneAccess::Write {
+            csrf: Some(phone.csrf())
+        }
+    ));
+    let mut token = String::new();
+    for byte in phone.token() {
+        write!(&mut token, "{byte:02x}").unwrap();
+    }
+
+    // Read binary ZIP responses without printing request headers, bodies or secrets.
+    async fn backup(server: &Server, headers: &str, csrf: &str, expected: u16) {
+        let body = format!("csrf={csrf}&confirm=full");
+        let request = format!(
+            "POST /owner/backup.zip HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            server.addr,
+            body.len()
+        );
+        let response = timeout(Duration::from_secs(5), async {
+            let mut conn = TcpStream::connect(server.addr).await.unwrap();
+            conn.write_all(request.as_bytes()).await.unwrap();
+            let mut response = Vec::new();
+            conn.read_to_end(&mut response).await.unwrap();
+            response
+        })
+        .await
+        .unwrap();
+        assert!(response.starts_with(format!("HTTP/1.1 {expected} ").as_bytes()));
+        if expected == 200 {
+            let split = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            assert!(
+                response[..split]
+                    .windows(b"content-type: application/zip".len())
+                    .any(|w| w == b"content-type: application/zip")
+            );
+            assert!(response[split + 4..].starts_with(b"PK\x03\x04"));
+        }
+    }
+
+    for name in ["caskhead_phone", "caskhead_owner"] {
+        let headers = format!(
+            "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
+            server.origin()
+        );
+        for route in ["GET /owner", "GET /owner/collection"] {
+            let denied = server.send(route, &headers, "", 401).await;
+            assert!(!denied.contains("Synthetic private sample"));
+            assert!(!denied.contains(csrf));
+        }
+        backup(&server, &headers, csrf, 401).await;
+    }
+
+    let collection = server
+        .send("GET /owner/collection", &owner_cookie, "", 200)
+        .await;
+    assert!(collection.contains("Synthetic private sample"));
+    backup(
+        &server,
+        &format!("{}{owner_cookie}", server.origin()),
+        csrf,
+        200,
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn collection_is_private_escaped_and_paged() {
     let server = Server::start().await;
     server.send("GET /owner/collection", "", "", 401).await;
