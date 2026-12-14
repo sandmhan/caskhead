@@ -204,6 +204,8 @@ On an empty synthetic collection, Orca speech diagnostics during keyboard naviga
 
 ### Applied collection filters
 
+Applied filters and CSV confirmation: [PR #78](https://github.com/sandmhan/caskhead/pull/78), reviewed `128b3e0e22a78407c32e8f8b274c918e78c2ef00` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49385818829)).
+
 F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --lib applied_filter_chips` passed three [renderer checks](../src/web/owner/filters.rs): combined summary, escaped text and no summary for defaults or after clearing.
 
 The added [owner loopback assertions](../tests/owner.rs) cover escaped filter text on an empty result and summary removal on clear (`private_filters_combine_persist_across_pages_and_clear`). For F14 ([#8](https://github.com/sandmhan/caskhead/issues/8)), `csv_download_matches_applied_filters_across_pages` checks for the same summary on both pages and uses page two’s rendered filter version to request all matching rows in the applied order. Passed `cargo test --locked --test owner private_filters` and `cargo test --locked --test owner csv_download` on isolated loopback.
