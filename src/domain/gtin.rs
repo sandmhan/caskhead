@@ -50,6 +50,10 @@ impl Barcode {
     /// assert_ne!(compact.original(), expanded.original());
     /// ```
     pub fn new(symbology: Symbology, digits: &str) -> Result<Self, BarcodeError> {
+        // Bound the scan even when given an untrusted manual entry.
+        if digits.len() > 13 {
+            return Err(BarcodeError::InvalidLength);
+        }
         if !digits.bytes().all(|digit| digit.is_ascii_digit()) {
             return Err(BarcodeError::InvalidDigits);
         }
@@ -164,6 +168,28 @@ mod tests {
             Barcode::new(Symbology::UpcE, "21234505"),
             Err(BarcodeError::InvalidUpcENumberSystem)
         );
+    }
+
+    #[test]
+    fn rejects_oversized_input_before_inspecting_its_digits() {
+        let input = "0".repeat(100_000) + "x";
+        assert_eq!(
+            Barcode::new(Symbology::Ean13, &input),
+            Err(BarcodeError::InvalidLength)
+        );
+    }
+
+    #[test]
+    fn equivalent_formats_share_one_key_but_retain_the_input() {
+        let compact = Barcode::new(Symbology::UpcE, "01234505").unwrap();
+        let expanded = Barcode::new(Symbology::UpcA, "012000003455").unwrap();
+        let padded = Barcode::new(Symbology::Ean13, "0012000003455").unwrap();
+        for code in [&compact, &expanded, &padded] {
+            assert_eq!(code.gtin14(), "00012000003455");
+        }
+        assert_eq!(compact.original(), "01234505");
+        assert_eq!(expanded.original(), "012000003455");
+        assert_eq!(padded.original(), "0012000003455");
     }
 
     #[test]

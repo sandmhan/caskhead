@@ -107,6 +107,8 @@ pub(super) async fn apply(State(state): State<Shared>, headers: HeaderMap, body:
     let owner = authenticate(&mut access, &headers, now)?;
     let form: Form = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
     owner.filters = form.query(&owner.csrf)?;
+    // Even a reset invalidates export controls in other tabs.
+    owner.filter_version += 1;
     owner.last = now;
     Ok(Redirect::to("/owner/collection").into_response())
 }
@@ -117,6 +119,10 @@ fn input(value: &str) -> String {
 
 fn selected(on: bool) -> &'static str {
     if on { " selected" } else { "" }
+}
+
+fn checked(on: bool) -> &'static str {
+    if on { " checked" } else { "" }
 }
 
 pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
@@ -132,10 +138,12 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 <label>Status<select name="status">
 <option value=""{}>Any status</option><option value="sealed"{}>Sealed</option>
 <option value="opened"{}>Opened</option><option value="finished"{}>Finished</option></select></label>
-<label>Sort by<select name="sort">
-<option value="name"{}>Release name</option><option value="newest"{}>Newest purchase</option>
-<option value="remaining"{}>Least remaining</option></select></label>
 </div>
+<fieldset class="sort"><legend>Sort by</legend>
+<label><input type="radio" name="sort" value="name"{}> Release name</label>
+<label><input type="radio" name="sort" value="newest"{}> Newest purchase</label>
+<label><input type="radio" name="sort" value="remaining"{}> Least remaining</label>
+</fieldset>
 <label class="archive"><input type="checkbox" name="archived"{}> Include archived bottles</label>
 <button type="submit">Apply filters</button> <button type="submit" name="clear" formnovalidate>Clear filters</button>
 <p id="filter-error" role="alert"></p></fieldset></form>"#,
@@ -147,13 +155,9 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
         selected(query.status == Some(BottleStatus::Sealed)),
         selected(query.status == Some(BottleStatus::Opened)),
         selected(query.status == Some(BottleStatus::Finished)),
-        selected(query.sort == CollectionSort::Name),
-        selected(query.sort == CollectionSort::PurchaseNewest),
-        selected(query.sort == CollectionSort::RemainingLeast),
-        if query.include_archived {
-            " checked"
-        } else {
-            ""
-        }
+        checked(query.sort == CollectionSort::Name),
+        checked(query.sort == CollectionSort::PurchaseNewest),
+        checked(query.sort == CollectionSort::RemainingLeast),
+        checked(query.include_archived)
     )
 }

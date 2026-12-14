@@ -209,6 +209,9 @@ async fn collection_is_private_escaped_and_paged() {
     assert!(empty.contains(guard) && empty.contains(style));
     assert!(empty.contains("No bottles"));
     assert!(!empty.contains("Next page"));
+    assert!(empty.contains(r##"href="#results">Skip to results</a>"##));
+    assert!(empty.contains(r#"id="results" tabindex="-1">Results · Page 1"#));
+    assert!(!empty.contains(r##"href="#pages""##));
 
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -244,6 +247,18 @@ async fn collection_is_private_escaped_and_paged() {
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
     assert!(second.contains(guard));
+    for (page, number) in [(&first, 1), (&second, 2)] {
+        let before_filters = page.split_once("<form").unwrap().0;
+        assert!(before_filters.contains(r##"href="#results">Skip to results</a>"##));
+        assert!(before_filters.contains(r##"href="#pages">Skip to page controls</a>"##));
+        let (before_cards, after_cards) = page.split_once("<ul>").unwrap();
+        assert!(before_cards.contains(&format!(
+            r#"id="results" tabindex="-1">Results · Page {number}"#
+        )));
+        assert!(
+            after_cards.contains(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#)
+        );
+    }
     assert!(second.contains("Previous page"));
     assert!(second.contains("Shelf &lt;26&gt;"));
     assert!(!second.contains("Shelf &lt;27") && !second.contains("Next page"));
@@ -274,6 +289,21 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     let first = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(first.contains("action=\"/owner/filters\""));
     assert!(first.contains("id=\"filter-error\" role=\"alert\""));
+    let check_sort = |html: &str, expected: &str| {
+        let (_, group) = html.split_once("<legend>Sort by</legend>").unwrap();
+        let (group, _) = group.split_once("</fieldset>").unwrap();
+        for (value, label) in [
+            ("name", "Release name"),
+            ("newest", "Newest purchase"),
+            ("remaining", "Least remaining"),
+        ] {
+            let checked = if value == expected { " checked" } else { "" };
+            assert!(group.contains(&format!(
+                r#"<input type="radio" name="sort" value="{value}"{checked}> {label}</label>"#
+            )));
+        }
+    };
+    check_sort(&first, "name");
     for name in ["search", "kind", "location", "tag"] {
         let limit = if name == "tag" { 64 } else { 512 };
         let field = first
@@ -330,6 +360,7 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
     assert!(second.contains("499 of 750") && second.contains("value=\"Gift\""));
+    check_sort(&second, "remaining");
     assert_eq!(second.matches("<li>").count(), 1);
     input["csrf"] = csrf.into();
     input["archived"] = true.into();
@@ -354,6 +385,11 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     server.filters(&headers, &reset, 303).await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("499 of 750") && !page.contains("474 of 750"));
+    check_sort(&page, "name");
+    input["sort"] = "newest".into();
+    server.filters(&headers, &input.to_string(), 303).await;
+    let newest = server.send("GET /owner/collection", &cookie, "", 200).await;
+    check_sort(&newest, "newest");
     server
         .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
         .await;
@@ -430,6 +466,277 @@ async fn paused_collection() -> (
         })
         .connect_lazy_with((*options).clone());
     (Server::with_pool(dir, pool).await, started, resume)
+}
+
+#[tokio::test]
+async fn backup_download_requires_confirmation_and_restores_private_history() {
+    use axum::{body, http::Request};
+    use caskhead::{
+        application::{BottleChange, bottle, bottle_photo, change_bottle, set_bottle_photo},
+        domain::BottleId,
+        media::PhotoProcessor,
+        storage,
+    };
+    use hyper::service::Service;
+    use hyper_util::service::TowerToHyperService;
+    const POST: &str = "POST /owner/backup.zip";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let headers = format!("{}{cookie}", server.origin());
+    assert!(page.contains("Download full backup") && page.contains("not encrypted"));
+    assert!(page.contains("/owner/backup.js") && page.contains("including archived bottles"));
+    let script = server.send("GET /owner/backup.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+    let confirm = format!("csrf={csrf}&confirm=full");
+    server.send(POST, &server.origin(), &confirm, 401).await;
+    server.send(POST, &cookie, &confirm, 403).await;
+    server.send("GET /owner/backup.zip", &cookie, "", 405).await;
+    for bad in [
+        format!("csrf={csrf}"),
+        "csrf=wrong&confirm=full".into(),
+        format!("{confirm}&confirm=full"),
+    ] {
+        server.send(POST, &headers, &bad, 403).await;
+    }
+    server.send(POST, &headers, &"x".repeat(129), 413).await;
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
+        VALUES(zeroblob(16),zeroblob(16),700,700,'sealed','Private shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id = BottleId([0; 16]);
+    let mut png = Vec::new();
+    let mut writer = png::Encoder::new(&mut png, 2, 1).write_header().unwrap();
+    writer.write_image_data(&[1, 2]).unwrap();
+    writer.finish().unwrap();
+    let photo = PhotoProcessor::default().prepare(png).await.unwrap();
+    let expected = photo.png().to_vec();
+    set_bottle_photo(&pool, id, 1, photo).await.unwrap();
+    change_bottle(&pool, id, 2, BottleChange::Archive)
+        .await
+        .unwrap();
+    let saved = bottle(&pool, id).await.unwrap();
+    assert!(saved.archived);
+    let session = cookie.strip_prefix("Cookie: ").unwrap().trim_end();
+    let request = Request::post("/owner/backup.zip")
+        .header("host", server.addr.to_string())
+        .header("origin", format!("http://{}", server.addr))
+        .header("cookie", session)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(body::Body::from(confirm.clone()))
+        .unwrap();
+    let held = TowerToHyperService::new(server.router.clone())
+        .call(request)
+        .await
+        .unwrap();
+    assert_eq!(held.status(), 200);
+    assert_eq!(held.headers()["content-type"], "application/zip");
+    assert_eq!(
+        held.headers()["content-disposition"],
+        "attachment; filename=\"caskhead.zip\""
+    );
+    assert_eq!(held.headers()["cache-control"], "no-store");
+    let size: usize = held.headers()["content-length"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    server.send(POST, &headers, &confirm, 429).await;
+    let csv = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: 0\r\n");
+    server.send("GET /owner/export.csv", &csv, "", 429).await;
+    let bytes = body::to_bytes(held.into_body(), 2 << 20).await.unwrap();
+    assert_eq!(size, bytes.len());
+    for secret in [csrf, &server.launch, session.split_once('=').unwrap().1] {
+        assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()));
+    }
+    let copies = tempfile::tempdir().unwrap();
+    let zip = copies.path().join("private.zip");
+    std::fs::write(&zip, bytes).unwrap();
+    let stage = storage::restore_scratch(&zip, copies.path()).await.unwrap();
+    let restored = storage::open(stage.path()).await.unwrap();
+    assert_eq!(bottle(&restored, id).await.unwrap(), saved);
+    assert_eq!(
+        bottle_photo(&restored, id, 2).await.unwrap().unwrap(),
+        expected
+    );
+    restored.close().await;
+    let photo_path = std::fs::read_dir(server.dir.path().join("photos"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(photo_path, b"broken").unwrap();
+    let failed = server.send(POST, &headers, &confirm, 500).await;
+    assert!(!failed.contains("content-disposition") && !failed.contains("Private shelf"));
+    assert_eq!(bottle(&pool, id).await.unwrap(), saved);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn csv_download_matches_applied_filters_across_pages() {
+    const GET: &str = "GET /owner/export.csv";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,notes) VALUES(zeroblob(16),'=Sample','Private memo');
+         WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<28)
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,archive_at)
+         SELECT CAST(printf('%016d',n) AS BLOB),zeroblob(16),750,500-n,'opened',
+         CASE WHEN n=28 THEN 'Other' ELSE 'Shelf' END,CASE WHEN n=27 THEN CURRENT_TIMESTAMP END FROM nums;",
+    ).execute(&pool).await.unwrap();
+    pool.close().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let auth = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let initial = format!("{auth}X-Caskhead-Filters: 0\r\n");
+    server.send(GET, "", "", 401).await;
+    server.send(GET, &cookie, "", 403).await;
+    server.send(GET, &auth, "", 400).await;
+    for extra in [
+        "X-Caskhead-Filters: 0",
+        "X-Caskhead-Csv: raw",
+        "X-Caskhead-Csv: raw-confirmed\r\nX-Caskhead-Csv: raw-confirmed",
+    ] {
+        server
+            .send(GET, &format!("{initial}{extra}\r\n"), "", 400)
+            .await;
+    }
+    let headers = format!("{}{cookie}", server.origin());
+    let mut filters = serde_json::json!({"csrf":csrf,"search":"Sample","kind":"","location":"Shelf","tag":"","status":"opened","sort":"remaining","archived":false});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let stale = server.send(GET, &initial, "", 409).await;
+    assert!(!stale.contains("Private memo"));
+    let second = server
+        .send("GET /owner/collection/2", &cookie, "", 200)
+        .await;
+    assert!(second.contains(r#"data-filter-version="1""#));
+    assert!(second.contains("Download CSV") && second.contains("all matching bottles"));
+    assert!(second.contains("Never open raw CSV in a spreadsheet"));
+    let active = format!("{auth}X-Caskhead-Filters: 1\r\n");
+    let reply = server.send(GET, &active, "", 200).await;
+    let (head, csv) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(head.contains("content-type: text/csv; charset=utf-8"));
+    assert!(head.contains("content-disposition: attachment; filename=\"caskhead.csv\""));
+    assert!(head.contains(&format!("content-length: {}", csv.len())));
+    assert!(!reply.contains(csrf) && !csv.contains("Other"));
+    assert!(csv.starts_with("bottle_id,release_id,") && csv.ends_with("\r\n"));
+    assert_eq!(csv.matches(",'=Sample,").count(), 26);
+    assert!(csv.lines().nth(1).unwrap().contains(",474,opened,"));
+    assert!(csv.lines().last().unwrap().contains(",499,opened,"));
+    filters["archived"] = true.into();
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let raw = format!("{auth}X-Caskhead-Filters: 2\r\nX-Caskhead-Csv: raw-confirmed\r\n");
+    let reply = server.send(GET, &raw, "", 200).await;
+    assert!(reply.contains("filename=\"caskhead-raw.csv\""));
+    assert_eq!(reply.matches(",=Sample,").count(), 27);
+    assert!(!reply.contains("Other"));
+    filters["location"] = "Missing".into();
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let empty = server
+        .send(GET, &format!("{auth}X-Caskhead-Filters: 3\r\n"), "", 200)
+        .await;
+    assert_eq!(empty.split_once("\r\n\r\n").unwrap().1.lines().count(), 1);
+}
+
+#[tokio::test]
+async fn csv_download_holds_slot_until_response_dropped_and_streams_multiple_chunks() {
+    use axum::{body, http::Request};
+    use hyper::service::Service;
+    use hyper_util::service::TowerToHyperService;
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,notes) VALUES(zeroblob(16),'Large',printf('%04000d',1));
+         WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<40)
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+         SELECT CAST(printf('%016d',n) AS BLOB),zeroblob(16),750,750,'sealed' FROM nums;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut expected = Vec::new();
+    caskhead::application::export_csv(
+        &pool,
+        &Default::default(),
+        Default::default(),
+        &mut expected,
+    )
+    .await
+    .unwrap();
+    pool.close().await;
+    assert!(expected.len() > 128 * 1024);
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let auth = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: 0\r\n");
+    let request = Request::get("/owner/export.csv")
+        .header("host", server.addr.to_string())
+        .header(
+            "cookie",
+            cookie.strip_prefix("Cookie: ").unwrap().trim_end(),
+        )
+        .header("x-caskhead-csrf", csrf)
+        .header("x-caskhead-filters", "0")
+        .body(body::Body::empty())
+        .unwrap();
+    let held = TowerToHyperService::new(server.router.clone())
+        .call(request)
+        .await
+        .unwrap();
+    assert_eq!(held.status(), 200);
+    server.send("GET /owner/export.csv", &auth, "", 429).await;
+    drop(held);
+    let reply = server.send("GET /owner/export.csv", &auth, "", 200).await;
+    assert!(reply.split_once("\r\n\r\n").unwrap().1.as_bytes() == expected);
+}
+
+#[tokio::test]
+async fn csv_download_rechecks_access_and_filters_after_snapshot() {
+    for logout in [true, false] {
+        let (server, started, resume) = paused_collection().await;
+        let cookie = server.login().await;
+        let page = server.send("GET /owner", &cookie, "", 200).await;
+        let csrf = csrf_value(&page);
+        let auth = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: 0\r\n");
+        let read = server.send(
+            "GET /owner/export.csv",
+            &auth,
+            "",
+            if logout { 401 } else { 409 },
+        );
+        let change = async {
+            timeout(Duration::from_secs(3), started.notified())
+                .await
+                .unwrap();
+            server.send("GET /owner/export.csv", &auth, "", 429).await;
+            let headers = format!("{}{cookie}", server.origin());
+            if logout {
+                server
+                    .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
+                    .await;
+            } else {
+                server
+                    .filters(
+                        &headers,
+                        &serde_json::json!({"csrf":csrf,"clear":true}).to_string(),
+                        303,
+                    )
+                    .await;
+            }
+            resume.notify_one();
+        };
+        let (reply, ()) = tokio::join!(read, change);
+        assert!(!reply.contains("Private sample") && !reply.contains("bottle_id"));
+    }
 }
 
 #[tokio::test]

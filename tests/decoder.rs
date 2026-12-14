@@ -46,7 +46,9 @@ fn decode(pixels: &[u8], height: usize) -> Option<(String, String, String)> {
         EAN_13 => Symbology::Ean13,
         other => panic!("unexpected decoder symbology: {other:?}"),
     };
-    let code = Barcode::new(symbology, result.getText()).ok()?;
+    // Only a decoder error can satisfy a negative raster fixture.
+    let code = Barcode::new(symbology, result.getText())
+        .expect("decoder reported success with an invalid retail code");
     Some((
         format!("{format:?}"),
         code.original().to_owned(),
