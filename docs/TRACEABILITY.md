@@ -17,7 +17,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | F05 | 02 | Pending | Planned |
 | F06 | 02 | [Phase 00 experiment](#decoder-experiment) only; capture, lookup and manual fallback pending. | Planned |
 | F07 | 02 | Pending | Planned |
-| F08 | 03 | Pending | Planned |
+| F08 | 03 | #11 [rating tests](../src/domain/rating.rs) round-trip all 101 tenths and reject invalid and overprecise scores. [Draft tests](../tests/tastings.rs) validate separate same-day notes, absent vs zero, calendar dates, observations and flavor tags. In-memory only; journal storage, restart and UI pending. | In progress |
 | F09 | 03 | Pending | Planned |
 | F10 | 03 | Pending | Planned |
 | F11 | 04 | Pending | Planned |
