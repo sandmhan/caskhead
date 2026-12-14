@@ -18,5 +18,15 @@ Optional native `--owner` also enables [one-time sign-in](USER_GUIDE.md#desktop-
 
 The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
 
+### Verify a backup
+
+`caskhead restore FILE --preview` checks a [full backup ZIP](BACKUP_RESTORE.md#verify-a-backup) in private temporary storage. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
+
+- **0**: verified and cleaned up; confirmation on stdout.
+- **1**: operational failure, such as a missing file, a database error or a problem with temporary storage.
+- **2**: invalid command arguments or a failed backup validation check.
+
+Errors go to stderr. A failed check is not a usable restore.
+
 ## Target contract (not yet implemented in full)
 `caskhead serve [--lan] [--data-dir PATH]`; `collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `export --format csv --output FILE`; `import FILE`; `backup --output FILE`; `restore FILE`. Global --data-dir and --json where applicable. Import/restore preview and confirmation; noninteractive explicit --yes only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.

@@ -9,7 +9,26 @@ use tokio::signal;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            // Clap can echo invalid positional arguments, which may be private paths.
+            // Keep help and version output, and retain existing serve diagnostics.
+            if is_restore_invocation()
+                && !matches!(
+                    error.kind(),
+                    clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+                )
+            {
+                eprintln!("caskhead: invalid restore arguments; use restore FILE --preview");
+                return ExitCode::from(2);
+            }
+            error.exit();
+        }
+    };
+    if let Command::Restore { ref file, .. } = cli.command {
+        return preview_restore(file).await;
+    }
     let dir = match config::data_dir(
         cli.data_dir,
         env::var_os("CASKHEAD_DATA_DIR").map(Into::into),
@@ -40,9 +59,60 @@ async fn main() -> ExitCode {
     }
 }
 
+fn is_restore_invocation() -> bool {
+    // Only the subcommand counts, not an option value or filename.
+    let mut args = env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--data-dir" {
+            args.next();
+        } else if !arg.as_encoded_bytes().starts_with(b"--data-dir=") {
+            return arg == "restore";
+        }
+    }
+    false
+}
+
+async fn preview_restore(file: &std::path::Path) -> ExitCode {
+    use std::os::unix::fs::PermissionsExt;
+
+    let parent = match tempfile::Builder::new()
+        .prefix("caskhead-preview-")
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()
+    {
+        Ok(parent) => parent,
+        Err(_) => {
+            eprintln!("caskhead: could not create temporary storage");
+            return ExitCode::FAILURE;
+        }
+    };
+    let result = storage::restore_scratch(file, parent.path())
+        .await
+        .and_then(|stage| stage.close().map_err(storage::Error::from));
+    if parent.close().is_err() {
+        eprintln!("caskhead: could not remove temporary preview storage");
+        return ExitCode::FAILURE;
+    }
+    match result {
+        Ok(()) => {
+            println!("Backup verified; no live data was changed.");
+            ExitCode::SUCCESS
+        }
+        Err(storage::Error::Filesystem(_) | storage::Error::Database(_)) => {
+            eprintln!("caskhead: backup preview failed; check the file, permissions and space");
+            ExitCode::FAILURE
+        }
+        Err(_) => {
+            eprintln!("caskhead: invalid or unsupported backup; keep the original");
+            ExitCode::from(2)
+        }
+    }
+}
+
 async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
     let (listener, owner) = match command {
         Command::Serve { port, owner } => (web::bind(port).await?, owner),
+        Command::Restore { .. } => unreachable!("restore is handled before opening storage"),
         #[cfg(feature = "container")]
         Command::ContainerServe => {
             eprintln!(
