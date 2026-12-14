@@ -12,7 +12,8 @@ function mountPhoneEntry(save) {
   const review = get('review');
   const edit = get('edit');
   const submit = get('save');
-  const [name, brand, capacity, location] = ['name', 'brand', 'capacity', 'location'].map(get);
+  const inputs = ['name', 'brand', 'capacity', 'location'].map(get);
+  const [name, brand, capacity, location] = inputs;
   const encoder = new TextEncoder();
   const listeners = new AbortController();
   const {signal} = listeners;
@@ -42,6 +43,22 @@ function mountPhoneEntry(save) {
       && !/[\0\r\n\p{Surrogate}]/u.test(value) && encoder.encode(value).length <= 512;
   }
 
+  function validationError(input) {
+    const {value} = input;
+    if (input === name && !validText(value)) {
+      return 'Release name: enter a name of up to 512 UTF-8 bytes, not just spaces.';
+    }
+    if (input === brand && value !== '' && !validText(value)) {
+      return 'Brand: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.';
+    }
+    if (input === capacity && (!/^[1-9][0-9]{0,9}$/.test(value) || Number(value) > 4294967295)) {
+      return 'Capacity: enter whole mL from 1 to 4294967295 without leading zeros.';
+    }
+    if (input === location && value !== '' && !validText(value)) {
+      return 'Location: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.';
+    }
+  }
+
   function draftId() {
     // getRandomValues works on trusted-LAN HTTP even without a secure context.
     const bytes = new Uint8Array(32);
@@ -62,7 +79,7 @@ function mountPhoneEntry(save) {
   }
 
   form.addEventListener('input', event => {
-    if (event.target === invalidField) clearError();
+    if (invalidField && event.target === invalidField && !validationError(invalidField)) clearError();
   }, {signal});
 
   errorLink.addEventListener('click', event => {
@@ -76,18 +93,9 @@ function mountPhoneEntry(save) {
     clearError();
     result.textContent = '';
 
-    if (!validText(name.value)) {
-      return invalid(name, 'Release name: enter a name of up to 512 UTF-8 bytes, not just spaces.');
-    }
-    if (brand.value !== '' && !validText(brand.value)) {
-      return invalid(brand, 'Brand: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.');
-    }
-    const capacityMl = Number(capacity.value);
-    if (!/^[1-9][0-9]{0,9}$/.test(capacity.value) || capacityMl > 4294967295) {
-      return invalid(capacity, 'Capacity: enter whole mL from 1 to 4294967295 without leading zeros.');
-    }
-    if (location.value !== '' && !validText(location.value)) {
-      return invalid(location, 'Location: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.');
+    for (const input of inputs) {
+      const error = validationError(input);
+      if (error) return invalid(input, error);
     }
     let id;
     try {
@@ -102,7 +110,7 @@ function mountPhoneEntry(save) {
       confirm: true,
       name: name.value,
       brand: brand.value,
-      capacity_ml: capacityMl,
+      capacity_ml: Number(capacity.value),
       location: location.value,
     };
     get('name-value').textContent = draft.name;
