@@ -38,7 +38,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 
 ## Photo validation
 
-F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F7-photo-validation): [PNG tests](../tests/photos.rs) `reencodes_only_pixels`, `roundtrips_multiple_chunks_and_rejects_animation`, `rejects_malformed_or_disguised_files`, `rejects_size_before_decoding_pixels`; [worker limits](../src/media.rs) `busy_worker_does_not_queue_more_input`, `enforces_deadline_and_output_cap`. [ADR 0007](architecture/decisions/0007-photo-validation.md) describes remaining upload and storage controls.
+F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https://github.com/sandmhan/caskhead/pull/32), `35dff38fd4125ebb8eac9885730d3baa3f940ce4`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49222550983) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke: [PNG tests](../tests/photos.rs) `reencodes_only_pixels`, `roundtrips_multiple_chunks_and_rejects_animation`, `rejects_malformed_or_disguised_files`, `rejects_size_before_decoding_pixels`; [worker limits](../src/media.rs) `busy_worker_does_not_queue_more_input`, `enforces_deadline_and_output_cap`. [ADR 0007](architecture/decisions/0007-photo-validation.md) describes remaining upload and storage controls.
 
 ## Photo persistence
 
