@@ -1,2 +1,6 @@
 # Accessibility
 WCAG 2.2 AA target. Semantic headings, landmarks, labels, fieldset/legend, keyboard navigation, focus restoration after HTMX swaps, aria-live for status, error summary linked to inputs. Do not rely on hover or color. Test at 320 CSS px and 200% zoom, dark/light contrast, keyboard-only, screen reader smoke test and automated axe checks. Provide manual barcode entry and textual chart equivalents. Automated checks do not establish full conformance.
+
+## Collection contrast regression
+
+Use an offline browser with synthetic bottles, at 320 CSS px. Test both light and dark system preferences. Verify `matchMedia('(prefers-color-scheme: dark)').matches` in the page; changing only the window theme may not change the page. With a local copy of axe-core loaded through browser automation, run `await axe.run(document)` on the collection and again with the photo dialog open. Check violations and inspect incomplete results by hand. Include Apply filters, Clear filters, Download CSV, every card action and Close. Enabled button text must reach 4.5:1 against its rendered background, and button boundaries and keyboard focus must reach 3:1 against adjacent colors. Do not load third-party scripts from a network or relax the app’s CSP.

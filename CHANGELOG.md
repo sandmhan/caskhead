@@ -32,6 +32,7 @@
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
 
 ### Fixed
+- Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
