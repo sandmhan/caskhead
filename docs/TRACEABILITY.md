@@ -50,6 +50,12 @@ F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `car
 
 In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch` requests from the authenticated collection with a synthetic bottle ID and revision from SQLite. SVG labeled PNG returned 422. A 2 × 1 canvas PNG produced a manual redirect. A deliberate replay at the old revision returned 409. One photo row at revision 2 had the expected dimensions, a generated filename and a SHA-256 matching the private PNG. This tests the API only; browser upload and display controls remain pending.
 
+### Check the current photo
+
+F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). A held upload blocks a competing read (429). Signing out during a paused database read yields 401 without a revision.
+
+In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
+
 ## Photo persistence
 
 F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #33](https://github.com/sandmhan/caskhead/pull/33), `68b78e72d6bebf23ee35b9aaa432d57e0084d70e`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49225316198) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke. `cargo test --locked --test bottles photo` covers [synthetic replacements and failure cases](../tests/bottles.rs): `private_photos_follow_revisions_across_restart`, `competing_photos_publish_only_the_winning_file`, `photo_failure_leaves_no_history_or_files`. [Upgrade](../tests/storage.rs) `photo_upgrade_preserves_tags_and_v4_rollback_point`. [ADR 0008](architecture/decisions/0008-bottle-photos.md) describes commit ordering and limits. See F16 for separate snapshot staging tests.

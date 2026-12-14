@@ -642,6 +642,123 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
 }
 
 #[tokio::test]
+async fn photo_read_returns_only_verified_current_png() {
+    const GET: &str = "GET /owner/photo";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+        VALUES(zeroblob(16),zeroblob(16),700,700,'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let target = format!("X-Caskhead-Bottle: {:032x}\r\n", 0);
+    let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n{target}");
+    for (bad, status) in [
+        (headers.replace(&cookie, ""), 401),
+        (headers.replace(csrf, "wrong"), 403),
+        (format!("{headers}X-Caskhead-Csrf: {csrf}\r\n"), 403),
+        (format!("{headers}{target}"), 400),
+        (headers.replace(&target, ""), 400),
+        (headers.replace(&"0".repeat(32), "../x"), 422),
+        (
+            headers.replace(&target, &format!("X-Caskhead-Bottle: {:032x}\r\n", 1)),
+            404,
+        ),
+    ] {
+        server.send(GET, &bad, "", status).await;
+    }
+    server
+        .send("GET /owner/photo?file=x", &headers, "", 400)
+        .await;
+    let empty = server.send(GET, &headers, "", 204).await;
+    assert!(empty.contains("x-caskhead-revision: 1\r\n"));
+    let mut png = Vec::new();
+    png::Encoder::new(&mut png, 1, 1)
+        .write_header()
+        .unwrap()
+        .write_image_data(&[42])
+        .unwrap();
+    let upload = format!("{}{headers}X-Caskhead-Revision: 1\r\n", server.origin());
+    server
+        .request("POST /owner/photo", &upload, "image/png", &png, 303)
+        .await;
+    let expected =
+        caskhead::application::bottle_photo(&pool, caskhead::domain::BottleId([0; 16]), 2)
+            .await
+            .unwrap()
+            .unwrap();
+    let mut conn = TcpStream::connect(server.addr).await.unwrap();
+    let request = format!(
+        "{GET} HTTP/1.1\r\nHost: {}\r\n{headers}Connection: close\r\n\r\n",
+        server.addr
+    );
+    conn.write_all(request.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    timeout(Duration::from_secs(5), conn.read_to_end(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    let boundary = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+    let head = std::str::from_utf8(&response[..boundary]).unwrap();
+    assert!(head.starts_with("HTTP/1.1 200 "));
+    for header in [
+        "content-type: image/png",
+        "x-caskhead-revision: 2",
+        "cache-control: no-store",
+        "x-content-type-options: nosniff",
+    ] {
+        assert!(head.contains(&format!("{header}\r\n")));
+    }
+    assert!(!head.contains(csrf) && !head.contains("filename"));
+    assert_eq!(&response[boundary..], expected);
+    let file = std::fs::read_dir(server.dir.path().join("photos"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    std::fs::write(file, b"private sample").unwrap();
+    let failed = server.send(GET, &headers, "", 500).await;
+    assert!(!failed.contains("private sample") && !failed.contains("x-caskhead-revision"));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn photo_read_rechecks_logout_after_database_wait() {
+    let (server, started, resume) = paused_collection().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let headers = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\n",
+        0
+    );
+    let read = server.send("GET /owner/photo", &headers, "", 401);
+    let logout = async {
+        timeout(Duration::from_secs(3), started.notified())
+            .await
+            .unwrap();
+        server
+            .send(
+                "POST /owner/logout",
+                &format!("{}{cookie}", server.origin()),
+                &format!("csrf={csrf}"),
+                303,
+            )
+            .await;
+        resume.notify_one();
+    };
+    let (reply, ()) = tokio::join!(read, logout);
+    assert!(!reply.contains("x-caskhead-revision") && !reply.contains(csrf));
+}
+
+#[tokio::test]
 async fn photo_upload_checks_access_replay_and_restart() {
     use caskhead::{
         application::{bottle, bottle_photo},
@@ -802,6 +919,7 @@ async fn photo_upload_reserves_before_buffering_and_rechecks_logout() {
     // HTTP 100 confirms admission without races or sleeps. Hold the body back.
     wait_for_continue(&mut first).await;
     upload_response(begin_upload(&server, &headers, &length).await, 429).await;
+    server.send("GET /owner/photo", &headers, "", 429).await;
     server
         .send("POST /owner/logout", &access, &format!("csrf={csrf}"), 303)
         .await;
