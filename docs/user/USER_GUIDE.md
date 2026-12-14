@@ -4,6 +4,10 @@ Scanning is not available in the server yet. The [offline decoder trial](../arch
 
 Add a release and bottle from Collection; reuse release for duplicates. Use scan from paired phone to identify existing catalog entry; unknown barcode requires manual confirmation. Edit remaining volume/status and record tastings. Wishlist converts to owned bottle. Flights select opened bottles and reveal after scoring. Infinity ledger tracks estimated blend under perfect mixing. Sets track slots. Filter collection and export CSV or print; full backup includes photos. Settings controls units, currency, theme and LAN access. No online metadata or automatic prices. See installation and backup guide.
 
+## Photo preparation (library only)
+
+[PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB and 20 million pixels. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Resize the image or convert it locally to a smaller PNG if necessary. Keep your original: colors can change when profiles and 16-bit precision are removed. This does not save a photo or enable browser uploads.
+
 ## Bottle contents
 
 Inventory entry is currently a library feature, not a web page or CLI command. Startup now upgrades the local database to schema 3 and keeps a [rollback snapshot](BACKUP_RESTORE.md) for existing databases. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.

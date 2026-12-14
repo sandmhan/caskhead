@@ -2,6 +2,7 @@
 
 These fixtures are original Caskhead test material under the [repository license](../LICENSE). No owner records, third-party photos or online product data. No frontend bundles, fonts or OCR models are installed in phase 00. Record source, version, digest, license and notices before adding any such assets. See [build provenance](../docs/development/CI_CD.md) for packages and [Cargo.lock](../Cargo.lock) for crate checksums.
 
+- [Photo tests](../tests/photos.rs): small synthetic RGB arrays, deterministic noise, animated grayscale samples and malformed inputs created in memory. Encoded with `png` 0.18.1; no downloaded photos, production data or persistent images.
 - [storage-v1.sql](storage-v1.sql): v1 schema and one invented distillery, used for upgrade and restart tests. Never generated from a user database.
 - [storage-v2-upgrade.sql](storage-v2-upgrade.sql): applies the v2 origin columns and a synthetic region and revision to the v1 fixture for the inventory migration and rollback test.
 - [retail-codes.txt](retail-codes.txt): synthetic decimal sequences encoded directly as UPC/EAN modules, independently of either decoder. Each row is `format digits expected_gtin14_or_reject modules`. A `1` is a black bar module; `0` is white. No graphics or encoder library is needed. The [Rust probe](../tests/decoder.rs) renders three pixels per module, 12 white modules on either side, 80 identical rows, then tests rotations.

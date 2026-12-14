@@ -10,7 +10,7 @@ Packaging [#4](https://github.com/sandmhan/caskhead/issues/4) (N01, N02, N05):
 |---|---|---|---|
 | F01 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [SQLite tests](../tests/inventory.rs) `separate_bottles_retain_history_and_price_across_restart`, `invalid_edits_leave_no_history`; [upgrade](../tests/storage.rs) `inventory_upgrade_preserves_origin_and_v2_rollback_point`. [Release application tests](../tests/catalog.rs) `catalog_survives_edits_archive_and_restart`, `competing_catalog_changes_never_overwrite`, `rejects_invalid_metadata_without_changing_revision`. [Bottle operations](../tests/bottles.rs) `duplicate_is_a_new_sealed_bottle_not_a_copy_of_history`, `concurrent_pours_only_debit_once`, `rejected_changes_leave_bottle_untouched`, `revision_lookup_isolates_purchases_across_restart`. [History contract](architecture/decisions/0005-bottle-history.md). Web and CLI pending. | In progress |
 | F02 | 01 | Pending | Planned |
-| F03 | 01 | Pending | Planned |
+| F03 | 01 | [Photo validation](#photo-validation) only. Photo persistence, fields, export and UI pending. | In progress |
 | F04 | 01 | [#6](https://github.com/sandmhan/caskhead/issues/6), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F6-bottle-contents): [domain](../src/domain.rs) `validates_volume_for_each_status`, `opening_and_pouring_are_one_way`, `correction_is_explicit_and_atomic`. [Acquisition](../src/domain/acquisition.rs) `purchase_dates_are_real_calendar_days`, `price_is_nonnegative_in_a_recognized_currency`, `shelf_is_bounded_in_bytes`. [SQLite constraints and restart](../tests/inventory.rs) and [bottle operations](../tests/bottles.rs). Web and CLI pending. | In progress |
 | F05 | 02 | Pending | Planned |
 | F06 | 02 | [Phase 00 experiment](#decoder-experiment) only; capture, lookup and manual fallback pending. | Planned |
@@ -28,11 +28,15 @@ Packaging [#4](https://github.com/sandmhan/caskhead/issues/4) (N01, N02, N05):
 | F18 | 04 | Pending | Planned |
 | N01 | 00, 06 | #4 `nix flake check` [package smoke](../tests/package-smoke.sh) in a loopback-only Linux sandbox; [Compose smoke](../tests/compose-smoke.sh) requires image health with `--network none`. Browser assets pending. | In progress |
 | N02 | 00, 06 | #4 Linux x86_64 `nix build`, `nix run --offline . -- serve`, packaged restart with synthetic SQLite row and integrity check. Linux and macOS hosted Nix builds passed. Compose CI passed on Linux with a persistent bind mount. Docker Desktop and full platform qualification pending. | In progress |
-| N03 | 02, 06 | Pending | Planned |
+| N03 | 02, 06 | [Photo validation](#photo-validation) at library boundary only. Authenticated upload, LAN, CSRF, pairing and revocation checks pending. | In progress |
 | N04 | 06 | Pending | Planned |
 | N05 | 00, 06 | #4 locked [flake](../flake.nix), development shell, four-system evaluation, digest-pinned [Dockerfile](../Dockerfile), `bridge_command_requires_container_build`. #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. #3 [unit rollback](../src/storage.rs) `migration_failure_rolls_back_all_ddl`, `rejects_incompatible_v1_before_upgrade`, `rejects_incompatible_v2_before_serving`, `rejects_partially_applied_migration_before_snapshot`, `foreign_key_check_rejects_orphans_in_matching_schema`, `rejects_existing_foreign_key_violations`, `recovers_interrupted_upgrade_before_migrating`, `leaves_newer_hot_journal_untouched`, `rejects_newer_schema_without_checkpointing_wal`, `rejects_newer_and_unrelated_databases_without_modification`, `serve_migrates_before_listening_and_refuses_downgrade`. | In progress |
 | N06 | 06 | Pending | Planned |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `refuses_orphaned_sidecars_without_touching_files`, `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). Independent backup pending. | In progress |
+
+## Photo validation
+
+F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F7-photo-validation): [PNG tests](../tests/photos.rs) `reencodes_only_pixels`, `roundtrips_multiple_chunks_and_rejects_animation`, `rejects_malformed_or_disguised_files`, `rejects_size_before_decoding_pixels`; [worker limits](../src/media.rs) `busy_worker_does_not_queue_more_input`, `enforces_deadline_and_output_cap`. [ADR 0007](architecture/decisions/0007-photo-validation.md) describes remaining upload and storage controls.
 
 ## Decoder experiment
 
