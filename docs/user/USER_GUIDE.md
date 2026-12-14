@@ -26,7 +26,7 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 ## Add a sealed bottle
 
 1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, location, price or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
-2. Enter the full capacity in whole mL (for example, `700`) and an optional location. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet. If a field needs correction, follow the error link to return to it, edit it and review again.
+2. Enter the full capacity in whole mL (for example, `700`) and an optional location. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet. If a field needs correction, follow the error link to return to it. The link stays until the value is valid. Choose **Review bottle** again when ready.
 3. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
@@ -35,7 +35,7 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 
 1. Choose **Edit shared release** on a bottle. Check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
 2. Keep a name. Clear an optional value to remove it. Text fields accept up to 512 UTF-8 bytes each, except release notes (16 KiB). Enter ABV as a percentage, for example `45.25`, not proof. The distillery link and individual purchases stay unchanged.
-3. Choose **Review changes**. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** to discard, or **Save shared changes** to confirm.
+3. Choose **Review changes**. If a warning appears, use its link to correct the field and review again. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** to discard, or **Save shared changes** to confirm.
 
 If the release or purchase count changed, reopen it for a fresh review. If a save is not confirmed, check before trying again. Clear filters if the old name, brand or type no longer matches.
 
@@ -109,7 +109,7 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 
 1. Choose **Edit purchase** on an active bottle. Check the name, size and location to distinguish purchases. Only this editor loads the saved price. If the bottle changed, return to the collection and select it again.
 2. Enter a real date as `YYYY-MM-DD`, a price in whole minor units with its currency, and a location (up to 512 UTF-8 bytes). For USD 12.50, enter `1250` and select USD. For JPY 500, enter `500` and select JPY. Changing currency does not convert the amount. Use `0` with a currency for a free bottle. For unknown price, clear the amount and choose **Unknown**. Clearing the date or location removes that value.
-3. Choose **Review changes**. Compare the current and proposed details. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm once.
+3. Choose **Review changes**. If a price warning appears, check both the amount and currency. The link points to the field that still needs attention. Correct it and review again. Compare the current and proposed details. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm once.
 4. A new location or date can move the bottle out of the current filter or page. If the save was interrupted, clear filters and open **Edit purchase** again to check what was saved before trying another change. Earlier prices and locations remain in the bottle’s private history.
 
 ## Bottle contents
