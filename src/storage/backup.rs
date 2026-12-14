@@ -1,0 +1,228 @@
+//! Owner-only, uncompressed ZIP of a private, checked snapshot.
+use super::{Error, MIGRATIONS, stage_snapshot};
+use crate::media::MAX_PHOTO_BYTES;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{Connection, SqliteConnection, SqlitePool, sqlite::SqliteConnectOptions};
+use std::{
+    fmt::Write as _,
+    fs::File,
+    io::{self, Read, Write},
+    path::Path,
+};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+mod restore;
+pub use restore::restore_scratch;
+
+const MAX_PHOTOS: usize = 50_000;
+const MAX_DATABASE: u64 = 2 << 30;
+const MAX_PAYLOAD: u64 = 64 << 30;
+const MAX_MANIFEST: usize = 10 << 20;
+const DATABASE: &str = "caskhead.sqlite3";
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    format_version: u32,
+    schema_version: usize,
+    app_version: String,
+    files: Vec<Entry>,
+}
+
+#[derive(Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    path: String,
+    size: u64,
+    sha256: String,
+}
+
+/// Write a private, unencrypted backup to a **new** file outside the data
+/// directory. Use a pool from [`super::open`] and a stable, owner-controlled
+/// destination with space for both a complete scratch copy and the archive.
+/// A sync failure after publication can leave a complete but non-durable file.
+/// Never delete earlier backups on error. There is no automatic retention.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool) -> Result<(), caskhead::storage::Error> {
+/// caskhead::storage::backup_zip(pool, std::path::Path::new("/private/backups/cellar.zip")).await?;
+/// # Ok(()) }
+/// ```
+pub async fn backup_zip(pool: &SqlitePool, destination: &Path) -> Result<(), Error> {
+    let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
+    // Path::file_name strips trailing separators and `/.`. Rebuilding the
+    // path below must not turn a directory request into a new regular file.
+    let raw = destination.as_os_str().as_encoded_bytes();
+    if raw.ends_with(b"/") || raw.ends_with(b"/.") {
+        return Err(invalid().into());
+    }
+    let name = destination.file_name().ok_or_else(invalid)?;
+    let parent = destination.parent().ok_or_else(invalid)?;
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let parent = tokio::fs::canonicalize(parent).await?;
+    let options = pool.connect_options();
+    let live = options.get_filename().parent().ok_or_else(invalid)?;
+    if parent.starts_with(live) {
+        return Err(invalid().into());
+    }
+    let target = parent.join(name);
+    let stage = stage_snapshot(pool, &parent).await?;
+    // Enumerate only rows of the frozen database, not directory entries or
+    // a second view of the live collection. Check each digest again at write.
+    let options = SqliteConnectOptions::new()
+        .filename(stage.path().join(DATABASE))
+        .read_only(true);
+    let mut db = SqliteConnection::connect_with(&options).await?;
+    let photos = sqlx::query_as::<_, ([u8; 16], [u8; 32])>(
+        "SELECT id, sha256 FROM photo ORDER BY id LIMIT ?",
+    )
+    .bind(MAX_PHOTOS as i64 + 1)
+    .fetch_all(&mut db)
+    .await?;
+    db.close().await?;
+    if photos.len() > MAX_PHOTOS {
+        return Err(Error::BackupLimit);
+    }
+    tokio::task::spawn_blocking(move || {
+        let mut temp = tempfile::NamedTempFile::new_in(&parent)?;
+        let mut zip = ZipWriter::new(temp.as_file_mut());
+        let mut remaining = MAX_PAYLOAD;
+        let mut files = Vec::with_capacity(photos.len() + 1);
+        files.push(add(
+            &mut zip,
+            stage.path(),
+            DATABASE.into(),
+            &mut remaining,
+            None,
+        )?);
+        for (id, hash) in photos {
+            let path = format!("photos/{:032x}.png", u128::from_be_bytes(id));
+            files.push(add(
+                &mut zip,
+                stage.path(),
+                path,
+                &mut remaining,
+                Some(hash),
+            )?);
+        }
+        let manifest = serde_json::to_vec(&Manifest {
+            format_version: 1,
+            schema_version: MIGRATIONS.len(),
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            files,
+        })
+        .map_err(io::Error::from)?;
+        if manifest.len() > MAX_MANIFEST {
+            return Err(Error::BackupLimit);
+        }
+        zip.start_file("manifest.json", stored())
+            .map_err(io::Error::from)?;
+        zip.write_all(&manifest)?;
+        zip.finish().map_err(io::Error::from)?.sync_all()?;
+        temp.persist_noclobber(target).map_err(|e| e.error)?;
+        File::open(parent)?.sync_all()?;
+        Ok(())
+    })
+    .await
+    .map_err(io::Error::from)?
+}
+
+fn stored() -> SimpleFileOptions {
+    SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .unix_permissions(0o600)
+}
+
+fn add(
+    zip: &mut ZipWriter<&mut File>,
+    stage: &Path,
+    path: String,
+    remaining: &mut u64,
+    expected: Option<[u8; 32]>,
+) -> Result<Entry, Error> {
+    let mut input = File::open(stage.join(&path))?;
+    let cap = if expected.is_some() {
+        MAX_PHOTO_BYTES as u64
+    } else {
+        MAX_DATABASE
+    };
+    let size = input.metadata()?.len();
+    if size > cap || size > *remaining {
+        return Err(Error::BackupLimit);
+    }
+    *remaining -= size;
+    zip.start_file(&path, stored()).map_err(io::Error::from)?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    let mut copied = 0;
+    loop {
+        let n = input.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        copied += n as u64;
+        if copied > size {
+            return Err(Error::Invalid);
+        }
+        digest.update(&buffer[..n]);
+        zip.write_all(&buffer[..n])?;
+    }
+    let hash: [u8; 32] = digest.finalize().into();
+    if copied != size || expected.is_some_and(|h| h != hash) {
+        return Err(Error::Invalid);
+    }
+    Ok(Entry {
+        path,
+        size,
+        sha256: hex(hash)?,
+    })
+}
+
+fn hex(hash: [u8; 32]) -> io::Result<String> {
+    let mut sha256 = String::with_capacity(64);
+    for byte in hash {
+        write!(sha256, "{byte:02x}").map_err(io::Error::other)?;
+    }
+    Ok(sha256)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_size_overruns_and_changed_staging_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut out = tempfile::tempfile().unwrap();
+        let mut zip = ZipWriter::new(&mut out);
+        let file = File::create(dir.path().join(DATABASE)).unwrap();
+        file.set_len(MAX_DATABASE + 1).unwrap();
+        let mut budget = MAX_PAYLOAD;
+        assert!(matches!(
+            add(&mut zip, dir.path(), DATABASE.into(), &mut budget, None),
+            Err(Error::BackupLimit)
+        ));
+        file.set_len(9).unwrap();
+        budget = 8;
+        assert!(matches!(
+            add(&mut zip, dir.path(), DATABASE.into(), &mut budget, None),
+            Err(Error::BackupLimit)
+        ));
+        budget = 9;
+        assert!(matches!(
+            add(
+                &mut zip,
+                dir.path(),
+                DATABASE.into(),
+                &mut budget,
+                Some([0; 32])
+            ),
+            Err(Error::Invalid)
+        ));
+    }
+}

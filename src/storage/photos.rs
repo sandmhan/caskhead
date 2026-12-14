@@ -121,6 +121,72 @@ pub(crate) async fn write(pool: &SqlitePool, image: Image, photo: Photo) -> io::
     .await?
 }
 
+// A foreign key proves the bottle exists, but its current state may differ
+// from the attachment revision. Reading a copy doesn't rerun the insert trigger.
+// Check the frozen database on both sides of the backup round trip.
+pub(super) async fn check_revisions(copy: &mut SqliteConnection) -> Result<(), super::Error> {
+    let invalid = sqlx::query(
+        "SELECT 1 FROM photo p LEFT JOIN bottle b ON b.id = p.bottle_id
+         WHERE CASE WHEN p.revision = b.revision THEN b.archive_at IS NOT NULL
+                    WHEN p.revision < b.revision THEN NOT EXISTS (
+                        SELECT 1 FROM bottle_history h
+                        WHERE h.bottle_id = p.bottle_id AND h.revision = p.revision
+                          AND h.archive_at IS NULL)
+                    ELSE 1 END LIMIT 1",
+    )
+    .fetch_optional(copy)
+    .await?;
+    if invalid.is_some() {
+        return Err(super::Error::InvalidBackup);
+    }
+    Ok(())
+}
+
+// Enumerate only the checked copy, never the changing live table or the
+// directory. Immutable files precede their SQL commits (ADR 0008).
+pub(super) async fn stage_versions(
+    pool: &SqlitePool,
+    copy: &mut SqliteConnection,
+    destination: &Path,
+) -> Result<(), super::Error> {
+    check_revisions(copy).await?;
+    let dir = destination.join("photos");
+    tokio::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .await?;
+    // The empty blob sorts before every 16-byte key, including all zeroes.
+    let mut cursor = Vec::new();
+    loop {
+        let rows = sqlx::query_as::<_, ([u8; 16], [u8; 32])>(
+            "SELECT id, sha256 FROM photo WHERE id > ? ORDER BY id LIMIT 128",
+        )
+        .bind(&cursor)
+        .fetch_all(&mut *copy)
+        .await?;
+        let Some((last, _)) = rows.last() else {
+            return Ok(());
+        };
+        cursor = last.to_vec();
+        for (id, hash) in rows {
+            let image = Image { id, hash };
+            let path = dir.join(image.filename());
+            let bytes = read(pool, image).await?;
+            tokio::task::spawn_blocking(move || {
+                use std::os::unix::fs::OpenOptionsExt;
+                File::options()
+                    .create_new(true)
+                    .write(true)
+                    .mode(0o600)
+                    .open(path)?
+                    .write_all(&bytes)
+            })
+            .await
+            .map_err(io::Error::from)??;
+        }
+    }
+}
+
 pub(crate) async fn read(pool: &SqlitePool, image: Image) -> io::Result<Vec<u8>> {
     let root = root(pool)?;
     tokio::task::spawn_blocking(move || {

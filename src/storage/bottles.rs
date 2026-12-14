@@ -12,14 +12,9 @@ fn status_text(status: BottleStatus) -> &'static str {
     }
 }
 
-pub(crate) async fn collection(
-    pool: &SqlitePool,
-    query: &CollectionQuery,
-) -> sqlx::Result<CollectionPage> {
-    let mut sql = QueryBuilder::<Sqlite>::new(
-        "SELECT b.*, r.name, r.brand, r.type, r.abv_bp
-         FROM bottle b JOIN release r ON r.id = b.release_id WHERE 1=1",
-    );
+// Both the paged list and whole-collection export use this predicate and order.
+fn filter_and_order(sql: &mut QueryBuilder<Sqlite>, query: &CollectionQuery) {
+    sql.push(" WHERE 1=1");
     if !query.include_archived {
         sql.push(" AND b.archive_at IS NULL");
     }
@@ -58,9 +53,40 @@ pub(crate) async fn collection(
         CollectionSort::PurchaseNewest => "b.purchase_date DESC NULLS LAST",
         CollectionSort::RemainingLeast => "b.remaining_ml",
     });
+    sql.push(", b.id");
+}
+
+pub(crate) fn export_query(query: &CollectionQuery) -> QueryBuilder<Sqlite> {
+    // One statement preserves a consistent snapshot even during concurrent edits.
+    // The indexed aggregate includes the latest set only, including explicit clears.
+    let mut sql = QueryBuilder::new(
+        "SELECT b.id, b.release_id, r.brand, r.name, r.type, d.name AS distillery,
+                d.country, d.region, r.age_years, r.abv_bp, r.batch, b.capacity_ml,
+                b.remaining_ml, b.status, b.purchase_date, b.cost_minor, b.currency,
+                b.location, (SELECT json_group_array(t.tag ORDER BY t.tag)
+                 FROM bottle_tag t WHERE t.bottle_id=b.id
+                 AND t.revision=(SELECT max(m.revision) FROM bottle_metadata m
+                                 WHERE m.bottle_id=b.id AND m.revision<=b.revision)) AS tags,
+                r.notes
+         FROM bottle b JOIN release r ON r.id = b.release_id
+         LEFT JOIN distillery d ON d.id = r.distillery_id",
+    );
+    filter_and_order(&mut sql, query);
+    sql
+}
+
+pub(crate) async fn collection(
+    pool: &SqlitePool,
+    query: &CollectionQuery,
+) -> sqlx::Result<CollectionPage> {
+    let mut sql = QueryBuilder::<Sqlite>::new(
+        "SELECT b.*, r.name, r.brand, r.type, r.abv_bp
+         FROM bottle b JOIN release r ON r.id = b.release_id",
+    );
+    filter_and_order(&mut sql, query);
     // Read one extra row rather than counting all matches in a second snapshot.
     let size = i64::from(query.page_size);
-    sql.push(", b.id LIMIT ")
+    sql.push(" LIMIT ")
         .push_bind(size + 1)
         .push(" OFFSET ")
         .push_bind((i64::from(query.page) - 1) * size);

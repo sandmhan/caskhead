@@ -3,12 +3,14 @@
 ## [Unreleased]
 
 ### Added
+- Export all matching bottles from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Tag individual bottles, filter by tag and keep typed custom fields with each bottle’s history in the library.
 - Search the collection by name or brand in the library, combine filters and page through bottles in a predictable order.
 - Create, edit, archive and restore catalog releases in the library. Stale changes are rejected instead of overwriting a newer edit.
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged. Web and CLI entry are not yet available.
 - Save still PNG photos on individual bottles in the library. Embedded metadata is stripped, and replacing a photo keeps the earlier version in private history. Web uploads are not available yet.
+- Make a temporary copy of the collection and its photo history in the library, even while edits continue. Save it to a new, unencrypted ZIP with a checksum for each file. Restore into temporary storage without replacing your collection. Both backup and restore check each photo’s link to its bottle history.
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.
 - Keep a local SQLite database across restarts. Startup saves a checked snapshot before a schema upgrade and refuses newer databases.
