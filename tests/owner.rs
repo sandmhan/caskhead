@@ -469,6 +469,86 @@ async fn logout_during_collection_read_withholds_results() {
     assert!(!reply.contains("Private sample") && !reply.contains(csrf));
 }
 
+#[tokio::test]
+async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
+    const GET: &str = "GET /owner/new";
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    server.send(GET, "", "", 401).await;
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let collection = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(collection.contains("href=\"/owner/new\""));
+    let form = server.send(GET, &cookie, "", 200).await;
+    assert!(form.contains("/owner/history.js") && form.contains("/owner/new.js"));
+    let csrf = csrf_value(&form);
+    let draft = form
+        .split_once("name=\"draft\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(draft.len(), 64);
+    assert!(!server.send(GET, &cookie, "", 200).await.contains(draft));
+    let valid = serde_json::json!({"csrf":csrf,"draft":draft,"confirm":true,"name":"Sample <Rye>","brand":"A & B","capacity_ml":700,"location":"Shelf 1"});
+    let body = valid.to_string();
+    server.request(POST, &cookie, JSON, &body, 403).await;
+    server
+        .request(POST, &server.origin(), JSON, &body, 401)
+        .await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, JSON, &"x".repeat(12289), 413)
+        .await;
+    for malformed in [
+        format!(r#"["{csrf}","{draft}",true,"Sample","",700,""]"#),
+        body.replacen('{', r#"{"confirm":false,"#, 1),
+        body.replace(r#""confirm":true,"#, ""),
+    ] {
+        server.request(POST, &headers, JSON, &malformed, 400).await;
+    }
+    for (field, value, status) in [
+        ("csrf", "invalid".into(), 403),
+        ("confirm", false.into(), 422),
+        ("draft", "0".repeat(64).into(), 422),
+        ("draft", "é".repeat(32).into(), 422),
+        ("capacity_ml", 0.into(), 422),
+        ("capacity_ml", (-1).into(), 400),
+        ("capacity_ml", 4_294_967_296u64.into(), 400),
+        ("name", " ".into(), 422),
+        ("brand", "é".repeat(257).into(), 422),
+        ("location", "\n".into(), 422),
+        ("extra", true.into(), 400),
+    ] {
+        let mut bad = valid.clone();
+        bad[field] = value;
+        let reply = server
+            .request(POST, &headers, JSON, &bad.to_string(), status)
+            .await;
+        assert!(!reply.contains("Sample") && !reply.contains(csrf));
+    }
+    let before = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(before.contains("No bottles"));
+    let saved = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    server.request(POST, &headers, JSON, &body, 409).await;
+    let changed = body.replace("Sample", "Changed");
+    server.request(POST, &headers, JSON, &changed, 409).await;
+    let after = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(after.matches("Sample &lt;Rye&gt;").count(), 1);
+    assert!(
+        after.contains("A &amp; B")
+            && after.contains("Sealed · 700 of 700 mL")
+            && after.contains("Shelf 1")
+    );
+    server
+        .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
+        .await;
+    server.request(POST, &headers, JSON, &body, 401).await;
+}
+
 fn csrf_value(page: &str) -> &str {
     page.split_once("name=\"csrf\" value=\"")
         .unwrap()

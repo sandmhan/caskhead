@@ -101,7 +101,7 @@ fn render(query: &CollectionQuery, csrf: &str, results: CollectionPage) -> Strin
 <script defer src="/owner/filters.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
-<main><h1>Collection</h1>{controls}<p>Page {page}</p>"#
+<main><h1>Collection</h1><a href="/owner/new">Add a sealed bottle</a>{controls}<p>Page {page}</p>"#
     );
     if results.items.is_empty() {
         html.push_str("<p role=\"status\">No bottles on this page.</p>");

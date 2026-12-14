@@ -1,5 +1,6 @@
 //! One native owner per process. No bridge or LAN access.
 mod collection;
+mod entry;
 mod filters;
 use std::{
     io::{self, Write},
@@ -109,11 +110,18 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/collection.css", get(collection::style))
-        .layer(axum::Extension(pool.clone()))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
         .route("/owner/history.js", get(history_script))
         .layer(DefaultBodyLimit::max(128))
+        .route("/owner/new.js", get(entry::script))
+        .route(
+            entry::PATH,
+            get(entry::form)
+                .post(entry::save)
+                .layer(DefaultBodyLimit::max(12 * 1024)),
+        )
+        .layer(axum::Extension(pool.clone()))
         .route("/owner/filters.js", get(filters::script))
         .route(
             filters::PATH,
@@ -133,7 +141,7 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
 async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
-    let content_type = if req.uri().path() == filters::PATH {
+    let content_type = if matches!(req.uri().path(), filters::PATH | entry::PATH) {
         "application/json"
     } else {
         "application/x-www-form-urlencoded"
