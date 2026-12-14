@@ -1,0 +1,19 @@
+name: Bug
+description: Track a scoped bug task
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Context, requirement IDs, phase and scope
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria, tests and reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Dependencies, risks and non-goals

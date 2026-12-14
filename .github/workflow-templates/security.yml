@@ -1,0 +1,14 @@
+name: Security audit
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-audit --locked --version 0.21.2
+      - run: cargo audit
+# Verify tool version and pin action SHA before activation; add license and container audit.

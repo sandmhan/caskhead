@@ -1,0 +1,20 @@
+# Data model
+Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit constraints. Store money as integer minor units plus ISO currency; no mixed-currency totals without grouping. Volume integer mL (or fixed precision finer unit if ADR); ABV basis points 0–10000; ratings fixed tenths 0–100. Missing metadata NULL, not zero. Display proof as 2 × ABV for US proof. No automatic currency conversion.
+
+| Entity | Fields / relations |
+|---|---|
+| distillery | id, name, country, region; optional on release |
+| release | id, distillery_id, brand, name, type, age_years, abv_bp, batch, release_year, mash_bill, cask, notes |
+| barcode | normalized GTIN, release_id, package_volume; many mappings allowed, ambiguity explicit |
+| bottle | id, release_id, purchase_date, cost_minor, currency, capacity_ml, remaining_ml, status, location, archive_at, revision |
+| photo | id, bottle_id or release_id, relative path, MIME, hash, dimensions |
+| tasting | id, bottle_id, date, rating, nose, palate, finish, notes |
+| tag / links | normalized tag and entity-specific join tables |
+| custom_field | entity, key, typed value; validated size and type |
+| wishlist | release_id or draft name, target cost/currency, priority, rarity, date, links, notes |
+| flight / flight_item | session, opaque slot, bottle_id, score, revealed state |
+| infinity / ledger | container, capacity, ordered additions/withdrawals, source snapshot, volume, ABV |
+| collectible_set / slot | set, ordered slot label, optional bottle link |
+| pairing/session | hashed token, expiry, scope, revoked_at; ephemeral preferred |
+
+Sealed implies full, finished implies zero, opened permits 0 < remaining <= capacity. Explicit correction path with validation. Archive instead of destructive deletion by default. Prevent deleting referenced releases; user-confirmed purge with documented cascading behavior. Infinity additions and source volume updates atomic when linked; withdrawals reduce all component fractions proportionally under perfect-mixing assumption. Store ledger snapshots, calculate using decimal/rational precision, round only display; reject overflow and overdraw. Example 100mL at 40% + 100mL at 60% = 200mL at 50%; withdrawal 50mL leaves 150mL at 50%.
