@@ -8,9 +8,18 @@
 
   function fixture(fetch, mountPhoneEntry) {
     const events = {};
-    const pin = { value: '', focus() {}, setAttribute() {}, removeAttribute() {} };
+    const attributes = new Map([['aria-describedby', 'pairing-hint']]);
+    const pin = {
+      value: '',
+      focus() {},
+      getAttribute: (name) => attributes.get(name) ?? null,
+      hasAttribute: (name) => attributes.has(name),
+      setAttribute: (name, value) => attributes.set(name, value),
+      removeAttribute: (name) => attributes.delete(name),
+      addEventListener: (name, handler) => { events[name] = handler; },
+    };
     const button = { disabled: false };
-    const status = { textContent: '', focus() {} };
+    const status = { id: 'pairing-status', textContent: '', focus() {} };
     const form = {
       hidden: false,
       querySelector: (selector) => ({ '#pairing-pin': pin, 'button': button }[selector]),
@@ -34,7 +43,11 @@
     });
     return {
       pin, button, status, form,
-      submit(value) {
+      input(value) {
+        pin.value = value;
+        events.input?.({ target: pin });
+      },
+      submit(value = pin.value) {
         pin.value = value;
         let prevented = false;
         const done = events.submit({ preventDefault() { prevented = true; } });
@@ -52,10 +65,47 @@
     assert.match(template[1], /<form method="post" autocomplete="off" novalidate>/);
     assert.match(template[1], /<label for="pairing-pin">/);
     assert.match(template[1], /<input[^>]*id="pairing-pin"[^>]*inputmode="numeric"/);
+    assert.match(template[1], /<input[^>]*id="pairing-pin"[^>]*aria-describedby="pairing-hint"/);
+    assert.match(html, /id="pairing-hint"/);
     assert.doesNotMatch(template[1], /\b(?:name|action|formaction)=/);
     assert.doesNotMatch(html.replace(template[0], ''), /<(?:form|input)\b/);
     assert.match(html, /id="pairing-status"[^>]*role="status"/);
     assert.match(html, /trusted[^<]*Wi-Fi/i);
+  });
+
+  test('correcting a reported PIN format error clears only the error and waits for submission', async () => {
+    const requests = [];
+    const page = fixture(async (target, options) => {
+      requests.push({ target, body: options.body });
+      return { status: 401 };
+    });
+
+    page.input('0123');
+    assert.equal(page.pin.getAttribute('aria-invalid'), null);
+    assert.equal(page.status.textContent, '');
+    await page.submit();
+    assert.equal(page.pin.value, '');
+    const error = page.status.textContent;
+    assert.match(error, /eight digits/i);
+    assert.doesNotMatch(error, /0123/);
+    for (const draft of ['0123456', '０1234567', '012345678', '01234567\n']) {
+      page.input(draft);
+      assert.equal(page.pin.getAttribute('aria-invalid'), 'true');
+      assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+      assert.equal(page.pin.value, draft);
+      assert.equal(page.status.textContent, error);
+    }
+
+    page.input('01234567');
+    assert.equal(page.pin.getAttribute('aria-invalid'), null);
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
+    assert.equal(page.status.textContent, '');
+    assert.equal(page.pin.value, '01234567');
+    assert.equal(requests.length, 0);
+    await page.submit();
+    assert.deepEqual(requests, [{ target: '/pair/redeem', body: '01234567' }]);
+    assert.equal(page.pin.value, '');
+    assert.match(page.status.textContent, /declined/);
   });
 
   test('only eight ASCII digits produce one exact same-origin POST, with no token in the outcome', async () => {
@@ -74,6 +124,8 @@
 
     const done = page.submit('01234567');
     assert.equal(page.pin.value, '');
+    assert.equal(page.pin.getAttribute('aria-invalid'), null);
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
     assert.equal(page.button.disabled, true);
     await page.submit('01234567');
     assert.equal(page.pin.value, '');
@@ -162,8 +214,15 @@
       assert.equal(page.pin.value, '');
       assert.equal(page.button.disabled, false);
       assert.equal(page.form.hidden, false);
-      assert.match(page.status.textContent, outcome);
-      assert.doesNotMatch(page.status.textContent, /not for display|01234567/);
+      const feedback = page.status.textContent;
+      assert.match(feedback, outcome);
+      assert.doesNotMatch(feedback, /not for display|01234567/);
+      page.input('00123456');
+      assert.equal(page.status.textContent, feedback);
+      assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
+      assert.equal(page.pin.getAttribute('aria-invalid'), null);
+      assert.equal(page.pin.value, '00123456');
+      assert.equal(requests, previous + 1);
     }
   });
 
@@ -174,9 +233,16 @@
       signal = options.signal;
       return new Promise((resolve) => { finish = resolve; });
     });
-    page.pin.value = '0123';
+    await page.submit('123');
+    assert.equal(page.pin.getAttribute('aria-invalid'), 'true');
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+    page.input('0123');
     page.pagehide();
+    assert.equal(signal, undefined);
     assert.equal(page.pin.value, '');
+    assert.equal(page.pin.getAttribute('aria-invalid'), null);
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
+    assert.equal(page.status.textContent, '');
     const done = page.submit('01234567');
     page.pagehide();
     assert.equal(signal.aborted, true);
