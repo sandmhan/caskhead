@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Edit shared release details from the native collection. Review how many purchases will change, including archived and filtered-out bottles, before saving.
 - Review and update a bottle’s purchase date, price, currency and location. Prices stay off the collection list.
 - Archive and restore individual bottles in the native collection without changing other purchases of the same release.
 - Review and correct a bottle’s capacity, remaining volume and status in the native collection. A stale edit cannot overwrite a newer change.

@@ -7,6 +7,7 @@ mod entry;
 mod filters;
 mod metadata;
 mod photo;
+mod release;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
@@ -127,6 +128,14 @@ pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
                 .post(acquisition::save)
                 .layer(DefaultBodyLimit::max(4096)),
         )
+        .route("/owner/release.js", get(release::script))
+        .route(
+            release::PATH,
+            get(release::current)
+                .post(release::save)
+                // 19 KiB of text even if every byte needs a six-byte JSON escape.
+                .layer(DefaultBodyLimit::max(120 * 1024)),
+        )
         .route("/owner/metadata.js", get(metadata::script))
         .route(
             metadata::PATH,
@@ -175,8 +184,16 @@ fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
     all.next().is_none().then_some(first)
 }
 
-// Private bottle reads and raw PNG requests keep their selectors out of URLs.
+// Private reads and raw PNG requests keep their selectors out of URLs.
 fn target(state: &Shared, headers: &HeaderMap) -> Result<crate::domain::BottleId, StatusCode> {
+    selector(state, headers, "x-caskhead-bottle").map(crate::domain::BottleId)
+}
+
+fn selector(
+    state: &Shared,
+    headers: &HeaderMap,
+    key: &'static str,
+) -> Result<[u8; 16], StatusCode> {
     let field = |name| unique(headers, HeaderName::from_static(name));
     {
         let mut access = state
@@ -188,8 +205,7 @@ fn target(state: &Shared, headers: &HeaderMap) -> Result<crate::domain::BottleId
             return Err(StatusCode::FORBIDDEN);
         }
     }
-    entry::identifier(field("x-caskhead-bottle").ok_or(StatusCode::BAD_REQUEST)?)
-        .map(crate::domain::BottleId)
+    entry::identifier(field(key).ok_or(StatusCode::BAD_REQUEST)?)
 }
 
 fn target_revision(headers: &HeaderMap) -> Result<i64, StatusCode> {
@@ -217,6 +233,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | contents::PATH
         | archive::PATH
         | acquisition::PATH
+        | release::PATH
         | metadata::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",

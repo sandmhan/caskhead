@@ -29,6 +29,14 @@ pub(crate) async fn get(db: &mut SqliteConnection, id: ReleaseId) -> sqlx::Resul
     .transpose()
 }
 
+// Archived bottles still display the current shared release.
+pub(crate) async fn purchases(db: &mut SqliteConnection, id: ReleaseId) -> sqlx::Result<i64> {
+    sqlx::query_scalar("SELECT count(*) FROM bottle WHERE release_id = ?")
+        .bind(id.0)
+        .fetch_one(db)
+        .await
+}
+
 // A missing expected revision means insert only. Never replace an existing ID.
 pub(crate) async fn save(
     db: &mut SqliteConnection,
