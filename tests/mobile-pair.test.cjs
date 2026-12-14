@@ -175,7 +175,10 @@
     package_ml: choice.package_ml, location: ' Shelf A',
   };
 
-  function assertEntryPost(request, path, body, csrf) {
+  const scanResult = { ...code, gtin14 };
+  const png = new File([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], 'synthetic-private.png');
+
+  function assertSameOriginPost(request, path) {
     const { target, options } = request;
     assert.equal(target, path);
     assert.equal(options.method, 'POST');
@@ -185,9 +188,14 @@
     assert.equal(options.cache, 'no-store');
     assert.equal(options.referrer, 'http://192.168.1.10:8080/');
     assert.equal(options.referrerPolicy, 'same-origin');
+    assert.equal(options.signal.aborted, false);
+    return options;
+  }
+
+  function assertEntryPost(request, path, body, csrf) {
+    const options = assertSameOriginPost(request, path);
     assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
     assert.deepEqual(JSON.parse(options.body), body);
-    assert.equal(options.signal.aborted, false);
   }
 
   test('the current paired page alone can send a confirmed draft with its CSRF', async () => {
@@ -310,6 +318,121 @@
       assert.deepEqual(structuredClone(await check(code)), { status: 502 }, `reply ${i}`);
       assert.equal(requests, i + 1);
     }
+  });
+
+  test('paired PNG scan sends only the raw file and preserves a decoded code or empty status', async () => {
+    const decoded = [
+      scanResult,
+      { format: 'UPC_A', digits: '001234567895', gtin14: '00001234567895' },
+      { format: 'UPC_E', digits: '01234505', gtin14: '00012000003455' },
+      { format: 'EAN_13', digits: '9123456789013', gtin14: '09123456789013' },
+    ];
+    const statuses = [204, 403, 408, 413, 415, 422, 429, 500];
+    const responses = [
+      ...decoded.map(result => Response.json(result)),
+      ...statuses.map(status => ({ status, json() { assert.fail('Read a non-200 body'); } })),
+    ];
+    const csrf = 'ca'.repeat(32);
+    const requests = [];
+    let scanPng;
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
+      requests.push({ target, options });
+      return responses.shift();
+    }, (_save, _lookup, _saveMapped, scan) => { scanPng = scan; });
+    assert.equal(scanPng, undefined);
+    await page.submit('00012345');
+    assert.equal(typeof scanPng, 'function');
+    assert.equal(requests.length, 0, 'pairing does not upload');
+
+    const results = [
+      ...decoded.map(result => ({ status: 200, ...result })),
+      ...statuses.map(status => ({ status })),
+    ];
+    for (const expected of results) {
+      const before = requests.length;
+      assert.deepEqual(structuredClone(await scanPng(png)), expected);
+      assert.equal(requests.length, before + 1, 'scan sends no retry, lookup or save');
+      const options = assertSameOriginPost(requests[before], '/scan/png');
+      assert.deepEqual({ ...options.headers }, { 'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf });
+      // A raw body carries the file bytes, not the File.name used by multipart forms.
+      assert.equal(options.body, png);
+    }
+  });
+
+  test('malformed PNG scan successes and connection loss are unavailable, not no code', async () => {
+    const replies = [
+      () => { throw new Error('network lost'); },
+      () => new Response('{', { status: 200 }),
+      ...[
+        null, ['EAN_8', code.digits, gtin14], code,
+        { ...scanResult, filename: png.name },
+        { ...scanResult, format: 'QR_CODE' },
+        { ...scanResult, format: 'UPC_A' },
+        { ...scanResult, digits: 116 },
+        { ...scanResult, digits: '０0000116' },
+        { ...scanResult, digits: `${code.digits}\n` },
+        { ...scanResult, gtin14: gtin14.slice(1) },
+        { ...scanResult, gtin14: `${gtin14}\n` },
+        { ...scanResult, gtin14: Number(gtin14) },
+      ].map(result => () => Response.json(result)),
+    ];
+    let requests = 0;
+    let scanPng;
+    const page = fixture(async target => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => 'ca'.repeat(32) };
+      assert.equal(target, '/scan/png');
+      return replies[requests++]();
+    }, (_save, _lookup, _saveMapped, scan) => { scanPng = scan; });
+    await page.submit('00012345');
+    for (let i = 0; i < replies.length; i++) {
+      assert.deepEqual(structuredClone(await scanPng(png)), { status: 502 }, `reply ${i}`);
+      assert.equal(requests, i + 1);
+    }
+  });
+
+  test('pagehide invalidates PNG scans waiting for either fetch or JSON and prevents stale uploads', async () => {
+    const requests = [];
+    let token = 'ca'.repeat(32);
+    let scanPng;
+    let finishFetch;
+    let finishJson;
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => token };
+      requests.push({ target, options });
+      if (requests.length === 1) return new Promise(resolve => { finishFetch = resolve; });
+      if (requests.length === 2) {
+        return { status: 200, json: () => new Promise(resolve => { finishJson = resolve; }) };
+      }
+      return Response.json(scanResult);
+    }, (_save, _lookup, _saveMapped, scan) => { scanPng = scan; });
+    await page.submit('00012345');
+    const staleScan = scanPng;
+    const awaitingFetch = staleScan(png);
+    const awaitingJson = staleScan(png);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(typeof finishJson, 'function');
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].options.signal, requests[1].options.signal);
+    page.pagehide();
+    assert.ok(requests.every(({ options }) => options.signal.aborted));
+    token = 'cb'.repeat(32);
+    await page.submit('00012346');
+    assert.notEqual(scanPng, staleScan);
+    let readLateBody = false;
+    finishFetch({ status: 200, json() { readLateBody = true; return scanResult; } });
+    finishJson(scanResult);
+    for (const result of [await awaitingFetch, await awaitingJson, await staleScan(png)]) {
+      assert.deepEqual(structuredClone(result), { status: 403 });
+    }
+    assert.equal(readLateBody, false);
+    assert.equal(requests.length, 2);
+
+    assert.deepEqual(structuredClone(await scanPng(png)), { status: 200, ...scanResult });
+    assert.equal(requests.length, 3);
+    const options = assertSameOriginPost(requests[2], '/scan/png');
+    assert.equal(options.headers['X-Caskhead-Csrf'], token);
+    assert.notEqual(options.signal, requests[0].options.signal);
   });
 
   test('pagehide aborts lookup and mapped save and old callbacks cannot use replacement credentials', async () => {
