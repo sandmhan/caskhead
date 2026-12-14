@@ -77,7 +77,7 @@ pub fn suggest_label(text: Option<&str>) -> Result<LabelSuggestions, LabelError>
 }
 
 // Don't reinterpret a denominator, range endpoint or grouped suffix as a
-// quantity. A spaced slash can also separate complete units (75 cl / 750 ml).
+// quantity. Only treat a tight slash or comma as a separator after a unit.
 fn ambiguous_prefix(prefix: &str) -> bool {
     let trimmed = prefix.trim_end();
     prefix.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | ',' | '/' | '⁄'))
@@ -90,6 +90,7 @@ fn ambiguous_prefix(prefix: &str) -> bool {
 fn quantities(text: &str, offset: usize, result: &mut LabelSuggestions) {
     let bytes = text.as_bytes();
     let mut i = 0;
+    let mut last_unit_end = None;
     while i < bytes.len() {
         if !bytes[i].is_ascii_digit() {
             i += 1;
@@ -101,7 +102,10 @@ fn quantities(text: &str, offset: usize, result: &mut LabelSuggestions) {
             i += 1;
         }
         let number_end = i;
-        if ambiguous_prefix(&text[..start]) {
+        let alternative = last_unit_end
+            .take()
+            .is_some_and(|end| matches!(text[end..start].trim(), "/" | "⁄" | ","));
+        if !alternative && ambiguous_prefix(&text[..start]) {
             continue;
         }
         while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
@@ -155,6 +159,7 @@ fn quantities(text: &str, offset: usize, result: &mut LabelSuggestions) {
                 }
             }
         }
+        last_unit_end = Some(end);
         i = end;
     }
 }
@@ -249,6 +254,36 @@ mod tests {
         assert_eq!(
             result.volume.iter().map(|c| c.value).collect::<Vec<_>>(),
             vec![700, 750]
+        );
+    }
+
+    #[test]
+    fn compact_alternatives_preserve_each_quantity_and_source() {
+        let text = "🥃 40%/43% 700ml,750ml 8 years⁄12 years";
+        let result = suggest_label(Some(text)).unwrap();
+        assert_eq!(
+            result
+                .abv
+                .iter()
+                .map(|c| (c.value, &text[c.source.clone()]))
+                .collect::<Vec<_>>(),
+            [(4000, "40%"), (4300, "43%")]
+        );
+        assert_eq!(
+            result
+                .volume
+                .iter()
+                .map(|c| (c.value, &text[c.source.clone()]))
+                .collect::<Vec<_>>(),
+            [(700, "700ml"), (750, "750ml")]
+        );
+        assert_eq!(
+            result
+                .age_years
+                .iter()
+                .map(|c| (c.value, &text[c.source.clone()]))
+                .collect::<Vec<_>>(),
+            [(8, "8 years"), (12, "12 years")]
         );
     }
 
