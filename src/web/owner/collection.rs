@@ -62,6 +62,10 @@ pub(super) async fn page(
     }
 }
 
+pub(super) fn timed_out() -> axum::response::Response {
+    problem(StatusCode::REQUEST_TIMEOUT, "Collection timed out")
+}
+
 fn problem(status: StatusCode, title: &'static str) -> axum::response::Response {
     let html = format!(
         r#"<!doctype html>

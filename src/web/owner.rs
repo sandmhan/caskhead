@@ -152,9 +152,14 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
     } else {
-        tokio::time::timeout(Duration::from_secs(5), next.run(req))
-            .await
-            .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+        let path = req.uri().path();
+        let collection_get =
+            is_get && (path == "/owner/collection" || path.starts_with("/owner/collection/"));
+        match tokio::time::timeout(Duration::from_secs(5), next.run(req)).await {
+            Ok(response) => response,
+            Err(_) if collection_get => collection::timed_out(),
+            Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+        }
     };
     // A history reload after logout is a full page navigation, not a form submission.
     if is_get && response.status() == StatusCode::UNAUTHORIZED {
