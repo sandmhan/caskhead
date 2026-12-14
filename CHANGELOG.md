@@ -29,6 +29,9 @@
 - Initial project specification.
 - Added an offline UPC/EAN decoder comparison with synthetic barcodes. Phone scanning is not yet available.
 
+### Changed
+- Run Linux and macOS Nix builds alongside Compose after Rust checks. All three must pass before integration.
+
 ### Fixed
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.

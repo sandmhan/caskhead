@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -133,6 +133,10 @@ jobs:
         run: |
           set -euo pipefail
           uname -sm
+          if [[ $RUNNER_OS == macOS ]]; then
+            sw_vers
+            test "$(uname -m)" = arm64
+          fi
           nix --version
           nix flake metadata --no-update-lock-file
           nix build --no-update-lock-file -L .
