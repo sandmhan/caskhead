@@ -29,6 +29,14 @@ pub enum Command {
         #[arg(long)]
         owner: bool,
     },
+    /// Verify a backup in temporary storage without replacing live data.
+    Restore {
+        /// Backup archive to verify.
+        file: PathBuf,
+        /// Required: verify only; no data is replaced.
+        #[arg(long, required = true)]
+        preview: bool,
+    },
     /// Compose only: listen on all container IPv4 interfaces, port 8080.
     #[cfg(feature = "container")]
     ContainerServe,
