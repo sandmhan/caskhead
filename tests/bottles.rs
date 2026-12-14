@@ -373,6 +373,102 @@ async fn backup_zip_reopens_a_completely_empty_collection() {
 }
 
 #[tokio::test]
+async fn backup_zip_isolates_uncommitted_wal_purchase_changes() {
+    use caskhead::{
+        application::{bottle_photo, set_bottle_photo},
+        domain::Bottle,
+    };
+    use sqlx::{Connection, SqliteConnection};
+
+    let (live, pool) = setup().await;
+    let image = picture(42).await;
+    let png = image.png().to_vec();
+    let before = set_bottle_photo(&pool, FIRST, 1, image).await.unwrap();
+    assert_eq!(before.revision, 2);
+    assert_eq!(before.acquisition, purchase(3400));
+    let after = Bottle {
+        acquisition: Acquisition {
+            purchase_date: Some("2025-03-01".into()),
+            cost: Some(Price {
+                minor: 4200,
+                currency: "CAD".into(),
+            }),
+            location: Some("Shelf B".into()),
+        },
+        revision: before.revision + 1,
+        ..before.clone()
+    };
+    let destination = tempfile::tempdir().unwrap();
+    let during_write = destination.path().join("during-write.zip");
+    let after_commit = destination.path().join("after-commit.zip");
+
+    let mut writer = SqliteConnection::connect_with(&pool.connect_options())
+        .await
+        .unwrap();
+    let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+        .fetch_one(&mut writer)
+        .await
+        .unwrap();
+    assert_eq!(mode, "wal");
+    // Leave the committed edit in the WAL for the second backup.
+    sqlx::query("PRAGMA wal_autocheckpoint=0")
+        .execute(&mut writer)
+        .await
+        .unwrap();
+    let mut tx = writer.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let price = after.acquisition.cost.as_ref().unwrap();
+    let update = sqlx::query(
+        "UPDATE bottle SET purchase_date=?, cost_minor=?, currency=?, location=?,
+         updated_at=CURRENT_TIMESTAMP, revision=revision+1 WHERE id=? AND revision=?",
+    )
+    .bind(after.acquisition.purchase_date.as_deref())
+    .bind(price.minor)
+    .bind(price.currency.as_str())
+    .bind(after.acquisition.location.as_deref())
+    .bind(FIRST.0)
+    .bind(before.revision)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(update.rows_affected(), 1);
+
+    // Keep the write and its trigger-generated history uncommitted until the ZIP is complete.
+    storage::backup_zip(&pool, &during_write).await.unwrap();
+    tx.commit().await.unwrap();
+    storage::backup_zip(&pool, &after_commit).await.unwrap();
+    writer.close().await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+
+    for (archive, expected) in [(&during_write, &before), (&after_commit, &after)] {
+        let scratch = storage::restore_scratch(archive, destination.path())
+            .await
+            .unwrap();
+        let copy = storage::open(scratch.path()).await.unwrap();
+        assert_eq!(&bottle(&copy, FIRST).await.unwrap(), expected);
+        let history: Vec<i64> = sqlx::query_scalar(
+            "SELECT revision FROM bottle_history WHERE bottle_id=? ORDER BY revision",
+        )
+        .bind(FIRST.0)
+        .fetch_all(&copy)
+        .await
+        .unwrap();
+        assert_eq!(history, (1..expected.revision).collect::<Vec<_>>());
+        assert_eq!(
+            bottle_revision(&copy, FIRST, before.revision)
+                .await
+                .unwrap(),
+            before
+        );
+        for revision in before.revision..=expected.revision {
+            let restored_png = bottle_photo(&copy, FIRST, revision).await.unwrap();
+            assert_eq!(restored_png.as_deref(), Some(png.as_slice()));
+        }
+        copy.close().await;
+    }
+}
+
+#[tokio::test]
 async fn backup_zip_contains_only_hashed_snapshot_files() {
     use caskhead::application::{bottle_photo, set_bottle_photo};
     use sha2::{Digest, Sha256};
