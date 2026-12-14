@@ -42,6 +42,12 @@ pub enum Command {
         #[arg(long, requires = "lan")]
         accept_plaintext: bool,
     },
+    /// Back up an existing, current collection without initializing or upgrading it.
+    Backup {
+        /// New, unencrypted ZIP outside the data directory; never overwrites a file.
+        #[arg(long, value_name = "FILE")]
+        output: PathBuf,
+    },
     /// Verify a backup in temporary storage without replacing live data.
     Restore {
         /// Backup archive to verify.

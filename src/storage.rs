@@ -67,19 +67,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
     builder.recursive(true).create(dir).await?;
     let dir = fs::canonicalize(dir).await?;
     let file = dir.join("caskhead.sqlite3");
-    // SQLite can discard orphaned recovery data even on the first open.
-    // Inspect the set before creating a missing file or calling SQLite.
-    let size = regular_file_size(&file).await?;
-    for name in [
-        "caskhead.sqlite3-wal",
-        "caskhead.sqlite3-journal",
-        "caskhead.sqlite3-shm",
-    ] {
-        let sidecar = regular_file_size(&dir.join(name)).await?;
-        if size.unwrap_or(0) == 0 && sidecar.unwrap_or(0) > 0 {
-            return Err(Error::Invalid);
-        }
-    }
+    let size = database_size(&dir).await?;
     if size.is_none() {
         let mut create = fs::OpenOptions::new();
         #[cfg(unix)]
@@ -106,9 +94,64 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
         .await?)
 }
 
+/// Open only an existing, current collection for [`backup_zip`]. Never create
+/// the database, run migrations or recover a hot journal. SQLite may still
+/// create WAL coordination files beside a WAL-mode database.
+///
+/// ```no_run
+/// # async fn example(dir: &std::path::Path) -> Result<(), caskhead::storage::Error> {
+/// let pool = caskhead::storage::open_current_read_only(dir).await?;
+/// pool.close().await;
+/// # Ok(()) }
+/// ```
+pub async fn open_current_read_only(dir: &Path) -> Result<SqlitePool, Error> {
+    let dir = fs::canonicalize(dir).await?;
+    if database_size(&dir).await?.unwrap_or(0) == 0 {
+        return Err(Error::Invalid);
+    }
+    let options = SqliteConnectOptions::new()
+        .filename(dir.join("caskhead.sqlite3"))
+        .read_only(true)
+        .foreign_keys(true)
+        .busy_timeout(Duration::from_secs(5));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?;
+    let mut tx = pool.begin().await?;
+    check(&mut tx, MIGRATIONS).await?;
+    tx.commit().await?;
+    Ok(pool)
+}
+
+// SQLite can discard orphaned recovery data even on the first open.
+// Inspect the set before creating a missing file or calling SQLite.
+async fn database_size(dir: &Path) -> Result<Option<u64>, Error> {
+    let size = regular_file_size(&dir.join("caskhead.sqlite3")).await?;
+    for name in [
+        "caskhead.sqlite3-wal",
+        "caskhead.sqlite3-journal",
+        "caskhead.sqlite3-shm",
+    ] {
+        let sidecar = regular_file_size(&dir.join(name)).await?;
+        if size.unwrap_or(0) == 0 && sidecar.unwrap_or(0) > 0 {
+            return Err(Error::Invalid);
+        }
+    }
+    Ok(size)
+}
+
 async fn regular_file_size(path: &Path) -> Result<Option<u64>, Error> {
     match fs::symlink_metadata(path).await {
-        Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+        Ok(meta) if meta.is_file() => {
+            // Even a read-only SQLite connection can truncate and rewrite
+            // -shm. The database and its sidecars must not alias other files.
+            #[cfg(unix)]
+            if std::os::unix::fs::MetadataExt::nlink(&meta) != 1 {
+                return Err(Error::Invalid);
+            }
+            Ok(Some(meta.len()))
+        }
         Ok(_) => Err(Error::Invalid),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -325,6 +368,8 @@ async fn verified_copy(
     #[cfg(unix)]
     create.mode(0o600);
     create.write(true).create_new(true).open(path).await?;
+    // This is a separate open, potentially long after pool creation.
+    database_size(options.get_filename().parent().ok_or(Error::Invalid)?).await?;
     let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
     sqlx::query("VACUUM INTO ?")
         .bind(path.to_str().ok_or(Error::Invalid)?)
