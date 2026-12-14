@@ -33,7 +33,7 @@ caskhead backup --data-dir "/private/cellar" --output "/private/backups/cellar-0
 caskhead restore "/private/backups/cellar-01.zip" --preview
 ```
 
-The ZIP is **not encrypted**. It includes private details, archived purchases and referenced photo history regardless of desktop filters. Keep verified copies on separate protected storage. The [backup command](CLI_REFERENCE.md#create-a-backup) reads the current database without migrating it. Committed changes in the write-ahead log (WAL) are included; uncommitted changes are not. SQLite may create coordination files (`-wal`, `-shm`) alongside the database; leave these in place. If the database needs recovery or an upgrade, preserve the original and use the matching application version. Never substitute a new empty collection.
+The ZIP is **not encrypted**. It includes private details, archived purchases and referenced photo history regardless of desktop filters. Keep verified copies on separate protected storage. The [backup command](CLI_REFERENCE.md#create-a-backup) reads the current database without migrating it. Committed changes in the write-ahead log (WAL) are included; uncommitted changes are not. SQLite may create or update coordination files (`-wal`, `-shm`) alongside the database even for a read-only backup. Leave these files in place. Keep the folder private and stable. Caskhead refuses database files and sidecars with symbolic links or multiple hard links on Unix. Do not use hard links to keep copies. If the database needs recovery or an upgrade, preserve the original and use the matching application version. Never substitute a new empty collection.
 
 ## ZIP backup (library)
 

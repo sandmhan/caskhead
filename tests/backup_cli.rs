@@ -252,6 +252,35 @@ async fn backup_opener_forbids_writes_and_refuses_non_regular_sidecars() {
     }
 }
 
+#[tokio::test]
+async fn backup_refuses_shared_memory_hard_link_without_changing_previous_backup() {
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    let pool = storage::open(&live).await.unwrap();
+    let previous = root.path().join("private-previous.zip");
+    storage::backup_zip(&pool, &previous).await.unwrap();
+    pool.close().await;
+    let original = fs::read(&previous).unwrap();
+    let database = fs::read(live.join(DATABASE)).unwrap();
+    let shm = live.join("caskhead.sqlite3-shm");
+    // Replace only this closed, disposable fixture's coordination file.
+    if shm.exists() {
+        fs::remove_file(&shm).unwrap();
+    }
+    fs::hard_link(&previous, &shm).unwrap();
+
+    let output = run(
+        root.path(),
+        &live,
+        &["backup".as_ref(), "--output=private-new.zip".as_ref()],
+    );
+    assert!(fs::read(&previous).unwrap() == original);
+    assert!(fs::read(&shm).unwrap() == original);
+    assert!(fs::read(live.join(DATABASE)).unwrap() == database);
+    assert_failed(root.path(), &output, 1);
+    assert!(!root.path().join("private-new.zip").exists());
+}
+
 #[test]
 fn backup_requires_output_and_does_not_echo_malformed_paths() {
     let root = tempdir().unwrap();

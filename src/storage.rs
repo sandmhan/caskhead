@@ -143,7 +143,15 @@ async fn database_size(dir: &Path) -> Result<Option<u64>, Error> {
 
 async fn regular_file_size(path: &Path) -> Result<Option<u64>, Error> {
     match fs::symlink_metadata(path).await {
-        Ok(meta) if meta.is_file() => Ok(Some(meta.len())),
+        Ok(meta) if meta.is_file() => {
+            // Even a read-only SQLite connection can truncate and rewrite
+            // -shm. The database and its sidecars must not alias other files.
+            #[cfg(unix)]
+            if std::os::unix::fs::MetadataExt::nlink(&meta) != 1 {
+                return Err(Error::Invalid);
+            }
+            Ok(Some(meta.len()))
+        }
         Ok(_) => Err(Error::Invalid),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -360,6 +368,8 @@ async fn verified_copy(
     #[cfg(unix)]
     create.mode(0o600);
     create.write(true).create_new(true).open(path).await?;
+    // This is a separate open, potentially long after pool creation.
+    database_size(options.get_filename().parent().ok_or(Error::Invalid)?).await?;
     let mut reader = SqliteConnection::connect_with(&options.clone().read_only(true)).await?;
     sqlx::query("VACUUM INTO ?")
         .bind(path.to_str().ok_or(Error::Invalid)?)
