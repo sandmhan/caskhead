@@ -1,0 +1,33 @@
+<template id="barcode-form">
+  <h1 tabindex="-1">Save barcode</h1>
+  <p>Shared release: <strong><bdi id="barcode-release"></bdi></strong></p>
+  <p>A code can match more than one release or package size. Saving adds a local choice, or keeps it if already saved. It does not overwrite a mapping or change any bottle. You cannot remove saved mappings here yet.</p>
+  <form method="post" action="/owner/barcode" autocomplete="off" novalidate>
+    <p id="barcode-error" role="alert"></p>
+    <fieldset>
+      <legend>Code and package</legend>
+      <p>Choose the format on the package. UPC-E and EAN-8 both have eight digits. Include any leading zeros.</p>
+      <label for="barcode-format">Barcode format</label>
+      <select id="barcode-format" required>
+        <option value="">Choose a format</option>
+        <option value="UPC_A">UPC-A (12 digits)</option>
+        <option value="UPC_E">UPC-E (8 digits)</option>
+        <option value="EAN_8">EAN-8 (8 digits)</option>
+        <option value="EAN_13">EAN-13 (13 digits)</option>
+      </select>
+      <label for="barcode-digits">Barcode digits</label>
+      <input id="barcode-digits" type="text" inputmode="numeric" required>
+      <label for="barcode-size">Package size in whole mL</label>
+      <input id="barcode-size" type="text" inputmode="numeric" required>
+      <button type="submit">Review barcode</button>
+    </fieldset>
+  </form>
+  <section id="barcode-review" aria-labelledby="barcode-confirm-heading" hidden>
+    <h2 id="barcode-confirm-heading" tabindex="-1">Confirm barcode mapping</h2>
+    <p id="barcode-proposed"></p>
+    <button type="button" id="barcode-edit">Edit barcode or size</button>
+    <button type="button" id="barcode-save">Confirm save barcode</button>
+  </section>
+  <p id="barcode-result" role="status" tabindex="-1"></p>
+  <a href="/owner/collection">Return to collection</a>
+</template>

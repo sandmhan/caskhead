@@ -113,7 +113,8 @@ fn render(
     let can_add = results.items.iter().any(|item| !item.release_archived);
     let entry_script = if can_add {
         r#"<script type="module" src="/owner/new.js"></script>
-<script type="module" src="/owner/release.js"></script>"#
+<script type="module" src="/owner/release.js"></script>
+<script type="module" src="/owner/barcode.js"></script>"#
     } else {
         ""
     };
@@ -184,6 +185,10 @@ fn render(
                     r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} release-{index} details-{index}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
                     revision = item.release_revision
                 ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="barcode-{index}" aria-labelledby="barcode-{index} release-{index}" data-barcode="{release}" data-revision="{}">Save barcode</button>"#,
+                    item.release_revision,
+                ));
                 ("retire", "Retire shared release")
             };
             html.push_str(&format!(
@@ -230,6 +235,7 @@ fn render(
         }
         if can_add {
             html.push_str(include_str!("release.html"));
+            html.push_str(include_str!("barcode.html"));
             html.push_str(
                 &include_str!("another.html")
                     .replace("{csrf}", csrf)
