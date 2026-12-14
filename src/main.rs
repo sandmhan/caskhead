@@ -2,7 +2,7 @@ use std::{env, io, process::ExitCode};
 
 use caskhead::{
     cli::{Cli, Command},
-    config, web,
+    config, storage, web,
 };
 use clap::Parser;
 use tokio::signal;
@@ -10,19 +10,29 @@ use tokio::signal;
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    // Validate the location now; storage will open it before serving in #3.
-    if let Err(message) = config::data_dir(
+    let dir = match config::data_dir(
         cli.data_dir,
         env::var_os("CASKHEAD_DATA_DIR").map(Into::into),
         dirs::data_local_dir(),
     ) {
-        eprintln!("caskhead: {message}");
-        return ExitCode::from(2);
-    }
+        Ok(dir) => dir,
+        Err(message) => {
+            eprintln!("caskhead: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    let pool = match storage::open(&dir).await {
+        Ok(pool) => pool,
+        Err(error) => {
+            eprintln!("caskhead: storage error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let result = match cli.command {
         Command::Serve { port } => serve(port).await,
     };
+    pool.close().await;
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

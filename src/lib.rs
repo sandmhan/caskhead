@@ -6,8 +6,7 @@ pub mod application {}
 pub mod domain {}
 /// Local barcode and OCR adapters.
 pub mod media {}
-/// SQLite and file persistence.
-pub mod storage {}
+pub mod storage;
 
 pub mod cli;
 pub mod config;
