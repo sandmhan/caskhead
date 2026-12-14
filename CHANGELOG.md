@@ -26,4 +26,4 @@
 
 ### Security
 - Recheck the owner session when the browser restores a collection or account page from history, rather than displaying the old content after sign-out.
-- Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server.
+- Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server. Reduce connection resets when returning an oversized-header error.

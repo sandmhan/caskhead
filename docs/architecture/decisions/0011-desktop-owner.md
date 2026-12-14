@@ -20,7 +20,9 @@ The code expires after five minutes. Under one lock, consume it once and issue i
 
 Use the existing Hyper 1.13.1 HTTP/1 server and hyper-util 0.1.22 Tokio and Tower adapters (both MIT) directly with Axum routing. A route timeout alone cannot limit incomplete headers or idle sockets. Apply the same [listener](../../../src/web/listener.rs) to health, native owner and container modes. No additional bind addresses or privileges.
 
-Allow 32 active connection tasks, dropping excess sockets without parsing. Limit headers to 64 fields, a 16 KiB HTTP/1 buffer and five seconds to receive headers. Serve one request per socket with a 15-second overall deadline, including response writes. This trades reuse for predictable bounds in a single-owner preview. On shutdown stop accepting and drain admitted clients within the same deadlines. Do not log raw client errors. This does not provide source rate limiting, enforce upload sizes or bound blocking work; future routes must keep separate limits and account for disconnects during writes.
+Allow 32 active connection tasks, dropping excess sockets without parsing. Limit headers to 64 fields and 16 KiB including the request line, with a 16 KiB HTTP/1 buffer and five seconds to receive headers. Serve one request per socket with a 15-second overall deadline, including response writes. This trades reuse for predictable bounds in a single-owner preview. On shutdown stop accepting and drain admitted clients within the same deadlines. Do not log raw client errors. This does not provide source rate limiting, enforce upload sizes or bound blocking work; future routes must keep separate limits and account for disconnects during writes.
+
+Closing TCP with unread input can reset the connection even after writing a 431. After HTTP processing ends, discard up to 8 KiB of already queued input in one nonblocking read. Never route that input or wait for the peer. This is best effort: large or late sends can still cause a reset. The [loopback test](../../../tests/serve.rs) waits for server shutdown with a 17,000-byte header value, checks for a pending socket error and requires the 431 response through EOF.
 
 ## Verification
 

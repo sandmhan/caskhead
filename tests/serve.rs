@@ -92,6 +92,36 @@ async fn reject_excess_headers_before_routing_and_still_serve_health() {
 }
 
 #[tokio::test]
+async fn oversized_header_reply_survives_socket_close() {
+    timeout(Duration::from_secs(5), async {
+        let listener = caskhead::web::bind(0).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(caskhead::web::serve(
+            listener,
+            caskhead::web::router(addr.port()),
+            async { stopped.await.unwrap() },
+        ));
+        let mut socket = TcpStream::connect(addr).await.unwrap();
+        let value = "a".repeat(17_000);
+        let request = format!("GET /healthz HTTP/1.1\r\nHost: {addr}\r\nX-Test: {value}\r\n\r\n");
+        socket.write_all(request.as_bytes()).await.unwrap();
+        // Wait for the server to close before consuming the response. Some
+        // stacks report a reset separately even if the 431 is still readable.
+        assert_eq!(socket.peek(&mut [0]).await.unwrap(), 1);
+        stop.send(()).unwrap();
+        server.await.unwrap().unwrap();
+        assert!(socket.take_error().unwrap().is_none());
+        let mut response = String::new();
+        socket.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 431 "));
+        assert!(response.contains("\r\n\r\n"));
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn listener_closes_after_one_request_even_with_a_pipeline() {
     let listener = caskhead::web::bind(0).await.unwrap();
     let addr = listener.local_addr().unwrap();
