@@ -249,7 +249,7 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
     let script = server.send("GET /owner/pair.js", "", "", 200).await;
     assert!(script.contains("content-type: text/javascript"));
     assert!(script.contains("/owner/pair/challenge"));
-    assert!(!script.contains(&csrf));
+    assert!(!script.contains(csrf));
     let challenge = "POST /owner/pair/challenge";
     let revoke = "POST /owner/pair/revoke";
     let pair_body = format!("csrf={csrf}&confirm=pair");
