@@ -6,7 +6,7 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [edit contents](#bottle-contents) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [edit contents](#bottle-contents), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -54,6 +54,14 @@ If a save is interrupted or not confirmed, **do not resend it**. Closing the dia
 Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can attach a PNG to one active bottle and check its current photo. The dialog uses `GET /owner/photo` to check the saved image and bottle revision.
 
 Keep the entire data directory private, including `photos/`. A missing or changed photo causes a read error rather than showing another version. Preserve the directory and check your protected copy before trying to recover it. [Upgrade snapshots](BACKUP_RESTORE.md) contain the database only.
+
+## Archive and restore bottles
+
+1. Choose **Archive bottle** on the purchase you want to hide. Check its volume and location. Choose **Return to the collection** to cancel or **Confirm archive** to hide it from the default view. This keeps the bottle’s history and does not affect its release or other purchases.
+2. To find it again, select **Include archived bottles** and choose **Apply filters**. If other filters hide it, clear them first, then include archived bottles again.
+3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again.
+
+If the bottle changed or you see **Save not confirmed**, return to the collection and include archived bottles. Check the current state before making another change. A lost response does not mean the change failed.
 
 ## Bottle contents
 
