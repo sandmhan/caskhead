@@ -40,6 +40,8 @@ If the release or count changes, return to the collection for a fresh review. If
 
 ## Finding bottles
 
+At the top of **Collection**, choose **Skip to results** to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
+
 Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
 
 Under **Filter and sort**, choose release name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Tag accepts up to 64 UTF-8 bytes; other text fields accept 512 each. Some characters use multiple bytes. If an entry is too long or contains only spaces, the results stay unchanged. Select the error message to return to that field, correct the text and apply the filters again.

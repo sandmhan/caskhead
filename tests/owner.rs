@@ -209,6 +209,9 @@ async fn collection_is_private_escaped_and_paged() {
     assert!(empty.contains(guard) && empty.contains(style));
     assert!(empty.contains("No bottles"));
     assert!(!empty.contains("Next page"));
+    assert!(empty.contains(r##"href="#results">Skip to results</a>"##));
+    assert!(empty.contains(r#"id="results" tabindex="-1">Results · Page 1"#));
+    assert!(!empty.contains(r##"href="#pages""##));
 
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -244,6 +247,18 @@ async fn collection_is_private_escaped_and_paged() {
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
     assert!(second.contains(guard));
+    for (page, number) in [(&first, 1), (&second, 2)] {
+        let before_filters = page.split_once("<form").unwrap().0;
+        assert!(before_filters.contains(r##"href="#results">Skip to results</a>"##));
+        assert!(before_filters.contains(r##"href="#pages">Skip to page controls</a>"##));
+        let (before_cards, after_cards) = page.split_once("<ul>").unwrap();
+        assert!(before_cards.contains(&format!(
+            r#"id="results" tabindex="-1">Results · Page {number}"#
+        )));
+        assert!(
+            after_cards.contains(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#)
+        );
+    }
     assert!(second.contains("Previous page"));
     assert!(second.contains("Shelf &lt;26&gt;"));
     assert!(!second.contains("Shelf &lt;27") && !second.contains("Next page"));

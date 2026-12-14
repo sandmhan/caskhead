@@ -148,6 +148,8 @@ In the isolated WebKit setup below at 320 CSS px, filtered to the first of two p
 
 ## Desktop collection smoke
 
+F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner collection_is_private_escaped_and_paged` checks the results shortcut on an empty collection, no dangling page shortcut there, and both shortcuts before the filters with focus targets on pages one and two. In isolated Linux WebKitGTK 2.52.6 with 26 active bottles and one archived, the first page fit at 1024 and 320 CSS px. At 320 px, Tab to **Skip to results**, Enter, Tab reached the first card action. On both pages Tab to **Skip to page controls**, Enter, Tab reached **Next page** or **Previous page** without crossing the cards. Enter loaded the expected 1 or 25 results. Focus stayed in view with a 3 px outline, including the shortcut destinations. After keyboard sign-out, ten Back steps showed no sample text or CSRF field. Not a screen-reader or zoom check.
+
 Private filters and recovery: [PR #41](https://github.com/sandmhan/caskhead/pull/41), `04c5dd8818ef438e7633e1897d0a75a7f3621ad9` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49253888774)).
 
 Collection pages and recovery: [PR #40](https://github.com/sandmhan/caskhead/pull/40), `0fdd954b29eb3e8425593358ee14674246be5bd1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49249307830)).
