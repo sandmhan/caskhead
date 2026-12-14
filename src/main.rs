@@ -1,4 +1,4 @@
-use std::{env, io, process::ExitCode};
+use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
     cli::{Cli, Command},
@@ -12,15 +12,13 @@ async fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
-            // Clap can echo invalid positional arguments, which may be private paths.
-            // Keep help and version output, and retain existing serve diagnostics.
-            if is_restore_invocation()
-                && !matches!(
-                    error.kind(),
-                    clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
-                )
+            // Clap can echo invalid arguments, which may contain private paths.
+            if !matches!(
+                error.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) && let Some(message) = private_usage_error(env::args_os().skip(1))
             {
-                eprintln!("caskhead: invalid restore arguments; use restore FILE --preview");
+                eprintln!("caskhead: {message}");
                 return ExitCode::from(2);
             }
             error.exit();
@@ -40,6 +38,9 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Command::Backup { output } = cli.command {
+        return backup(&dir, &output).await;
+    }
     let pool = match storage::open(&dir).await {
         Ok(pool) => pool,
         Err(error) => {
@@ -59,20 +60,64 @@ async fn main() -> ExitCode {
     }
 }
 
-fn is_restore_invocation() -> bool {
-    // Only the subcommand counts, not an option value or filename.
-    let mut args = env::args_os().skip(1);
-    while let Some(arg) = args.next() {
+fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'static str> {
+    // Skip global option values, which could themselves be named backup or
+    // restore. If malformed leading arguments hide the command, fail closed.
+    let mut arg = args.next()?;
+    let general = Some("invalid arguments; use --help");
+    loop {
         if arg == "--data-dir" {
             args.next();
         } else if !arg.as_encoded_bytes().starts_with(b"--data-dir=") {
-            return arg == "restore";
+            break;
         }
+        let Some(next) = args.next() else {
+            return general;
+        };
+        arg = next;
     }
-    false
+    match arg.as_encoded_bytes() {
+        b"backup" => Some("invalid backup arguments; use backup --output FILE"),
+        b"restore" => Some("invalid restore arguments; use restore FILE --preview"),
+        b"serve" => None,
+        #[cfg(feature = "container")]
+        b"container-serve" => None,
+        _ => general,
+    }
 }
 
-async fn preview_restore(file: &std::path::Path) -> ExitCode {
+async fn backup(dir: &Path, output: &Path) -> ExitCode {
+    // Do not use the serving opener: it may initialize or upgrade the source.
+    let pool = match storage::open_current_read_only(dir).await {
+        Ok(pool) => pool,
+        Err(_) => {
+            eprintln!(
+                "caskhead: backup requires an existing, valid current database; check --data-dir, permissions and the app version"
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let result = storage::backup_zip(&pool, output).await;
+    pool.close().await;
+    match result {
+        Ok(()) => {
+            println!("Backup created; verify it with restore FILE --preview.");
+            ExitCode::SUCCESS
+        }
+        Err(storage::Error::BackupLimit) => {
+            eprintln!("caskhead: collection exceeds backup format limits; no archive created");
+            ExitCode::FAILURE
+        }
+        Err(_) => {
+            eprintln!(
+                "caskhead: backup failed; check the collection and use a new file in a writable folder outside the data directory"
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn preview_restore(file: &Path) -> ExitCode {
     use std::os::unix::fs::PermissionsExt;
 
     let parent = match tempfile::Builder::new()
@@ -122,7 +167,9 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             }
             (web::bind(port).await?, owner, lan)
         }
-        Command::Restore { .. } => unreachable!("restore is handled before opening storage"),
+        Command::Backup { .. } | Command::Restore { .. } => {
+            unreachable!("backup and restore do not use the serving opener")
+        }
         #[cfg(feature = "container")]
         Command::ContainerServe => {
             eprintln!(
