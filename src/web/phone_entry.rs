@@ -1,13 +1,20 @@
-//! Phone-only confirmed entry of a new release and its first sealed bottle.
+//! Phone-only confirmed entry of a sealed bottle for a new release or a reviewed barcode choice.
 use super::lan_address::LanAddress;
 use crate::{
-    application::{InventoryError, create_release_with_bottle, phone_credentials::PhoneSessions},
-    domain::{Acquisition, BottleContents, BottleId, BottleStatus, ReleaseDetails, ReleaseId},
+    application::{
+        InventoryError, create_mapped_bottle, create_release_with_bottle,
+        phone_credentials::PhoneSessions,
+    },
+    domain::{
+        Acquisition, Barcode, Bottle, BottleContents, BottleId, BottleStatus, ReleaseDetails,
+        ReleaseId, Symbology,
+        catalog_matches::{CatalogChoice, CatalogMapping},
+    },
 };
 use axum::http::{HeaderMap, StatusCode};
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use sqlx::SqlitePool;
-use std::sync::Arc;
+use std::{num::NonZeroU32, sync::Arc};
 use tokio::sync::Mutex;
 
 pub(super) const MAX_BODY: usize = 12 * 1024;
@@ -23,7 +30,21 @@ struct Entry {
     location: String,
 }
 
-fn uuid(hex: &str) -> Option<[u8; 16]> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MappedEntry {
+    draft: String,
+    confirm: bool,
+    release: String,
+    revision: String,
+    format: String,
+    digits: String,
+    // Non-numbers are malformed; numbers outside the positive u32 range are invalid.
+    package_ml: serde_json::Number,
+    location: String,
+}
+
+fn identifier(hex: &str) -> Option<[u8; 16]> {
     if hex.len() != 32
         || !hex
             .bytes()
@@ -35,7 +56,28 @@ fn uuid(hex: &str) -> Option<[u8; 16]> {
     for (i, byte) in id.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
     }
+    Some(id)
+}
+
+fn uuid(hex: &str) -> Option<[u8; 16]> {
+    let id = identifier(hex)?;
     (id[6] >> 4 == 4 && id[8] >> 6 == 2).then_some(id)
+}
+
+fn revision(text: &str) -> Option<i64> {
+    let value: i64 = text.parse().ok()?;
+    (value > 0 && value.to_string() == text).then_some(value)
+}
+
+fn parse_entry<T: DeserializeOwned>(body: &[u8]) -> Result<T, StatusCode> {
+    if body.len() > MAX_BODY {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    // Serde also accepts positional arrays for structs. Require named fields.
+    if !body.trim_ascii_start().starts_with(b"{") {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)
 }
 
 /// Caller must enforce the route, request framing, media type and response policy.
@@ -46,14 +88,9 @@ pub(super) async fn save(
     headers: &HeaderMap,
     body: &[u8],
 ) -> StatusCode {
-    if body.len() > MAX_BODY {
-        return StatusCode::PAYLOAD_TOO_LARGE;
-    }
-    if !body.trim_ascii_start().starts_with(b"{") {
-        return StatusCode::BAD_REQUEST;
-    }
-    let Ok(entry) = serde_json::from_slice::<Entry>(body) else {
-        return StatusCode::BAD_REQUEST;
+    let entry: Entry = match parse_entry(body) {
+        Ok(entry) => entry,
+        Err(status) => return status,
     };
     if !entry.confirm
         || entry.name.contains(['\r', '\n'])
@@ -85,6 +122,90 @@ pub(super) async fn save(
     if details.validate().is_err() || acquisition.validate().is_err() {
         return StatusCode::UNPROCESSABLE_ENTITY;
     }
+    let pool = pool.clone();
+    write_admitted(address, sessions, headers, async move {
+        let result = create_release_with_bottle(
+            &pool,
+            ReleaseId(release),
+            &details,
+            BottleId(bottle),
+            contents,
+            acquisition,
+        )
+        .await;
+        save_status(result, StatusCode::NOT_FOUND)
+    })
+    .await
+}
+
+fn mapped_entry(body: &[u8]) -> Result<(BottleId, CatalogMapping, i64, Acquisition), StatusCode> {
+    const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+    let entry: MappedEntry = parse_entry(body)?;
+    if !entry.confirm || entry.location.contains(['\r', '\n']) {
+        return Err(INVALID);
+    }
+    let id = BottleId(uuid(&entry.draft).ok_or(INVALID)?);
+    let release_id = ReleaseId(identifier(&entry.release).ok_or(INVALID)?);
+    let revision = revision(&entry.revision).ok_or(INVALID)?;
+    let symbology = match entry.format.as_str() {
+        "UPC_A" => Symbology::UpcA,
+        "UPC_E" => Symbology::UpcE,
+        "EAN_8" => Symbology::Ean8,
+        "EAN_13" => Symbology::Ean13,
+        _ => return Err(INVALID),
+    };
+    let barcode = Barcode::new(symbology, &entry.digits).map_err(|_| INVALID)?;
+    let package_ml = entry
+        .package_ml
+        .as_u64()
+        .and_then(|ml| u32::try_from(ml).ok())
+        .and_then(NonZeroU32::new)
+        .ok_or(INVALID)?;
+    let acquisition = Acquisition {
+        location: (!entry.location.is_empty()).then_some(entry.location),
+        ..Default::default()
+    };
+    acquisition.validate().map_err(|_| INVALID)?;
+    let choice = CatalogChoice {
+        release_id,
+        package_ml,
+    };
+    Ok((
+        id,
+        CatalogMapping { barcode, choice },
+        revision,
+        acquisition,
+    ))
+}
+
+/// Confirm one sealed purchase for the exact reviewed barcode, release, size
+/// and release revision. Caller must enforce the same request and response
+/// controls as for [`save`]. Neither the catalog nor its mappings are edited.
+pub(super) async fn save_mapped(
+    address: &LanAddress,
+    sessions: &Arc<Mutex<PhoneSessions>>,
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> StatusCode {
+    let (id, mapping, revision, acquisition) = match mapped_entry(body) {
+        Ok(entry) => entry,
+        Err(status) => return status,
+    };
+    let pool = pool.clone();
+    write_admitted(address, sessions, headers, async move {
+        let result = create_mapped_bottle(&pool, id, &mapping, revision, acquisition).await;
+        save_status(result, StatusCode::CONFLICT)
+    })
+    .await
+}
+
+async fn write_admitted(
+    address: &LanAddress,
+    sessions: &Arc<Mutex<PhoneSessions>>,
+    headers: &HeaderMap,
+    write: impl Future<Output = StatusCode> + Send + 'static,
+) -> StatusCode {
     // Revocation and replacement pairing must wait until this write completes.
     let mut sessions = Arc::clone(sessions).lock_owned().await;
     if !address.authorize_entry_write(headers, &mut sessions) {
@@ -93,26 +214,19 @@ pub(super) async fn save(
     // Once admitted, a request timeout or disconnect must not release the
     // guard while SQLite's worker can still commit. Dropping the join handle
     // detaches this single writer; no other save can enter until it finishes.
-    let pool = pool.clone();
-    let write = tokio::spawn(async move {
+    tokio::spawn(async move {
         let _guard = sessions;
-        create_release_with_bottle(
-            &pool,
-            ReleaseId(release),
-            &details,
-            BottleId(bottle),
-            contents,
-            acquisition,
-        )
-        .await
-    });
-    let Ok(result) = write.await else {
-        return StatusCode::INTERNAL_SERVER_ERROR;
-    };
+        write.await
+    })
+    .await
+    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+fn save_status(result: Result<Bottle, InventoryError>, missing: StatusCode) -> StatusCode {
     match result {
         Ok(_) => StatusCode::CREATED,
         Err(InventoryError::Conflict | InventoryError::Archived) => StatusCode::CONFLICT,
-        Err(InventoryError::Missing) => StatusCode::NOT_FOUND,
+        Err(InventoryError::Missing) => missing,
         Err(InventoryError::Invalid(_) | InventoryError::Contents(_)) => {
             StatusCode::UNPROCESSABLE_ENTITY
         }
@@ -126,6 +240,10 @@ mod tests {
     use axum::http::header;
 
     const BODY: &[u8] = br#"{"draft":"0000000000004000800000000000000100000000000040008000000000000002","confirm":true,"name":"Synthetic rye","brand":"Example","capacity_ml":700,"location":"Shelf"}"#;
+    const MAPPED: &str = r#"{"draft":"00000000000040008000000000000002","confirm":true,"release":"00112233445566778899aabbccddeeff","revision":"9007199254740993","format":"EAN_8","digits":"00000116","package_ml":750,"location":"Shelf"}"#;
+    const BOTTLE_DRAFT: &str = "00000000000040008000000000000002";
+    const REVIEWED_RELEASE: &str = "00112233445566778899aabbccddeeff";
+    const OTHER_RELEASE: &str = "11112233445566778899aabbccddeeff";
 
     async fn fixture() -> (
         tempfile::TempDir,
@@ -189,12 +307,182 @@ mod tests {
         assert_eq!(row, (700, 700, "sealed".into()));
     }
 
+    async fn seed_choices(pool: &SqlitePool) {
+        sqlx::query(
+            "INSERT INTO release (id, name, revision) VALUES
+             (x'00112233445566778899aabbccddeeff', 'Reviewed', 9007199254740993),
+             (x'11112233445566778899aabbccddeeff', 'Other', 9007199254740993)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO barcode (gtin14, release_id, package_ml) VALUES
+             ('00000000000116', x'00112233445566778899aabbccddeeff', 750),
+             ('00000000000116', x'00112233445566778899aabbccddeeff', 4294967295),
+             ('00000000000116', x'11112233445566778899aabbccddeeff', 700)",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn mapped_save_requires_exact_current_choice_and_creates_only_the_bottle() {
+        let (_dir, pool, address, sessions, headers) = fixture().await;
+        let submit = async |body: &str| {
+            save_mapped(&address, &sessions, &pool, &headers, body.as_bytes()).await
+        };
+        assert_eq!(submit(MAPPED).await, StatusCode::CONFLICT); // missing release
+        seed_choices(&pool).await;
+        for mismatched in [
+            MAPPED.replace(REVIEWED_RELEASE, OTHER_RELEASE),
+            MAPPED.replace("750", "700"),
+            MAPPED.replace("EAN_8", "UPC_E"), // same digits, different GTIN
+            MAPPED.replace("9007199254740993", "9007199254740992"),
+        ] {
+            assert_eq!(
+                submit(&mismatched).await,
+                StatusCode::CONFLICT,
+                "{mismatched}"
+            );
+        }
+        assert_eq!(counts(&pool).await, (2, 0));
+        let selected = MAPPED.replace("750", "4294967295");
+        assert_eq!(submit(&selected).await, StatusCode::CREATED);
+        assert_eq!(submit(&selected).await, StatusCode::CONFLICT);
+        let row: (String, String, i64, i64, String, String, i64) = sqlx::query_as(
+            "SELECT lower(hex(b.id)), lower(hex(b.release_id)), b.capacity_ml, b.remaining_ml,
+                    b.status, b.location, r.revision
+             FROM bottle b JOIN release r ON b.release_id = r.id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            row,
+            (
+                BOTTLE_DRAFT.into(),
+                REVIEWED_RELEASE.into(),
+                i64::from(u32::MAX),
+                i64::from(u32::MAX),
+                "sealed".into(),
+                "Shelf".into(),
+                9_007_199_254_740_993,
+            )
+        );
+        sqlx::query("UPDATE release SET archive_at=CURRENT_TIMESTAMP, revision=revision+1 WHERE name='Reviewed'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let retired = MAPPED
+            .replace(BOTTLE_DRAFT, "00000000000040008000000000000003")
+            .replace("9007199254740993", "9007199254740994");
+        assert_eq!(submit(&retired).await, StatusCode::CONFLICT);
+        assert_eq!(counts(&pool).await, (2, 1));
+        let mappings: i64 = sqlx::query_scalar("SELECT count(*) FROM barcode")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(mappings, 3);
+    }
+
+    #[tokio::test]
+    async fn mapped_save_distinguishes_shape_values_and_denial() {
+        let (_dir, pool, address, sessions, headers) = fixture().await;
+        let submit = async |body: &str| {
+            save_mapped(&address, &sessions, &pool, &headers, body.as_bytes()).await
+        };
+        for body in [
+            r#"["00000000000040008000000000000002",true,"00112233445566778899aabbccddeeff","9007199254740993","EAN_8","00000116",750,"Shelf"]"#.into(),
+            MAPPED.replace(",\"location\":\"Shelf\"", ""),
+            MAPPED.replace("true", "true,\"confirm\":true"),
+            MAPPED.replace("true", "true,\"name\":\"Synthetic\""),
+            MAPPED.replace("\"9007199254740993\"", "9007199254740993"),
+            MAPPED.replace("750", "\"750\""),
+        ] {
+            assert_eq!(submit(&body).await, StatusCode::BAD_REQUEST, "{body}");
+        }
+        for body in [
+            MAPPED.replace("true", "false"),
+            MAPPED.replace(BOTTLE_DRAFT, "00000000000010008000000000000002"),
+            MAPPED.replace(BOTTLE_DRAFT, "00000000000040004000000000000002"),
+            MAPPED.replace(BOTTLE_DRAFT, "0000000000004000800000000000000A"),
+            MAPPED.replace(REVIEWED_RELEASE, &REVIEWED_RELEASE.to_ascii_uppercase()),
+            MAPPED.replace("9007199254740993", "0"),
+            MAPPED.replace("9007199254740993", "01"),
+            MAPPED.replace("9007199254740993", "+1"),
+            MAPPED.replace("9007199254740993", "9223372036854775808"),
+            MAPPED.replace("EAN_8", "ean8"),
+            MAPPED.replace("00000116", "00000117"),
+            MAPPED.replace("750", "0"),
+            MAPPED.replace("750", "-1"),
+            MAPPED.replace("750", "750.5"),
+            MAPPED.replace("750", "4294967296"),
+            MAPPED.replace("Shelf", " "),
+            MAPPED.replace("Shelf", "a\\nb"),
+            MAPPED.replace("Shelf", "a\\u0000b"),
+            MAPPED.replace("Shelf", &"é".repeat(257)),
+        ] {
+            assert_eq!(
+                submit(&body).await,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{body}"
+            );
+        }
+        let accepted = MAPPED
+            .replace("9007199254740993", "9223372036854775807")
+            .replace("Shelf", "");
+        let at_limit = format!("{accepted:<MAX_BODY$}");
+        assert_eq!(submit(&at_limit).await, StatusCode::CONFLICT);
+        let oversized = format!("{at_limit} ");
+        assert_eq!(submit(&oversized).await, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(counts(&pool).await, (0, 0));
+        seed_choices(&pool).await;
+        for name in [
+            header::HOST,
+            header::ORIGIN,
+            header::COOKIE,
+            header::HeaderName::from_static("x-caskhead-csrf"),
+        ] {
+            let mut bad = headers.clone();
+            bad.remove(name);
+            assert_eq!(
+                save_mapped(&address, &sessions, &pool, &bad, MAPPED.as_bytes()).await,
+                StatusCode::FORBIDDEN
+            );
+        }
+        assert_eq!(counts(&pool).await, (2, 0));
+    }
+
     #[tokio::test]
     async fn cancelling_during_commit_keeps_revocation_behind_the_write() {
+        cancel_during_commit(false).await;
+    }
+
+    #[tokio::test]
+    async fn cancelling_mapped_save_keeps_revocation_behind_the_write() {
+        cancel_during_commit(true).await;
+    }
+
+    async fn cancel_during_commit(mapped: bool) {
         use std::time::Duration;
         use tokio::time::timeout;
 
         let (_dir, reader, address, sessions, headers) = fixture().await;
+        let release_count = if mapped {
+            seed_choices(&reader).await;
+            2
+        } else {
+            0
+        };
+        let save_draft = async |pool: &SqlitePool| {
+            if mapped {
+                save_mapped(&address, &sessions, pool, &headers, MAPPED.as_bytes()).await
+            } else {
+                save(&address, &sessions, pool, &headers, BODY).await
+            }
+        };
         // A dedicated writer makes the hook deterministic. Read committed state
         // from a separate connection, not one waiting on the blocked worker.
         let writer = sqlx::sqlite::SqlitePoolOptions::new()
@@ -221,10 +509,10 @@ mod tests {
 
         // Drop the request future just as SQLite is committing.
         tokio::select! {
-            status = save(&address, &sessions, &writer, &headers, BODY) => panic!("early response: {status}"),
+            status = save_draft(&writer) => panic!("early response: {status}"),
             reached = timeout(Duration::from_secs(5), committing) => reached.unwrap().unwrap(),
         }
-        assert_eq!(counts(&reader).await, (0, 0));
+        assert_eq!(counts(&reader).await, (release_count, 0));
         let revoke = async { sessions.lock().await.revoke() };
         tokio::pin!(revoke);
         tokio::select! {
@@ -234,11 +522,9 @@ mod tests {
         }
         resume.send(()).unwrap();
         timeout(Duration::from_secs(5), revoke).await.unwrap();
-        assert_eq!(counts(&reader).await, (1, 1));
-        assert_eq!(
-            save(&address, &sessions, &writer, &headers, BODY).await,
-            StatusCode::FORBIDDEN
-        );
+        let after = if mapped { release_count } else { 1 };
+        assert_eq!(counts(&reader).await, (after, 1));
+        assert_eq!(save_draft(&writer).await, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
