@@ -114,6 +114,8 @@ In the isolated WebKit setup below at 320 CSS px, filtered to one purchase. Both
 
 ## Desktop purchase details
 
+Purchase details: [PR #50](https://github.com/sandmhan/caskhead/pull/50), `f4e04f8e5d30299e68601789931ad04a7147bac2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49294784594)).
+
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner acquisition` checks owner, Origin, CSRF, logout during a paused read, strict request limits and fields, archived and stale selections, current-only saves, replay, valid dates, maximum i64 price, zero versus unknown, paired currency, multiline location, clearing and isolation from other bottles.
 
 Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with two purchases of one release. The computed **Edit purchase** name included the bottle’s release, volume and location. Advancing its revision before opening kept fields disabled. A fresh selection loaded `9223372036854775807` exactly. An invalid leap day, overflow and missing currency focused the affected fields. Review and Edit made no write. A concurrent change blocked Save. A fresh edit saved zero JPY. Simulated response loss after a subsequent save gave **Save not confirmed** without a second POST on another click. SQLite showed the changed price and location, the old filter no longer matched and the other purchase was unchanged. Logout, Back and shutdown passed. Not assistive-technology qualification.
