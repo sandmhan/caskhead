@@ -39,8 +39,9 @@ struct Entry {
 }
 
 /// Write a private, unencrypted backup to a **new** file outside the data
-/// directory. Use a pool from [`super::open`] and a stable, owner-controlled
-/// destination with space for both a complete scratch copy and the archive.
+/// directory. Use a pool from [`super::open`] or [`super::open_current_read_only`]
+/// and a stable, owner-controlled destination with space for both a complete
+/// scratch copy and the archive.
 /// A sync failure after publication can leave a complete but non-durable file.
 /// Never delete earlier backups on error. There is no automatic retention.
 ///
