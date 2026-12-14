@@ -1,4 +1,5 @@
 mod acquisition;
+pub mod catalog_matches;
 mod collection;
 mod gtin;
 /// Tentative, source-linked candidates from optional offline label text.
