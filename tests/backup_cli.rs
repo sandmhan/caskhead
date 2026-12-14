@@ -154,14 +154,15 @@ async fn backup_rejects_missing_historical_photo_and_preserves_previous_zip() {
     let first = set_bottle_photo(&pool, id, initial.revision, photo)
         .await
         .unwrap();
-    // Identify the only photo before the replacement introduces a second file.
     let photos = live.join("photos");
-    let historical_file = fs::read_dir(&photos)
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
+    let only_photo = || {
+        let mut files = fs::read_dir(&photos).unwrap();
+        let path = files.next().unwrap().unwrap().path();
+        assert!(files.next().is_none());
+        path
+    };
+    // Before replacement, the only file is the one that will become historical.
+    let historical_file = only_photo();
     assert_eq!(fs::read(&historical_file).unwrap(), first_png);
     let replacement = picture(99).await;
     let current_png = replacement.png().to_vec();
@@ -191,11 +192,18 @@ async fn backup_rejects_missing_historical_photo_and_preserves_previous_zip() {
     let original = fs::read(&archive).unwrap();
 
     fs::remove_file(historical_file).unwrap();
-    assert_eq!(fs::read_dir(&photos).unwrap().count(), 1);
+    let current_file = only_photo();
+    assert_eq!(fs::read(&current_file).unwrap(), current_png);
+    let database = live.join(DATABASE);
+    let database_before = fs::read(&database).unwrap();
+
     let second = root.path().join("private-second.zip");
     assert_failed(root.path(), &backup(&second), 1);
     assert!(!second.exists());
     assert_eq!(fs::read(&archive).unwrap(), original);
+    assert_eq!(fs::read(&database).unwrap(), database_before);
+    assert_eq!(only_photo(), current_file);
+    assert_eq!(fs::read(&current_file).unwrap(), current_png);
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
 
     fs::remove_dir_all(&live).unwrap();
