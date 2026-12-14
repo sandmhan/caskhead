@@ -40,10 +40,15 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
   verify:
     needs: record
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
+      - name: Require a recorded PR even if the previous job failed or skipped
+        env:
+          RECORD_RESULT: ${{ needs.record.result }}
+        run: test "$RECORD_RESULT" = success
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
