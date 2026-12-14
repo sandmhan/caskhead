@@ -6,17 +6,18 @@ Add a release and bottle from Collection; reuse release for duplicates. Use scan
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in and out, not view your collection yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in and browse existing bottles. Adding and editing bottles in the browser are not available yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
-3. Choose **Sign out** before leaving the computer. Your session also ends on server restart, after 30 idle minutes or after eight hours. Restart with `--owner` for a fresh code after signing out or if sign-in expires. Old codes cannot be reused, even if a file remains after a crash.
+3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles.
+4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Your session also ends on server restart, after 30 idle minutes or after eight hours. Restart with `--owner` for a fresh code after signing out or if sign-in expires. Old codes cannot be reused, even if a file remains after a crash.
 
 ## Finding bottles (library only)
 
 Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
 
-Sort by name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Results default to 25 per page. Clear the filters by starting again with `CollectionQuery::default()`. After changes to the collection, refresh from the first page because bottles may have moved between pages. This [library operation](../../src/application.rs) returns private acquisition details. No collection page is served yet.
+Sort by name, newest purchase (unknown dates last) or least volume left. Ties use bottle ID. Results default to 25 per page. Clear the filters by starting again with `CollectionQuery::default()`. After changes to the collection, refresh from the first page because bottles may have moved between pages. This [library operation](../../src/application.rs) returns private acquisition details. The browser currently shows only the default list, without prices or notes.
 
 ## Tags and custom fields (library only)
 

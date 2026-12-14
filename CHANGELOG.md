@@ -14,7 +14,7 @@
 - Run the server with Docker Compose on loopback and keep data in a private `./data` folder across container replacements.
 - Build and run the local server with Nix flakes and keep the built package for offline restarts.
 - Keep a local SQLite database across restarts. Startup saves a checked snapshot before a schema upgrade and refuses newer databases.
-- Sign in and out on a trusted desktop with `serve --owner` and a private one-time code. This preview does not expose inventory.
+- Sign in and out on a trusted desktop with `serve --owner` and a private one-time code. Browse unarchived bottles 25 at a time, including their status, remaining volume and location.
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.

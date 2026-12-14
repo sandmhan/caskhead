@@ -1,6 +1,6 @@
 # ADR 0011: Native owner sign-in
 
-Accepted for the N03 prerequisite of #7. The default listener and Compose still expose only health. This is not phone pairing or a collection view.
+Accepted for the N03 prerequisite of #7. The default listener and Compose still expose only health. Native collection access is read-only. No phone pairing.
 
 ## Decision
 
@@ -12,7 +12,7 @@ The code expires after five minutes. Under one lock, consume it once and issue i
 
 - Require a single canonical `127.0.0.1` Host with the listener port (omit default port 80). Reject absolute targets and queries. POST requires exact Origin and a single form content type. No CORS. The single-use code protects login itself; sign-out needs both the cookie and an independent session-bound CSRF field. Only an authenticated session read refreshes idle time.
 - Host-only, HttpOnly, SameSite=Strict cookie scoped to `/owner`. HTTP loopback only. Browser cookies are not isolated by port: use a trusted machine, avoid other loopback services and sign out before stopping. Do not reuse this configuration on a bridge, LAN or proxy. TLS requires Secure cookies and its own origin policy.
-- No-store, no-referrer, nosniff, no framing, only local scripts and requests. The embedded pages contain no collection data. Only substitution is generated fixed-length hex; use escaped templates for future user text. A small local script submits the forms with strict same-origin fetch and only the public root as referrer, not a page path. An empty fetch referrer caused WebKit to fail the Origin check; never accept a null Origin instead.
+- No-store, no-referrer, nosniff, no framing, only local scripts, styles and requests. Use generated hex for the sign-out field. The [collection](../../../src/web/owner/collection.rs) puts escaped database text only in HTML text nodes, not attributes, scripts or URLs. Authenticate before each database read and recheck the session before rendering. Derive the launch directory from the open pool so it cannot point to a different collection. A small local script submits the forms with strict same-origin fetch and only the public root as referrer, not a page path. An empty fetch referrer caused WebKit to fail the Origin check; never accept a null Origin instead.
 - Form extraction limited to 128 bytes and route handling to five seconds, independent of the listener limits below. No session secrets in URLs, logs, database or API errors. Never include the code file in diagnostic reports.
 
 ## Listener limits (#7 follow-up)

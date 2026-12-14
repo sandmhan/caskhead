@@ -19,17 +19,21 @@ impl Drop for Server {
     }
 }
 
+fn launch_files(dir: &std::path::Path) -> impl Iterator<Item = std::fs::DirEntry> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|e| e.file_name().to_str().unwrap().starts_with("owner-"))
+}
+
 impl Server {
     async fn start() -> Self {
         let listener = caskhead::web::bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let router = caskhead::web::owner_router(addr.port(), dir.path()).unwrap();
-        let file = std::fs::read_dir(dir.path())
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap();
+        let pool = caskhead::storage::open(dir.path()).await.unwrap();
+        let router = caskhead::web::owner_router(addr.port(), &pool).unwrap();
+        let file = launch_files(dir.path()).next().unwrap();
         assert!(file.file_name().to_str().unwrap().starts_with("owner-"));
         #[cfg(unix)]
         {
@@ -80,7 +84,7 @@ impl Server {
             .send("POST /owner/login", &self.origin(), &body, 303)
             .await;
         assert!(response.contains("location: /owner\r\n"));
-        assert!(std::fs::read_dir(self.dir.path()).unwrap().next().is_none());
+        assert!(launch_files(self.dir.path()).next().is_none());
         let cookie = response
             .lines()
             .find_map(|l| l.strip_prefix("set-cookie: "))
@@ -146,6 +150,61 @@ async fn rejects_cross_origin_rebinding_replay_and_oversize() {
 }
 
 #[tokio::test]
+async fn collection_is_private_escaped_and_paged() {
+    let server = Server::start().await;
+    server.send("GET /owner/collection", "", "", 401).await;
+    let cookie = server.login().await;
+    let account = server.send("GET /owner", &cookie, "", 200).await;
+    assert!(account.contains("href=\"/owner/collection\""));
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(empty.contains("No bottles"));
+    assert!(!empty.contains("Next page"));
+
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name, brand, notes) VALUES(zeroblob(16), '<script>Sample</script>', 'A & B', 'private memo');
+         WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<27)
+         INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status, location, archive_at)
+         SELECT CAST(printf('%016d',n) AS BLOB), zeroblob(16), 750, 350, 'opened',
+                printf('Shelf <%02d>',n), CASE WHEN n=27 THEN CURRENT_TIMESTAMP END FROM nums;",
+    ).execute(&pool).await.unwrap();
+    pool.close().await;
+    let first = server.send("GET /owner/collection", &cookie, "", 200).await;
+    for text in [
+        "<h1>Collection</h1>",
+        "&lt;script&gt;Sample&lt;/script&gt;",
+        "A &amp; B",
+        "Shelf &lt;25&gt;",
+        "Opened",
+        "350 of 750 mL",
+        "href=\"/owner/collection/2\"",
+        "Next page",
+    ] {
+        assert!(first.contains(text), "missing {text}");
+    }
+    for text in [
+        "<script>Sample",
+        "private memo",
+        "Shelf &lt;26",
+        "Previous page",
+    ] {
+        assert!(!first.contains(text));
+    }
+    let second = server
+        .send("GET /owner/collection/2", &cookie, "", 200)
+        .await;
+    assert!(second.contains("Previous page"));
+    assert!(second.contains("Shelf &lt;26&gt;"));
+    assert!(!second.contains("Shelf &lt;27") && !second.contains("Next page"));
+    server
+        .send("GET /owner/collection/0", &cookie, "", 400)
+        .await;
+    server.send("GET /owner/collection/2", "", "", 401).await;
+    let hidden = server.send("GET /owner/collection", "", "", 401).await;
+    assert!(!hidden.contains("Sample"));
+}
+
+#[tokio::test]
 async fn logout_requires_current_cookie_origin_and_csrf() {
     let server = Server::start().await;
     let cookie = server.login().await;
@@ -178,4 +237,5 @@ async fn logout_requires_current_cookie_origin_and_csrf() {
         .await;
     assert!(response.contains("Max-Age=0"));
     server.send("GET /owner", &cookie, "", 401).await;
+    server.send("GET /owner/collection", &cookie, "", 401).await;
 }

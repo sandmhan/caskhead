@@ -29,7 +29,7 @@ async fn main() -> ExitCode {
         }
     };
 
-    let result = serve(cli.command, &dir).await;
+    let result = serve(cli.command, &pool).await;
     pool.close().await;
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -40,7 +40,7 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve(command: Command, dir: &std::path::Path) -> io::Result<()> {
+async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
     let (listener, owner) = match command {
         Command::Serve { port, owner } => (web::bind(port).await?, owner),
         #[cfg(feature = "container")]
@@ -68,7 +68,7 @@ async fn serve(command: Command, dir: &std::path::Path) -> io::Result<()> {
     };
     let port = address.port();
     let router = if owner {
-        web::owner_router(port, dir)?
+        web::owner_router(port, pool)?
     } else {
         web::router(port)
     };

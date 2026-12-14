@@ -1,7 +1,7 @@
-//! One native owner per process. No inventory, bridge or LAN access.
+//! One native owner per process. No bridge or LAN access.
+mod collection;
 use std::{
     io::{self, Write},
-    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -66,16 +66,22 @@ type Reply = Result<Response, StatusCode>;
 
 /// Add native owner sign-in to the health router. Only serve this on the IPv4
 /// loopback listener returned by [`super::bind`], with its actual port and a
-/// private, already initialized data directory. Never attach to the Compose bridge.
+/// pool from [`crate::storage::open`] in a private directory. Never attach to the Compose bridge.
 ///
 /// ```no_run
-/// # async fn example(dir: &std::path::Path) -> std::io::Result<()> {
+/// # async fn example(pool: &sqlx::SqlitePool) -> std::io::Result<()> {
 /// let listener = caskhead::web::bind(0).await?;
-/// let router = caskhead::web::owner_router(listener.local_addr()?.port(), dir)?;
-/// axum::serve(listener, router).await
+/// let router = caskhead::web::owner_router(listener.local_addr()?.port(), pool)?;
+/// caskhead::web::serve(listener, router, std::future::pending()).await
 /// # }
 /// ```
-pub fn owner_router(port: u16, dir: &Path) -> io::Result<Router> {
+pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
+    let options = pool.connect_options();
+    let dir = options
+        .get_filename()
+        .parent()
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("expected a private data directory"))?;
     let token = secret()?;
     let mut file = tempfile::Builder::new()
         .prefix(&format!("owner-{port}-"))
@@ -96,6 +102,10 @@ pub fn owner_router(port: u16, dir: &Path) -> io::Result<Router> {
     let owner = Router::new()
         .route("/owner/login", get(login_page).post(login))
         .route("/owner", get(account))
+        .route("/owner/collection", get(collection::page))
+        .route("/owner/collection/{page}", get(collection::page))
+        .route("/owner/collection.css", get(collection::style))
+        .layer(axum::Extension(pool.clone()))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
         .with_state(state)
@@ -140,7 +150,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
     response
 }
 
