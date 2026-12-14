@@ -40,6 +40,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Require fresh confirmation for each full desktop backup and reject downloads that fail the byte-count or basic ZIP structure checks.
 - Keep linked errors visible while correcting invalid filters, tags and custom fields. Changing a field’s type or resolving a duplicate name now updates the warning without moving focus.
 - Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.

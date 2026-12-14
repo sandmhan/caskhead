@@ -194,6 +194,8 @@ On the same setup, `A & B` plus `Shelf <26>`, Opened and least remaining showed 
 
 With the synthetic bottle table temporarily renamed, applying a valid search previously showed “Cannot apply filters” with stale rows despite updating the session. The browser now navigates once on the POST redirect. WebKit showed **Collection unavailable** without stale rows. After restoring the table, **Try the first page** showed 25 rows with the new search still selected.
 
+Filter and metadata error recovery: [PR #76](https://github.com/sandmhan/caskhead/pull/76), `a5edce8148d351c53006a6488c0aa0bb93f1b81f` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49382094324)).
+
 F02, N04 (partial) — [Filter script tests](../tests/owner-filters.test.cjs): `node --test tests/owner-filters.test.cjs` checks that a linked error retains its focus target and ARIA attributes through still-invalid and unrelated edits, then clears for a valid or empty value. It also checks that **Clear filters** can discard an invalid draft and CSV waits for filters to be applied. The full script suite (`node --test tests/*.test.cjs`) passed on Node 22 and 24 using simulated controls.
 
 On an empty synthetic collection, Orca speech diagnostics during keyboard navigation in Linux WebKitGTK reported **Owner session**, **Skip to results** and **Add a sealed bottle** as links, followed by Search, Type, Location and Tag as entries, in order. This automated check did not cover error announcements, populated rows or human listening.
@@ -217,6 +219,12 @@ F03, F16 — [#7](https://github.com/sandmhan/caskhead/issues/7), [#8](https://g
 Isolation follow-up: [PR #65](https://github.com/sandmhan/caskhead/pull/65), `cb057ff69a6879dc905cb48273276f53663fff80` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49352532390)). `cargo test --locked --test owner backup_download` now edits two purchases of the same release through the owner route. Both start with empty metadata at revision 1. After clearing and archiving the first purchase, the reopened backup still returns each purchase’s own tags, integer, Unicode text and flag at revision 2.
 
 Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with a filtered collection. No request before acknowledgement. One click after confirmation reset the checkbox and focused the result. Checked the actual downloaded ZIP: only manifest and database, matching SHA-256 and size, SQLite integrity and foreign keys valid, all 29 synthetic purchases including one archived. Renaming the bottle table and renaming it back changed the stored DDL. The next request failed visibly without another download. Sign-out, Back and shutdown passed. Not assistive technology, platform or live restore qualification.
+
+F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8) confirmation and download follow-up. `node --test tests/owner-backup.test.cjs` passed six [simulated UI tests](../tests/owner-backup.test.cjs): fresh confirmation, no duplicate POST, refusal of incomplete responses and missing directory framing, no late download or focus after page exit, and URL release. These are framing checks, not verification of the contents.
+
+A fresh isolated Linux WebKitGTK 2.52.6 run downloaded one confirmed ZIP with all 27 synthetic purchases, including one archived. Manifest size and SHA-256 matched; SQLite integrity and foreign keys passed. Altered source DDL prevented a second download. After shutdown, `caskhead restore --preview` verified the downloaded file and rejected a copy truncated by one byte (exit 2). The original ZIP and live database stayed byte-identical and no preview directory remained.
+
+F16 — [#8](https://github.com/sandmhan/caskhead/issues/8) [WAL regression](../tests/bottles.rs): `cargo test --locked --test bottles backup_zip_isolates_uncommitted_wal_purchase_changes` checks two ZIPs made while a purchase change is uncommitted and after it commits. It reopens both after deleting the synthetic source store and compares purchase fields, revisions, history and PNG bytes. Passed on Linux alongside the desktop backup changes. No live replacement or platform qualification.
 
 ## Browser pairing
 
