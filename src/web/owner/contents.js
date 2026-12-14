@@ -44,22 +44,39 @@ function correct(button) {
     field?.removeAttribute('aria-describedby');
     error.replaceChildren();
   }
-  form.addEventListener('input', clearError);
+  function validationError(input) {
+    const full = Number(size.value);
+    const amount = Number(left.value);
+    const badCapacity = !/^[1-9][0-9]{0,9}$/.test(size.value) || full > 4294967295;
+    if (input === size) return badCapacity ? 'Capacity: enter 1 to 4294967295 whole mL without leading zeros.' : '';
+    if (badCapacity) return 'Remaining: enter a valid capacity to check remaining.';
+    if (!/^(0|[1-9][0-9]{0,9})$/.test(left.value) || amount > full) {
+      return `Remaining: enter 0 to ${full} whole mL without leading zeros.`;
+    }
+    if (state.value === 'sealed' && amount !== full) return 'Remaining must equal capacity for a sealed bottle.';
+    if (state.value === 'finished' && amount !== 0) return 'Remaining must be 0 for a finished bottle.';
+    if (state.value === 'opened' && !amount) return 'Remaining must be at least 1 mL for an opened bottle.';
+    return '';
+  }
+  function refreshError() {
+    const field = fields.querySelector('[aria-invalid]');
+    if (!field) return;
+    const message = validationError(field);
+    if (!message) clearError();
+    else if (error.firstElementChild.textContent !== message) error.firstElementChild.textContent = message;
+  }
+  form.addEventListener('input', refreshError);
+  form.addEventListener('change', refreshError);
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (fields.disabled) return;
     clearError();
+    for (const field of [size, left]) {
+      const message = validationError(field);
+      if (message) return invalid(field, message);
+    }
     const full = Number(size.value);
     const amount = Number(left.value);
-    if (!/^[1-9][0-9]{0,9}$/.test(size.value) || full > 4294967295) {
-      return invalid(size, 'Capacity: enter 1 to 4294967295 whole mL without leading zeros.');
-    }
-    if (!/^(0|[1-9][0-9]{0,9})$/.test(left.value) || amount > full) {
-      return invalid(left, `Remaining: enter 0 to ${full} whole mL without leading zeros.`);
-    }
-    if (state.value === 'sealed' && amount !== full) return invalid(left, 'Remaining must equal capacity for a sealed bottle.');
-    if (state.value === 'finished' && amount !== 0) return invalid(left, 'Remaining must be 0 for a finished bottle.');
-    if (state.value === 'opened' && !amount) return invalid(left, 'Remaining must be at least 1 mL for an opened bottle.');
     draft = {csrf, bottle, revision, capacity_ml: full, remaining_ml: amount, status: state.value};
     review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
     fields.disabled = fields.hidden = true;
