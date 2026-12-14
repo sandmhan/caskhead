@@ -32,7 +32,7 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 ## Bottle contents
 
-Inventory entry is currently a library feature, not a web page or CLI command. Startup now upgrades the local database to schema 4 and keeps a [rollback snapshot](BACKUP_RESTORE.md) for existing databases. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+Inventory entry is currently a library feature, not a web page or CLI command. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
