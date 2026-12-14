@@ -187,10 +187,15 @@ async fn collection_is_private_escaped_and_paged() {
     assert!(account.contains("href=\"/owner/collection\""));
     let guard = "<script src=\"/owner/history.js\"></script>";
     assert!(account.contains(guard));
+    let style = "<link rel=\"stylesheet\" href=\"/owner/collection.css\">";
+    let login = server.send("GET /owner/login", "", "", 200).await;
+    assert!(login.contains(style) && account.contains(style));
+    let css = server.send("GET /owner/collection.css", "", "", 200).await;
+    assert!(css.contains("content-type: text/css"));
     let script = server.send("GET /owner/history.js", "", "", 200).await;
     assert!(script.contains("content-type: text/javascript"));
     let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
-    assert!(empty.contains(guard));
+    assert!(empty.contains(guard) && empty.contains(style));
     assert!(empty.contains("No bottles"));
     assert!(!empty.contains("Next page"));
 
@@ -327,6 +332,40 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
         .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
         .await;
     server.filters(&headers, &body, 401).await;
+}
+
+#[tokio::test]
+async fn collection_errors_offer_safe_recovery() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    server.send("GET /owner/collection/00", "", "", 401).await;
+    for page in ["0", "01", "4294967296", "private-sample"] {
+        let reply = server
+            .send(&format!("GET /owner/collection/{page}"), &cookie, "", 400)
+            .await;
+        assert!(reply.contains("<h1>Invalid page number</h1>"));
+        assert!(reply.contains("href=\"/owner/collection\""));
+        assert!(reply.contains("name=\"viewport\""));
+        assert!(!reply.contains("private-sample"));
+    }
+    let past_end = server
+        .send("GET /owner/collection/4294967295", &cookie, "", 200)
+        .await;
+    assert!(past_end.contains("No bottles") && past_end.contains("First page"));
+
+    // Simulate unavailable storage in this disposable collection only.
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::query("ALTER TABLE bottle RENAME TO private_sample")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    let failure = server.send("GET /owner/collection", &cookie, "", 500).await;
+    assert!(failure.contains("<h1>Collection unavailable</h1>"));
+    assert!(failure.contains("href=\"/owner\""));
+    assert!(failure.contains("name=\"viewport\""));
+    assert!(!failure.contains("no such table") && !failure.contains("private_sample"));
+    server.send("GET /owner", &cookie, "", 200).await;
 }
 
 #[tokio::test]
