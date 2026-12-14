@@ -1,0 +1,9 @@
+/target/
+/data/
+*.sqlite*
+.env
+/result
+/playwright-report/
+/test-results/
+/backups/
+*.log

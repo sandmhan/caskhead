@@ -1,0 +1,2 @@
+# Documentation
+Markdown relative links; README quickstart verified from clean checkout; user guide task-oriented with screenshots only when actual UI exists; CLI reference generated or checked against --help; data format includes schema/version/examples; architecture explains boundaries and ADRs. Rustdoc public APIs and invariants. Mark proposed commands until tested. Every feature PR updates affected user and developer docs. No fabricated screenshots, benchmark results or test claims. Record platform caveats and troubleshooting. Keep changelog user-facing.
