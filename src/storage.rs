@@ -1,5 +1,7 @@
 //! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
 
+pub(crate) mod catalog;
+
 use std::{io, path::Path, time::Duration};
 
 use sqlx::{

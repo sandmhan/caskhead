@@ -1,3 +1,81 @@
+/// Stable catalog UUID in network byte order, distinct from a bottle ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReleaseId(pub [u8; 16]);
+
+/// Shared product metadata. A default draft needs at least a name before saving.
+/// Omit unknown values rather than entering empty strings or zero placeholders.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReleaseDetails {
+    /// Required display name.
+    pub name: String,
+    /// Existing distillery UUID, when known.
+    pub distillery_id: Option<[u8; 16]>,
+    /// Brand shown on the label.
+    pub brand: Option<String>,
+    /// Whiskey type or category.
+    pub kind: Option<String>,
+    /// Stated age in whole years.
+    pub age_years: Option<u16>,
+    /// Alcohol by volume in hundredths of a percent.
+    pub abv_bp: Option<u16>,
+    /// Batch identifier, including any leading zeros.
+    pub batch: Option<String>,
+    /// Calendar year, 1–9999.
+    pub release_year: Option<u16>,
+    /// Grain composition as entered.
+    pub mash_bill: Option<String>,
+    /// Cask description.
+    pub cask: Option<String>,
+    /// Private catalog notes.
+    pub notes: Option<String>,
+}
+
+pub(crate) fn valid_text(value: &str, max_bytes: usize) -> bool {
+    value.len() <= max_bytes && !value.trim().is_empty() && !value.contains('\0')
+}
+
+impl ReleaseDetails {
+    /// Check the draft before storage. Text limits are UTF-8 bytes: 512 per
+    /// label field and 16 KiB for notes. Returns the offending field name.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        for (field, value) in [
+            ("name", Some(&self.name)),
+            ("brand", self.brand.as_ref()),
+            ("type", self.kind.as_ref()),
+            ("batch", self.batch.as_ref()),
+            ("mash_bill", self.mash_bill.as_ref()),
+            ("cask", self.cask.as_ref()),
+        ] {
+            if value.is_some_and(|v| !valid_text(v, 512)) {
+                return Err(field);
+            }
+        }
+        if self.notes.as_ref().is_some_and(|v| !valid_text(v, 16384)) {
+            return Err("notes");
+        }
+        if self.abv_bp.is_some_and(|v| v > 10000) {
+            return Err("abv_bp");
+        }
+        if self.release_year.is_some_and(|v| !(1..=9999).contains(&v)) {
+            return Err("release_year");
+        }
+        Ok(())
+    }
+}
+
+/// Current catalog state, including archived products still referenced by bottles.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// Stable identifier.
+    pub id: ReleaseId,
+    /// Shared metadata, not bottle-specific purchase or contents information.
+    pub details: ReleaseDetails,
+    /// Supply this version when editing, archiving or restoring.
+    pub revision: i64,
+    /// Archived entries must be restored before editing.
+    pub archived: bool,
+}
+
 /// Physical state of a bottle, independent of whether it is archived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BottleStatus {
