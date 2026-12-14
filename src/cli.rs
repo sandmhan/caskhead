@@ -26,6 +26,9 @@ pub enum Command {
         #[arg(long, default_value_t = 8080)]
         port: u16,
     },
+    /// Compose only: listen on all container IPv4 interfaces, port 8080.
+    #[cfg(feature = "container")]
+    ContainerServe,
 }
 
 #[cfg(test)]

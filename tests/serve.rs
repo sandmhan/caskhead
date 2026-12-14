@@ -72,6 +72,16 @@ fn invalid_data_directory_fails_before_startup() {
 }
 
 #[test]
+fn bridge_command_requires_container_build() {
+    let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .args(["container-serve", "--help"])
+        .output()
+        .unwrap();
+    let expected = if cfg!(feature = "container") { 0 } else { 2 };
+    assert_eq!(output.status.code(), Some(expected));
+}
+
+#[test]
 fn lan_is_not_available() {
     let status = Command::new(env!("CARGO_BIN_EXE_caskhead"))
         .args(["serve", "--lan"])

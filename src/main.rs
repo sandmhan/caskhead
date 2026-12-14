@@ -29,9 +29,7 @@ async fn main() -> ExitCode {
         }
     };
 
-    let result = match cli.command {
-        Command::Serve { port } => serve(port).await,
-    };
+    let result = serve(cli.command).await;
     pool.close().await;
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -42,8 +40,17 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve(port: u16) -> io::Result<()> {
-    let listener = web::bind(port).await?;
+async fn serve(command: Command) -> io::Result<()> {
+    let listener = match command {
+        Command::Serve { port } => web::bind(port).await?,
+        #[cfg(feature = "container")]
+        Command::ContainerServe => {
+            eprintln!(
+                "Container bridge: publish only on host 127.0.0.1:8080; never use host networking"
+            );
+            tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 8080)).await?
+        }
+    };
     let address = listener.local_addr()?;
     #[cfg(unix)]
     let mut terminate = signal::unix::signal(signal::unix::SignalKind::terminate())?;
@@ -56,7 +63,7 @@ async fn serve(port: u16) -> io::Result<()> {
         #[cfg(not(unix))]
         let _ = signal::ctrl_c().await;
     };
-    eprintln!("Listening on http://{address}/healthz");
+    eprintln!("Listening on http://127.0.0.1:{}/healthz", address.port());
     axum::serve(listener, web::router(address.port()))
         .with_graceful_shutdown(shutdown)
         .await
