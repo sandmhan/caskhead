@@ -38,7 +38,7 @@ jobs:
           fi
           [[ $number =~ ^[0-9]+$ ]]
           echo "number=$number" >> "$GITHUB_OUTPUT"
-  verify:
+  preflight:
     needs: record
     if: always()
     runs-on: ubuntu-latest
@@ -69,6 +69,18 @@ jobs:
           done
           test -s Cargo.toml
           test -s Cargo.lock
+      - name: Identify compiler for preflight cache
+        id: toolchain
+        run: echo "rust=$(rustc -Vv | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/debug/deps
+            target/debug/.fingerprint
+            target/debug/build
+          key: preflight-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.rust }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
       - name: Locked Rust build and checks
         run: |
           rustc -Vv
@@ -92,11 +104,10 @@ jobs:
           wait "$server"
           trap - EXIT
   nix:
-    needs: verify
+    needs: preflight
     permissions:
       contents: read
     strategy:
-      max-parallel: 1
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -130,7 +141,7 @@ jobs:
         if: runner.os == 'Linux'
         run: nix flake check --no-update-lock-file -L
   compose:
-    needs: nix
+    needs: preflight
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -147,6 +158,21 @@ jobs:
           sqlite3 --version
           shellcheck tests/compose-smoke.sh
           bash tests/compose-smoke.sh
+  verify:
+    # Required branch check: skipped or failed dependencies must not pass protection.
+    needs: [record, preflight, nix, compose]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every delivery check to succeed
+        env:
+          RECORD: ${{ needs.record.result }}
+          PREFLIGHT: ${{ needs.preflight.result }}
+          NIX: ${{ needs.nix.result }}
+          COMPOSE: ${{ needs.compose.result }}
+        run: |
+          test "$RECORD" = success && test "$PREFLIGHT" = success && \
+            test "$NIX" = success && test "$COMPOSE" = success
   integrate:
     needs: [record, verify, nix, compose]
     concurrency:
