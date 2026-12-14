@@ -11,6 +11,9 @@ use caskhead::{
     storage,
 };
 
+#[path = "support/archive.rs"]
+mod fixture;
+
 const PRODUCT: ReleaseId = ReleaseId(0x4216a803_f80e_46b1_8b70_f45356a22103_u128.to_be_bytes());
 const FIRST: BottleId = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22101_u128.to_be_bytes());
 const SECOND: BottleId = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22102_u128.to_be_bytes());
@@ -137,6 +140,304 @@ async fn private_photos_follow_revisions_across_restart() {
         bottle_photo(&pool, FIRST, 2).await,
         Err(InventoryError::PhotoStorage)
     ));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn scratch_restore_requires_a_real_unarchived_revision_for_each_photo() {
+    use caskhead::application::set_bottle_photo;
+
+    for damage in [
+        "UPDATE photo SET revision=4",
+        "UPDATE photo SET revision=3",
+        "DELETE FROM bottle_history WHERE revision=2",
+        "UPDATE bottle_history SET archive_at=CURRENT_TIMESTAMP WHERE revision=2",
+    ] {
+        let (live, pool) = setup().await;
+        set_bottle_photo(&pool, FIRST, 1, picture(42).await)
+            .await
+            .unwrap();
+        change_bottle(&pool, FIRST, 2, BottleChange::Archive)
+            .await
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let valid = dir.path().join("valid.zip");
+        storage::backup_zip(&pool, &valid).await.unwrap();
+        drop(storage::restore_scratch(&valid, dir.path()).await.unwrap());
+
+        // Keep a valid FK, image and matching hashes, but break the link to
+        // the revision at which this image could actually have been attached.
+        sqlx::query(damage).execute(&pool).await.unwrap();
+        let damaged = dir.path().join("damaged.zip");
+        assert!(
+            matches!(
+                storage::backup_zip(&pool, &damaged).await,
+                Err(storage::Error::InvalidBackup)
+            ),
+            "published invalid revision: {damage}"
+        );
+        assert!(!damaged.exists());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        drop(storage::restore_scratch(&valid, dir.path()).await.unwrap());
+        let path: String = sqlx::query_scalar("SELECT relative_path FROM photo")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let bytes = std::fs::read(live.path().join(fixture::DB)).unwrap();
+        let png = std::fs::read(live.path().join(&path)).unwrap();
+        // Build the damaged archive independently of the production writer.
+        std::fs::write(
+            &damaged,
+            fixture::archive(&bytes, Some((&path, &png)), |_| {}),
+        )
+        .unwrap();
+        assert!(
+            matches!(
+                storage::restore_scratch(&damaged, dir.path()).await,
+                Err(storage::Error::InvalidBackup)
+            ),
+            "accepted invalid revision: {damage}"
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+}
+
+#[tokio::test]
+async fn backup_zip_rejects_directory_syntax_without_creating_a_file() {
+    let (_live, pool) = setup().await;
+    let destination = tempfile::tempdir().unwrap();
+    for directory in ["missing/", "another/."] {
+        let result = storage::backup_zip(&pool, &destination.path().join(directory)).await;
+        assert!(
+            matches!(result, Err(storage::Error::Filesystem(e)) if e.kind() == std::io::ErrorKind::InvalidInput)
+        );
+    }
+    assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn backup_zip_reopens_a_completely_empty_collection() {
+    use caskhead::{application::collection, domain::CollectionQuery};
+    let live = tempfile::tempdir().unwrap();
+    let pool = storage::open(live.path()).await.unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("empty.zip");
+    storage::backup_zip(&pool, &path).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(zip.len(), 2);
+    let manifest: serde_json::Value =
+        serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
+    assert_eq!(manifest["files"].as_array().unwrap().len(), 1);
+    assert_eq!(manifest["files"][0]["path"], "caskhead.sqlite3");
+    let scratch = tempfile::tempdir().unwrap();
+    let mut db = std::fs::File::create(scratch.path().join("caskhead.sqlite3")).unwrap();
+    let size = std::io::copy(&mut zip.by_name("caskhead.sqlite3").unwrap(), &mut db).unwrap();
+    assert!(size > 0);
+    assert_eq!(manifest["files"][0]["size"], size);
+    drop(db);
+    let copy = storage::open(scratch.path()).await.unwrap();
+    let page = collection(&copy, &CollectionQuery::default())
+        .await
+        .unwrap();
+    assert!(page.items.is_empty());
+    copy.close().await;
+}
+
+#[tokio::test]
+async fn backup_zip_contains_only_hashed_snapshot_files() {
+    use caskhead::application::{bottle_photo, set_bottle_photo};
+    use sha2::{Digest, Sha256};
+    use std::{fs, io::Read, os::unix::fs::PermissionsExt};
+
+    let (live, pool) = setup().await;
+    let mut photos = Vec::new();
+    for revision in 1..=2 {
+        let image = picture(revision as u8).await;
+        photos.push(image.png().to_vec());
+        set_bottle_photo(&pool, FIRST, revision, image)
+            .await
+            .unwrap();
+    }
+    fs::write(live.path().join("photos/orphan.png"), b"private").unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("collection.zip");
+    storage::backup_zip(&pool, &path).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 1);
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+    let mut zip = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(zip.len(), 4);
+    let manifest: serde_json::Value =
+        serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
+    assert_eq!(manifest["format_version"], 1);
+    assert_eq!(manifest["schema_version"], 5);
+    assert_eq!(manifest["app_version"], env!("CARGO_PKG_VERSION"));
+    let files = manifest["files"].as_array().unwrap();
+    assert_eq!(files.len(), 3);
+    let scratch = tempfile::tempdir().unwrap();
+    fs::create_dir(scratch.path().join("photos")).unwrap();
+    for entry in files {
+        let name = entry["path"].as_str().unwrap();
+        let target = if name == "caskhead.sqlite3" {
+            scratch.path().join(name)
+        } else {
+            let id = name
+                .strip_prefix("photos/")
+                .unwrap()
+                .strip_suffix(".png")
+                .unwrap();
+            assert!(
+                id.len() == 32
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            );
+            scratch.path().join("photos").join(format!("{id}.png"))
+        };
+        let mut input = zip.by_name(name).unwrap();
+        assert_eq!(input.compression(), zip::CompressionMethod::Stored);
+        let mut bytes = Vec::new();
+        input.read_to_end(&mut bytes).unwrap();
+        assert_eq!(entry["size"], bytes.len());
+        let hash = entry["sha256"].as_str().unwrap();
+        assert_eq!(hash.len(), 64);
+        for (pair, byte) in hash
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(Sha256::digest(&bytes))
+        {
+            assert_eq!(pair, format!("{byte:02x}").as_bytes());
+        }
+        fs::write(target, bytes).unwrap();
+    }
+    let copy = storage::open(scratch.path()).await.unwrap();
+    assert_eq!(
+        bottle(&copy, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    for (offset, expected) in photos.into_iter().enumerate() {
+        assert_eq!(
+            bottle_photo(&copy, FIRST, offset as i64 + 2).await.unwrap(),
+            Some(expected)
+        );
+    }
+    copy.close().await;
+}
+
+#[tokio::test]
+async fn scratch_restore_validates_history_without_the_original() {
+    use caskhead::{
+        application::{CsvMode, bottle_photo, export_csv, set_bottle_photo},
+        domain::CollectionQuery,
+    };
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let (live, pool) = setup().await;
+    let parent = tempfile::tempdir().unwrap();
+    let archive = parent.path().join("cellar.zip");
+    change_bottle(&pool, FIRST, 1, BottleChange::Metadata(labels()))
+        .await
+        .unwrap();
+    for i in 2..=3 {
+        set_bottle_photo(&pool, FIRST, i, picture(i as u8).await)
+            .await
+            .unwrap();
+    }
+    let second = duplicate_bottle(&pool, FIRST, 4, SECOND, purchase(7200))
+        .await
+        .unwrap();
+    let query = CollectionQuery {
+        tag: Some("gift".into()),
+        ..Default::default()
+    };
+    let mut before = Vec::new();
+    export_csv(&pool, &query, CsvMode::default(), &mut before)
+        .await
+        .unwrap();
+    let mut csv = csv::Reader::from_reader(before.as_slice());
+    let mut rows = csv.records();
+    let row = rows.next().unwrap().unwrap();
+    assert_eq!(&row[0], "3216a803-f80e-46b1-8b70-f45356a22101");
+    assert_eq!(&row[15], "3400");
+    assert!(rows.next().is_none());
+    storage::backup_zip(&pool, &archive).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+    let copy = storage::restore_scratch(&archive, parent.path())
+        .await
+        .unwrap();
+    let photos = copy.path().join("photos");
+    let mut paths = vec![
+        copy.path().to_owned(),
+        copy.path().join("caskhead.sqlite3"),
+        photos.clone(),
+    ];
+    paths.extend(fs::read_dir(photos).unwrap().map(|e| e.unwrap().path()));
+    assert_eq!(paths.len(), 5);
+    for path in paths {
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+    }
+    let restored = storage::open(copy.path()).await.unwrap();
+    let mut after = Vec::new();
+    export_csv(&restored, &query, CsvMode::default(), &mut after)
+        .await
+        .unwrap();
+    assert_eq!(after, before);
+    assert_eq!(bottle(&restored, SECOND).await.unwrap(), second);
+    assert_eq!(
+        bottle(&restored, FIRST).await.unwrap().acquisition,
+        purchase(3400)
+    );
+    assert_eq!(
+        bottle_metadata(&restored, FIRST, 4).await.unwrap(),
+        labels()
+    );
+    for i in 2..=3 {
+        assert_eq!(
+            bottle_photo(&restored, FIRST, i + 1)
+                .await
+                .unwrap()
+                .unwrap(),
+            picture(i as u8).await.png()
+        );
+    }
+    restored.close().await;
+    drop(copy);
+    assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn backup_zip_never_overwrites_or_publishes_a_partial_copy() {
+    use caskhead::application::set_bottle_photo;
+    let (live, pool) = setup().await;
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("backup.zip");
+    std::fs::write(&path, b"keep").unwrap();
+    assert!(storage::backup_zip(&pool, &path).await.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep");
+    std::fs::remove_file(&path).unwrap();
+    let alias = destination.path().join("alias");
+    std::os::unix::fs::symlink(live.path(), &alias).unwrap();
+    assert!(
+        storage::backup_zip(&pool, &alias.join("backup.zip"))
+            .await
+            .is_err()
+    );
+    assert!(!live.path().join("backup.zip").exists());
+    std::fs::remove_file(alias).unwrap();
+    set_bottle_photo(&pool, FIRST, 1, picture(99).await)
+        .await
+        .unwrap();
+    std::fs::remove_dir_all(live.path().join("photos")).unwrap();
+    assert!(storage::backup_zip(&pool, &path).await.is_err());
+    assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
     pool.close().await;
 }
 

@@ -1,0 +1,23 @@
+# ADR 0010: Stored ZIP with a hashed file inventory
+
+Accepted for #8 (F16, N03, N07), writer and scratch verification only.
+
+## Format 1
+
+Use a ZIP with stored entries, not a compressed stream. PNGs are already compressed. This costs more space for SQLite but simplifies bounding reads and avoids runtime codec dependencies. No encryption or authentication: SHA-256 detects damage, not a maliciously replaced manifest. Protect backups like live data.
+
+- First `caskhead.sqlite3` (up to 2 GiB), then every referenced `photos/<32 lowercase hex digits>.png` in ID order, including historical attachments. At most 50,000 photos, each up to 10 MiB. Database and photos together at most 64 GiB. ZIP64 offsets may be needed. These initial implementation limits bound file metadata and restore work; fail rather than omit data.
+- Last `manifest.json` (up to 10 MiB): UTF-8 JSON object with integer `format_version` (1), integer `schema_version` (checked migration count), string `app_version` (Cargo package version) and `files` array in payload order. Each element has `path` (exact relative ZIP name), `size` (integer bytes), `sha256` (64 lowercase hex digits). The manifest does not hash itself.
+- No directory entries, links, sidecars, logs or unrelated files. Sessions must stay out of the collection database. Do not add persistent secrets without revisiting the snapshot design.
+
+## Publication and recovery
+
+Use the [checked temporary copy](0008-bottle-photos.md), enumerate its photo rows again and verify digests while streaming staged files into a private temporary ZIP beside the destination. Finish and sync before publishing without replacement; sync the directory afterwards. Cancellation while blocking I/O runs may still publish a complete file. On failure preserve earlier backups; see [recovery guidance](../../user/BACKUP_RESTORE.md).
+
+## Scratch verification
+
+Stream into new private temporary storage. Use the locked `zip::unstable::stream` visitor (exact pin required) rather than building an index from unchecked entry counts. Require matching local and central headers, regular files, stored bytes, strict names, private exclusive creation and the ordered manifest. Charge up to 16 MiB for ZIP framing in addition to the payload and manifest limits. Do not interpret archive permissions as instructions. The scratch guard owns all files even on rejection. Only open SQLite after ZIP validation succeeds.
+
+Open read-only with trusted schema disabled. Compare DDL with replay before checking application ID, version, integrity and foreign keys. Both snapshot staging and scratch restore check the frozen database for a real, unarchived bottle revision at each photo attachment, even if the bottle was archived later. This prevents publishing a ZIP that would fail this same check on restore. A foreign key only identifies the bottle; restoring a database does not rerun its insert triggers. Compare every photo row to the ordered inventory, then decode each PNG under the upload limits and require the same dimensions and hash after re-encoding. This intentionally rejects noncanonical bytes. Revisit encoder reproducibility and older schema support before changing codecs or migrations. [Round trip](../../../tests/bottles.rs) and [negative fixtures](../../../tests/restore.rs) cover initial checks, not platform qualification or [live replacement](../DATA_PORTABILITY.md).
+
+`zip` 9.9.0 (MIT, defaults disabled), `serde` and `serde_json` (MIT option). New transitive packages offer MIT or MIT-0; preserve notices. The existing dev-only `chrono` warning remains.

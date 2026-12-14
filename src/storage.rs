@@ -1,5 +1,7 @@
 //! Local SQLite storage. Migrations are embedded, never loaded from the data directory.
 
+mod backup;
+pub use backup::{backup_zip, restore_scratch};
 pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod metadata;
@@ -31,6 +33,12 @@ pub enum Error {
     /// SQLite could not open, back up or migrate the database.
     #[error("database operation failed; check disk space and stop other instances")]
     Database(#[from] sqlx::Error),
+    /// The complete collection does not fit in the supported archive format.
+    #[error("collection exceeds backup format limits; no archive created")]
+    BackupLimit,
+    /// Archive structure, inventory or image validation failed.
+    #[error("invalid or unsupported backup; keep the original and try a different copy")]
+    InvalidBackup,
     /// Not a supported Caskhead database.
     #[error("unrecognized database or failed integrity check; check --data-dir")]
     Invalid,
@@ -202,6 +210,11 @@ async fn inspect(db: &mut SqliteConnection, migrations: &[&'static str]) -> Resu
 }
 
 async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
+    check_integrity(db, applied).await?;
+    check_schema(db, applied).await
+}
+
+async fn check_integrity(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
     let version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&mut *db)
         .await?;
@@ -224,6 +237,10 @@ async fn check(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<()
     {
         return Err(Error::ForeignKey);
     }
+    Ok(())
+}
+
+async fn check_schema(db: &mut SqliteConnection, applied: &[&'static str]) -> Result<(), Error> {
     // Column names and integrity_check alone cannot prove that CHECK, key,
     // default and STRICT constraints match the claimed version. Compare all
     // application DDL with a fresh replay, independent of the on-disk header.
