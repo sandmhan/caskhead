@@ -1259,8 +1259,9 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
 async fn contents_correction_is_private_confirmed_and_revision_checked() {
     const POST: &str = "POST /owner/contents";
     const JSON: &str = "application/json";
-    let server = Server::start().await;
-    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let mut server = Server::with_pool(dir, pool.clone()).await;
     sqlx::raw_sql(
         "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
          INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,archive_at) VALUES
@@ -1329,6 +1330,29 @@ async fn contents_correction_is_private_confirmed_and_revision_checked() {
         page.contains("Opened · 123 of 750 mL")
             && page.contains("Archived · Opened · 500 of 500 mL")
     );
+    // Reopen the same store with a new owner session, not just another connection.
+    pool.close().await;
+    let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
+    drop(server);
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    let fresh = server.login().await;
+    let page = server.send("GET /owner/collection", &fresh, "", 200).await;
+    assert!(page.contains("Opened · 123 of 750 mL") && !page.contains("Second"));
+    assert!(page.contains(
+        r#"data-contents="00000000000000000000000000000000" data-revision="9007199254740994""#
+    ));
+    let origin = server.origin();
+    server
+        .request(POST, &format!("{origin}{cookie}"), JSON, &body, 401)
+        .await;
+    let headers = format!("{origin}{fresh}");
+    server.request(POST, &headers, JSON, &body, 403).await;
+    let mut stale = change;
+    stale["csrf"] = csrf_value(&page).into();
+    server
+        .request(POST, &headers, JSON, stale.to_string(), 409)
+        .await;
     let history: Vec<(i64,i64,String)> = sqlx::query_as("SELECT revision,remaining_ml,location FROM bottle_history WHERE bottle_id=zeroblob(16) UNION ALL SELECT revision,remaining_ml,location FROM bottle WHERE id=zeroblob(16) ORDER BY revision").fetch_all(&pool).await.unwrap();
     assert_eq!(
         history,
