@@ -1,5 +1,5 @@
 # Requirement traceability
-In progress means partial coverage, not phase sign-off. [Issue #2](https://github.com/sandmhan/caskhead/issues/2) tracks the Rust foundation and its linked PR; [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F2-rust-health) records verification.
+In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR #22](https://github.com/sandmhan/caskhead/pull/22), [CI](https://github.com/sandmhan/caskhead/actions/runs/49202614705). Storage: [issue #3 and linked PR](https://github.com/sandmhan/caskhead/issues/3), [branch CI](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml?query=branch%3Afeature%2F3-sqlite-storage), [storage tests](../tests/storage.rs).
 
 | ID | Phase(s) | Test/evidence | Status |
 |---|---|---|---|
@@ -25,6 +25,6 @@ In progress means partial coverage, not phase sign-off. [Issue #2](https://githu
 | N02 | 00, 06 | Pending | Planned |
 | N03 | 02, 06 | Pending | Planned |
 | N04 | 06 | Pending | Planned |
-| N05 | 00, 06 | #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. Migrations pending. | In progress |
+| N05 | 00, 06 | #2 locked Cargo gates; `loopback_health_is_minimal_and_read_only` and binary startup smoke. #3 `migration_failure_rolls_back_all_ddl`, `rejects_existing_foreign_key_violations`, `rejects_newer_and_unrelated_databases_without_modification`, `serve_migrates_before_listening_and_refuses_downgrade`. | In progress |
 | N06 | 06 | Pending | Planned |
-| N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. Persistence and backup pending. | In progress |
+| N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). Independent backup pending. | In progress |
