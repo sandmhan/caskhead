@@ -270,7 +270,17 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     assert!(first.contains("action=\"/owner/filters\""));
     assert!(first.contains("id=\"filter-error\" role=\"alert\""));
     for name in ["search", "kind", "location", "tag"] {
-        assert!(first.contains(&format!("id=\"filter-{name}\" name=\"{name}\"")));
+        let limit = if name == "tag" { 64 } else { 512 };
+        let field = first
+            .split_once(&format!("id=\"filter-{name}\" name=\"{name}\""))
+            .unwrap()
+            .1
+            .split_once('>')
+            .unwrap()
+            .0;
+        // maxlength silently turns an overlong ASCII entry into a valid prefix.
+        assert!(!field.contains("maxlength="));
+        assert!(field.contains(&format!("data-max-bytes=\"{limit}\"")));
     }
     let csrf = csrf_value(&first);
     let mut input = serde_json::json!({"csrf":csrf,"search":"sample","kind":"rye","location":"Shelf","tag":"Gift","status":"opened","sort":"remaining","archived":false});

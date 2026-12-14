@@ -125,10 +125,10 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 <input type="hidden" name="csrf" value="{csrf}">
 <fieldset><legend>Filter and sort</legend>
 <div class="fields">
-<label>Search name or brand<input id="filter-search" name="search" type="search" maxlength="512" value="{}"></label>
-<label>Type<input id="filter-kind" name="kind" maxlength="512" value="{}"></label>
-<label>Location<input id="filter-location" name="location" maxlength="512" value="{}"></label>
-<label>Tag<input id="filter-tag" name="tag" maxlength="64" value="{}"></label>
+<label>Search name or brand<input id="filter-search" name="search" type="search" data-max-bytes="512" value="{}"></label>
+<label>Type<input id="filter-kind" name="kind" data-max-bytes="512" value="{}"></label>
+<label>Location<input id="filter-location" name="location" data-max-bytes="512" value="{}"></label>
+<label>Tag<input id="filter-tag" name="tag" data-max-bytes="64" value="{}"></label>
 <label>Status<select name="status">
 <option value=""{}>Any status</option><option value="sealed"{}>Sealed</option>
 <option value="opened"{}>Opened</option><option value="finished"{}>Finished</option></select></label>

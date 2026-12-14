@@ -16,14 +16,17 @@ filters.addEventListener('submit', async event => {
   event.preventDefault();
   clearError();
   const fields = filters.querySelector('fieldset');
-  const data = new FormData(filters);
   const clear = event.submitter?.name === 'clear';
   if (!clear) {
-    for (const input of filters.querySelectorAll('input[maxlength]')) {
-      if (input.value && (!input.value.trim() || new TextEncoder().encode(input.value).length > input.maxLength)) {
+    // Native maxlength can silently apply a different, truncated filter.
+    // Check length before encoding so even a large paste has bounded encoding cost.
+    for (const input of filters.querySelectorAll('input[data-max-bytes]')) {
+      const limit = Number(input.dataset.maxBytes);
+      const value = input.value;
+      if (value.length > limit || /^\p{White_Space}+$/u.test(value) || new TextEncoder().encode(value).length > limit) {
         const link = document.createElement('a');
         link.href = '#' + input.id;
-        link.textContent = `${input.labels[0].textContent}: enter up to ${input.maxLength} UTF-8 bytes or leave blank. Spaces alone are not valid.`;
+        link.textContent = `${input.labels[0].textContent}: enter up to ${limit} UTF-8 bytes or leave blank. Spaces alone are not valid.`;
         link.addEventListener('click', event => {
           event.preventDefault();
           input.focus();
@@ -36,8 +39,8 @@ filters.addEventListener('submit', async event => {
       }
     }
   }
-  const payload = clear ? {csrf: data.get('csrf'), clear: true}
-    : {...Object.fromEntries(data), archived: data.has('archived')};
+  const payload = clear ? {csrf: filters.elements.namedItem('csrf').value, clear: true}
+    : {...Object.fromEntries(new FormData(filters)), archived: filters.elements.namedItem('archived').checked};
   fields.disabled = true;
   try {
     // As on sign-in, send the public root only so WebKit supplies Origin.
