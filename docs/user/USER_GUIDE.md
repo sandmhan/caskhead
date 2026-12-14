@@ -116,7 +116,7 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 
 1. Choose **Edit contents** on an active bottle. Check the name, capacity and location to distinguish purchases of the same release.
 2. Correct the capacity, status and remaining amount in whole mL. **Sealed** means full. **Opened** can be full but must have at least 1 mL left. **Finished** means 0 mL. This corrects the record; it does not log a pour.
-3. Choose **Review changes**. Compare the current and proposed contents. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
+3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
 The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 5](../architecture/decisions/0008-bottle-photos.md) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.

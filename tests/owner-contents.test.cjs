@@ -52,9 +52,10 @@ function setup() {
     querySelectorAll: () => [button], createElement: tag => el(tag),
   };
   const requests = [];
-  runInNewContext(script, {document, location: {origin: 'http://localhost'}, fetch: (...args) => { requests.push(args); }});
+  const fetch = async (...args) => { requests.push(args); return {type: 'opaqueredirect'}; };
+  runInNewContext(script, {document, location: {origin: 'http://localhost'}, fetch});
   button.fire('click');
-  return {form, fields, size, left, state, error, review, requests, active: () => active};
+  return {form, fields, size, left, state, error, review, save: review.querySelector('#save'), requests, active: () => active};
 }
 
 function linked(ui, field, message) {
@@ -82,15 +83,29 @@ test('capacity warning survives invalid and unrelated edits until valid, without
   ui.size.value = '700'; ui.size.fire('input');
   assert.equal(ui.error.children.length, 0); assert.equal(ui.size.hasAttribute('aria-invalid'), false);
   assert.equal(ui.size.hasAttribute('aria-describedby'), false); quiet(ui, ui.size);
+  ui.save.fire('click'); assert.equal(ui.requests.length, 0);
   ui.form.fire('submit'); assert.equal(ui.review.hidden, false); assert.equal(ui.requests.length, 0);
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 1);
+  const [[url, request]] = ui.requests;
+  assert.equal(url, '/owner/contents');
+  assert.equal(request.method, 'POST');
+  assert.deepEqual(JSON.parse(request.body), {
+    csrf: 'token', bottle: 'bottle', revision: '1', capacity_ml: 700, remaining_ml: 250,
+    status: 'opened', confirm: true,
+  });
 });
 
 test('remaining feedback revalidates against capacity and status without moving focus', () => {
   const ui = setup();
   ui.left.value = '00'; ui.form.fire('submit'); linked(ui, ui.left, /0 to 700/);
+  const link = ui.error.firstElementChild;
   ui.left.value = '800'; ui.left.fire('input'); linked(ui, ui.left, /0 to 700/); quiet(ui, ui.left);
   ui.size.focus(); ui.size.value = '600'; ui.size.fire('input'); linked(ui, ui.left, /0 to 600/); quiet(ui, ui.size);
+  assert.equal(ui.error.firstElementChild, link);
   ui.left.value = '500'; ui.left.fire('input'); assert.equal(ui.error.children.length, 0); quiet(ui, ui.size);
+  assert.equal(ui.left.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.left.hasAttribute('aria-describedby'), false);
   ui.state.value = 'sealed'; ui.form.fire('submit'); linked(ui, ui.left, /equal capacity/);
   ui.state.focus(); ui.state.value = 'finished'; ui.state.fire('change'); linked(ui, ui.left, /must be 0/); quiet(ui, ui.state);
   ui.state.value = 'opened'; ui.state.fire('input'); assert.equal(ui.error.children.length, 0); quiet(ui, ui.state);
@@ -102,7 +117,7 @@ test('invalid capacity does not dismiss an existing remaining warning', () => {
   const ui = setup();
   ui.left.value = '800'; ui.form.fire('submit'); linked(ui, ui.left, /0 to 700/);
   ui.size.focus(); ui.size.value = '0'; ui.size.fire('input');
-  linked(ui, ui.left, /Remaining/); quiet(ui, ui.size);
+  linked(ui, ui.left, /enter a valid capacity/); quiet(ui, ui.size);
   ui.size.value = '900'; ui.size.fire('input');
   assert.equal(ui.error.children.length, 0); assert.equal(ui.left.hasAttribute('aria-invalid'), false); quiet(ui, ui.size);
 });
