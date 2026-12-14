@@ -1,0 +1,36 @@
+name: Release macOS verification
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  macos-nix:
+    if: '!github.event.deleted'
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Require native ARM64 and install checksum-pinned Nix
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -sm
+          test "$(uname -m)" = arm64
+          curl -fsSL --retry 3 -o install https://releases.nixos.org/nix/nix-2.36.0/install
+          echo '8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  install' | shasum -a 256 -c -
+          printf '%s\n' 'experimental-features = nix-command flakes' 'ssl-cert-file = /etc/ssl/cert.pem' > nix.conf
+          sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
+          echo '/nix/var/nix/profiles/default/bin' >> "$GITHUB_PATH"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release ancestry, locked package, tests and offline entry point
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          nix --version
+          nix flake metadata --no-update-lock-file
+          nix build --no-update-lock-file -L .
+          nix run --offline --no-update-lock-file . -- serve --help
