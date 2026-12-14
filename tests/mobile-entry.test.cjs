@@ -7,9 +7,11 @@ const {runInNewContext} = require('node:vm');
 const asset = name => readFileSync(join(__dirname, '../src/web', name), 'utf8');
 const prefix = 'phone-entry-';
 const fieldIds = ['name', 'brand', 'capacity', 'location'];
+const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits', 'barcode-check',
+  'barcode-error', 'barcode-error-link', 'barcode-result'];
 const controls = [
   'title', 'form', 'fields', 'error', 'error-link', 'result', 'review', 'review-title',
-  ...fieldIds, ...fieldIds.map(field => `${field}-value`), 'edit', 'save',
+  ...fieldIds, ...fieldIds.map(field => `${field}-value`), 'edit', 'save', ...barcodeIds,
 ];
 
 function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0))} = {}) {
@@ -44,6 +46,9 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         assert.equal(deep, true);
         const nodes = Object.fromEntries(controls.map(id => [id, new Element(prefix + id)]));
         nodes.review.hidden = true;
+        for (const id of ['barcode-format', 'barcode-digits']) {
+          nodes[id].setAttribute('aria-describedby', nodes['barcode-hint'].id);
+        }
         nodes.form.reset = () => fieldIds.forEach(id => { nodes[id].value = ''; });
         return {
           firstElementChild: {
@@ -106,6 +111,246 @@ test('HTML contains only an inert template with named controls and live feedback
   assert.match(html, /<section\b[^>]*id="phone-entry-review"[^>]*\bhidden\b/);
   assert.match(html, /id="phone-entry-error"[^>]*role="alert"/);
   assert.match(html, /id="phone-entry-result"[^>]*role="status"/);
+});
+
+function barcode(nodes) {
+  const get = id => nodes[`barcode-${id}`];
+  const format = get('format');
+  const digits = get('digits');
+  return {
+    format, digits, button: get('check'), hint: get('hint'), error: get('error'),
+    link: get('error-link'), result: get('result'),
+    choose(value) { format.value = value; format.fire('change'); },
+    type(value) { digits.value = value; digits.fire('input'); },
+    check() { get('check').fire('click'); },
+  };
+}
+
+function assertLinkedError(code, input) {
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(input.getAttribute('aria-describedby'), `${code.hint.id} ${code.error.id}`);
+  assert.equal(code.link.getAttribute('href'), `#${input.id}`);
+  assert.notEqual(code.link.textContent, '');
+}
+
+function assertNoBarcodeError(code) {
+  assert.equal(code.link.getAttribute('href'), null);
+  assert.equal(code.link.textContent, '');
+  for (const input of [code.format, code.digits]) {
+    assert.equal(input.getAttribute('aria-invalid'), null);
+    assert.equal(input.getAttribute('aria-describedby'), code.hint.id);
+  }
+}
+
+test('barcode controls are labelled and separate from bottle submission', () => {
+  const html = asset('mobile-entry.html');
+  const [panel] = html.match(/<fieldset id="phone-entry-barcode"[\s\S]*?<\/fieldset>/) ?? [];
+  assert.ok(panel);
+  assert.ok(!html.match(/<form\b[\s\S]*?<\/form>/)[0].includes(panel));
+  assert.match(panel, /<legend>[^<]*barcode/i);
+  assert.deepEqual([...panel.matchAll(/<option value="([^"]*)"/g)].map(match => match[1]),
+    ['', 'UPC_A', 'UPC_E', 'EAN_8', 'EAN_13']);
+  assert.match(panel, /<label for="phone-entry-barcode-format"/);
+  assert.match(panel, /<label for="phone-entry-barcode-digits"/);
+  assert.match(panel, /id="phone-entry-barcode-digits"[^>]*type="text"[^>]*inputmode="numeric"/);
+  assert.match(panel, /id="phone-entry-barcode-check"[^>]*type="button"/);
+  assert.match(panel, /id="phone-entry-barcode-error"[^>]*role="alert"/);
+  assert.match(panel, /id="phone-entry-barcode-result"[^>]*role="status"/);
+  assert.match(panel, /not saved or looked up/i);
+});
+
+test('only Check with an explicit format sends unchanged digit strings, including ambiguous eight digits', async () => {
+  const {mount, state} = setup();
+  const cases = [
+    ['EAN_8', '00000116', '00000000000116'],
+    ['UPC_E', '00000116', '00000100000016'],
+    ['UPC_A', '012000003455', '00012000003455'],
+    ['EAN_13', '0012000003455', '00012000003455'],
+  ];
+  const requests = [];
+  const cleanup = mount(() => assert.fail('barcode check must not save'), async payload => {
+    requests.push(structuredClone(payload));
+    return {status: 200, text: cases.find(([format]) => format === payload.format)?.[2]};
+  });
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  code.type('00000116');
+  code.check();
+  assertLinkedError(code, code.format);
+  assert.equal(state.focused, code.format);
+  assert.equal(requests.length, 0);
+  code.choose('EAN_8');
+  assertNoBarcodeError(code);
+  code.type('0000011');
+  code.check();
+  assertLinkedError(code, code.digits);
+  const message = code.link.textContent;
+  for (const invalid of ['０0000116', '0000011\n', '0000011\u2028', ' 0000116', '000011']) {
+    code.type(invalid);
+    assertLinkedError(code, code.digits);
+    assert.equal(code.link.textContent, message);
+  }
+  nodes.name.focus();
+  assert.equal(code.link.fire('click'), true);
+  assert.equal(state.focused, code.digits);
+  assert.equal(requests.length, 0);
+
+  code.format.focus();
+  code.choose('EAN_13');
+  assertLinkedError(code, code.digits);
+  assert.match(code.link.textContent, /13 digits/);
+  assert.equal(state.focused, code.format);
+  code.type('00000116');
+  assertLinkedError(code, code.digits);
+  code.choose('UPC_E');
+  assertNoBarcodeError(code);
+  assert.equal(requests.length, 0);
+
+  for (const [format, digits, gtin14] of cases) {
+    const before = requests.length;
+    code.choose(format);
+    code.type(digits);
+    assertNoBarcodeError(code);
+    assert.equal(requests.length, before, 'editing sends nothing');
+    code.check();
+    code.check();
+    await turn();
+    assert.equal(code.result.textContent, `GTIN-14: ${gtin14}`);
+    assert.equal(requests.length, before + 1);
+    assert.deepEqual(requests.at(-1), {format, digits});
+  }
+  assert.equal(state.randomCalls, 0);
+  assert.equal(nodes.review.hidden, true);
+  cleanup();
+});
+
+test('422 links the invalid barcode without taking focus or blocking a manual bottle save', async () => {
+  const {mount, state} = setup();
+  const saves = [];
+  const cleanup = mount(async draft => { saves.push(structuredClone(draft)); return 201; },
+    async () => ({status: 422, text: '<unsafe response>'}));
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  code.choose('UPC_E');
+  code.type('00000117');
+  code.check();
+  nodes.name.focus();
+  await turn();
+  assertLinkedError(code, code.digits);
+  assert.match(code.link.textContent, /invalid/i);
+  assert.doesNotMatch(code.link.textContent, /unsafe/);
+  assert.equal(state.focused, nodes.name);
+  fill(nodes);
+  nodes.form.fire('input', nodes.name);
+  assertLinkedError(code, code.digits);
+  assert.equal(saves.length, 0);
+  code.type('00000116');
+  assertNoBarcodeError(code);
+  code.type('00000117');
+  code.check();
+  await turn();
+  assertLinkedError(code, code.digits);
+  review(nodes);
+  assert.equal(nodes.review.hidden, false);
+  nodes.save.fire('click');
+  await turn();
+  assert.equal(code.digits.value, '', 'do not carry a previous barcode into the next purchase');
+  assert.equal(code.format.value, '');
+  assertNoBarcodeError(code);
+  assert.deepEqual(saves, [{
+    draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
+    confirm: true, name: 'Cask sample', brand: '', capacity_ml: 750, location: '',
+  }]);
+  cleanup();
+});
+
+for (const [outcome, respond, expected] of [
+  ['403', async () => ({status: 403}), /pair again/i],
+  ['overlong 200', async () => ({status: 200, text: '00000000000116\n'}), /check could not be confirmed/i],
+  ['nondigit 200', async () => ({status: 200, text: 'not-a-gtin-123'}), /check could not be confirmed/i],
+  ['unexpected status', async () => ({status: 500}), /check could not be confirmed/i],
+  ['network loss', async () => { throw new Error('private failure'); }, /check could not be confirmed/i],
+]) {
+  test(`${outcome} reports barcode recovery without retrying or blocking bottle review`, async () => {
+    const {mount, state} = setup();
+    let checks = 0;
+    const cleanup = mount(() => assert.fail('not saving'), () => { checks++; return respond(); });
+    const {nodes} = state.mounted;
+    const code = barcode(nodes);
+    code.choose('EAN_8');
+    code.type('00000116');
+    code.check();
+    await turn();
+    assert.match(code.result.textContent, expected);
+    assert.doesNotMatch(code.result.textContent, /00000000000116|not-a-gtin|private failure/);
+    assertNoBarcodeError(code);
+    fill(nodes);
+    review(nodes);
+    assert.equal(checks, 1);
+    cleanup();
+  });
+}
+
+test('editing either barcode field clears feedback and ignores superseded responses', async () => {
+  const {mount, state} = setup();
+  const replies = [];
+  const cleanup = mount(() => assert.fail('not saving'), () => new Promise(resolve => replies.push(resolve)));
+  const code = barcode(state.mounted.nodes);
+  code.choose('EAN_8');
+  code.type('00000116');
+  code.check();
+  code.choose('UPC_E');
+  code.check();
+  replies[1]({status: 200, text: '00000100000016'});
+  await turn();
+  assert.match(code.result.textContent, /00000100000016/);
+  replies[0]({status: 422});
+  await turn();
+  assertNoBarcodeError(code);
+  assert.match(code.result.textContent, /00000100000016/);
+
+  code.check();
+  code.type('00000117');
+  assert.equal(code.result.textContent, '');
+  replies[2]({status: 403});
+  await turn();
+  assert.equal(code.result.textContent, '');
+  assert.equal(code.digits.value, '00000117');
+  assert.equal(replies.length, 3);
+  cleanup();
+});
+
+test('a pending check cannot update feedback after entering bottle review or exiting the page', async () => {
+  const {mount, state} = setup();
+  const replies = [];
+  const cleanup = mount(() => assert.fail('not saving'), () => new Promise(resolve => replies.push(resolve)));
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  code.choose('EAN_8');
+  code.type('00000116');
+  code.check();
+  fill(nodes);
+  review(nodes);
+  assert.equal(nodes.barcode.hidden, true);
+  nodes.edit.fire('click');
+  assert.equal(nodes.barcode.hidden, false);
+  replies[0]({status: 200, text: '00000000000116'});
+  await turn();
+  assert.equal(code.result.textContent, '');
+  assert.equal(state.focused, nodes.name);
+
+  code.check();
+  const pending = code.result.textContent;
+  cleanup();
+  const nextCleanup = mount(() => assert.fail('not saving'), () => assert.fail('not checking'));
+  const next = state.mounted.nodes;
+  replies[1]({status: 422});
+  await turn();
+  assertNoBarcodeError(code);
+  assert.equal(code.result.textContent, pending);
+  assert.equal(barcode(next).result.textContent, '');
+  assert.equal(state.focused, next.title);
+  nextCleanup();
 });
 
 test('review is editable, renders literal text and writes only on explicit Save', async () => {

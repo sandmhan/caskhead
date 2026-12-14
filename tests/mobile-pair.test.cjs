@@ -199,6 +199,73 @@
     assert.equal(writes.length, 1);
   });
 
+  test('the paired check posts exact barcode JSON with the same protections as a save', async () => {
+    const requests = [];
+    const csrf = 'ca'.repeat(32);
+    const replies = [
+      { status: 200, text: async () => '00000000000116' },
+      { status: 422, text: () => assert.fail('Read a rejection body') },
+      { status: 403, text: () => assert.fail('Read a denial body') },
+    ];
+    const code = { format: 'EAN_8', digits: '00000116' };
+    let check;
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
+      requests.push({ target, options });
+      return replies.shift();
+    }, (_save, callback) => { check = callback; return () => {}; });
+    assert.equal(check, undefined);
+    await page.submit('00012345');
+    assert.equal(typeof check, 'function');
+    assert.equal(requests.length, 0, 'pairing alone never submits a check');
+    for (const outcome of [{ status: 200, text: '00000000000116' }, { status: 422 }, { status: 403 }]) {
+      assert.deepEqual(structuredClone(await check(code)), outcome);
+    }
+    assert.equal(requests.length, 3);
+    for (const { target, options } of requests) {
+      assert.equal(target, '/scan');
+      assert.equal(options.method, 'POST');
+      assert.equal(options.mode, 'same-origin');
+      assert.equal(options.credentials, 'same-origin');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.referrer, 'http://192.168.1.10:8080/');
+      assert.equal(options.referrerPolicy, 'same-origin');
+      assert.deepEqual({ ...options.headers }, { 'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf });
+      assert.deepEqual(JSON.parse(options.body), code);
+      assert.equal(options.signal.aborted, false);
+    }
+  });
+
+  test('pagehide aborts an in-flight check and a stale callback cannot use a later PIN', async () => {
+    let check;
+    let finish;
+    let scan;
+    let token = 'ca'.repeat(32);
+    const code = { format: 'UPC_E', digits: '00000116' };
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => token };
+      assert.equal(target, '/scan');
+      assert.equal(scan, undefined, 'old callback sent another check');
+      scan = options;
+      return { status: 200, text: () => new Promise(resolve => { finish = resolve; }) };
+    }, (_save, callback) => { check = callback; return () => {}; });
+    await page.submit('00012345');
+    const stale = check;
+    assert.equal(typeof stale, 'function');
+    const pending = stale(code);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(typeof finish, 'function');
+    page.pagehide();
+    assert.equal(scan.signal.aborted, true);
+    token = 'cb'.repeat(32);
+    await page.submit('00012346');
+    assert.notEqual(check, stale);
+    finish('00000100000016');
+    assert.deepEqual(structuredClone(await pending), { status: 403 });
+    assert.deepEqual(structuredClone(await stale(code)), { status: 403 });
+  });
+
   test('denial, malformed success, and network loss allow a manual retry only', async () => {
     const replies = [
       () => ({ status: 401, text: () => assert.fail('Read a rejection body') }),
