@@ -312,6 +312,9 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
         phone_cookie.split_once(';').unwrap().0
     );
     let authorized = format!("{}{credentials}", phone_http::ORIGIN);
+    let mapping = serde_json::json!({"csrf":csrf, "confirm":true,
+        "release":"00000000000040008000000000000001", "revision":"1",
+        "format":"EAN_8", "digits":"00000116", "package_ml":700});
     let save = |fields, body, status| {
         phone_http::post_as(
             phone_addr,
@@ -351,6 +354,15 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
     save(&authorized, unconfirmed.as_bytes(), 422).await;
     save(&authorized, draft, 201).await;
     save(&authorized, draft, 409).await;
+    phone_http::post_as(
+        phone_addr,
+        "/owner/barcode",
+        &authorized,
+        "application/json",
+        mapping.to_string().as_bytes(),
+        404,
+    )
+    .await;
     server.send(revoke, &headers, &revoke_body, 204).await;
     let fresh = std::str::from_utf8(draft)
         .unwrap()
@@ -434,6 +446,9 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
         }
     }
 
+    let mapping = serde_json::json!({"csrf":csrf, "confirm":true, "release":"0".repeat(32),
+        "revision":"1", "format":"EAN_8", "digits":"00000116", "package_ml":700})
+    .to_string();
     for name in ["caskhead_phone", "caskhead_owner"] {
         let headers = format!(
             "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
@@ -445,6 +460,15 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             assert!(!denied.contains(csrf));
         }
         backup(&server, &headers, csrf, 401).await;
+        server
+            .request(
+                "POST /owner/barcode",
+                &headers,
+                "application/json",
+                &mapping,
+                401,
+            )
+            .await;
     }
 
     let collection = server
@@ -1802,6 +1826,10 @@ async fn owner_barcode_save_is_confirmed_revision_checked_and_persistent() {
     let csrf = csrf_value(&page);
     let id = "0".repeat(32);
     let revision = "9007199254740993";
+    let module = r#"<script type="module" src="/owner/barcode.js"></script>"#;
+    let template = r#"<template id="barcode-form">"#;
+    assert_eq!(page.matches(module).count(), 1);
+    assert_eq!(page.matches(template).count(), 1);
     assert_eq!(
         page.matches(&format!(
             r#"data-barcode="{id}" data-revision="{revision}""#
@@ -1908,6 +1936,8 @@ async fn owner_barcode_save_is_confirmed_revision_checked_and_persistent() {
         .await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(!page.contains("data-barcode="));
+    assert!(!page.contains(module));
+    assert!(!page.contains(template));
     pool.close().await;
     let reopened = caskhead::storage::open(server.dir.path()).await.unwrap();
     let choices: Vec<(String, Vec<u8>, i64)> = sqlx::query_as(
