@@ -23,9 +23,10 @@ test "$CASKHEAD_UID" != 0
     (.volumes | length == 1 and .[0].type == "bind" and
         .[0].source == $data and .[0].target == "/data")'
 started=1
-"${compose[@]}" build
-# Reuse the builder, but never export a test image or run it with user data.
-docker buildx build --target decoder-test --output=type=cacheonly "$tmp"
+# Use the same local BuildKit cache for Compose and the decoder's shared build stage.
+"${compose[@]}" build --builder default
+# Never export the decoder test image or run it with user data.
+docker buildx build --builder default --target decoder-test --output=type=cacheonly "$tmp"
 start_and_stop() {
     "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 60
     local cid
