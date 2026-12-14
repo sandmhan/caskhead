@@ -7,6 +7,7 @@ use super::{
 use crate::{
     application::phone_credentials::PhoneSessions,
     domain::{Barcode, Symbology},
+    storage::barcodes,
 };
 use axum::{
     Extension, Router,
@@ -16,9 +17,9 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 
 #[derive(Clone)]
 struct Phone {
@@ -42,10 +43,10 @@ pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) ->
     pairing_routes(false).with_state(Phone { address, sessions })
 }
 
-/// Opt into the `/mobile` entry form, `POST /bottles` and `POST /scan` in
-/// addition to [`phone_router`] pairing. A paired phone may create a new
-/// release with one sealed bottle, not edit or list the collection. Share
-/// the session lock with the loopback owner controls. No listener is opened.
+/// Opt into the `/mobile` entry form and `POST /bottles`, `/scan` and
+/// `/scan/choices` in addition to [`phone_router`] pairing. A paired phone may
+/// create a new release with one sealed bottle, not edit or list the collection.
+/// Share the session lock with the loopback owner controls. No listener is opened.
 ///
 /// `/scan` uses the bottle route's target, Host, Origin, JSON, phone cookie
 /// and CSRF controls. Send at most 256 bytes with exactly two string fields,
@@ -53,7 +54,14 @@ pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) ->
 /// `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. After authorization (403 on denial),
 /// malformed JSON or shape returns 400, and an invalid format or code returns
 /// 422. Success returns 200, plain text containing only the 14-digit GTIN key,
-/// with `Cache-Control: no-store`. There is no catalog lookup or persistence.
+/// with `Cache-Control: no-store`. `/scan` does not read or write the catalog.
+///
+/// `/scan/choices` accepts the same request and authorization. It returns
+/// no-store JSON with `gtin14` and `choices` (empty for an unknown code). Each
+/// active choice has only `release` (32 lowercase hex digits), `revision`
+/// (decimal string), `name`, `brand` (string or null) and `package_ml` (integer).
+/// The read does not save anything. More than 256 active choices returns an
+/// empty 409; other lookup failures return an empty 500.
 ///
 /// ```no_run
 /// # fn example(pool: &sqlx::SqlitePool) {
@@ -71,6 +79,10 @@ pub fn phone_router_with_entry(
     pairing_routes(true)
         .route("/bottles", post(create).layer(Extension(pool.clone())))
         .route("/scan", post(manual_scan))
+        .route(
+            "/scan/choices",
+            post(scan_choices).layer(Extension(pool.clone())),
+        )
         .with_state(Phone { address, sessions })
 }
 
@@ -204,14 +216,15 @@ struct ManualCode {
     digits: String,
 }
 
-async fn manual_scan(State(phone): State<Phone>, request: Request) -> Response {
+async fn authorized_scan(
+    phone: &Phone,
+    request: Request,
+) -> Result<(Barcode, MutexGuard<'_, PhoneSessions>), StatusCode> {
     let (parts, body) = request.into_parts();
-    if let Err(status) = check_post(&phone, &parts, "application/json") {
-        return refusal(status);
-    }
-    let Ok(body) = to_bytes(body, 256).await else {
-        return refusal(StatusCode::PAYLOAD_TOO_LARGE);
-    };
+    check_post(phone, &parts, "application/json")?;
+    let body = to_bytes(body, 256)
+        .await
+        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
     // Authorize after receiving the body so a slow client cannot hold the
     // session lock, and before disclosing anything about the submitted code.
     let mut sessions = phone.sessions.lock().await;
@@ -219,26 +232,82 @@ async fn manual_scan(State(phone): State<Phone>, request: Request) -> Response {
         .address
         .authorize_entry_write(&parts.headers, &mut sessions)
     {
-        return refusal(StatusCode::FORBIDDEN);
+        return Err(StatusCode::FORBIDDEN);
     }
     // Serde's derived struct deserializer also accepts positional arrays.
     if !body.trim_ascii_start().starts_with(b"{") {
-        return refusal(StatusCode::BAD_REQUEST);
+        return Err(StatusCode::BAD_REQUEST);
     }
-    let Ok(code) = serde_json::from_slice::<ManualCode>(&body) else {
-        return refusal(StatusCode::BAD_REQUEST);
-    };
+    let code: ManualCode = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
     let symbology = match code.format.as_str() {
         "UPC_A" => Symbology::UpcA,
         "UPC_E" => Symbology::UpcE,
         "EAN_8" => Symbology::Ean8,
         "EAN_13" => Symbology::Ean13,
-        _ => return refusal(StatusCode::UNPROCESSABLE_ENTITY),
+        _ => return Err(StatusCode::UNPROCESSABLE_ENTITY),
     };
-    match Barcode::new(symbology, &code.digits) {
-        Ok(barcode) => protect(barcode.gtin14().to_owned().into_response()),
-        Err(_) => refusal(StatusCode::UNPROCESSABLE_ENTITY),
+    let barcode =
+        Barcode::new(symbology, &code.digits).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    Ok((barcode, sessions))
+}
+
+async fn manual_scan(State(phone): State<Phone>, request: Request) -> Response {
+    match authorized_scan(&phone, request).await {
+        Ok((barcode, _sessions)) => protect(barcode.gtin14().to_owned().into_response()),
+        Err(status) => refusal(status),
     }
+}
+
+#[derive(Serialize)]
+struct ScanChoices<'a> {
+    gtin14: &'a str,
+    choices: Vec<ScanChoice>,
+}
+
+#[derive(Serialize)]
+struct ScanChoice {
+    release: String,
+    revision: String,
+    name: String,
+    brand: Option<String>,
+    package_ml: u32,
+}
+
+async fn scan_choices(
+    State(phone): State<Phone>,
+    Extension(pool): Extension<sqlx::SqlitePool>,
+    request: Request,
+) -> Response {
+    let (barcode, sessions) = match authorized_scan(&phone, request).await {
+        Ok(scan) => scan,
+        Err(status) => return refusal(status),
+    };
+    // Serialize lookup with revocation and replacement pairing. This is a
+    // read only: cancellation cannot leave a late commit behind.
+    let result = barcodes::entry_choices(&pool, &barcode).await;
+    drop(sessions);
+    let choices = match result {
+        Ok(choices) => choices,
+        Err(barcodes::Error::TooManyChoices) => return refusal(StatusCode::CONFLICT),
+        Err(_) => return refusal(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    let reply = ScanChoices {
+        gtin14: barcode.gtin14(),
+        choices: choices
+            .into_iter()
+            .map(|choice| ScanChoice {
+                release: format!("{:032x}", u128::from_be_bytes(choice.release_id.0)),
+                revision: choice.revision.to_string(),
+                name: choice.name,
+                brand: choice.brand,
+                package_ml: choice.package_ml.get(),
+            })
+            .collect(),
+    };
+    let Ok(body) = serde_json::to_vec(&reply) else {
+        return refusal(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    protect(([(header::CONTENT_TYPE, "application/json")], body).into_response())
 }
 
 async fn redeem(State(phone): State<Phone>, request: Request) -> Response {
@@ -268,10 +337,14 @@ mod manual_scan_tests {
     use axum::{body::Body, http::Method};
     use hyper::service::Service;
     use hyper_util::service::TowerToHyperService;
+    use serde_json::{Value, json};
+    use sqlx::SqlitePool;
 
     const VALID: &str = r#"{"format":"EAN_8","digits":"00000116"}"#;
+    const CHOICES: &str = "/scan/choices";
 
     struct Fixture {
+        path: &'static str,
         entry: Router,
         pairing_only: Router,
         phone: Phone,
@@ -280,7 +353,16 @@ mod manual_scan_tests {
     }
 
     impl Fixture {
-        async fn paired() -> Self {
+        async fn paired(path: &'static str) -> Self {
+            let pool = sqlx::sqlite::SqlitePoolOptions::new()
+                .connect_lazy("sqlite::memory:")
+                .unwrap();
+            // /scan works without a database; /scan/choices must fail closed.
+            pool.close().await;
+            Self::with_pool(path, &pool)
+        }
+
+        fn with_pool(path: &'static str, pool: &SqlitePool) -> Self {
             let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
             let mut sessions = PhoneSessions::default();
             let pin = sessions.challenge().unwrap();
@@ -291,13 +373,9 @@ mod manual_scan_tests {
                 .unwrap();
             let csrf = hex(credentials.csrf()).parse().unwrap();
             let sessions = Arc::new(Mutex::new(sessions));
-            let pool = sqlx::sqlite::SqlitePoolOptions::new()
-                .connect_lazy("sqlite::memory:")
-                .unwrap();
-            // Barcode validation works without any usable database.
-            pool.close().await;
             Self {
-                entry: phone_router_with_entry(address.clone(), sessions.clone(), &pool),
+                path,
+                entry: phone_router_with_entry(address.clone(), sessions.clone(), pool),
                 pairing_only: phone_router(address.clone(), sessions.clone()),
                 phone: Phone { address, sessions },
                 cookie,
@@ -306,7 +384,7 @@ mod manual_scan_tests {
         }
 
         fn request(&self, body: impl Into<Body>) -> Request {
-            Request::post("/scan")
+            Request::post(self.path)
                 .header(header::HOST, self.phone.address.host())
                 .header(header::ORIGIN, self.phone.address.origin())
                 .header(header::CONTENT_TYPE, "application/json")
@@ -329,9 +407,7 @@ mod manual_scan_tests {
             .unwrap()
     }
 
-    async fn expect(router: &Router, request: Request, status: StatusCode, body: &str) {
-        let response = send(router, request).await;
-        assert_eq!(response.status(), status);
+    fn assert_protected(response: &Response) {
         let headers = response.headers();
         assert_eq!(headers[header::CACHE_CONTROL], "no-store");
         assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
@@ -343,8 +419,17 @@ mod manual_scan_tests {
                 .keys()
                 .any(|name| name.as_str().starts_with("access-control-"))
         );
+    }
+
+    async fn expect(router: &Router, request: Request, status: StatusCode, body: &str) {
+        let response = send(router, request).await;
+        assert_eq!(response.status(), status);
+        assert_protected(&response);
         if status == StatusCode::OK {
-            assert_eq!(headers[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+            assert_eq!(
+                response.headers()[header::CONTENT_TYPE],
+                "text/plain; charset=utf-8"
+            );
         }
         let actual = to_bytes(response.into_body(), 14).await.unwrap();
         assert_eq!(&actual[..], body.as_bytes());
@@ -352,7 +437,7 @@ mod manual_scan_tests {
 
     #[tokio::test]
     async fn returns_only_the_gtin_on_the_opt_in_post_route() {
-        let f = Fixture::paired().await;
+        let f = Fixture::paired("/scan").await;
         for (format, digits, gtin) in [
             ("UPC_A", "012000003455", "00012000003455"),
             ("UPC_E", "00000116", "00000100000016"),
@@ -376,7 +461,11 @@ mod manual_scan_tests {
 
     #[tokio::test]
     async fn separates_bad_shape_invalid_codes_and_body_limit() {
-        let f = Fixture::paired().await;
+        let f = Fixture::paired("/scan").await;
+        check_scan_shapes(&f, StatusCode::OK, "00000000000116").await;
+    }
+
+    async fn check_scan_shapes(f: &Fixture, at_limit: StatusCode, response: &str) {
         for body in [
             r#"{"format":"EAN_8","digits":"00000116""#,
             r#"["EAN_8","00000116"]"#,
@@ -405,13 +494,7 @@ mod manual_scan_tests {
             .await;
         }
         let limit = VALID.to_owned() + &" ".repeat(256 - VALID.len());
-        expect(
-            &f.entry,
-            f.request(limit.clone()),
-            StatusCode::OK,
-            "00000000000116",
-        )
-        .await;
+        expect(&f.entry, f.request(limit.clone()), at_limit, response).await;
         expect(
             &f.entry,
             f.request(limit + " "),
@@ -423,8 +506,14 @@ mod manual_scan_tests {
 
     #[tokio::test]
     async fn enforces_post_controls_and_checks_session_before_validation() {
-        let f = Fixture::paired().await;
-        for target in ["/scan?x=1", "http://192.168.1.10:8080/scan"] {
+        check_post_controls(&Fixture::paired("/scan").await).await;
+    }
+
+    async fn check_post_controls(f: &Fixture) {
+        for target in [
+            format!("{}?x=1", f.path),
+            format!("{}{}", f.phone.address.origin(), f.path),
+        ] {
             let mut request = f.request(VALID);
             *request.uri_mut() = target.parse().unwrap();
             expect(&f.entry, request, StatusCode::BAD_REQUEST, "").await;
@@ -479,5 +568,122 @@ mod manual_scan_tests {
         expect(&f.entry, request, StatusCode::FORBIDDEN, "").await;
         f.phone.sessions.lock().await.revoke();
         expect(&f.entry, f.request(VALID), StatusCode::FORBIDDEN, "").await;
+    }
+
+    #[tokio::test]
+    async fn choices_enforce_controls_and_hide_closed_pool_failure() {
+        let f = Fixture::paired(CHOICES).await;
+        assert_eq!(
+            send(&f.pairing_only, f.request(VALID)).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        let mut request = f.request(VALID);
+        *request.method_mut() = Method::GET;
+        assert_eq!(
+            send(&f.entry, request).await.status(),
+            StatusCode::METHOD_NOT_ALLOWED
+        );
+        expect(
+            &f.entry,
+            f.request(VALID),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "",
+        )
+        .await;
+        check_scan_shapes(&f, StatusCode::INTERNAL_SERVER_ERROR, "").await;
+        check_post_controls(&f).await;
+    }
+
+    async fn choices_json(response: Response) -> Value {
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_protected(&response);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        serde_json::from_slice(&body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn choices_return_only_entry_fields_and_conflict_on_overflow() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = crate::storage::open(dir.path()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO release (id, name, brand, revision, notes) VALUES
+             (X'000000000000000000000000000000AB', 'Sample <Rye>', 'Example', 9007199254740993, 'Not for entry'),
+             (X'ABCDEF01234567890000000000000001', 'Sample Malt', NULL, 1, NULL)",
+        )
+        .execute(&writer)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO barcode (gtin14, release_id, package_ml) VALUES
+             ('00000000000116', X'ABCDEF01234567890000000000000001', 700),
+             ('00000000000116', X'000000000000000000000000000000AB', 4294967295)",
+        )
+        .execute(&writer)
+        .await
+        .unwrap();
+        // The lookup must work with a read-only pool, even after catalog changes.
+        let reader = crate::storage::open_current_read_only(dir.path())
+            .await
+            .unwrap();
+        let f = Fixture::with_pool(CHOICES, &reader);
+        assert_eq!(
+            choices_json(send(&f.entry, f.request(VALID)).await).await,
+            json!({"gtin14": "00000000000116", "choices": [
+                {"release": "000000000000000000000000000000ab", "revision": "9007199254740993",
+                 "name": "Sample <Rye>", "brand": "Example", "package_ml": u32::MAX},
+                {"release": "abcdef01234567890000000000000001", "revision": "1",
+                 "name": "Sample Malt", "brand": null, "package_ml": 700}
+            ]})
+        );
+        sqlx::query(
+            "WITH RECURSIVE sizes(ml) AS (VALUES(1) UNION ALL SELECT ml + 1 FROM sizes WHERE ml < 255)
+             INSERT INTO barcode (gtin14, release_id, package_ml)
+             SELECT '00000000000116', X'000000000000000000000000000000AB', ml FROM sizes",
+        )
+        .execute(&writer)
+        .await
+        .unwrap();
+        expect(&f.entry, f.request(VALID), StatusCode::CONFLICT, "").await;
+        reader.close().await;
+        writer.close().await;
+    }
+
+    #[tokio::test]
+    async fn choices_hold_authorization_during_lookup_and_return_empty_for_unknown() {
+        use std::time::Duration;
+        use tokio::time::timeout;
+
+        let dir = tempfile::tempdir().unwrap();
+        crate::storage::open(dir.path())
+            .await
+            .unwrap()
+            .close()
+            .await;
+        let reader = crate::storage::open_current_read_only(dir.path())
+            .await
+            .unwrap();
+        let f = Fixture::with_pool(CHOICES, &reader);
+        // Exhaust the reader pool so the lookup cannot finish on its first poll.
+        let connection = reader.acquire().await.unwrap();
+        let lookup = send(&f.entry, f.request(VALID));
+        tokio::pin!(lookup);
+        tokio::select! {
+            biased;
+            response = &mut lookup => panic!("unexpected early response: {}", response.status()),
+            () = std::future::ready(()) => (),
+        }
+        assert!(
+            f.phone.sessions.try_lock().is_err(),
+            "revocation could preempt lookup"
+        );
+        drop(connection);
+        let response = timeout(Duration::from_secs(5), lookup).await.unwrap();
+        assert!(f.phone.sessions.try_lock().is_ok());
+        assert_eq!(
+            choices_json(response).await,
+            json!({"gtin14": "00000000000116", "choices": []})
+        );
+        reader.close().await;
     }
 }
