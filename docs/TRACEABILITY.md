@@ -54,11 +54,15 @@ In the isolated WebKit setup below, used WebDriver to submit same-origin `fetch`
 
 ### Check the current photo
 
+Read endpoint: [PR #46](https://github.com/sandmhan/caskhead/pull/46), `8bbe88a665b59b2492cb39c25c1b758c142b3f01` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49273551728)).
+
 F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_` checks GET access, target headers, no photo (204), the saved PNG byte for byte with its bottle revision, and failure on a changed file (500). Duplicating the purchase leaves the new bottle without a photo (204, revision 1). Opening the original advances the returned revision from 2 to 3 without changing the PNG. A held upload blocks a competing read (429). `photo_read_returns_only_verified_current_png` retains the response bytes from the same router in-process, so the test does not depend on socket buffer size. Both a loopback GET and a stale POST return 429 while those bytes are held. Once dropped, GET returns the PNG (200) and POST reaches the revision check (409). Signing out during a paused database read yields 401 without a revision.
 
 In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
 
 ### Bottle photo dialog
+
+Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
 
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.
 
@@ -102,6 +106,8 @@ F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issue
 
 ## Desktop bottle archive and restore
 
+Bottle archive and restore: [PR #49](https://github.com/sandmhan/caskhead/pull/49), `0d8a1839b5aa206d538eb91d82737304e01e361d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49290768605)).
+
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner archive_and_restore` checks cookie, Origin, CSRF, size and shape, explicit confirmation, stale and replayed operations, missing bottles and incorrect state. A revision beyond JavaScript’s safe integer range survives both changes. The other purchase stays at revision 1.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to one purchase. Both computed action names included the release, brand, volume and location. Review focused the heading; cancel made no write. Advancing the revision before confirming blocked the archive. A fresh archive hid the bottle until **Include archived bottles** was applied. Restore brought back **Edit contents**. Simulating a lost response after a second archive focused **Save not confirmed**. A second click sent no further POST. The next read showed the archived purchase and allowed restoration. SQLite showed unchanged volume and no change to the other purchase. This is not a screen-reader check.
@@ -114,7 +120,9 @@ Isolated Linux WebKitGTK 2.52.6 at 320 CSS px with two purchases of one release.
 
 ## Desktop contents correction
 
-F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner contents_correction` checks cookie, Origin, CSRF, JSON shape and size, explicit confirmation, invalid volumes, archived and missing bottles, replay, and history with a revision above JavaScript’s safe integer range.
+Contents correction: [PR #48](https://github.com/sandmhan/caskhead/pull/48), `a29568a99a4f6358097c796f3e4ea3f4dbd40d5d` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49286415543)).
+
+F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner contents_correction` checks cookie, Origin, CSRF, JSON shape and size, explicit confirmation, invalid volumes, archived and missing bottles, replay, and history with a revision above JavaScript’s safe integer range. After closing the pool and restarting the loopback owner router on the same store, the correction and exact revision persist but the archived filter, old cookie and CSRF token do not. Resubmitting the stale revision with fresh credentials still conflicts without extra history.
 
 In the isolated WebKit setup below at 320 CSS px, filtered to the first of two purchases. **Edit contents** included the name, brand, volume and location in its computed label. A partial sealed bottle focused the remaining amount with a linked error. Review and edit made no write. Advancing the synthetic revision before confirmation produced a conflict. After reloading, saved 300 of 700 mL as opened. Then marked it finished and simulated response loss after the real redirect. **Save not confirmed** received focus and a second scripted click sent no request. The filtered collection showed 0 of 700 mL, and the other purchase remained at 500 mL, revision 1. Logout, Back and shutdown passed. This is not screen-reader qualification.
 
