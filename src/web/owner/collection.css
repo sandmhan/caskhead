@@ -24,7 +24,14 @@ body {
 }
 header, nav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
-a:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+fieldset { min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--accent); }
+legend { font-weight: bold; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+input, select, button { font: inherit; box-sizing: border-box; min-height: 44px; }
+.fields input, select { display: block; width: 100%; padding: 0.25rem; }
+.archive { display: flex; gap: 0.5rem; align-items: center; margin-block: 0.5rem; }
+button { margin-block: 0.25rem; padding: 0.5rem; cursor: pointer; }
 h1, h2, p { margin: 0.5rem 0; }
 h2 { font-size: 1.25rem; }
 ul { padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }

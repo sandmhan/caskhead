@@ -59,9 +59,38 @@ impl Server {
     }
 
     async fn send(&self, route: &str, headers: &str, body: &str, status: u16) -> String {
+        self.request(
+            route,
+            headers,
+            "application/x-www-form-urlencoded",
+            body,
+            status,
+        )
+        .await
+    }
+
+    async fn filters(&self, headers: &str, body: &str, status: u16) -> String {
+        self.request(
+            "POST /owner/filters",
+            headers,
+            "application/json",
+            body,
+            status,
+        )
+        .await
+    }
+
+    async fn request(
+        &self,
+        route: &str,
+        headers: &str,
+        mime: &str,
+        body: &str,
+        status: u16,
+    ) -> String {
         timeout(Duration::from_secs(5), async {
             let mut conn = TcpStream::connect(self.addr).await.unwrap();
-            let request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", self.addr, body.len());
+            let request = format!("{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", self.addr, body.len());
             conn.write_all(request.as_bytes()).await.unwrap();
             let mut response = String::new();
             conn.read_to_string(&mut response).await.unwrap();
@@ -208,6 +237,96 @@ async fn collection_is_private_escaped_and_paged() {
     server.send("GET /owner/collection/2", "", "", 401).await;
     let hidden = server.send("GET /owner/collection", "", "", 401).await;
     assert!(!hidden.contains("Sample"));
+}
+
+#[tokio::test]
+async fn private_filters_combine_persist_across_pages_and_clear() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name, type) VALUES(zeroblob(16), 'Sample', 'Rye');
+         WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<29)
+         INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status, location, archive_at)
+         SELECT CAST(printf('%016d',n) AS BLOB), zeroblob(16), 750, 500-n, 'opened',
+                CASE WHEN n=28 THEN 'Other' ELSE 'Shelf' END, CASE WHEN n=29 THEN CURRENT_TIMESTAMP END FROM nums;
+         INSERT INTO bottle_metadata SELECT id,revision FROM bottle WHERE archive_at IS NULL AND remaining_ml != 473;
+         INSERT INTO bottle_tag SELECT bottle_id,revision,'gift' FROM bottle_metadata;",
+    ).execute(&pool).await.unwrap();
+    pool.close().await;
+    let first = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(first.contains("action=\"/owner/filters\""));
+    let csrf = first
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let mut input = serde_json::json!({"csrf":csrf,"search":"sample","kind":"rye","location":"Shelf","tag":"Gift","status":"opened","sort":"remaining","archived":false});
+    let body = input.to_string();
+    server.filters(&cookie, &body, 403).await;
+    server.filters(&server.origin(), &body, 401).await;
+    for bad in [
+        "{}".to_owned(),
+        format!(r#"{{"csrf":"{csrf}","clear":true,"page":2}}"#),
+        format!(r#"{{"csrf":"{csrf}","clear":true,"clear":true}}"#),
+        format!(r#"["{csrf}",true]"#),
+    ] {
+        server.filters(&headers, &bad, 400).await;
+    }
+    server.filters(&headers, &"x".repeat(12289), 413).await;
+    server
+        .send("POST /owner/filters", &headers, &body, 415)
+        .await;
+    let reply = server.filters(&headers, &body, 303).await;
+    assert!(reply.contains("location: /owner/collection\r\n"));
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains("474 of 750") && page.contains("Next page"));
+    assert!(
+        !page.contains("499 of 750") && !page.contains("473 of 750") && !page.contains("Other")
+    );
+    input["sort"] = "unknown".into();
+    server.filters(&headers, &input.to_string(), 422).await;
+    input["sort"] = "name".into();
+    input["tag"] = "x".repeat(65).into();
+    server.filters(&headers, &input.to_string(), 422).await;
+    input["tag"] = "".into();
+    input["csrf"] = "0".repeat(64).into();
+    server.filters(&headers, &input.to_string(), 403).await;
+    let second = server
+        .send("GET /owner/collection/2", &cookie, "", 200)
+        .await;
+    assert!(second.contains("499 of 750") && second.contains("value=\"Gift\""));
+    assert_eq!(second.matches("<li>").count(), 1);
+    input["csrf"] = csrf.into();
+    input["archived"] = true.into();
+    server.filters(&headers, &input.to_string(), 303).await;
+    let second = server
+        .send("GET /owner/collection/2", &cookie, "", 200)
+        .await;
+    assert!(second.contains("Archived · Opened") && second.contains("471 of 750"));
+    for (name, value) in [("status", "sealed"), ("kind", "Malt")] {
+        let mut excluded = input.clone();
+        excluded[name] = value.into();
+        server.filters(&headers, &excluded.to_string(), 303).await;
+        let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+        assert!(empty.contains("No bottles"));
+    }
+    input["search"] = "\"><script>".into();
+    server.filters(&headers, &input.to_string(), 303).await;
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(empty.contains("No bottles") && empty.contains("Clear filters"));
+    assert!(empty.contains("&quot;&gt;&lt;script&gt;") && !empty.contains("<script>"));
+    let reset = serde_json::json!({"csrf":csrf,"clear":true}).to_string();
+    server.filters(&headers, &reset, 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(page.contains("499 of 750") && !page.contains("474 of 750"));
+    server
+        .send("POST /owner/logout", &headers, &format!("csrf={csrf}"), 303)
+        .await;
+    server.filters(&headers, &body, 401).await;
 }
 
 #[tokio::test]
