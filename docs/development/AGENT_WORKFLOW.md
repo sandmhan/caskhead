@@ -14,7 +14,7 @@ Use the [issues](https://github.com/sandmhan/caskhead/issues) as the public work
 
 ## Integration queue
 
-Keep workers preparing the next eligible changes during CI. The integrator drains ready handoffs in dependency order, oldest first when equal. Inspect each actual diff, update to current develop, integrate shared files and re-test before independent review. Allow only one reviewed head awaiting integration; if its checks fail repair that branch first while other lanes continue. Record pending evidence, branch and SHA. Reconcile the remote after interruption before retrying a push. Never mark a phase complete on the strength of queued work.
+Assign vertical slices including wiring, tests and user-facing documentation within exclusive paths. Rank executable prerequisites first, then work that completes an open issue or phase, then existing handoffs by age. Keep a dedicated integration lane preparing the next coherent batch during CI. Combine related changes with a common acceptance test and risk boundary, not unrelated features. When the queue fills, stop new feature assignments: use free capacity for focused regression checks, acceptance gaps and advisory pre-review on isolated snapshots. Preserve source handoffs until each is accounted for. Pre-review cannot authorize integration. Inspect each actual diff, update to current develop, integrate shared files and re-test before independent review. Allow only one reviewed head awaiting integration; if its checks fail repair that branch first while other lanes continue. Record pending evidence, branch and SHA. Reconcile the remote after interruption before retrying a push. Never mark a phase complete on the strength of queued work.
 
 ## Blockers
 

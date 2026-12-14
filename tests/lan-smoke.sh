@@ -26,6 +26,17 @@ expect_closed() {
     [[ $status == 7 ]] || fail "Expected connection failure after TERM: $1 (curl exit $status)"
 }
 
+check_binds() {
+    # A wildcard listener could serve the expected routes, too. Inspect both
+    # address families, and require exactly the two advertised listening sockets.
+    ss -Hlnt "( sport = :${desktop##*:} or sport = :${lan##*:} )" |
+        awk -v owner="${desktop#http://}" -v phone="$lan" '
+            $4 == owner { desktop_count++ }
+            $4 == phone { phone_count++ }
+            END { exit !(NR == 2 && desktop_count == 1 && phone_count == 1) }
+        ' || fail 'Expected only the loopback desktop and configured phone binds'
+}
+
 check_routes() {
     local response
     expect_status 200 "$desktop/healthz"
@@ -108,7 +119,7 @@ startup_desktop() {
             phone_seen = 1
             for (i = 1; i <= NF; i++) if ($i == phone) ordered = warned
         }
-        tolower($0) ~ /(^|[^[:alpha:]])(unencrypted|plaintext)([^[:alpha:]]|$)/ { warned = 1 }
+        /^Warning: unencrypted HTTP on trusted private Wi-Fi only\./ { warned = 1 }
         END { if (desktop && ordered) print desktop; else exit 1 }
     ' "$tmp/listen"
 }
@@ -117,7 +128,7 @@ startup_desktop() {
 binary=$1
 [[ $binary == */* ]] || binary=./$binary
 [[ -f $binary && -x $binary ]] || fail 'Expected an executable native caskhead binary'
-for tool in ip python3 curl; do
+for tool in ip ss python3 curl; do
     command -v "$tool" >/dev/null || fail "Required tool missing: $tool"
 done
 lan_ip=192.168.1.10
@@ -139,6 +150,7 @@ for ((i=0; i<100; i++)); do
     sleep 0.1
 done
 [[ -n $desktop ]] || fail 'Expected desktop health URL and an unencrypted warning before the phone URL'
+check_binds
 check_routes
 check_lifecycle
 echo 'Native LAN startup warning, route isolation, Host rejection and graceful shutdown passed'
