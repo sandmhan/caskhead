@@ -141,6 +141,51 @@ async fn private_photos_follow_revisions_across_restart() {
 }
 
 #[tokio::test]
+async fn backup_zip_rejects_directory_syntax_without_creating_a_file() {
+    let (_live, pool) = setup().await;
+    let destination = tempfile::tempdir().unwrap();
+    for directory in ["missing/", "another/."] {
+        let result = storage::backup_zip(&pool, &destination.path().join(directory)).await;
+        assert!(
+            matches!(result, Err(storage::Error::Filesystem(e)) if e.kind() == std::io::ErrorKind::InvalidInput)
+        );
+    }
+    assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn backup_zip_reopens_a_completely_empty_collection() {
+    use caskhead::{application::collection, domain::CollectionQuery};
+    let live = tempfile::tempdir().unwrap();
+    let pool = storage::open(live.path()).await.unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let path = destination.path().join("empty.zip");
+    storage::backup_zip(&pool, &path).await.unwrap();
+    pool.close().await;
+    live.close().unwrap();
+
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(zip.len(), 2);
+    let manifest: serde_json::Value =
+        serde_json::from_reader(zip.by_name("manifest.json").unwrap()).unwrap();
+    assert_eq!(manifest["files"].as_array().unwrap().len(), 1);
+    assert_eq!(manifest["files"][0]["path"], "caskhead.sqlite3");
+    let scratch = tempfile::tempdir().unwrap();
+    let mut db = std::fs::File::create(scratch.path().join("caskhead.sqlite3")).unwrap();
+    let size = std::io::copy(&mut zip.by_name("caskhead.sqlite3").unwrap(), &mut db).unwrap();
+    assert!(size > 0);
+    assert_eq!(manifest["files"][0]["size"], size);
+    drop(db);
+    let copy = storage::open(scratch.path()).await.unwrap();
+    let page = collection(&copy, &CollectionQuery::default())
+        .await
+        .unwrap();
+    assert!(page.items.is_empty());
+    copy.close().await;
+}
+
+#[tokio::test]
 async fn backup_zip_contains_only_hashed_snapshot_files() {
     use caskhead::application::{bottle_photo, set_bottle_photo};
     use sha2::{Digest, Sha256};

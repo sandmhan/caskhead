@@ -18,7 +18,7 @@ This is not a retained backup. The copy excludes unreferenced files and upgrade 
 
 ## ZIP backup (library only)
 
-[`storage::backup_zip`](../../src/storage/backup.rs) takes an open pool and a **new** filename outside the data directory. Use an existing, private local folder with room for a complete scratch copy and an uncompressed archive. Use a different filename each time. The library never overwrites an existing backup. Keep multiple copies, including one on separate protected storage. Archives include private prices and historical photos and are **not encrypted**. Keep the destination stable until completion.
+[`storage::backup_zip`](../../src/storage/backup.rs) takes an open pool and a **new** filename outside the data directory. Use an existing, private local folder with room for a complete scratch copy and an uncompressed archive. Use a different filename each time, such as `cellar-01.zip`. A directory path ending in `/` or `/.` is rejected. The library never overwrites an existing backup. Keep multiple copies, including one on separate protected storage. Archives include private prices and historical photos and are **not encrypted**. Keep the destination stable until completion.
 
 The [format limits](../architecture/decisions/0010-backup-zip.md) apply to the entire collection. On error or interruption, keep the original and previous backups. A crash can leave private temporary files, and an error syncing the destination can leave a new archive whose durability is uncertain. Retry with a new filename. There is no archive reader, restore command or automatic replacement yet; do not extract untrusted archives into a data folder.
 
