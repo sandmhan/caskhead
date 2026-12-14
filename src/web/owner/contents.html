@@ -1,0 +1,23 @@
+<template id="contents">
+<h1 tabindex="-1">Edit contents</h1>
+<p>Current bottle: <strong id="current-bottle"></strong></p>
+<form method="post" action="/owner/contents" autocomplete="off" novalidate>
+<p id="contents-error" role="alert"></p>
+<fieldset><legend>Correct this bottle only</legend>
+<label for="capacity">Capacity in mL</label>
+<input id="capacity" inputmode="numeric" required>
+<label for="state">Status</label>
+<select id="state"><option value="sealed">Sealed</option><option value="opened">Opened</option><option value="finished">Finished</option></select>
+<label for="remaining">Remaining in mL</label>
+<input id="remaining" inputmode="numeric" required>
+<p>Use whole mL. Sealed means full, opened means at least 1 mL left, and finished means empty.</p>
+<button type="submit">Review changes</button>
+</fieldset></form>
+<section id="review" hidden>
+<h2 tabindex="-1">Confirm correction</h2>
+<p id="proposed"></p>
+<button id="edit">Edit</button> <button id="save">Save changes</button>
+</section>
+<p id="result" role="status" tabindex="-1"></p>
+<a href="/owner/collection">Return to collection</a>
+</template>
