@@ -202,6 +202,7 @@ test('validates required fields, UTF-8 limits and whole u32 capacity with linked
     ['capacity', '1e3'], ['capacity', '1.5'], ['capacity', '01'],
   ]) {
     fill(nodes);
+    const validValue = nodes[field].value;
     nodes[field].value = value;
     assert.equal(nodes.form.fire('submit'), true);
     assert.equal(nodes.review.hidden, true);
@@ -216,6 +217,7 @@ test('validates required fields, UTF-8 limits and whole u32 capacity with linked
     assert.equal(nodes[field].getAttribute('aria-invalid'), 'true');
     assert.equal(nodes['error-link'].fire('click'), true);
     assert.equal(state.focused, nodes[field]);
+    nodes[field].value = validValue;
     nodes.form.fire('input', nodes[field]);
     assert.equal(nodes[field].getAttribute('aria-invalid'), null);
     assert.equal(nodes[field].getAttribute('aria-describedby'), null);
@@ -226,6 +228,53 @@ test('validates required fields, UTF-8 limits and whole u32 capacity with linked
   assert.equal(nodes['capacity-value'].textContent, '1 mL');
   cleanup();
 });
+
+for (const [field, initial, stillInvalid, corrected] of [
+  ['capacity', '00', '0', '1'],
+  ['name', 'é'.repeat(258), 'é'.repeat(257), 'é'.repeat(256)],
+]) {
+  test(`a reported ${field} error stays linked until the input is valid`, () => {
+    const {mount, state} = setup();
+    let writes = 0;
+    const cleanup = mount(() => { writes++; });
+    const {nodes} = state.mounted;
+    const input = nodes[field];
+    const other = nodes[field === 'name' ? 'capacity' : 'name'];
+    const link = nodes['error-link'];
+    fill(nodes, {[field]: initial});
+    assert.equal(nodes.form.fire('submit'), true);
+    assert.equal(state.focused, input);
+    const message = link.textContent;
+    assert.notEqual(message, '');
+
+    other.focus();
+    other.value = '';
+    nodes.form.fire('input', other);
+    input.value = stillInvalid;
+    nodes.form.fire('input', input);
+    assert.equal(link.getAttribute('href'), `#${input.id}`);
+    assert.equal(link.textContent, message);
+    assert.equal(input.getAttribute('aria-invalid'), 'true');
+    assert.equal(input.getAttribute('aria-describedby'), nodes.error.id);
+    assert.equal(state.focused, other);
+    assert.equal(link.fire('click'), true);
+    assert.equal(state.focused, input);
+
+    other.focus();
+    input.value = corrected;
+    nodes.form.fire('input', input);
+    assert.equal(link.getAttribute('href'), null);
+    assert.equal(link.textContent, '');
+    assert.equal(input.getAttribute('aria-invalid'), null);
+    assert.equal(input.getAttribute('aria-describedby'), null);
+    assert.equal(other.getAttribute('aria-invalid'), null);
+    assert.equal(state.focused, other);
+    assert.equal(nodes.review.hidden, true);
+    assert.equal(state.randomCalls, 0);
+    assert.equal(writes, 0);
+    cleanup();
+  });
+}
 
 for (const [name, respond, message] of [
   ['403', async () => 403, /pair again/i],
