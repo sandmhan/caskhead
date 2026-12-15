@@ -36,6 +36,10 @@ async fn restarted_collection_filters_use_current_purchase_tags() {
     let old_headers = format!("{}{old_cookie}", server.origin());
     let old_selection = combined_filter(old_csrf, "Oak");
     apply(&server, &old_headers, &old_selection).await;
+    let before_edit = server.send(FIRST, &old_cookie, "", 200).await;
+    assert_combined(&before_edit);
+    assert_purchases(&before_edit, (1..=24).rev().chain([25]));
+    assert!(!before_edit.contains("Next page"));
 
     let bottle = format!("{EDITED:032x}");
     let fields = json!([["Batch", "text", "001"]]);
@@ -60,6 +64,7 @@ async fn restarted_collection_filters_use_current_purchase_tags() {
     let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
     drop(server);
     pool.close().await;
+    drop(pool);
 
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

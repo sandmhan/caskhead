@@ -91,10 +91,13 @@ async fn filtered_owner_csv_matches_scratch_reexport_from_owner_zip() {
     let filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":shelf,
         "tag":"","status":"","sort":"name","archived":false});
     server.filters(&headers, &filters.to_string(), 303).await;
+    let selected = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let (_, version) = selected.split_once(r#"data-filter-version=""#).unwrap();
+    let version = version.split_once('"').unwrap().0;
     let csv = server
         .send(
             "GET /owner/export.csv",
-            &format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: 1\r\n"),
+            &format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n"),
             "",
             200,
         )
@@ -121,6 +124,7 @@ async fn filtered_owner_csv_matches_scratch_reexport_from_owner_zip() {
     server.task.abort();
     assert!((&mut server.task).await.unwrap_err().is_cancelled());
     pool.close().await;
+    drop(pool);
     drop(server);
     assert!(
         !source.try_exists().unwrap(),
