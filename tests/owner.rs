@@ -1412,6 +1412,115 @@ async fn backup_download_requires_confirmation_and_restores_private_history() {
     pool.close().await;
 }
 
+fn csv_filter_version(page: &str) -> &str {
+    page.split_once(r#"<fieldset id="csv" data-filter-version=""#)
+        .unwrap()
+        .1
+        .split_once('"')
+        .unwrap()
+        .0
+}
+
+fn csv_body<'a>(reply: &'a str, filename: &str) -> &'a str {
+    let (head, csv) = reply.split_once("\r\n\r\n").unwrap();
+    for expected in [
+        "content-type: text/csv; charset=utf-8".to_string(),
+        format!("content-disposition: attachment; filename=\"{filename}\""),
+        format!("content-length: {}", csv.len()),
+    ] {
+        let name = expected.split_once(':').unwrap().0;
+        let values: Vec<_> = head
+            .lines()
+            .filter(|line| line.split_once(':').is_some_and(|(key, _)| key == name))
+            .collect();
+        assert_eq!(values, [expected.as_str()]);
+    }
+    csv
+}
+
+#[tokio::test]
+async fn csv_download_rejects_stale_raw_after_filters_return_to_original() {
+    const GET: &str = "GET /owner/export.csv";
+    const RAW: &str = "X-Caskhead-Csv: raw-confirmed\r\n";
+    const FIRST: &str = "00000000-0000-0000-0000-000000000001";
+    const SECOND: &str = "00000000-0000-0000-0000-000000000002";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,notes) VALUES(zeroblob(16),'=Sample','Private memo');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location) VALUES
+         (X'00000000000000000000000000000001',zeroblob(16),750,750,'sealed','Private shelf'),
+         (X'00000000000000000000000000000002',zeroblob(16),750,750,'sealed','Private shelf'),
+         (X'00000000000000000000000000000003',zeroblob(16),750,750,'sealed','Other shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let headers = format!("{}{cookie}", server.origin());
+    let auth = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let original = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"Private shelf","tag":"","status":"","sort":"name","archived":false});
+    let mut changed = original.clone();
+    changed["location"] = "Other shelf".into();
+    let original = original.to_string();
+    server.filters(&headers, &original, 303).await;
+    let first_tab = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(rendered_filter(&first_tab, "location"), "Private shelf");
+    let stale_version = csv_filter_version(&first_tab);
+
+    // A second tab shares the session but must not revive the first tab's consent.
+    server.filters(&headers, &changed.to_string(), 303).await;
+    let other_tab = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(rendered_filter(&other_tab, "location"), "Other shelf");
+    server.filters(&headers, &original, 303).await;
+    let stale = server
+        .send(
+            GET,
+            &format!("{auth}X-Caskhead-Filters: {stale_version}\r\n{RAW}"),
+            "",
+            409,
+        )
+        .await;
+    let (head, body) = stale.split_once("\r\n\r\n").unwrap();
+    let head = head.to_ascii_lowercase();
+    assert!(!head.contains("text/csv") && !head.contains("content-disposition:"));
+    assert!(!body.contains("bottle_id,release_id"));
+    for private in [
+        "=Sample",
+        "Private memo",
+        "Private shelf",
+        "Other shelf",
+        FIRST,
+        SECOND,
+        csrf,
+    ] {
+        assert!(!stale.contains(private));
+    }
+
+    let current = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(rendered_filter(&current, "location"), "Private shelf");
+    let version = csv_filter_version(&current);
+    assert_ne!(version, stale_version);
+    let active = format!("{auth}X-Caskhead-Filters: {version}\r\n");
+    let safe_reply = server.send(GET, &active, "", 200).await;
+    let raw_reply = server.send(GET, &format!("{active}{RAW}"), "", 200).await;
+    let safe = csv_body(&safe_reply, "caskhead.csv");
+    let raw = csv_body(&raw_reply, "caskhead-raw.csv");
+    for (csv, name) in [(safe, "'=Sample"), (raw, "=Sample")] {
+        let mut reader = csv::Reader::from_reader(csv.as_bytes());
+        let mut rows = reader.records();
+        for id in [FIRST, SECOND] {
+            let row = rows.next().unwrap().unwrap();
+            assert_eq!((&row[0], &row[3]), (id, name));
+        }
+        assert!(rows.next().is_none());
+    }
+}
+
 #[tokio::test]
 async fn csv_download_matches_applied_filters_across_pages() {
     const GET: &str = "GET /owner/export.csv";
@@ -1463,27 +1572,10 @@ async fn csv_download_matches_applied_filters_across_pages() {
     assert!(second.contains("499 of 750") && !second.contains("474 of 750"));
     assert!(second.contains("Download CSV") && second.contains("all matching bottles"));
     assert!(second.contains("Never open raw CSV in a spreadsheet"));
-    let (_, version) = second.split_once(r#"data-filter-version=""#).unwrap();
-    let (version, _) = version.split_once('"').unwrap();
+    let version = csv_filter_version(&second);
     assert_eq!(version, "1");
     let active = format!("{auth}X-Caskhead-Filters: {version}\r\n");
     let reply = server.send(GET, &active, "", 200).await;
-    fn csv_body<'a>(reply: &'a str, filename: &str) -> &'a str {
-        let (head, csv) = reply.split_once("\r\n\r\n").unwrap();
-        for expected in [
-            "content-type: text/csv; charset=utf-8".to_string(),
-            format!("content-disposition: attachment; filename=\"{filename}\""),
-            format!("content-length: {}", csv.len()),
-        ] {
-            let name = expected.split_once(':').unwrap().0;
-            let values: Vec<_> = head
-                .lines()
-                .filter(|line| line.split_once(':').is_some_and(|(key, _)| key == name))
-                .collect();
-            assert_eq!(values, [expected.as_str()]);
-        }
-        csv
-    }
     let csv = csv_body(&reply, "caskhead.csv");
     assert!(!reply.contains(csrf) && !csv.contains("Other"));
     assert!(csv.starts_with("bottle_id,release_id,") && csv.ends_with("\r\n"));
