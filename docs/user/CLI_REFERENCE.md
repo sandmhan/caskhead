@@ -67,7 +67,7 @@ Errors go to stderr without echoing paths or collection values. Use `caskhead ex
 caskhead export --data-dir PATH --format json --output FILE
 ```
 
-This is a **private, unencrypted** [version 1 snapshot](../architecture/DATA_PORTABILITY.md#logical-json-version-1). It preserves IDs, links, custom fields, archived purchases, historical values, costs, notes and even unrevealed blind flight assignments. Never share it with participants. It excludes photos and is not a backup. JSON import is currently library-only, not a CLI command. The CSV options `--tag` and `--include-archived` are rejected rather than silently ignored.
+This is a **private, unencrypted** [version 1 snapshot](../architecture/DATA_PORTABILITY.md#logical-json-version-1). It preserves IDs, links, custom fields, archived purchases, historical values, costs, notes and even unrevealed blind flight assignments. Never share it with participants. It excludes photos and is not a backup. [Import the snapshot](#import-a-json-collection) only into a separate empty collection. The CSV options `--tag` and `--include-archived` are rejected rather than silently ignored.
 
 Use an existing current collection and a new filename in a stable private folder outside the data directory, as for [CSV](#export-bottles-as-csv). The command stages up to 64 MiB, never replaces an existing file or symlink and never writes JSON to the terminal. For a larger collection or to keep photos, use a [backup](BACKUP_RESTORE.md).
 
@@ -76,6 +76,24 @@ If the process stops abruptly, a private temporary file can remain in the destin
 - **0**: file created, with confirmation on stdout.
 - **1**: read, write, size or confirmation failure. Check the destination before retrying: a complete file may exist if directory sync or stdout failed.
 - **2**: invalid arguments (including CSV filters) or data directory configuration.
+
+### Import a JSON collection
+
+```sh
+caskhead --data-dir PATH import FILE --format json --yes [--json]
+```
+
+Use a **new, private destination**, not your source collection. To initialize it, run `caskhead --data-dir PATH serve --port 0` once, wait for the health URL, then stop with Ctrl+C. Import never creates or upgrades a database. It requires the current schema and an empty collection; it cannot merge or overwrite records.
+
+Choose a trusted [version 1 export](#export-the-collection-as-json) outside the destination. The file must be a regular file up to 64 MiB, not a symlink. Keep it stable while the command reads it. The snapshot is not authenticated and does not restore photos. Import validates the document and relationships before committing any changes.
+
+`--format json` selects the input format. Without it, input defaults to CSV regardless of filename. `--json` changes only the success report. `--yes` is required; `--preview` and `--duplicates` are CSV-only.
+
+- **0**: committed. Stdout prints `JSON collection imported.` or, with `--json`, `{"imported":true}`.
+- **1**: file, database or reporting failure. If the command says the import committed, or the response was lost, check the destination before retrying.
+- **2**: invalid arguments, oversized, invalid or unsupported input, or a nonempty destination. A refusal does not import any records.
+
+Errors go to stderr without file paths or record values. Start `serve --owner` with the same destination to inspect the result.
 
 ### Preview a CSV import
 
