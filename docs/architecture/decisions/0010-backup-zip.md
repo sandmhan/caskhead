@@ -34,4 +34,12 @@ Use the same bounded verifier for temporary previews and [recovery to a new dire
 
 Sync the parent after rename. A failed final sync means the complete directory may be visible but its durability is uncertain. Preserve it rather than risk deleting a directory already opened by another process. Interruption before publication can leave a private staging directory. This design neither coordinates running instances nor switches a live collection. Exclusive rename support and recovery after interruption require separate qualification on each supported filesystem.
 
+## Coordinating collection access
+
+SQLite locks protect transactions, not the mapping between a directory name and the database, WAL and photos inside it. For #16, take a shared advisory lock on the existing data directory itself before inspecting database files, including before startup recovery and migrations. This avoids creating a lock file in a read-only collection. Ordinary concurrent commands can still share the directory. Refuse access if locking fails; never fall back to an unlocked open.
+
+Check the directory identity after locking so an opener cannot proceed on a stale handle following a rename. The [pool options](../../../src/storage.rs) own the lock through a connection hook that also checks identity on reconnect. For a confirmed write, retain the shared directory lock across both the read-only preflight and the subsequent SQLite writer open. Close and drop all pool handles before attempting exclusive access.
+
+This is a prerequisite, **not** a replacement protocol. It cannot fence older versions, detached connections or external tools. Keep paths stable and stop other processes. A future switch must also protect the incoming directory, preserve the original, validate identities and handle interruption and rollback. Recovery to a new name still does not open the configured collection.
+
 `zip` 9.9.0 (MIT, defaults disabled), `serde` and `serde_json` (MIT option). New transitive packages offer MIT or MIT-0; preserve notices. The existing dev-only `chrono` warning remains.

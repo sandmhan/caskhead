@@ -23,6 +23,7 @@ pub(crate) mod json_catalog_check;
 pub(crate) mod json_journal_check;
 pub(crate) mod json_projections;
 pub(crate) mod json_tools_check;
+mod lease;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod print_selection;
@@ -75,6 +76,9 @@ pub enum Error {
     /// The data directory or snapshot could not be used.
     #[error("check data directory permissions, path and available space")]
     Filesystem(#[from] io::Error),
+    /// Another operation holds the collection directory exclusively.
+    #[error("data directory is locked; wait for the other operation to finish and retry")]
+    Busy,
     /// SQLite could not open, back up or migrate the database.
     #[error("database operation failed; check disk space and stop other instances")]
     Database(#[from] sqlx::Error),
@@ -95,8 +99,23 @@ pub enum Error {
     Newer(i64),
 }
 
+// Acquire before inspecting any database or sidecar. The pool owns its hooks,
+// so clones and reconnects retain the same lease even between transactions.
+fn collection_pool(dir: &Path) -> Result<SqlitePoolOptions, Error> {
+    let lease = lease::Lease::shared(dir).map_err(|error| match error.kind() {
+        io::ErrorKind::WouldBlock => Error::Busy,
+        _ => Error::Filesystem(error),
+    })?;
+    Ok(SqlitePoolOptions::new().after_connect(move |_, _| {
+        let result = lease.check().map_err(sqlx::Error::Io);
+        Box::pin(std::future::ready(result))
+    }))
+}
+
 /// Open the owner's database before serving requests. Upgrades require a verified
 /// snapshot and run in one transaction. Close the pool on graceful shutdown.
+/// Keep the local directory stable. A shared advisory directory lock is held
+/// until the pool and all clones are dropped, not just until `close` returns.
 ///
 /// ```no_run
 /// # async fn example() -> Result<(), caskhead::storage::Error> {
@@ -110,6 +129,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
     builder.mode(0o700);
     builder.recursive(true).create(dir).await?;
     let dir = fs::canonicalize(dir).await?;
+    let pool = collection_pool(&dir)?;
     let file = dir.join("caskhead.sqlite3");
     let size = database_size(&dir).await?;
     if size.is_none() {
@@ -132,7 +152,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
     // Wait for SQLx's worker to finish rollback and close even on rejection.
     db.close().await?;
     result?;
-    Ok(SqlitePoolOptions::new()
+    Ok(pool
         .max_connections(4)
         .connect_with(options.journal_mode(SqliteJournalMode::Wal))
         .await?)
@@ -141,6 +161,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
 /// Open only an existing, current collection for read-only operations such as
 /// [`backup_zip`]. Never create the database, run migrations or recover a hot
 /// journal. SQLite may still create coordination files beside a WAL-mode database.
+/// Like [`open`], requires a shared advisory lock on the data directory.
 ///
 /// ```no_run
 /// # async fn example(dir: &std::path::Path) -> Result<(), caskhead::storage::Error> {
@@ -150,6 +171,7 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
 /// ```
 pub async fn open_current_read_only(dir: &Path) -> Result<SqlitePool, Error> {
     let dir = fs::canonicalize(dir).await?;
+    let pool = collection_pool(&dir)?;
     if database_size(&dir).await?.unwrap_or(0) == 0 {
         return Err(Error::Invalid);
     }
@@ -158,10 +180,7 @@ pub async fn open_current_read_only(dir: &Path) -> Result<SqlitePool, Error> {
         .read_only(true)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await?;
+    let pool = pool.max_connections(1).connect_with(options).await?;
     let mut tx = pool.begin().await?;
     check(&mut tx, MIGRATIONS).await?;
     tx.commit().await?;
@@ -172,6 +191,8 @@ pub async fn open_current_read_only(dir: &Path) -> Result<SqlitePool, Error> {
 /// Never initialize or migrate. Use `begin_current_write` before changing data.
 pub(crate) async fn open_current_writer(dir: &Path) -> Result<SqlitePool, Error> {
     let dir = fs::canonicalize(dir).await?;
+    // Cover the gap between closing the preflight pool and opening the writer.
+    let pool = collection_pool(&dir)?;
     // Opening a writer can checkpoint WAL data even if no rows are changed.
     // Require the complete current schema before granting SQLite write access.
     open_current_read_only(&dir).await?.close().await;
@@ -180,10 +201,7 @@ pub(crate) async fn open_current_writer(dir: &Path) -> Result<SqlitePool, Error>
         .create_if_missing(false)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
-    Ok(SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await?)
+    Ok(pool.max_connections(1).connect_with(options).await?)
 }
 
 /// Validate the exact schema and references inside the export's read snapshot.
@@ -507,6 +525,33 @@ async fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn confirmed_writer_retains_directory_lock_after_preflight() {
+        use std::fs::{File, TryLockError};
+
+        let live = tempfile::tempdir().unwrap();
+        open(live.path()).await.unwrap().close().await;
+        let directory = File::open(live.path()).unwrap();
+        directory.try_lock().unwrap();
+        assert!(matches!(
+            open_current_writer(live.path()).await,
+            Err(Error::Busy)
+        ));
+        directory.unlock().unwrap();
+
+        let writer = open_current_writer(live.path()).await.unwrap();
+        assert!(matches!(
+            directory.try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+        writer.close().await;
+        assert!(matches!(
+            directory.try_lock(),
+            Err(TryLockError::WouldBlock)
+        ));
+        drop(writer);
+    }
 
     #[tokio::test]
     async fn import_writer_neither_initializes_nor_upgrades_a_collection() {

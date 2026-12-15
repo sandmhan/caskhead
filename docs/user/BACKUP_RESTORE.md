@@ -8,6 +8,12 @@
 
 Each attempt needs a fresh confirmation. The browser checks the received byte count and basic ZIP structure before offering a download up to 64 MiB. This is not verification of the contents; use [restore preview](#verify-a-backup) for that. The server allows up to five seconds for preparation. A timeout can leave the download slot busy while staging finishes. Wait before retrying. For larger or slower backups use the [command line](#create-a-backup-from-the-command-line) or [library writer](#zip-backup-library); filters cannot shrink a backup. If creation fails, preserve the data folder and earlier copies. Check free space and original photos. Do not rely on an incomplete file or substitute CSV for a backup.
 
+## Concurrent access
+
+Use a private local data directory on a filesystem that supports advisory directory locks. The server and collection commands take shared locks, so normal reads and writes can continue together. If the directory is locked exclusively, Caskhead refuses to open the collection. Let the other operation finish and retry. Do not move the directory, remove files or bypass a lock to make a command run.
+
+These locks do not stop older builds or other tools. Stop all instances before moving data or changing versions. Preview and recovery to a new directory do not need access to the configured collection.
+
 ## Upgrade snapshots (available now)
 
 Stop other instances before changing versions. Use a private local directory with room for the database, snapshot and SQLite temporary files. Opening an older supported schema creates a new `pre-upgrade-*/snapshot.sqlite3` inside the data directory before updating the database. Each snapshot includes committed database changes, even those still in the write-ahead log (WAL). A new database or ordinary restart does not create a snapshot. A failed check or migration stops startup; don't delete the database, WAL or snapshots to fix it. Ignore incomplete `partial.sqlite3` files.
