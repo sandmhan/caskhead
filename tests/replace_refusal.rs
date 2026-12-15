@@ -101,6 +101,47 @@ async fn corrupt_zip_does_not_publish_or_leave_a_stage() {
 }
 
 #[tokio::test]
+async fn pending_recovery_files_are_not_checkpointed_or_discarded() {
+    let root = tempdir().unwrap();
+    let (zip, live, previous) = setup(root.path()).await;
+    // Simulate an interrupted process by retaining the main file and the
+    // committed WAL from an isolated synthetic writer, but not its handles.
+    let source = tempdir().unwrap();
+    let pool = storage::open(source.path()).await.unwrap();
+    sqlx::query("INSERT INTO release(id, name) VALUES(zeroblob(16), 'Pending sample')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let wal = "caskhead.sqlite3-wal";
+    fs::copy(source.path().join(DB), live.join(DB)).unwrap();
+    assert!(fs::copy(source.path().join(wal), live.join(wal)).unwrap() > 0);
+    pool.close().await;
+    refuse(root.path(), &zip, &live, &previous).await;
+
+    let pool = storage::open(&live).await.unwrap();
+    let name: String = sqlx::query_scalar("SELECT name FROM release")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(name, "Pending sample");
+    pool.close().await;
+    drop(pool);
+    fs::write(live.join("caskhead.sqlite3-journal"), b"pending").unwrap();
+    refuse(root.path(), &zip, &live, &previous).await;
+}
+
+#[tokio::test]
+async fn backup_under_the_live_directory_cannot_move_with_it() {
+    let root = tempdir().unwrap();
+    let (zip, live, previous) = setup(root.path()).await;
+    let nested = live.join("private");
+    fs::create_dir(&nested).unwrap();
+    let inside = nested.join("backup.zip");
+    fs::rename(zip, &inside).unwrap();
+    refuse(root.path(), &inside, &live, &previous).await;
+}
+
+#[tokio::test]
 async fn open_live_pool_prevents_replacement() {
     let root = tempdir().unwrap();
     let (zip, live, previous) = setup(root.path()).await;

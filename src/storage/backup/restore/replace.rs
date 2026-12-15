@@ -32,8 +32,13 @@ pub async fn restore_replace(archive: &Path, live: &Path, previous: &Path) -> Re
     let live = destination(live).await?;
     let previous = destination(previous).await?;
     let parent = live.parent().ok_or(Error::Invalid)?;
-    if previous.parent() != Some(parent) || fs::try_exists(&previous).await? {
+    if previous.parent() != Some(parent) {
         return Err(Error::Invalid);
+    }
+    match fs::symlink_metadata(&previous).await {
+        Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
     }
     let archive_parent = canonical_parent(archive).await?;
     check_output_parent(&archive_parent, &live)?;
