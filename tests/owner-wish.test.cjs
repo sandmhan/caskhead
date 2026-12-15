@@ -1,0 +1,400 @@
+// Run with node --test tests/owner-wish.test.cjs. Simulates the owner's template contract.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
+
+const origin = 'http://localhost:9090';
+const draft = '00112233445546778899aabbccddeeff';
+const release = 'fedcba9876543210'.repeat(2);
+const revision = '9007199254740993';
+const nameDraft = {wish: '', draft};
+const catalogDraft = {wish: release, draft, revision};
+const selectedText = 'Sample <Rye>\n& Malt · Brand <B>';
+const csrf = 'synthetic-csrf';
+const fieldsOnly = {name: null, release: null, revision: null, priority: 'normal', target_minor: null,
+  currency: null, rarity: null, date: null, notes: null, links: []};
+
+function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect'}), token = csrf} = {}) {
+  let focused;
+  class Element extends EventTarget {
+    constructor(tag, id) {
+      super();
+      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, textContent: ''});
+    }
+    set innerHTML(_) { assert.fail('render all user text without parsing markup'); }
+    append(...children) {
+      for (const child of children) { child.parent = this; this.children.push(child); }
+    }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      this.append(...children);
+    }
+    replaceWith(element) {
+      const siblings = this.parent.children;
+      siblings.splice(siblings.indexOf(this), 1, element);
+      element.parent = this.parent;
+      this.parent = null;
+    }
+    get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
+    focus() { focused = this; this.scrolled = false; }
+    scrollIntoView({block}) { this.scrolled = block === 'nearest'; }
+    setAttribute(key, value) { this.attributes[key] = value; }
+    getAttribute(key) { return this.attributes[key] ?? null; }
+    removeAttribute(key) { delete this.attributes[key]; }
+    matches(selector) { return selector.startsWith('#') ? this.id === selector.slice(1) : this.tag === selector; }
+    closest(selector) { return this.matches(selector) ? this : this.parent?.closest(selector) ?? null; }
+    querySelectorAll(selector) {
+      const parts = selector.split(',').map(s => s.trim());
+      return this.children.flatMap(child => [
+        ...(parts.some(part => child.matches(part)) ? [child] : []), ...child.querySelectorAll(selector),
+      ]);
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    fire(type) {
+      if (type === 'click' && this.disabled) return;
+      const event = new Event(type, {cancelable: true});
+      Object.defineProperty(event, 'target', {value: this});
+      this.dispatchEvent(event);
+      if (type === 'input' || type === 'change') {
+        for (let node = this.parent; node; node = node.parent) node.dispatchEvent(event);
+      }
+      return event;
+    }
+  }
+  const main = new Element('main');
+  const heading = new Element('h1'), selected = new Element('p', 'selected');
+  const form = Object.assign(new Element('form'), {action: origin + '/owner/wishlist'});
+  const error = new Element('p', 'wish-error');
+  const fields = Object.assign(new Element('fieldset'), {hidden: true, disabled: true});
+  const nameRow = new Element('div', 'name-row'), name = new Element('textarea', 'name');
+  nameRow.append(name);
+  const priority = Object.assign(new Element('select', 'priority'), {value: 'normal'});
+  const amount = new Element('input', 'amount'), currency = new Element('select', 'currency');
+  currency.options = ['', 'JPY', 'USD', 'XCG'].map(value => ({value}));
+  amount.setAttribute('aria-describedby', 'amount-help');
+  const date = Object.assign(new Element('input', 'date'), {validity: {badInput: false}});
+  const [rarity, notes, links] = ['rarity', 'notes', 'links'].map(id => new Element('textarea', id));
+  fields.append(nameRow, priority, amount, currency, rarity, date, notes, links);
+  form.append(error, fields);
+  const review = Object.assign(new Element('section', 'review'), {hidden: true});
+  const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
+  const edit = new Element('button', 'edit'), save = new Element('button', 'save');
+  review.append(reviewHeading, after, edit, save);
+  const result = new Element('p', 'result');
+  const content = new Element('fragment');
+  content.append(heading, selected, form, review, result);
+
+  const button = Object.assign(new Element('button'), {dataset: {...dataset}});
+  if (dataset.wish) {
+    const card = new Element('li');
+    const title = Object.assign(new Element('h2'), {textContent: 'Sample <Rye>\n& Malt'});
+    const brand = Object.assign(new Element('p'), {textContent: 'Brand <B>'});
+    const details = Object.assign(new Element('p'), {textContent: 'Location: Not a wishlist target'});
+    card.append(title, brand, details, button);
+    main.append(card);
+  } else main.append(button);
+  const document = {
+    querySelector: selector => ({main, '[name=csrf]': {value: token}, '#wish-editor': {content}})[selector],
+    querySelectorAll: selector => selector === 'button[data-wish]' ? [button] : [],
+    createElement: tag => new Element(tag),
+  };
+  const requests = [];
+  const fetch = (url, options) => { requests.push({url, options}); return reply(); };
+  const window = new EventTarget();
+  const location = {origin, assign: () => assert.fail('unexpected navigation'), replace: () => assert.fail('unexpected navigation')};
+  const script = readFileSync(`${__dirname}/../src/web/owner/wish.js`, 'utf8');
+  runInNewContext(script, {document, fetch, location, TextEncoder, window});
+  return {button, heading, selected, form, fields, nameRow, name, priority, amount, currency, rarity, date, notes, links,
+    error, review, reviewHeading, after, edit, save, result, requests, window, focus: () => focused};
+}
+
+const settle = () => new Promise(setImmediate);
+const submit = ui => assert.equal(ui.form.fire('submit').defaultPrevented, true);
+function enter(field, value, event = 'input') { field.value = value; field.fire(event); }
+function focusIs(ui, element) {
+  assert.equal(ui.focus(), element);
+  assert.equal(element.scrolled, true, 'focus is scrolled into view');
+}
+function reviewValues(ui) { return ui.after.querySelectorAll('dd').map(el => el.textContent); }
+function assertError(ui, field, hint = '') {
+  const link = ui.error.querySelector('a');
+  assert.equal(link?.href, '#' + field.id);
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
+  assert.equal(field.getAttribute('aria-describedby'), `${hint}wish-error`);
+  focusIs(ui, field);
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.requests.length, 0);
+  return link;
+}
+
+test('named wish opens locally, reviews literal text and sends the reviewed snapshot only once', async () => {
+  const ui = setup();
+  assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.button.isConnected, true, 'never open without activation');
+  assert.equal(ui.requests.length, 0);
+  ui.button.fire('click');
+  focusIs(ui, ui.heading);
+  assert.equal(ui.fields.disabled, false);
+  assert.equal(ui.fields.hidden, false);
+  assert.equal(ui.nameRow.hidden, false);
+  assert.equal(ui.selected.hidden, true);
+  assert.equal(ui.priority.value, 'normal');
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 0);
+
+  const name = '  <i>Rye</i>\n& Malt  ';
+  const rarity = '  Limited <500  ';
+  const notes = '  <b>Check stock</b>\nLater  ';
+  const link = 'https://EXAMPLE.test:8443/é/@tag?q=a%20b@c#@fragment';
+  const other = 'http://[::1]:8080/<literal>';
+  const links = [link, other, link];
+  for (const [field, value] of [[ui.name, name], [ui.amount, '0'], [ui.currency, 'JPY'],
+    [ui.rarity, rarity], [ui.date, '2000-02-29'], [ui.links, links.join('\n')]]) enter(field, value);
+  submit(ui);
+  assert.equal(ui.form.parent.hidden, true, 'hide the grid form through its wrapper');
+  assert.equal(ui.review.hidden, false);
+  focusIs(ui, ui.reviewHeading);
+  assert.equal(ui.requests.length, 0);
+
+  ui.edit.fire('click');
+  focusIs(ui, ui.name);
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.form.parent.hidden, false);
+  assert.equal(ui.name.value, name);
+  assert.equal(ui.links.value, links.join('\n'));
+  enter(ui.priority, 'high');
+  enter(ui.notes, notes);
+  submit(ui);
+  const values = reviewValues(ui);
+  for (const value of [name, '0 JPY (minor units)', rarity, notes, '2000-02-29']) assert.ok(values.includes(value), value);
+  assert.deepEqual(values.filter(value => links.includes(value)), links);
+  assert.equal(ui.after.querySelectorAll('a').length, 0, 'references are not navigable');
+  assert.equal(ui.requests.length, 0);
+  enter(ui.notes, 'Not reviewed');
+  ui.save.fire('click');
+  ui.save.fire('click');
+  await settle();
+  assert.equal(ui.requests.length, 1);
+  const [{url, options}] = ui.requests;
+  assert.equal(url, origin + '/owner/wishlist');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.redirect, 'manual');
+  assert.equal(options.mode, 'same-origin');
+  assert.equal(options.cache, 'no-store');
+  assert.equal(options.referrer, origin + '/');
+  assert.equal(options.referrerPolicy, 'same-origin');
+  assert.equal(options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(options.body), {...fieldsOnly, csrf, confirm: true, draft, name, priority: 'high',
+    target_minor: '0', currency: 'JPY', rarity, date: '2000-02-29', notes, links});
+  assert.match(ui.result.textContent, /wish saved/i);
+  assert.ok(ui.result.textContent.includes(draft));
+  focusIs(ui, ui.result);
+  assert.equal(ui.edit.disabled, true);
+  assert.equal(ui.save.disabled, true);
+});
+
+test('catalog wish uses release summary and exact revision, never a draft name', async () => {
+  const ui = setup({dataset: catalogDraft});
+  ui.button.fire('click');
+  assert.equal(ui.selected.textContent, selectedText);
+  assert.equal(ui.nameRow.hidden, true);
+  assert.equal(ui.requests.length, 0);
+  enter(ui.name, 'Hidden value');
+  submit(ui);
+  assert.ok(reviewValues(ui).includes(selectedText));
+  ui.edit.fire('click');
+  focusIs(ui, ui.priority);
+  submit(ui);
+  ui.save.fire('click');
+  await settle();
+  assert.deepEqual(JSON.parse(ui.requests[0].options.body), {...fieldsOnly, csrf, confirm: true, draft, release, revision});
+});
+
+test('malformed or mixed target metadata and a missing token cannot start a save', () => {
+  for (const dataset of [
+    {...nameDraft, wish: undefined}, {...nameDraft, revision: '1'}, {...nameDraft, draft: undefined},
+    {...nameDraft, draft: draft.toUpperCase()}, {...nameDraft, draft: draft + '\n'},
+    {...catalogDraft, wish: release.toUpperCase()}, {...catalogDraft, wish: release.slice(1)},
+    ...[undefined, '0', '01', '-1', '1\n', '1e2', '9223372036854775808'].map(revision => ({...catalogDraft, revision})),
+  ]) {
+    const ui = setup({dataset});
+    ui.button.fire('click');
+    assert.equal(ui.fields.disabled, true, JSON.stringify(dataset));
+    assert.equal(ui.review.hidden, true);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 0);
+  }
+  const ui = setup({token: ''});
+  ui.button.fire('click');
+  assert.equal(ui.fields.disabled, true);
+  focusIs(ui, ui.result);
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 0);
+});
+
+test('target price must pair a supported currency and canonical i64 minor units', async () => {
+  const ui = setup({dataset: catalogDraft});
+  ui.button.fire('click');
+  for (const value of ['00', '01', '+1', '-1', '1.0', '1e2', '1\n', '１２', '9223372036854775808']) {
+    enter(ui.amount, value);
+    submit(ui);
+    assertError(ui, ui.amount, 'amount-help ');
+  }
+  enter(ui.amount, '');
+  enter(ui.currency, 'USD', 'change');
+  submit(ui);
+  const link = assertError(ui, ui.amount, 'amount-help ');
+  assert.ok(link.fire('click').defaultPrevented);
+  focusIs(ui, ui.amount);
+  enter(ui.currency, '', 'change');
+  assert.equal(ui.error.children.length, 0, 'clearing the paired currency corrects the amount error');
+  assert.equal(ui.amount.getAttribute('aria-describedby'), 'amount-help');
+  enter(ui.amount, '9223372036854775807');
+  submit(ui);
+  assertError(ui, ui.currency);
+  enter(ui.currency, 'XXX', 'change');
+  assert.ok(ui.error.querySelector('a'), 'unsupported currency does not clear the error');
+  enter(ui.currency, 'XCG', 'change');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.review.hidden, true);
+  submit(ui);
+  assert.ok(reviewValues(ui).includes('9223372036854775807 XCG (minor units)'));
+  ui.save.fire('click');
+  await settle();
+  assert.equal(JSON.parse(ui.requests[0].options.body).target_minor, '9223372036854775807');
+});
+
+test('text limits count UTF-8 bytes; linked errors persist until corrected without focus jumps', async () => {
+  const ui = setup();
+  ui.button.fire('click');
+  submit(ui);
+  assertError(ui, ui.name);
+  for (const [field, limit] of [[ui.name, 512], [ui.rarity, 512], [ui.notes, 16384]]) {
+    const valid = 'é'.repeat(limit / 2);
+    for (const value of ['\u0085\t\n', 'x\0y', '\ud800', valid + 'x']) {
+      enter(field, value);
+      submit(ui);
+      assertError(ui, field);
+    }
+    const link = ui.error.querySelector('a');
+    ui.date.focus();
+    enter(ui.date, '9999-12-31');
+    assert.equal(ui.error.querySelector('a'), link);
+    assert.equal(ui.focus(), ui.date);
+    enter(field, valid);
+    assert.equal(ui.error.children.length, 0);
+    assert.equal(field.getAttribute('aria-invalid'), null);
+    assert.equal(ui.focus(), ui.date);
+    assert.equal(ui.review.hidden, true);
+  }
+  enter(ui.priority, 'urgent');
+  submit(ui);
+  assertError(ui, ui.priority);
+  enter(ui.priority, 'low');
+  submit(ui);
+  ui.save.fire('click');
+  await settle();
+  const body = JSON.parse(ui.requests[0].options.body);
+  for (const [field, limit] of [[ui.name, 512], [ui.rarity, 512], [ui.notes, 16384]]) {
+    assert.equal(Buffer.byteLength(body[field.id]), limit);
+  }
+  assert.equal(body.priority, 'low');
+});
+
+test('optional dates require real Gregorian days, including when the control reports incomplete input', () => {
+  const ui = setup({dataset: catalogDraft});
+  ui.button.fire('click');
+  ui.date.validity.badInput = true;
+  submit(ui);
+  assertError(ui, ui.date);
+  ui.date.validity.badInput = false;
+  for (const value of ['0000-01-01', '1900-02-29', '2024-04-31', '2024-13-01', '2024-2-29', '2024-02-29\n', '10000-01-01']) {
+    enter(ui.date, value);
+    submit(ui);
+    assertError(ui, ui.date);
+  }
+  for (const value of ['', '0001-01-01', '2000-02-29', '9999-12-31']) {
+    enter(ui.date, value);
+    submit(ui);
+    assert.equal(ui.review.hidden, false);
+    ui.edit.fire('click');
+  }
+  assert.equal(ui.requests.length, 0);
+});
+
+test('reference lines enforce inert domain rules, no blank rows, and UTF-8/count limits', () => {
+  const ui = setup({dataset: catalogDraft});
+  ui.button.fire('click');
+  const base = 'https://example.test/a';
+  const limit = base + 'é'.repeat((2048 - base.length) / 2);
+  assert.equal(Buffer.byteLength(limit), 2048);
+  for (const value of [' ', `${base}\n`, `\n${base}`, `${base}\n\n${base}`, 'HTTP://example.test',
+    'https:///item', 'https://#item', 'https://?item', 'https://user@host/item', 'https://bad\\host/item',
+    `${base} `, `${base}\u0085b`, `${base}\u0001`, `${base}\u007f`, `${base}\u009f`, `${base}\ud800`,
+    limit + 'x', Array(17).fill(base).join('\n')]) {
+    enter(ui.links, value);
+    submit(ui);
+    const error = assertError(ui, ui.links);
+    assert.doesNotMatch(error.textContent, /example\.test|user@host/);
+  }
+  const treatedAsText = 'https://example.test?user=a@b\\c\ufeff';
+  enter(ui.links, [limit, treatedAsText, ...Array(14).fill(base)].join('\n'));
+  assert.equal(ui.error.children.length, 0);
+  submit(ui);
+  const values = reviewValues(ui);
+  assert.ok(values.includes(limit));
+  assert.ok(values.includes(treatedAsText));
+  assert.equal(values.filter(value => value === base).length, 14);
+  assert.equal(ui.after.querySelectorAll('a').length, 0);
+  assert.equal(ui.requests.length, 0);
+});
+
+for (const [description, reply, message] of [
+  ['unexpected non-redirect success', async () => ({status: 200}), /save not confirmed/i],
+  ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i],
+  ['conflict', async () => ({status: 409}), /changed|already saved/i],
+  ['missing release', async () => ({status: 404}), /unavailable/i],
+  ['expired owner session', async () => ({status: 401}), /session expired/i],
+]) {
+  test(`${description} keeps the wish ID without offering a retry or inventing a wishlist view`, async () => {
+    const ui = setup({dataset: catalogDraft, reply});
+    ui.button.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    await settle();
+    assert.match(ui.result.textContent, message);
+    assert.match(ui.result.textContent, /do not resubmit/i);
+    assert.ok(ui.result.textContent.includes(draft));
+    assert.doesNotMatch(ui.result.textContent, /view|history/i);
+    focusIs(ui, ui.result);
+    assert.equal(ui.save.disabled, true);
+    assert.equal(ui.edit.disabled, true);
+    ui.edit.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+test('page exit prevents idle activation and suppresses late save updates and focus', async () => {
+  const idle = setup();
+  idle.window.dispatchEvent(new Event('pagehide'));
+  idle.button.fire('click');
+  assert.equal(idle.button.isConnected, true);
+  assert.equal(idle.requests.length, 0);
+
+  let complete;
+  const ui = setup({dataset: catalogDraft, reply: () => new Promise(resolve => { complete = resolve; })});
+  ui.button.fire('click');
+  submit(ui);
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 1);
+  const pending = ui.result.textContent;
+  ui.window.dispatchEvent(new Event('pagehide'));
+  complete({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.result.textContent, pending);
+  focusIs(ui, ui.reviewHeading);
+});
