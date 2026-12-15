@@ -743,11 +743,17 @@ In desktop WebKitGTK 2.52.6 at 320 CSS px, automated checks against the native s
 
 ### Collection filter focus
 
-F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the client fix, a synthetic `Oak` + U+0000 + `Rye` in Search triggered a generic server rejection with no linked field or focus correction in Linux WebKitGTK at 200% zoom (320 CSS px). The [filter simulations](../tests/owner-filters.test.cjs) also sent that draft for Type, Location and Tag. The [domain validation](../src/domain.rs) already rejects null characters; the desktop must identify the field without silently changing the requested filter.
-
 F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #141](https://github.com/sandmhan/caskhead/pull/141), `28fd644fe19dc564bb4ec5b1ae8c777c96d46600` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49524398053)). `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 423 tests each on Node 22.23.3 and 24.20.0. The [filter simulations](../tests/owner-filters.test.cjs) check the scroll correction after native Tab and Shift+Tab (including WebKitGTK’s `Unidentified` key with `Tab` code), invalid submission and error-link activation. The correction keeps the focus target and includes the outline; it skips visible or oversized fields and cancels when focus or user activity supersedes it. The forward/reverse and validation simulations fail against the base script without the correction.
 
 On isolated Linux loopback, `cargo test --locked --offline --test owner` passed 66 tests. Separately, [keyboard checks](design/ACCESSIBILITY.md#collection-filter-focus-regression) in WebKitGTK 2.52.6 covered Tab, Shift+Tab, invalid submission and the error link. At 320 × 682 CSS px, Type, Location and Tag previously ended at 688, 713 and 713 px. With the fix they ended at 675 px, leaving room for the 7 px outline. Reverse navigation to Search and both returns to invalid Tag left 7 px above the field instead of clipping it. End then Backspace corrected the 65-byte Tag to 64 bytes and cleared the error. All four focus paths and correction also passed at 200% page zoom (320 × 360 CSS px). Both runs checked light and dark modes. [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) remains pending.
+
+#### Invisible null characters in collection filters
+
+F02, F14, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the client fix, a synthetic `Oak` + U+0000 + `Rye` in Search triggered a generic server rejection with no linked field or focus correction in Linux WebKitGTK at 200% zoom (320 CSS px). The [domain validation](../src/domain.rs) already rejects null characters. The desktop now identifies the offending field without changing the draft or sending it to the server. The [user guide](user/USER_GUIDE.md#finding-bottles) explains how to retype the value or clear the draft.
+
+On candidate `246d71c`, all six NUL [filter simulations](../tests/owner-filters.test.cjs) passed on Node 24.20.0 and failed when run with only the filter script replaced by the base `155321d` version. They cover Search, Type, Location and Tag, linked focus and error updates, exact text on reapply, clearing the draft and resetting raw CSV consent. The full script suite (`TZ=Pacific/Honolulu node --test tests/*.test.cjs`) passed 473 tests.
+
+The [owner loopback regressions](../tests/owner.rs) `multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_invalid_drafts` and `multiline_tag_filter_matches_current_exact_tag_and_retains_selection` assert HTTP 422 and retention of the applied results, export version and CSV body for direct submissions containing U+0000. The loopback regressions and post-fix browser checks were not run in this integration pass; human accessibility qualification remains pending.
 
 ### Applied collection filters
 
