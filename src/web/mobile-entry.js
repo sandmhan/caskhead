@@ -50,6 +50,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   labelCheck?.show(true);
 
   function setMatch(selection, awaitingChoice) {
+    // A late lookup can hide the focused release field. Capacity stays visible.
+    const moveFocus = selection && !matched && [name, brand, age, abv].includes(document.activeElement);
     if (selection) {
       // The purchase date, price and location belong to the bottle in either mode.
       if (!matched) manual = releaseFields.map(input => input.value);
@@ -69,6 +71,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     matchedBrand.textContent = matched ? matched.choice.brand ?? 'Not specified' : '';
     matchedIdentity.hidden = !matched;
     legend.textContent = matched ? 'Existing release and sealed bottle' : manualLegend;
+    if (moveFocus) get('choice').focus();
     labelCheck?.show(!fields.disabled && !matched && !awaitingChoice, get('choice'));
     labelCheck?.clear();
   }
@@ -631,10 +634,10 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
     }));
     select.selectedIndex = choices.length === 1 ? 1 : -1;
     matches.hidden = false;
-    updateSelection();
     result.textContent = choices.length === 1
       ? `${key} One local match. Use it or enter the bottle manually.`
       : `${key} Multiple local matches. Choose a release and size, or enter manually.`;
+    updateSelection();
   }
 
   format.addEventListener('change', edited, {signal});

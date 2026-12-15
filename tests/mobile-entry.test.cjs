@@ -743,6 +743,26 @@ test('single match fills locked fields, edits location, and saves only the exact
   cleanup();
 });
 
+test('a late single match moves focus only if it hides the focused manual release input', async () => {
+  for (const [active, expected] of [
+    ['name', 'choice'], ['brand', 'choice'], ['age', 'choice'], ['abv', 'choice'],
+    ['capacity', 'capacity'], ['location', 'location'],
+  ]) {
+    let finish;
+    const {mount, state} = setup();
+    const cleanup = mount(() => assert.fail('not saving'), () => new Promise(resolve => { finish = resolve; }),
+      () => assert.fail('not saving'));
+    const {nodes} = state.mounted;
+    await lookup(nodes);
+    nodes[active].focus();
+    finish(matches(single));
+    await turn();
+    assert.equal(nodes['matched-identity'].hidden, false);
+    assert.equal(state.focused?.id, nodes[expected].id, `focus after matching while on ${active}`);
+    cleanup();
+  }
+});
+
 test('matched identity preserves multiline literal catalog text through review, edit and confirmed reset', async () => {
   const multiline = {...single, name: 'First\n<em>Second</em>', brand: 'Brand &\n<b>Co</b>'};
   const saves = [];

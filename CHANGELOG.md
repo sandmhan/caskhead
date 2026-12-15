@@ -61,6 +61,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Preserve line breaks in a barcode match’s release name and brand on the paired phone form, before and during review.
 - Preserve line breaks in desktop search, type and location filters so they can match multiline collection data. Apply the filters before downloading CSV.
 - Filter the desktop collection by an entire current tag with line breaks. CSV downloads still wait until tag edits are applied.
 - Keep an open desktop editor or photo selection when a filter update finishes late. After closing the photo dialog, use **Reload the collection** to see the new results.
