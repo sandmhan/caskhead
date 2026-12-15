@@ -126,7 +126,7 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     };
     let old = headers(&old_cookie, &old_csrf);
     let before = br#"{"draft":"0000000000004000800000000000000100000000000040008000000000000002","confirm":true,"name":"Before replacement","brand":"Synthetic","capacity_ml":700,"location":"Shelf A"}"#;
-    let after = br#"{"draft":"0000000000004000800000000000000300000000000040008000000000000004","confirm":true,"name":"After replacement","brand":"Synthetic","capacity_ml":750,"location":"Shelf B"}"#;
+    let after = br#"{"draft":"0000000000004000800000000000000300000000000040008000000000000004","confirm":true,"name":"After replacement","brand":"Synthetic","age_years":0,"abv_bp":4625,"capacity_ml":750,"location":"Shelf B"}"#;
     let save = async |headers: &str, body: &[u8], status| {
         phone_http::post_as(addr, "/bottles", headers, "application/json", body, status).await
     };
@@ -143,8 +143,8 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     }
     save(&headers(&new_cookie, &new_csrf), after, 201).await;
 
-    let releases: Vec<(String, String, Option<String>)> =
-        sqlx::query_as("SELECT hex(id), name, brand FROM release ORDER BY id")
+    let releases: Vec<(String, String, Option<String>, Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT hex(id), name, brand, age_years, abv_bp FROM release ORDER BY id")
             .fetch_all(&pool)
             .await
             .unwrap();
@@ -154,12 +154,16 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
             (
                 "00000000000040008000000000000001".into(),
                 "Before replacement".into(),
-                Some("Synthetic".into())
+                Some("Synthetic".into()),
+                None,
+                None,
             ),
             (
                 "00000000000040008000000000000003".into(),
                 "After replacement".into(),
-                Some("Synthetic".into())
+                Some("Synthetic".into()),
+                Some(0),
+                Some(4625),
             ),
         ]
     );

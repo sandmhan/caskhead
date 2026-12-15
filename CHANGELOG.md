@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Enter and review optional age and ABV when adding a new release on a paired phone. Adding a bottle to a barcode match still leaves the existing release unchanged.
 - Export spreadsheet-safe CSV to a new private file with `caskhead export --format csv --output FILE`. Optionally filter by a current tag or include archived bottles.
 - Create an unencrypted ZIP with `caskhead backup --output FILE` without upgrading the collection or overwriting an existing backup.
 - Verify a backup ZIP with `caskhead restore FILE --preview` without replacing the live collection.

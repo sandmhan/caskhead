@@ -14,10 +14,11 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
   const review = get('review');
   const edit = get('edit');
   const submit = get('save');
-  const inputIds = ['name', 'brand', 'capacity', 'location', 'age', 'abv'];
+  const inputIds = ['name', 'brand', 'age', 'abv', 'capacity', 'location'];
   const inputs = inputIds.map(get);
-  const [name, brand, capacity, location, age, abv] = inputs;
-  const releaseFields = [name, brand, capacity, age, abv];
+  const descriptions = new Map(inputs.map(input => [input, input.getAttribute('aria-describedby')]));
+  const [name, brand, age, abv, capacity, location] = inputs;
+  const releaseFields = [name, brand, age, abv, capacity];
   const manualOnly = ['age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
   const encoder = new TextEncoder();
   const listeners = new AbortController();
@@ -55,7 +56,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
   function clearError() {
     if (!invalidField) return;
     invalidField.removeAttribute('aria-invalid');
-    invalidField.removeAttribute('aria-describedby');
+    const description = descriptions.get(invalidField);
+    if (description) invalidField.setAttribute('aria-describedby', description);
+    else invalidField.removeAttribute('aria-describedby');
     invalidField = undefined;
     errorLink.removeAttribute('href');
     errorLink.textContent = '';
@@ -63,8 +66,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
 
   function invalid(input, message) {
     invalidField = input;
+    const description = descriptions.get(input);
     input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', 'phone-entry-error');
+    input.setAttribute('aria-describedby', description ? `${description} phone-entry-error` : 'phone-entry-error');
     errorLink.setAttribute('href', `#${input.id}`);
     errorLink.textContent = message;
     input.focus();

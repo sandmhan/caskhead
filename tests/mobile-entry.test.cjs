@@ -7,9 +7,8 @@ const {runInNewContext} = require('node:vm');
 const asset = name => readFileSync(join(__dirname, '../src/web', name), 'utf8');
 const prefix = 'phone-entry-';
 const fieldIds = ['name', 'brand', 'capacity', 'location'];
-// The integration markup must supply these additional manual-only controls.
 const strengthIds = ['age', 'abv'];
-const strengthControls = strengthIds.flatMap(id => [id, `${id}-field`, `${id}-review`, `${id}-value`]);
+const strengthControls = strengthIds.flatMap(id => [id, `${id}-field`, `${id}-hint`, `${id}-review`, `${id}-value`]);
 const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits', 'barcode-check',
   'barcode-error', 'barcode-error-link', 'barcode-result'];
 const controls = [
@@ -78,6 +77,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         for (const id of ['barcode-format', 'barcode-digits']) {
           nodes[id].setAttribute('aria-describedby', nodes['barcode-hint'].id);
         }
+        for (const id of strengthIds) nodes[id].setAttribute('aria-describedby', nodes[`${id}-hint`].id);
         nodes.form.reset = () => [...fieldIds, ...strengthIds].forEach(id => { nodes[id].value = ''; });
         return {
           firstElementChild: {
@@ -1357,11 +1357,13 @@ test('validates text, capacity, age and ABV with linked errors', () => {
   ]) {
     fill(nodes);
     const validValue = nodes[field].value;
+    const hint = nodes[`${field}-hint`]?.id ?? null;
+    assert.equal(nodes[field].getAttribute('aria-describedby'), hint);
     nodes[field].value = value;
     assert.equal(nodes.form.fire('submit'), true);
     assert.equal(nodes.review.hidden, true);
     assert.equal(nodes[field].getAttribute('aria-invalid'), 'true');
-    assert.equal(nodes[field].getAttribute('aria-describedby'), nodes.error.id);
+    assert.equal(nodes[field].getAttribute('aria-describedby'), hint ? `${hint} ${nodes.error.id}` : nodes.error.id);
     assert.equal(nodes['error-link'].getAttribute('href'), `#${nodes[field].id}`);
     assert.notEqual(nodes['error-link'].textContent, '');
     assert.equal(state.focused, nodes[field]);
@@ -1374,7 +1376,14 @@ test('validates text, capacity, age and ABV with linked errors', () => {
     nodes[field].value = validValue;
     nodes.form.fire('input', nodes[field]);
     assert.equal(nodes[field].getAttribute('aria-invalid'), null);
-    assert.equal(nodes[field].getAttribute('aria-describedby'), null);
+    assert.equal(nodes[field].getAttribute('aria-describedby'), hint);
+  }
+  fill(nodes, {capacity: '', age: '65536', abv: '101'});
+  for (const field of ['age', 'abv', 'capacity']) {
+    assert.equal(nodes.form.fire('submit'), true);
+    assert.equal(state.focused, nodes[field], 'focus follows the visible field order');
+    nodes[field].value = '';
+    nodes.form.fire('input', nodes[field]);
   }
   assert.equal(state.randomCalls, 0);
   fill(nodes, {name: 'é'.repeat(256), brand: '🍷'.repeat(128), capacity: '1', location: 'a'.repeat(512)});
@@ -1410,7 +1419,8 @@ for (const [field, initial, stillInvalid, corrected] of [
     assert.equal(link.getAttribute('href'), `#${input.id}`);
     assert.equal(link.textContent, message);
     assert.equal(input.getAttribute('aria-invalid'), 'true');
-    assert.equal(input.getAttribute('aria-describedby'), nodes.error.id);
+    const hint = nodes[`${field}-hint`]?.id ?? null;
+    assert.equal(input.getAttribute('aria-describedby'), hint ? `${hint} ${nodes.error.id}` : nodes.error.id);
     assert.equal(state.focused, other);
     assert.equal(link.fire('click'), true);
     assert.equal(state.focused, input);
@@ -1421,7 +1431,7 @@ for (const [field, initial, stillInvalid, corrected] of [
     assert.equal(link.getAttribute('href'), null);
     assert.equal(link.textContent, '');
     assert.equal(input.getAttribute('aria-invalid'), null);
-    assert.equal(input.getAttribute('aria-describedby'), null);
+    assert.equal(input.getAttribute('aria-describedby'), hint);
     assert.equal(other.getAttribute('aria-invalid'), null);
     assert.equal(state.focused, other);
     assert.equal(nodes.review.hidden, true);

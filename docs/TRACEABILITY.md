@@ -308,6 +308,13 @@ Repeated the [native phone preview](#native-phone-preview) with Linux WebKitGTK 
 
 F05, N03 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9). [Loopback replacement test](../tests/pairing.rs) `replacement_redemption_invalidates_previous_credentials_for_entry` checks that the original pair can save while the replacement PIN is pending, that redemption denies the original pair and both mixed pairs, and that the new pair can save. It compares the exact release and sealed-bottle rows in a temporary SQLite store. `cargo test --locked --offline --test pairing --test mobile_pair` passed all five tests on isolated Linux loopback, including this replacement case.
 
+### Optional age and ABV on a paired phone
+
+F05, F06, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10). The [manual phone form](user/USER_GUIDE.md#pair-a-phone-native-preview) can review age and ABV before a confirmed new release is saved. The [API contract](architecture/API_CONTRACTS.md) uses integer years and basis points. Mapped purchases do not accept or edit these fields. This does not connect OCR suggestions to the form (F07).
+
+- **Passed in the candidate:** `node --test tests/*.test.cjs` (174 tests on Node 24.20.0). [Form tests](../tests/mobile-entry.test.cjs) exercise exact numbers, blank versus zero, linked hints and errors, restoring a manual draft after choosing a match, and submitting only on explicit Save. [Markup tests](../tests/mobile-strength-markup.test.cjs) check labels, hints and review groups. These are simulations and static checks, not browser, physical phone or assistive technology evidence.
+- **Pending Rust execution:** Run `cargo test --locked --lib web::phone_entry` for [handler tests](../src/web/phone_entry.rs) of field shapes, bounds, persistence, replay, rejection of age and ABV on mapped writes and denial after revocation. The [loopback pairing regression](../tests/pairing.rs) `replacement_redemption_invalidates_previous_credentials_for_entry` also checks omitted values and exact stored age and ABV through the existing route. Real phones and assistive technology remain pending.
+
 ## Paired manual barcode check
 
 F06, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10), [PR #87](https://github.com/sandmhan/caskhead/pull/87), `92ce11b647710ff6235756f5c55edd6ffb9e5ed9` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49405323843)). At this revision the [paired phone form](user/USER_GUIDE.md#check-a-barcode) checked explicit UPC/EAN formats and original digit strings without looking up a product or populating or saving the bottle. Two interpretations of the same eight digits can yield different keys.
