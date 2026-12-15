@@ -1052,6 +1052,10 @@ In two more runs on `f527bfa`, delivered a successful Apply or Clear response wi
 
 `cargo test --locked --offline --lib web::owner::filters` passed 11 checks on `f527bfa`. The [filter simulations](../tests/owner-filters.test.cjs) went from 16 failures without the new client to 101 passes with it on Node 24.20.0. On `a34229a`, `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/owner-filters.test.cjs` passed 102 checks, including focus before disabling controls, duplicate submission prevention and a lost reply after opening an editor. The [human keyboard and screen-reader procedure](design/ACCESSIBILITY.md#delayed-filter-feedback) remains pending.
 
+After merging the [download feedback changes](#desktop-download-preparation-focus), repeated the automated WebKitGTK checks above on `de21cbe`. The four delayed rejections and four lost confirmations produced the same focus positions. Both photo drafts survived. Separate delayed 200 and 429 responses for CSV, backup, import preview and confirmation passed the transfer focus checks. These were synthetic keyboard and layout checks, not screen-reader tests.
+
+On that revision, `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 754 checks. With Rust 1.98.1 on isolated Linux loopback, `cargo test --locked --offline` passed 11 checks with `--lib web::owner::filters`, 28 with `--test owner -- filter csv_ offline_` and 125 with `--test owner --test collection --test csv_import --test csv_preview`. `cargo fmt --all -- --check`, `cargo clippy --locked --offline --all-targets -- -D warnings` and `cargo build --locked --offline` passed.
+
 #### Delayed filter replies
 
 [PR #115](https://github.com/sandmhan/caskhead/pull/115), reviewed `0ce36e73ef37c5f5a1578dab5df1550a7c05d54a` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49461273182)).
