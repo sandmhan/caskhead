@@ -10,8 +10,9 @@ const script = readFileSync(resolve(root, 'src/web/owner/metadata.js'), 'utf8');
 const html = readFileSync(resolve(root, 'src/web/owner/metadata.html'), 'utf8');
 const history = readFileSync(resolve(root, 'src/web/history.js'), 'utf8');
 
-function setup(original = {tags: [], fields: []}, load = async () => ({status: 200, json: async () => original})) {
-  let active;
+function setup(original = {tags: [], fields: []}, load = async () => ({status: 200, json: async () => original}),
+    post = async () => ({type: 'opaqueredirect'})) {
+  let active, focusCount = 0;
   class Element extends EventTarget {
     constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.value = ''; }
     append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
@@ -24,7 +25,7 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
     removeAttribute(name) { delete this.attributes[name]; }
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
     get isConnected() { return this === body || !!this.parent?.isConnected; }
-    focus() { active = this; }
+    focus() { active = this; focusCount++; }
     scrollIntoView({block}) { this.scrollBlock = block; }
     add(option) { this.append(option); }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
@@ -82,13 +83,13 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   const requests = [];
   const fetch = async (url, options) => {
     requests.push({url, options});
-    return options.method === 'POST' ? {type: 'opaqueredirect'} : load();
+    return options.method === 'POST' ? post() : load();
   };
   const window = new EventTarget();
   runInNewContext(history, {window, document});
   runInNewContext(script, {document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location: {origin: 'http://localhost'}});
   return {button, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => document.activeElement,
-    leave: () => window.dispatchEvent(new Event('pagehide'))};
+    focusCount: () => focusCount, leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
 const settle = () => new Promise(setImmediate);
 async function open(original) { const ui = setup(original); ui.button.fire('click'); await settle(); return ui; }
@@ -167,6 +168,73 @@ test('a successful metadata load enables the editor without moving focus or writ
   assert.equal(ui.tags.children.length, 1);
   assertOnlyLoad(ui);
 });
+
+async function startDelayedSave() {
+  let finish, fail;
+  const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  const ui = setup(undefined, undefined, () => pending);
+  ui.button.fire('click');
+  await settle();
+  ui.form.fire('submit');
+  assertOnlyLoad(ui);
+  const save = ui.get('save'), result = ui.get('result'), back = ui.main.querySelector('a');
+  save.focus();
+  const beforeSave = ui.focusCount();
+  save.fire('click');
+  assert.equal(result.textContent, 'Saving…');
+  return {ui, save, result, back, finish, fail, beforeSave};
+}
+
+test('the focusable metadata status immediately precedes Return to collection', () => {
+  assert.match(html, /<p id="result" role="status" tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
+});
+
+for (const [outcome, complete, message] of [
+  ['success', ({finish}) => finish({type: 'opaqueredirect'}), /Tags and fields saved/],
+  ['stale revision', ({finish}) => finish({status: 409}), /Bottle changed or unavailable/],
+  ['network failure', ({fail}) => fail(new Error('network')), /Save not confirmed.*check the bottle before editing again/],
+]) {
+  for (const moveToReturn of [false, true]) {
+    test(`delayed metadata save ${outcome} keeps ${moveToReturn ? 'Return' : 'the status'} focused and in view`, async () => {
+      const saving = await startDelayedSave();
+      const {ui, save, result, back, beforeSave} = saving;
+      const pendingFocus = ui.active(), pendingFocusCount = ui.focusCount();
+      if (moveToReturn) back.focus();
+      const target = moveToReturn ? back : result;
+      const other = moveToReturn ? result : back;
+      const beforeReply = ui.focusCount();
+      assert.equal(target.scrollBlock, undefined, 'no corrective scroll while saving');
+      save.fire('click');
+      complete(saving);
+      await settle();
+      assert.match(result.textContent, message);
+      assert.ok(ui.active() === target, 'the reply must not move focus');
+      assert.equal(target.scrollBlock, 'nearest');
+      assert.equal(other.scrollBlock, undefined);
+      assert.ok(pendingFocus === result, 'focus the Saving… status');
+      assert.equal(pendingFocusCount, beforeSave + 1, 'focus Saving… exactly once');
+      assert.equal(ui.focusCount(), beforeReply, 'the reply must not call focus again');
+      save.fire('click');
+      assert.deepEqual(ui.requests.map(({options}) => options.method ?? 'GET'), ['GET', 'POST']);
+    });
+  }
+}
+
+for (const leave of [false, true]) {
+  test(`a delayed metadata reply does not scroll or focus ${leave ? 'a discarded editor' : 'unrelated controls'}`, async () => {
+    const {ui, result, back, finish} = await startDelayedSave();
+    const heading = ui.main.querySelector('h1');
+    if (leave) { back.focus(); ui.leave(); }
+    else heading.focus();
+    const active = ui.active(), beforeReply = ui.focusCount();
+    finish({type: 'opaqueredirect'});
+    await settle();
+    assert.ok(ui.active() === active, 'leave keyboard focus alone');
+    assert.equal(ui.focusCount(), beforeReply, 'no focus call after settlement');
+    for (const element of [active, heading, result, back]) assert.equal(element.scrollBlock, undefined);
+    assert.deepEqual(ui.requests.map(({options}) => options.method ?? 'GET'), ['GET', 'POST']);
+  });
+}
 
 for (const type of ['tag', 'field']) {
   test(`${type} rows keep stable numbered labels and restore focus on removal`, async () => {
