@@ -310,7 +310,7 @@ F05, N03 (partial) — [#9](https://github.com/sandmhan/caskhead/issues/9). [Loo
 
 ### Optional age and ABV on a paired phone
 
-F05, F06, F07, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10). The [manual phone form](user/USER_GUIDE.md#pair-a-phone-native-preview) accepts typed values or individual label suggestions for a new release. The [API contract](architecture/API_CONTRACTS.md) uses integer years and basis points. Mapped purchases do not accept or edit these fields.
+F05, F06, F07, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10), [PR #105](https://github.com/sandmhan/caskhead/pull/105), `d2c48b8eaeec36c281139c21b93e41e73baf7816` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49441751693)). The [manual phone form](user/USER_GUIDE.md#pair-a-phone-native-preview) accepts typed values or individual label suggestions for a new release. The [API contract](architecture/API_CONTRACTS.md) uses integer years and basis points. Mapped purchases do not accept or edit these fields.
 
 - `node --test tests/*.test.cjs` passed 186 tests each on Node 22.23.2 and 24.20.0. [Form tests](../tests/mobile-entry.test.cjs) exercise exact conversion, blank versus zero, linked hints and errors, conflicting and stale suggestions, restoring a manual draft after choosing a match, and submitting only on explicit Save. [Markup tests](../tests/mobile-strength-markup.test.cjs) check labels, hints and review groups.
 - `cargo test --locked --offline --features ocr --lib web::phone_entry` passed 10 [handler tests](../src/web/phone_entry.rs), covering shapes, bounds, persistence, replay, mapped writes and denial after revocation. The 16 [phone loopback checks](#phone-label-review) passed with OCR, including [replacement pairing](../tests/pairing.rs) with omitted fields versus zero years and 4625 basis points.
@@ -428,7 +428,9 @@ At 320 CSS px, page and scroll widths matched and axe-core 4.10.3 found no viola
 
 F07, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10), [phone instructions](user/USER_GUIDE.md#read-a-label-optional). The [form regression](../tests/mobile-entry.test.cjs) runs the shipped preflight, converter, entry and pairing scripts with simulated browser decoding, canvas and transport. It checks that selection and invalid framing send nothing, one explicit read sends only the scaled PNG blob to `/ocr`, and applying a suggestion does not save. The form also checks local failure, cancellation and manual fallback; the [markup tests](../tests/mobile-label-markup.test.cjs) check the single labelled picker and transfer disclosure.
 
-The [paired HTTP regression](../tests/phone_ocr.rs) adds 415/422 checks for raw JPEG, including JPEG bytes labelled as PNG, and checks that the engine double was not invoked.
+`node --test tests/*.test.cjs` passed 194 tests each on Node 22.23.2 and 24.20.0. `cargo test --locked --offline --features ocr --test phone_ocr --test pairing --test mobile_pair --test serve` passed 22 tests. The [paired HTTP regression](../tests/phone_ocr.rs) checks 415 for JPEG media type, 422 for JPEG bytes labelled as PNG and no engine invocation for either.
+
+Repeated the [synthetic phone check](#phone-label-review) with baseline and progressive JPEGs, each 2304 pixels wide with a marker in a JPEG comment. In WebKitGTK 2.52.6, choosing each file sent nothing. **Read label** sent one 2048 × 1142 PNG without the marker. Tesseract 5.5.3 returned four sourced suggestions. Edited the name, age and ABV; only explicit confirmation saved the bottle. Checked 0 years and 4629 basis points in SQLite. At 320 CSS px, axe-core 4.10.3 reported no violations or incomplete checks on the picker, results or review. Real labels and Android/iOS capture remain unverified.
 
 ## Paired JPEG preview
 
