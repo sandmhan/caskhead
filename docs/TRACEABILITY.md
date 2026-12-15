@@ -273,6 +273,8 @@ In WebKitGTK 2.52.6 at 320 CSS px on isolated Linux loopback, WebDriver saved a 
 
 #### Delayed filter replies
 
+[PR #115](https://github.com/sandmhan/caskhead/pull/115), reviewed `0ce36e73ef37c5f5a1578dab5df1550a7c05d54a` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49461273182)).
+
 F02, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `node --test tests/*.test.cjs` passed 284 tests each on Node 22.23.2 and 24.20.0. The [simulations](../tests/owner-filters.test.cjs) verify that delayed **Apply filters** and **Clear filters** successes do not navigate, retry the request or move focus after an editor opens, the page exits or a photo modal opens. An open modal leaves a reload notice on the collection; a dialog closed before the reply does not prevent normal navigation. The suite also checks the initially hidden status and reload link in the renderer source.
 
 The added [loopback assertions](../tests/owner.rs) in `collection_is_private_escaped_and_paged` check that the rendered results have one initially hidden reload notice outside the fieldsets on both pages. `cargo test --locked --offline --test owner` passed all 37 tests on isolated Linux loopback.
