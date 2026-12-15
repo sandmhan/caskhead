@@ -33,7 +33,7 @@ pub(crate) mod wishlist;
 use std::{io, path::Path, time::Duration};
 
 use sqlx::{
-    Connection, SqliteConnection, SqlitePool,
+    Connection, Sqlite, SqliteConnection, SqlitePool, Transaction,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 use tokio::fs;
@@ -153,8 +153,8 @@ pub async fn open_current_read_only(dir: &Path) -> Result<SqlitePool, Error> {
     Ok(pool)
 }
 
-/// Open an existing collection for a confirmed local write. Never initialize,
-/// migrate, or attempt hot journal recovery to make a file eligible for import.
+/// Preflight and open an existing current collection for a confirmed local write.
+/// Never initialize or migrate. Use `begin_current_write` before changing data.
 pub(crate) async fn open_current_writer(dir: &Path) -> Result<SqlitePool, Error> {
     let dir = fs::canonicalize(dir).await?;
     // Opening a writer can checkpoint WAL data even if no rows are changed.
@@ -165,14 +165,19 @@ pub(crate) async fn open_current_writer(dir: &Path) -> Result<SqlitePool, Error>
         .create_if_missing(false)
         .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new()
+    Ok(SqlitePoolOptions::new()
         .max_connections(1)
         .connect_with(options)
-        .await?;
+        .await?)
+}
+
+/// Hold the same writer reservation from the schema check through the operation.
+pub(crate) async fn begin_current_write(
+    pool: &SqlitePool,
+) -> Result<Transaction<'static, Sqlite>, Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     check(&mut tx, MIGRATIONS).await?;
-    tx.commit().await?;
-    Ok(pool)
+    Ok(tx)
 }
 
 // SQLite can discard orphaned recovery data even on the first open.
@@ -507,10 +512,12 @@ mod tests {
 
         open(&live).await.unwrap().close().await;
         let pool = open_current_writer(&live).await.unwrap();
+        let mut tx = begin_current_write(&pool).await.unwrap();
         sqlx::query("INSERT INTO release (id, name) VALUES (zeroblob(16), 'Test')")
-            .execute(&pool)
+            .execute(&mut *tx)
             .await
             .unwrap();
+        tx.commit().await.unwrap();
         pool.close().await;
         let pool = open_current_read_only(&live).await.unwrap();
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM release")

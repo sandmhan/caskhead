@@ -1,6 +1,6 @@
 use super::{CsvPreview, CsvPreviewError, CsvPreviewIssueKind, csv_preview};
-use crate::storage::{bottles, catalog, metadata};
-use sqlx::SqlitePool;
+use crate::storage::{begin_current_write, bottles, catalog, metadata};
+use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::collections::{HashMap, hash_map::Entry};
 
 /// Required decision about bottle IDs already in the collection (even archived).
@@ -47,12 +47,33 @@ pub async fn import_csv(
     input: &[u8],
     policy: CsvDuplicatePolicy,
 ) -> Result<CsvImport, CsvImportError> {
-    use CsvImportError::Storage;
-    let mut parsed = csv_preview::parse(input)?;
-    let mut tx = pool
+    let parsed = csv_preview::parse(input)?;
+    let tx = pool
         .begin_with("BEGIN IMMEDIATE")
         .await
-        .map_err(|_| Storage)?;
+        .map_err(|_| CsvImportError::Storage)?;
+    apply(tx, parsed, policy).await
+}
+
+// The local file adapter must check the schema under the reservation used to write.
+pub(crate) async fn import_current_csv(
+    pool: &SqlitePool,
+    input: &[u8],
+    policy: CsvDuplicatePolicy,
+) -> Result<CsvImport, CsvImportError> {
+    let parsed = csv_preview::parse(input)?;
+    let tx = begin_current_write(pool)
+        .await
+        .map_err(|_| CsvImportError::Storage)?;
+    apply(tx, parsed, policy).await
+}
+
+async fn apply(
+    mut tx: Transaction<'_, Sqlite>,
+    mut parsed: csv_preview::Parsed,
+    policy: CsvDuplicatePolicy,
+) -> Result<CsvImport, CsvImportError> {
+    use CsvImportError::Storage;
     let mut releases = parsed.check(&mut tx).await?;
     if parsed.issues.iter().flatten().any(|issue| {
         policy != CsvDuplicatePolicy::Skip || *issue != CsvPreviewIssueKind::ExistingBottle
@@ -118,4 +139,47 @@ pub async fn import_csv(
     }
     tx.commit().await.map_err(|_| Storage)?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{application::csv_columns::COLUMNS, storage};
+
+    #[tokio::test]
+    async fn cli_import_rejects_schema_drift_after_opening_the_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = storage::open(dir.path()).await.unwrap();
+        let writer = storage::open_current_writer(dir.path()).await.unwrap();
+        sqlx::query("CREATE INDEX unexpected_import_index ON bottle(location)")
+            .execute(&live)
+            .await
+            .unwrap();
+        let input = format!(
+            "{}\n00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002,,Test,,,,,,,,750,750,sealed,,,,,[],\n",
+            COLUMNS.join(",")
+        );
+        assert!(matches!(
+            import_current_csv(&writer, input.as_bytes(), CsvDuplicatePolicy::Reject).await,
+            Err(CsvImportError::Storage)
+        ));
+        let counts: (i64, i64) =
+            sqlx::query_as("SELECT (SELECT count(*) FROM bottle), (SELECT count(*) FROM release)")
+                .fetch_one(&live)
+                .await
+                .unwrap();
+        assert_eq!(counts, (0, 0));
+
+        sqlx::query("DROP INDEX unexpected_import_index")
+            .execute(&live)
+            .await
+            .unwrap();
+        let result = import_current_csv(&writer, input.as_bytes(), CsvDuplicatePolicy::Reject)
+            .await
+            .unwrap();
+        assert_eq!(result.inserted, 1);
+        assert_eq!(result.skipped, 0);
+        writer.close().await;
+        live.close().await;
+    }
 }

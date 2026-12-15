@@ -8,7 +8,9 @@ use std::{
 
 use super::{ImportDuplicates, import_output, preview_input, preview_report};
 use crate::{
-    application::{CsvDuplicatePolicy, CsvImportError, CsvPreviewError, import_csv, preview_csv},
+    application::{
+        CsvDuplicatePolicy, CsvImportError, CsvPreviewError, import_current_csv, preview_csv,
+    },
     storage,
 };
 
@@ -50,7 +52,7 @@ pub async fn confirm_import_csv(
         );
         return ExitCode::FAILURE;
     };
-    let result = import_csv(&pool, &input, policy).await;
+    let result = import_current_csv(&pool, &input, policy).await;
     pool.close().await;
     match result {
         Ok(counts) => {
