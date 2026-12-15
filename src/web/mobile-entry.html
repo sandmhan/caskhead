@@ -6,6 +6,10 @@
     <fieldset id="phone-entry-barcode">
       <legend>Check a barcode (optional)</legend>
       <p id="phone-entry-barcode-hint">Choose the format shown on the label and include any leading zeros. Check the code against the local catalog; checking does not save a bottle. You can always enter a new release manually without a barcode.</p>
+      <p id="phone-entry-camera-hint">Choose or capture a JPEG up to 10 MiB and 20 MP. Scaled PNG pixels go to your computer over unencrypted HTTP only when you press Scan JPEG; they are not saved by Caskhead. If your phone produces HEIC, choose a JPEG instead. You can type the barcode below or enter a release manually.</p>
+      <p><label for="phone-entry-camera-file">JPEG barcode photo</label>
+        <input id="phone-entry-camera-file" type="file" accept="image/jpeg" capture="environment" aria-describedby="phone-entry-camera-hint"></p>
+      <button id="phone-entry-camera-button" type="button" aria-describedby="phone-entry-camera-hint">Scan JPEG</button>
       <p id="phone-entry-barcode-error" role="alert"><a id="phone-entry-barcode-error-link"></a></p>
       <p><label for="phone-entry-barcode-format">Barcode format</label>
         <select id="phone-entry-barcode-format" aria-describedby="phone-entry-barcode-hint">
