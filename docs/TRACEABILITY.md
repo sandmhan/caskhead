@@ -585,6 +585,8 @@ The [synthetic writer](../tests/owner/snapshot_writer.rs) moved one of two purch
 
 The owner also downloaded a full ZIP in each state. After removing the source directory, the test restored each ZIP separately to scratch. The [photo check](../tests/owner/snapshot_photos.rs) found only the original PNG at revision 2 in the first restore, and both that version and the replacement at revision 3 in the second. Each restored collection included the other purchase on South and reproduced its corresponding filtered CSV byte for byte. The writer committed **between** request pairs; separate CSV and ZIP requests do not share a transaction. This does not simulate power loss or qualify other platforms.
 
+On `ad0f1a9`, the live owner applied the North filter only once, and both restores also checked that the other purchase remained at revision 1. Repeating the command above with `scale_` as an additional test filter passed all seven checks. `cargo test --locked --offline --test owner --test collection --test photos --test restore --test restore_new_photos --test restore_new_writer` passed 105 tests in the same isolated Linux environment.
+
 ### Owner inventory drill
 
 [PR #166](https://github.com/sandmhan/caskhead/pull/166) integrated the drill at `43e511a29f6a19675d1b31315220bafaf8fce9ba`. All [eight CI jobs](https://github.com/sandmhan/caskhead/actions/runs/49607171135) passed on reviewed head `bc1d0105829a00d8f6a28749fa5cd7310ed88302`.
