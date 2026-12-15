@@ -2,6 +2,10 @@ const backup = document.querySelector('#backup');
 const confirmed = document.querySelector('#backup-confirm');
 const download = document.querySelector('#backup-download');
 const result = document.querySelector('#backup-result');
+const localBackupGuidance = 'No backup was downloaded. Keep earlier backups. ' +
+  'Try caskhead backup --data-dir PATH --output NEW_ZIP with your collection’s data folder ' +
+  'and a new filename in a private folder outside it. Archive limits still apply. ' +
+  'If a ZIP is created, verify it with caskhead restore NEW_ZIP --preview.';
 let releaseFile = () => {};
 let active = true;
 
@@ -52,9 +56,11 @@ download.addEventListener('click', async () => {
     });
     if (!active) return;
     if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
-    else if (response.status === 408) result.textContent = 'Preparing the backup took too long. Keep previous backups.';
-    else if (response.status === 413) result.textContent = 'The full backup exceeds the 64 MiB browser limit. No partial backup was saved.';
-    else if (response.status === 429) result.textContent = 'Another download is in progress. Wait for it to finish.';
+    else if (response.status === 408) result.textContent = `Preparing the backup timed out. ${localBackupGuidance}`;
+    else if (response.status === 413) {
+      result.textContent = 'A size limit blocked the backup. This could be the 64 MiB browser download limit ' +
+        `or another request or archive limit. ${localBackupGuidance}`;
+    } else if (response.status === 429) result.textContent = 'Another download is in progress. Wait for it to finish.';
     else if (response.status === 200 && response.headers.get('Content-Type') === 'application/zip') {
       const file = await response.blob();
       if (!active) return;
