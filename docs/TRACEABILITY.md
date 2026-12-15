@@ -753,7 +753,7 @@ F02, F14, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 
 On candidate `246d71c`, all six NUL [filter simulations](../tests/owner-filters.test.cjs) passed on Node 24.20.0 and failed when run with only the filter script replaced by the base `155321d` version. They cover Search, Type, Location and Tag, linked focus and error updates, exact text on reapply, clearing the draft and resetting raw CSV consent. The full script suite (`TZ=Pacific/Honolulu node --test tests/*.test.cjs`) passed 473 tests.
 
-The [owner loopback regressions](../tests/owner.rs) `multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_invalid_drafts` and `multiline_tag_filter_matches_current_exact_tag_and_retains_selection` assert HTTP 422 and retention of the applied results, export version and CSV body for direct submissions containing U+0000. The loopback regressions and post-fix browser checks were not run in this integration pass; human accessibility qualification remains pending.
+On `b1b018d`, `cargo test --locked --offline --test owner --test collection` passed 103 tests on isolated Linux loopback. The [multiline owner tests](../tests/owner.rs) verified HTTP 422, unchanged selection, unchanged filter version and byte-identical CSV for direct submissions containing U+0000. The automated WebKitGTK drill focused Search, Type, Location and Tag in turn. Each linked error described the affected field, raw CSV consent cleared and the page stayed 320 CSS px wide. Clearing each field removed its warning; applying a corrected location with two adjacent spaces preserved both in the applied summary. Human keyboard and screen-reader qualification remains pending.
 
 ### Applied collection filters
 
