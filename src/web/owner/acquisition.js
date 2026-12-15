@@ -100,8 +100,14 @@ async function purchase(button) {
   const shelfValue = () => shelf.value === initialShelf ? original.location : shelf.value;
   function checkShelf() {
     const location = shelfValue();
-    if (location && (!location.trim() || location.includes('\0') || new TextEncoder().encode(location).length > 512)) {
-      return [shelf, 'Enter a location up to 512 UTF-8 bytes, not just spaces, or leave it blank.'];
+    if (!location) return;
+    // Rust trim() uses Unicode White_Space: NEL counts as whitespace, BOM does not.
+    if (location.length > 512 || !/\P{White_Space}/u.test(location) || new TextEncoder().encode(location).length > 512) {
+      return [shelf, 'Enter a location up to 512 UTF-8 bytes, not just whitespace, or leave it blank.'];
+    }
+    // TextEncoder replaces lone surrogates, which cannot be represented in a Rust string.
+    if (/[\0\uD800-\uDFFF]/u.test(location)) {
+      return [shelf, 'Retype the location to remove invalid characters, or leave it blank.'];
     }
   }
   // Only recheck what was reported. Price and currency can correct each other.

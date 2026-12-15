@@ -3529,9 +3529,10 @@ async fn shared_release_requires_reviewed_revision_and_purchase_count() {
         draft,
         json!({"purchases":"2","name":"Shared","brand":"Brand","kind":"Rye","age_years":"0","abv_bp":"4567","batch":"001","release_year":"2001","mash_bill":"Grain","cask":"Oak","notes":"Private"})
     );
-    draft["name"] = "New <Rye>".into();
+    let original = draft.clone();
+    draft["name"] = "New <Rye>\u{feff}\u{85} end".into();
     draft["brand"] = "".into();
-    draft["notes"] = "One\r\nTwo".into();
+    draft["notes"] = "One\r\nTwo\u{feff}\u{85} end".into();
     let mut edit = draft.clone();
     edit["csrf"] = csrf.into();
     edit["release"] = id.into();
@@ -3553,6 +3554,8 @@ async fn shared_release_requires_reviewed_revision_and_purchase_count() {
         ("revision", "1".into(), 409),
         ("purchases", "1".into(), 409),
         ("name", " ".into(), 422),
+        ("name", " \u{85}\t".into(), 422),
+        ("notes", " \u{85}\t".into(), 422),
         ("brand", "é".repeat(257).into(), 422),
         ("age_years", "65536".into(), 422),
         ("abv_bp", "10001".into(), 422),
@@ -3567,6 +3570,7 @@ async fn shared_release_requires_reviewed_revision_and_purchase_count() {
             .request(POST, &headers, JSON, bad.to_string(), code)
             .await;
     }
+    assert_eq!(details(&server.send(GET, &read, "", 200).await), original);
     let mut incomplete = edit.clone();
     incomplete.as_object_mut().unwrap().remove("notes");
     server
@@ -3686,7 +3690,7 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
     );
     let headers = format!("{}{cookie}", server.origin());
     let edit = json!({"csrf":csrf,"confirm":true,"bottle":id,"revision":rev,
-        "purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf"});
+        "purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf\u{feff}\u{85} end"});
     let body = edit.to_string();
     server
         .request(POST, &server.origin(), JSON, &body, 401)
@@ -3709,6 +3713,7 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
         ("currency", "".into(), 422),
         ("currency", "ZZZ".into(), 422),
         ("location", "é".repeat(257).into(), 422),
+        ("location", " \u{85}\t".into(), 422),
         ("notes", "bad".into(), 400),
     ] {
         let mut bad = edit.clone();
@@ -3717,6 +3722,10 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
             .request(POST, &headers, JSON, bad.to_string(), status)
             .await;
     }
+    assert_eq!(
+        details(&server.send(GET, &read, "", 200).await),
+        details(&loaded)
+    );
     let mut incomplete = edit.clone();
     incomplete.as_object_mut().unwrap().remove("location");
     server
@@ -3735,7 +3744,7 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
     let saved = server.send(GET, &read.replace(rev, next), "", 200).await;
     assert_eq!(
         details(&saved),
-        json!({"purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf"})
+        json!({"purchase_date":"2020-02-29","cost_minor":"0","currency":"JPY","location":"A <B> & C\r\nShelf\u{feff}\u{85} end"})
     );
     let blanks = json!({"purchase_date":"","cost_minor":"","currency":"","location":""});
     let mut clear = blanks.clone();
