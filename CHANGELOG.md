@@ -6,7 +6,8 @@
 - From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Saved wishes are not listed in the collection.
 - Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.
 - From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags.
-- Save and read private wishes in the library. A wish can refer to an active catalog release or a draft name, with optional target price, rarity, date, notes and manual references. Full ZIP backups include saved wishes. Caskhead does not open references or convert wishes to owned bottles yet.
+- Save and read private wishes in the library. A wish can refer to an active catalog release or a draft name, with optional target price, rarity, date, notes and manual references. Full ZIP backups include saved wishes. Caskhead does not open references.
+- Convert a saved wish to one owned bottle in the library. The wish and actual purchase details stay separate, and full ZIP backups retain their link. Conversion is not available in the browser or CLI yet.
 - Choose **Save and add next** after reviewing a sealed bottle on desktop. After a successful save, it opens a blank form for a new release, not another bottle of the same release.
 - Enter and review an optional purchase date and price when adding a sealed bottle to a new or existing release on desktop.
 - Enter and review an optional price and currency on a paired phone, with or without a barcode match. Leave the price unknown and add it on desktop if you don’t want to send it over unencrypted HTTP.
@@ -61,7 +62,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
-- Verify a format 1 backup from schemas 5 through 8 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
+- Verify a format 1 backup from schemas 5 through 9 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
 - Choose a JPEG or PNG for **Read label** on paired phones when local OCR is enabled. The phone converts JPEGs locally and sends only a scaled PNG. Label reading still saves nothing.
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 

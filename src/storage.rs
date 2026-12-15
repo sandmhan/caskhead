@@ -6,6 +6,7 @@ pub use backup::{backup_zip, restore_scratch};
 pub mod barcodes;
 pub(crate) mod bottles;
 pub(crate) mod catalog;
+pub(crate) mod conversions;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod tastings;
@@ -29,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_barcode.sql"),
     include_str!("../migrations/007_tasting.sql"),
     include_str!("../migrations/008_wishlist.sql"),
+    include_str!("../migrations/009_wishlist_conversion.sql"),
 ];
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.
@@ -475,6 +477,54 @@ mod tests {
             .await
             .unwrap();
         check(&mut db, &scripts).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn conversion_upgrade_leaves_schema_eight_wishes_in_the_rollback_snapshot() {
+        let live = tempfile::tempdir().unwrap();
+        let options = SqliteConnectOptions::new().filename(live.path().join("caskhead.sqlite3"));
+        let mut db = SqliteConnection::connect_with(&options.clone().create_if_missing(true))
+            .await
+            .unwrap();
+        let v8 = &MIGRATIONS[..8];
+        migrate(&mut db, live.path(), &options, v8).await.unwrap();
+        sqlx::query("INSERT INTO wishlist (id, draft_name, priority) VALUES (zeroblob(16), 'Synthetic wish', 'normal')")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+
+        let pool = open(live.path()).await.unwrap();
+        let id = crate::domain::WishId([0; 16]);
+        let wish = crate::application::wish(&pool, id).await.unwrap();
+        assert_eq!(
+            wish.target,
+            crate::domain::WishTarget::DraftName("Synthetic wish".into())
+        );
+        assert_eq!(
+            crate::application::converted_bottle(&pool, id)
+                .await
+                .unwrap(),
+            None
+        );
+        pool.close().await;
+
+        let snapshot = std::fs::read_dir(live.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path().join("snapshot.sqlite3"))
+            .find(|path| path.is_file())
+            .unwrap();
+        let mut copy = SqliteConnection::connect_with(&options.filename(snapshot).read_only(true))
+            .await
+            .unwrap();
+        // Exact v8 DDL excludes the conversion table and has its original header.
+        check(&mut copy, v8).await.unwrap();
+        let name: String = sqlx::query_scalar("SELECT draft_name FROM wishlist")
+            .fetch_one(&mut copy)
+            .await
+            .unwrap();
+        assert_eq!(name, "Synthetic wish");
+        copy.close().await.unwrap();
     }
 
     #[tokio::test]

@@ -61,7 +61,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Roadmap
 
-Planned work includes real phone capture qualification, browsing saved wishes and converting them to owned bottles, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
+Planned work includes real phone capture qualification, browsing and converting saved wishes on desktop, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
 
 ## Contributing and license
 

@@ -1,4 +1,5 @@
 mod bottles;
+mod conversions;
 mod export;
 pub mod pairing;
 pub mod phone_credentials;
@@ -10,6 +11,7 @@ pub use bottles::{
     create_bottle, create_bottle_at_revision, create_mapped_bottle, create_release_with_bottle,
     duplicate_bottle, set_bottle_photo,
 };
+pub use conversions::{ConversionTarget, convert_wish, converted_bottle};
 pub use export::{CsvError, CsvMode, export_csv};
 pub use tastings::{add_tasting, tasting};
 pub(crate) use tastings::{add_tasting_at_revision, tasting_history};

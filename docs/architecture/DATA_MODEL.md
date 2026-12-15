@@ -18,6 +18,7 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | bottle_field | bottle_id, revision, trimmed name, one of text, signed integer or boolean |
 | wishlist | id, release_id or draft name, target cost/currency, priority, rarity, date, notes, timestamps, revision ([schema 8](decisions/0002-sqlite-upgrades.md#schema-8-wishlist)) |
 | wishlist_link | wish_id and zero-based position, exact manual reference text; duplicates allowed |
+| wishlist_conversion | wish_id primary key and unique bottle_id, both foreign keys ([schema 9](decisions/0002-sqlite-upgrades.md#schema-9-wishlist-conversion)) |
 | flight / flight_item | session, opaque slot, bottle_id, score, revealed state |
 | infinity / ledger | container, capacity, ordered additions/withdrawals, source snapshot, volume, ABV |
 | collectible_set / slot | set, ordered slot label, optional bottle link |
@@ -35,7 +36,9 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 
 A draft can hold up to 16 manual references of at most 2048 UTF-8 bytes each. Each starts with `http://` or `https://` (lowercase), has a nonempty authority without `@` or backslash, and contains no whitespace or control characters. These checks do not establish URL validity or safety. References stay inert: no fetching, resolving or rendering as clickable links. Validation preserves the input and reports only the offending field name, never the value.
 
-[`add_wish`](../../src/application/wishlist.rs) validates the draft, checks that a catalog target exists and is active, and saves the wish and its references in one write transaction. A caller-supplied `WishId` cannot overwrite an existing wish. A draft name does not create a release. `wish` reads the wish and its exact ordered references in one snapshot, including after release retirement. These operations are library-only; conversion to an owned bottle is pending.
+[`add_wish`](../../src/application/wishlist.rs) validates the draft, checks that a catalog target exists and is active, and saves the wish and its references in one write transaction. A caller-supplied `WishId` cannot overwrite an existing wish. A draft name does not create a release. `wish` reads the wish and its exact ordered references in one snapshot, including after release retirement. The [desktop save](API_CONTRACTS.md#save-a-wish) additionally requires the reviewed revision for a catalog wish and checks it under the same writer reservation. Reading a saved wish is library-only.
+
+[`convert_wish`](../../src/application/conversions.rs) checks the saved target and any existing link while holding the SQLite writer reservation. For a catalog wish it requires the exact reviewed active release and revision. For a draft-name wish it creates a new release from the exact saved name, leaving other catalog fields unknown. The new bottle, link and any new release commit together. The original wish is unchanged. Actual contents and acquisition are supplied separately; no wishlist field is copied onto the bottle. Archiving a bottle does not remove the link. Conversion is library-only.
 
 Archive instead of destructive deletion by default. Prevent deleting referenced releases; user-confirmed purge with documented cascading behavior. Infinity additions and source volume updates atomic when linked; withdrawals reduce all component fractions proportionally under perfect-mixing assumption. Store ledger snapshots, calculate using decimal/rational precision, round only display; reject overflow and overdraw. Example 100mL at 40% + 100mL at 60% = 200mL at 50%; withdrawal 50mL leaves 150mL at 50%.
 

@@ -83,7 +83,8 @@ pub async fn bottle_metadata(
     Ok(labels)
 }
 
-async fn insert(
+// Shared by purchase flows that already own the writer transaction.
+pub(super) async fn insert(
     db: &mut SqliteConnection,
     id: BottleId,
     release_id: ReleaseId,

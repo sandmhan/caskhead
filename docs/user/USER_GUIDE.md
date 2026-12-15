@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-In the native desktop collection, you can [add a private wish](#add-a-wish) without adding an owned bottle. Browsing saved wishes in the desktop app, a CLI wishlist and conversion to an owned bottle are not available yet.
+On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Only the library can [read a saved wish](#wishlist-in-the-library) or [convert it to an owned bottle](#convert-a-wish-in-the-library). No CLI or phone wishlist is available yet.
 
 ## Desktop sign-in (native only)
 
@@ -85,12 +85,12 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 
 ## Add a wish
 
-1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name and brand. That wish refers to the shared release, not the individual bottle. Retired releases do not offer this action.
-2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price; leave the amount blank and the currency **Unknown** for an unknown price. Changing currency does not convert the amount.
+1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name and brand. The wish refers to the shared release, not the individual bottle.
+2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price. For an unknown price, leave the amount blank and the currency **Unknown**. Changing currency does not convert the amount.
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
-4. Choose **Review wish**. If a warning appears, follow its link, correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
+4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
 
-If the save is not confirmed, keep the displayed wish ID and **do not resubmit**. A sent request may still finish after you leave the page. The collection does not show saved wishes; the [library](#wishlist-in-the-library) can check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not. There is no phone wishlist interface.
+Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. The collection does not show saved wishes; the [library](#wishlist-in-the-library) can check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
 
 ## Add a tasting
 
@@ -210,13 +210,19 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
-The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 8](../architecture/decisions/0002-sqlite-upgrades.md#schema-8-wishlist) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 9](../architecture/decisions/0002-sqlite-upgrades.md#schema-9-wishlist-conversion) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
+
+## Convert a wish in the library
+
+Call [`convert_wish`](../../src/application/conversions.rs) with a saved wish ID, a fresh bottle ID, and the actual bottle contents and purchase details. For a catalog wish, pass the exact release ID and revision you reviewed. For a draft name, pass a fresh release ID; the new release uses the original name as entered. The wish keeps its notes, references and target price. An unknown actual price stays unknown.
+
+If a save is interrupted, use `converted_bottle` to check whether the wish has a linked bottle before retrying. Each wish can be converted only once, even if the bottle is later archived. [Full ZIP backups](BACKUP_RESTORE.md) keep the wish and its link to the bottle; collection CSV is not a wishlist backup.
 
 ## Tasting notes in the library
 
@@ -228,4 +234,4 @@ Read a saved note by ID with `tasting`. Archiving a bottle keeps its notes reada
 
 Use [`add_wish`](../../src/application/wishlist.rs) with a fresh wish ID and a draft targeting an active catalog release or a free-text name. Choose low, normal or high priority. Target price, rarity, date, notes and manual references are optional. An unknown price is not zero, and entering a different currency does not convert the amount.
 
-Use `wish` to read the saved entry by ID, even if its linked release was later retired. Reusing an ID cannot overwrite a wish. Manual references are kept in their original order, including duplicates; Caskhead does not open or fetch them. [Full ZIP backups](BACKUP_RESTORE.md) include saved wishes; collection CSV does not. The [native desktop form](#add-a-wish) can save wishes but cannot browse or edit them. Phone and CLI wishlist access and conversion to an owned bottle are still pending.
+Use `wish` to read the saved entry by ID, even if its linked release was later retired. Reusing an ID cannot overwrite a wish. Manual references are kept in their original order, including duplicates; Caskhead does not open or fetch them. [Full ZIP backups](BACKUP_RESTORE.md) include saved wishes; collection CSV does not.
