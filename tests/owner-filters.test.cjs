@@ -899,9 +899,22 @@ for (const success of [true, false]) {
     assert.equal(ui.fields.disabled, false);
     assert.equal(ui.document.activeElement, ui.result);
     assert.deepEqual(ui.focuses, [ui.download, ui.result], 'do not refocus an already focused status');
-    assert.equal(ui.result.getBoundingClientRect().bottom + 7, ui.document.documentElement.clientHeight);
+    assert.equal(ui.result.getBoundingClientRect().bottom + 8, ui.document.documentElement.clientHeight,
+      'leave one pixel beyond the outline for fractional scroll rounding at zoom');
   });
 }
+
+test('CSV still reveals the entire outline when there is no room for a rounding margin', async () => {
+  const ui = setup();
+  ui.download.fire('click');
+  ui.paint();
+  ui.requests[0].reply(new Response(null, {status: 429}));
+  await settle();
+  ui.result.height = ui.document.documentElement.clientHeight - 14;
+  ui.paint();
+  assert.equal(ui.result.getBoundingClientRect().top, 7);
+  assert.equal(ui.result.getBoundingClientRect().bottom + 7, ui.document.documentElement.clientHeight);
+});
 
 for (const transition of ['Print catalog during body read', 'photo dialog before error', 'Print catalog before completion paint']) {
   test(`CSV completion does not pull focus or scroll away from ${transition}`, async () => {

@@ -23,7 +23,11 @@ function queueReveal(target, tabEvent) {
     const above = top - outset;
     const below = bottom + outset - viewportHeight;
     const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
-    if (delta) window.scrollBy({top: delta, behavior: 'instant'});
+    if (!delta) return;
+    // At 200% zoom WebKit can move the wrapped CSV result half a CSS pixel
+    // less than requested. Leave a spare pixel when the viewport permits.
+    const extra = target === result && height + 2 * outset + 2 <= viewportHeight ? Math.sign(delta) : 0;
+    window.scrollBy({top: delta + extra, behavior: 'instant'});
   });
 }
 
