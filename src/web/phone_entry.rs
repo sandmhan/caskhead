@@ -31,6 +31,7 @@ struct Entry {
     age_years: Option<Number>,
     abv_bp: Option<Number>,
     capacity_ml: u32,
+    purchase_date: Option<String>,
     location: String,
 }
 
@@ -45,6 +46,7 @@ struct MappedEntry {
     digits: String,
     // Non-numbers are malformed; numbers outside the positive u32 range are invalid.
     package_ml: Number,
+    purchase_date: Option<String>,
     location: String,
 }
 
@@ -97,8 +99,10 @@ fn optional_u16(number: Option<Number>) -> Result<Option<u16>, StatusCode> {
 
 /// Save a confirmed manual entry. `age_years` is a JSON integer in 0..=65535
 /// and `abv_bp` is a JSON integer in 0..=10000 (4625 means 46.25% ABV).
-/// Omitted or null values stay unknown; zero is stored as zero. The caller
-/// must enforce the route, request framing, media type and response policy.
+/// Omitted or null values stay unknown; zero is stored as zero.
+/// `purchase_date` is a Gregorian YYYY-MM-DD string, or omitted/null for unknown.
+/// Invalid date strings return 422; mistyped or duplicate fields return 400.
+/// The caller must enforce the route, request framing, media type and response policy.
 pub(super) async fn save(
     address: &LanAddress,
     sessions: &Arc<Mutex<PhoneSessions>>,
@@ -140,6 +144,7 @@ pub(super) async fn save(
         ..Default::default()
     };
     let acquisition = Acquisition {
+        purchase_date: entry.purchase_date,
         location: (!entry.location.is_empty()).then_some(entry.location),
         ..Default::default()
     };
@@ -190,6 +195,7 @@ fn mapped_entry(body: &[u8]) -> Result<(BottleId, CatalogMapping, i64, Acquisiti
         .and_then(NonZeroU32::new)
         .ok_or(INVALID)?;
     let acquisition = Acquisition {
+        purchase_date: entry.purchase_date,
         location: (!entry.location.is_empty()).then_some(entry.location),
         ..Default::default()
     };
@@ -207,8 +213,9 @@ fn mapped_entry(body: &[u8]) -> Result<(BottleId, CatalogMapping, i64, Acquisiti
 }
 
 /// Confirm one sealed purchase for the exact reviewed barcode, release, size
-/// and release revision. Caller must enforce the same request and response
-/// controls as for [`save`]. Neither the catalog nor its mappings are edited.
+/// and release revision. The optional `purchase_date` follows the same contract
+/// as in [`save`], as do request and response controls. Neither the catalog nor
+/// its mappings are edited.
 pub(super) async fn save_mapped(
     address: &LanAddress,
     sessions: &Arc<Mutex<PhoneSessions>>,

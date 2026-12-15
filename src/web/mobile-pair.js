@@ -136,9 +136,9 @@
           }
           return {status: controller.signal.aborted ? 403 : 502};
         },
-        async ({draft, confirm, release, revision, format, digits, package_ml, location}) => {
+        async ({draft, confirm, release, revision, format, digits, package_ml, purchase_date, location}) => {
           const response = await postJson('/bottles/mapped', {
-            draft, confirm, release, revision, format, digits, package_ml, location,
+            draft, confirm, release, revision, format, digits, package_ml, purchase_date, location,
           });
           return response?.status ?? 403;
         },

@@ -1,8 +1,8 @@
-//! Paired purchase of an exact, previously reviewed barcode choice.
+//! Paired purchases, including confirmation of an exact reviewed barcode choice.
 #[path = "support/phone_http.rs"]
 mod phone_http;
 
-use std::{num::NonZeroU32, sync::Arc};
+use std::{net::SocketAddr, num::NonZeroU32, sync::Arc};
 
 use caskhead::{
     application::{
@@ -24,6 +24,21 @@ use tokio::sync::{Mutex, oneshot};
 const RELEASE: ReleaseId = ReleaseId([1; 16]);
 const OTHER: ReleaseId = ReleaseId([2; 16]);
 const VALID: &str = r#"{"draft":"00000000000040008000000000000003","confirm":true,"release":"01010101010101010101010101010101","revision":"1","format":"EAN_13","digits":"0012000003455","package_ml":750,"location":"Shelf A"}"#;
+const MANUAL: &str = r#"{"draft":"0000000000004000800000000000000100000000000040008000000000000003","confirm":true,"name":"Synthetic release","brand":"","capacity_ml":750,"location":"Shelf A"}"#;
+
+async fn pair(addr: SocketAddr, sessions: &Mutex<PhoneSessions>) -> (String, String) {
+    let pin = sessions.lock().await.challenge().unwrap();
+    let response = post(addr, "/pair/redeem", ORIGIN, pin.digits(), 200).await;
+    let (head, csrf) = response.split_once("\r\n\r\n").unwrap();
+    let cookie = head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .unwrap()
+        .split_once(';')
+        .unwrap()
+        .0;
+    (cookie.to_owned(), csrf.to_owned())
+}
 
 #[tokio::test]
 async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
@@ -81,16 +96,7 @@ async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
     let server = tokio::spawn(web::serve(listener, router, async {
         stopped.await.unwrap()
     }));
-    let pin = sessions.lock().await.challenge().unwrap();
-    let response = post(addr, "/pair/redeem", ORIGIN, pin.digits(), 200).await;
-    let (head, csrf) = response.split_once("\r\n\r\n").unwrap();
-    let cookie = head
-        .lines()
-        .find_map(|line| line.strip_prefix("set-cookie: "))
-        .unwrap()
-        .split_once(';')
-        .unwrap()
-        .0;
+    let (cookie, csrf) = pair(addr, &sessions).await;
     let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
     let save = async |headers: &str, body: &str, status| {
         post_as(
@@ -156,8 +162,7 @@ async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
         400,
     )
     .await;
-    let manual = r#"{"draft":"0000000000004000800000000000000100000000000040008000000000000003","confirm":true,"name":"Synthetic release","brand":"","capacity_ml":750,"location":"Shelf A"}"#;
-    save(&auth, manual, 400).await;
+    save(&auth, MANUAL, 400).await;
 
     for body in [
         "[]".to_owned(),
@@ -285,6 +290,124 @@ async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
         .await
         .unwrap();
     assert_eq!(count, 1);
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn paired_manual_purchase_date_contract() {
+    assert_purchase_date_contract(false).await;
+}
+
+#[tokio::test]
+async fn paired_mapped_purchase_date_contract() {
+    assert_purchase_date_contract(true).await;
+}
+
+async fn assert_purchase_date_contract(mapped: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let (path, sample) = if mapped {
+        create_release(
+            &pool,
+            RELEASE,
+            &ReleaseDetails {
+                name: "Synthetic release".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        save_mapping(
+            &pool,
+            &CatalogMapping {
+                barcode: Barcode::new(Symbology::Ean13, "0012000003455").unwrap(),
+                choice: CatalogChoice {
+                    release_id: RELEASE,
+                    package_ml: NonZeroU32::new(750).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+        ("/bottles/mapped", VALID)
+    } else {
+        ("/bottles", MANUAL)
+    };
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let router = web::phone_router_with_entry(
+        LanAddress::parse("192.168.1.10", 8080).unwrap(),
+        sessions.clone(),
+        &pool,
+    );
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let (cookie, csrf) = pair(addr, &sessions).await;
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    let template: serde_json::Value = serde_json::from_str(sample).unwrap();
+    let submit = async |slot: u8, fields: &str, status| {
+        let id = format!("000000000000400080000000000000{slot:02x}");
+        let draft = if mapped {
+            id
+        } else {
+            format!("000000000000400090000000000000{slot:02x}{id}")
+        };
+        // Append raw fields so duplicate keys are sent rather than normalized.
+        let mut request = template.clone();
+        request["draft"] = draft.into();
+        let body = request.to_string();
+        let body = format!("{}{fields}}}", body.strip_suffix('}').unwrap());
+        post_as(
+            addr,
+            path,
+            &auth,
+            "application/json",
+            body.as_bytes(),
+            status,
+        )
+        .await;
+    };
+    let dates = async || -> Vec<Option<String>> {
+        sqlx::query_scalar("SELECT purchase_date FROM bottle ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+
+    submit(1, r#", "purchase_date":"2024-02-29""#, 201).await;
+    submit(1, r#", "purchase_date":"2020-02-29""#, 409).await;
+    for value in [
+        r#""""#,
+        r#""2023-02-29""#,
+        r#""2024-2-29""#,
+        r#""2024-02-29T00:00:00Z""#,
+    ] {
+        submit(2, &format!(r#", "purchase_date":{value}"#), 422).await;
+    }
+    for value in ["20240229", "true", "[]", "{}"] {
+        submit(2, &format!(r#", "purchase_date":{value}"#), 400).await;
+    }
+    for fields in [
+        r#", "purchaseDate":"2024-02-29""#,
+        r#", "purchase_date":null, "purchase_date":"2024-02-29""#,
+        r#", "purchase_date":"2024-02-29", "purchase_date":null"#,
+    ] {
+        submit(2, fields, 400).await;
+    }
+    assert_eq!(dates().await, vec![Some("2024-02-29".into())]);
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(releases, 1);
+
+    submit(2, "", 201).await;
+    submit(3, r#", "purchase_date":null"#, 201).await;
+    assert_eq!(dates().await, vec![Some("2024-02-29".into()), None, None]);
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
