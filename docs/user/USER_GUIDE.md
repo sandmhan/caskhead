@@ -61,7 +61,7 @@ After [signing in on native desktop](#desktop-sign-in-native-only), choose **Vie
 - **Categories and distilleries:** Counts bottles in the top ten known groups for each breakdown. **Other** counts bottles in the remaining known groups, and **Unknown** counts bottles without that value. Distillery IDs distinguish matching names.
 - **Tastings:** Counts notes for those bottles. A rating of `0.0` is different from an unrated note. The table shows only ratings with at least one note, at their exact tenths. One note can count toward several flavor tags. The omitted flavor total counts tag occurrences outside the top ten, not separate notes.
 
-The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone or the CLI. If the dashboard is unavailable, retry from the page or return to the owner session; no records were changed by the read.
+The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics). If the dashboard is unavailable, retry from the page or return to the owner session; no records were changed by the read.
 
 ## Pair a phone (native preview)
 

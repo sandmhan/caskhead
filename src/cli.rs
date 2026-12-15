@@ -253,7 +253,7 @@ pub enum Command {
         )]
         tessdata: Option<PathBuf>,
     },
-    /// List, search or add bottles in an existing collection.
+    /// List, search or add bottles, or summarize an existing collection.
     Collection {
         /// Select the collection operation.
         #[command(subcommand)]
