@@ -29,10 +29,10 @@ test('optional label preview starts hidden and separate from barcode and manual 
 });
 
 test('results are initially hidden and contain a text preview and dynamic options', () => {
-  const results = html.match(/<div\b(?=[^>]*\bid="phone-entry-label-results")(?=[^>]*\bhidden\b)[^>]*>([\s\S]*?)<\/div>\s*<\/div>/);
+  const results = html.match(/<div\b(?=[^>]*\bid="phone-entry-label-results")(?=[^>]*\bhidden\b)[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(results, 'hidden results wrap preview and options');
   assert.match(results[1], /<pre\b[^>]*\bid="phone-entry-label-text"[^>]*>\s*<\/pre>/);
-  assert.match(results[1], /<div\b[^>]*\bid="phone-entry-label-options"[^>]*>/);
+  assert.match(results[1], /<ul\b[^>]*\bid="phone-entry-label-options"[^>]*>\s*<\/ul>/);
   assert.match(css, /#phone-entry-label-text\s*\{[^}]*white-space:\s*pre-wrap\s*;/);
   assert.match(css, /#phone-entry-label-text\s*\{[^}]*overflow-wrap:\s*anywhere\s*;/);
   assert.match(css, /fieldset\s*\{[^}]*min-inline-size:\s*0/);
