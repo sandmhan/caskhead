@@ -11,8 +11,13 @@ const history = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8'
 const origin = 'http://localhost:8080';
 const csrf = 'a'.repeat(64);
 const settle = () => new Promise(setImmediate);
+const multilineFilters = [
+  ['search', 'Search name or brand', 'North\nDistillery'],
+  ['kind', 'Type', '\nMalt\nWhisky'],
+  ['location', 'Location', 'Cellar\nShelf A\n'],
+];
 
-function setup({ restoredTag } = {}) {
+function setup({ rendered = {}, restored = {} } = {}) {
   const document = {activeElement: null};
   class Element extends EventTarget {
     attributes = new Map();
@@ -41,22 +46,24 @@ function setup({ restoredTag } = {}) {
     }
   }
   const element = (props) => Object.assign(new Element(), props);
-  const input = (name, value, props) => element({name, value, defaultValue: value, ...props});
-  const text = (name, value, label, maxBytes = '512') => input(name, value, {
-    id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
+  const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
+  const text = (localName, name, label, maxBytes, fallback = '') => input(name, rendered[name] ?? fallback, {
+    localName, id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
   });
-  const search = text('search', '', 'Search name or brand');
-  const tag = text('tag', 'malt', 'Tag', '64');
-  if (restoredTag !== undefined) tag.value = restoredTag;
-  const status = element({name: 'status', options: [
+  const textareas = multilineFilters.map(([name, label]) => text('textarea', name, label, '512'));
+  const [search] = textareas;
+  const tag = text('input', 'tag', 'Tag', '64', 'malt');
+  for (const field of [...textareas, tag]) {
+    if (Object.hasOwn(restored, field.name)) field.value = restored[field.name];
+  }
+  const status = element({localName: 'select', name: 'status', options: [
     {value: '', defaultSelected: false}, {value: 'sealed', defaultSelected: true},
   ], selectedIndex: 1});
   Object.defineProperty(status, 'selectedOptions', {get: () => [status.options[status.selectedIndex]]});
   const newest = input('sort', 'newest', {type: 'radio', checked: true, defaultChecked: true});
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
-  const textInputs = [search, text('kind', '', 'Type'), text('location', '', 'Location'), tag];
-  const inputs = [input('csrf', csrf), ...textInputs, status, newest, byName, archived];
+  const inputs = [input('csrf', csrf), ...textareas, tag, status, newest, byName, archived];
   const fields = element();
   const alert = element({id: 'filter-error'});
   const filters = element({
@@ -67,9 +74,10 @@ function setup({ restoredTag } = {}) {
       fieldset: fields,
       '[aria-invalid="true"]': inputs.find((input) => input.getAttribute('aria-invalid') === 'true'),
     })[selector] ?? null,
-    querySelectorAll: (selector) => ({
-      'input[data-max-bytes]': textInputs, 'input, select': inputs,
-    })[selector],
+    querySelectorAll: (selector) => inputs.filter((input) => selector.split(/,\s*/).some((part) => {
+      const [, localName, maxBytes] = /^([a-z]+)(\[data-max-bytes\])?$/.exec(part);
+      return localName === input.localName && (!maxBytes || input.dataset?.maxBytes !== undefined);
+    })),
   });
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
@@ -126,7 +134,10 @@ function setup({ restoredTag } = {}) {
     FormData: function (form) {
       assert.equal(form, filters);
       return inputs.filter((input) => !['checkbox', 'radio'].includes(input.type) || input.checked)
-        .map((input) => [input.name, input.selectedOptions?.[0]?.value ?? input.value]);
+        .map((input) => [input.name, input.selectedOptions?.[0]?.value ?? (
+          // Exercise browsers that normalize textarea line endings in FormData.
+          input.localName === 'textarea' ? input.value.replaceAll('\n', '\r\n') : input.value
+        )]);
     },
     fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
   });
@@ -162,6 +173,7 @@ function setup({ restoredTag } = {}) {
     },
     editSearch(value) { edit(search, value); },
     editTag(value) { edit(tag, value); },
+    editFilter(name, value) { edit(filters.elements.namedItem(name), value); },
   };
 }
 
@@ -176,9 +188,9 @@ function assertPost(request, payload) {
   assert.deepEqual(JSON.parse(request.options.body), payload);
 }
 
-function assertCleared({tag, alert}) {
-  assert.equal(tag.getAttribute('aria-invalid'), null);
-  assert.equal(tag.getAttribute('aria-describedby'), null);
+function assertCleared({tag, alert}, field = tag) {
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  assert.equal(field.getAttribute('aria-describedby'), null);
   assert.equal(alert.children.length, 0);
   assert.equal(alert.textContent, '');
 }
@@ -289,6 +301,77 @@ test('Clear filters bypasses invalid input and sends only the reset payload', as
   assert.equal(ui.reload.hidden, true);
 });
 
+test('Apply filters sends saved multiline values with LF rather than FormData CRLF', () => {
+  const rendered = Object.fromEntries(multilineFilters.map(([name, , value]) => [name, value]));
+  const ui = setup({rendered});
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, ...rendered, tag: 'malt', status: 'sealed', sort: 'newest', archived: true});
+});
+
+for (const [name, label, value] of multilineFilters) {
+  test(`${label} links its byte error and accepts exactly 512 UTF-8 bytes with LF`, () => {
+    const ui = setup();
+    const field = ui.filters.elements.namedItem(name);
+    const boundary = 'é'.repeat(255) + '\nX';
+    ui.editFilter(name, boundary + 'Y');
+    ui.apply();
+    assert.equal(ui.requests.length, 0);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(ui.alert.children.length, 1);
+    const [link] = ui.alert.children;
+    assert.equal(link.href, `#filter-${name}`);
+    assert.match(link.textContent, new RegExp(`^${label}:.*512 UTF-8 bytes`));
+    link.focus();
+    assert.equal(link.fire('click').defaultPrevented, true);
+    assert.equal(ui.document.activeElement, field);
+
+    ui.editFilter(name, ' \n\t');
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(ui.alert.children[0], link);
+    ui.editFilter(name, boundary);
+    assertCleared(ui, field);
+    assert.equal(ui.requests.length, 0, 'correction does not apply filters');
+    ui.apply();
+    assert.equal(ui.requests.length, 1);
+    assertPost(ui.requests[0], {
+      csrf, search: '', kind: '', location: '', tag: 'malt', status: 'sealed', sort: 'newest', archived: true,
+      [name]: boundary,
+    });
+  });
+
+  test(`CSV blocks restored and edited ${label} drafts, but allows the rendered multiline value`, () => {
+    const ui = setup({rendered: {[name]: value}, restored: {[name]: value.replaceAll('\n', '')}});
+    assertCsvBlocked(ui);
+    ui.editFilter(name, value + '\nDraft');
+    assertCsvBlocked(ui);
+    ui.editFilter(name, value);
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.requests[0].url, '/owner/export.csv');
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Filters'], '17');
+  });
+}
+
+test('Clear filters bypasses invalid multiline drafts and sends only the reset payload', async () => {
+  const ui = setup({restored: {search: ' \n\t', kind: '\n' + 'x'.repeat(512), location: '\n' + 'é'.repeat(256)}});
+  const search = ui.filters.elements.namedItem('search');
+  ui.apply();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(search.getAttribute('aria-invalid'), 'true');
+  ui.apply('clear');
+  assertCleared(ui, search);
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, clear: true});
+  ui.requests[0].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+});
+
 test('Apply filters navigates once on success with the collection still active', async () => {
   const ui = setup();
   ui.editSearch('Rye');
@@ -385,7 +468,7 @@ for (const [error, status, feedback] of [
 }
 
 test('CSV blocks restored and edited values, then allows export at the rendered defaults', () => {
-  const ui = setup({restoredTag: ''});
+  const ui = setup({restored: {tag: ''}});
   assertCsvBlocked(ui);
   ui.editTag(ui.tag.defaultValue);
   ui.status.selectedIndex = 0;
