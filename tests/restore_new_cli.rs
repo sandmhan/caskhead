@@ -317,6 +317,7 @@ async fn invalid_restore_modes_exit_two_without_touching_files() {
         &["--preview", "--json", "--json"],
         &["--preview", "--to-new", TEXT_DEST],
         &["--preview", "--to-new", TEXT_DEST, "--yes"],
+        &["--preview", "--to-new", JSON_DEST, "--yes", "--json"],
         &["--yes", "--to-new"],
         &["--to-new", TEXT_DEST, "--yes", "private-extra-value"],
     ] {

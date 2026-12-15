@@ -168,10 +168,16 @@ async fn lost_backup_confirmation_returns_one_and_keeps_the_published_zip() {
             .stderr(Stdio::piped())
             .output()
             .unwrap();
-        assert_eq!(failed.status.code(), Some(1), "{failed:?}");
-        assert!(failed.stderr.starts_with(b"caskhead: "), "{failed:?}");
-        assert_redacted(root.path(), &failed);
-        assert!(archive.is_file());
+        assert_failed(root.path(), &failed, 1);
+        assert!(
+            failed
+                .stderr
+                .starts_with(b"caskhead: backup created but confirmation failed")
+        );
+        let published = fs::read(&archive).unwrap();
+        let retry = backup.stdout(Stdio::piped()).output().unwrap();
+        assert_failed(root.path(), &retry, 1);
+        assert_eq!(fs::read(&archive).unwrap(), published);
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
 
         let scratch = storage::restore_scratch(&archive, root.path())

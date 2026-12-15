@@ -133,7 +133,12 @@ async fn lost_preview_confirmation_returns_one_and_cleans_scratch() {
             .output()
             .unwrap();
         assert_eq!(failed.status.code(), Some(1), "{failed:?}");
-        assert!(failed.stderr.starts_with(b"caskhead: "), "{failed:?}");
+        assert!(
+            failed
+                .stderr
+                .starts_with(b"caskhead: backup verified but confirmation failed"),
+            "{failed:?}"
+        );
         assert_redacted(root.path(), &failed);
         assert_eq!(fs::read(&archive).unwrap(), bytes);
         assert!(!live.exists());
