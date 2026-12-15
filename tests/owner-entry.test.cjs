@@ -13,7 +13,7 @@ const original = {
 const revision = '9007199254740993';
 const saved = {type: 'opaqueredirect', status: 0};
 
-function setup(mode, post = () => saved) {
+function setup(mode, post = () => saved, cardIdentity = original) {
   const state = {focused: null, focusCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
@@ -84,7 +84,7 @@ function setup(mode, post = () => saved) {
   };
   const main = new Element();
   main.querySelector = selector => main.children[0]?.querySelector(selector) ?? null;
-  const cardName = {textContent: original.name}, cardBrand = {textContent: original.brand};
+  const cardName = {textContent: cardIdentity.name}, cardBrand = {textContent: cardIdentity.brand};
   const button = Object.assign(new Element(), {
     dataset: {release: 'a'.repeat(32), shared: 'a'.repeat(32), revision},
     closest: () => ({querySelector: selector => selector === 'h2' ? cardName : cardBrand,
@@ -225,6 +225,37 @@ function assertReviewedPost(ui, index, location) {
     csrf: ui.csrf, draft: ui.draft, confirm: true, capacity_ml: 700, location,
     purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY',
     ...(ui.nodes['release-name'] ? {name: original.name, brand: original.brand} : {release: 'a'.repeat(32), revision}),
+  });
+}
+
+for (const mode of ['new', 'another']) {
+  test(`Add ${mode}: preserves exact identity and location text through review and confirmation`, async () => {
+    // Stored identities can contain LF. New-entry inputs remain single-line.
+    // These assertions concern DOM strings, not their visual layout.
+    const identity = mode === 'another' ? {
+      name: '  Sample  <Rye>\nReserve  ', brand: '  A  &amp;  B\n<Co>  ',
+    } : original;
+    const ui = setup(mode, undefined, identity);
+    const {state, nodes, form, review, values} = ui;
+    fillBottle(ui);
+    const location = '  Shelf  <West> & East  ';
+    nodes.location.value = location;
+    if (mode === 'another') {
+      assert.equal(nodes['selected-name'].textContent, identity.name);
+      assert.equal(nodes['selected-brand'].textContent, identity.brand);
+    }
+
+    assert.equal(form.fire('submit'), true);
+    assert.equal(review.hidden, false);
+    assert.deepEqual(values.map(value => value.textContent), [
+      identity.name, identity.brand, '700 mL', '2024-02-29', '0 JPY (minor units)', location,
+    ]);
+    assert.equal(state.requests.length, 0, 'selection and review do not write');
+
+    nodes.save.fire('click');
+    await settle();
+    assert.equal(state.requests.length, 1);
+    assertReviewedPost(ui, 0, location);
   });
 }
 
