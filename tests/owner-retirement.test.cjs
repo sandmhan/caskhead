@@ -17,9 +17,8 @@ const changed = 'Release or purchase count changed. Return to the collection and
 const unavailable = 'Cannot check purchases. Return to the collection to try again.';
 const uncertain = 'Save not confirmed. Return to the collection and check the release before trying again.';
 
-test('retirement status is focusable and the review links back to the collection', () => {
-  assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1"/);
-  assert.match(template, /<a href="\/owner\/collection">Return to the collection<\/a>/);
+test('the focusable retirement status immediately precedes Return to the collection', () => {
+  assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to the collection<\/a>/);
 });
 
 function setup(action) {
