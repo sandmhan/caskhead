@@ -12,6 +12,9 @@ mod dashboard_tastings;
 mod entry;
 mod export;
 mod filters;
+// Exercise the anonymous renderer without registering a flight route yet.
+#[cfg(test)]
+mod flight_sheet;
 mod metadata;
 mod pair;
 mod photo;

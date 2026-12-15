@@ -131,7 +131,7 @@ mod tests {
         ] {
             let mut data = request();
             data[field] = value;
-            assert_eq!(validate(data).unwrap_err(), INVALID, "{field}");
+            assert_eq!(validate(data).err(), Some(INVALID), "{field}");
         }
     }
 
@@ -153,6 +153,16 @@ mod tests {
         let mut data = request();
         data.as_object_mut().unwrap().remove("search");
         assert!(serde_json::from_value::<Edit>(data).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_fields_in_raw_json() {
+        // Value would collapse duplicate keys before Edit could reject them.
+        let valid = request().to_string();
+        for duplicate in [r#""confirm":true"#, r#""kind":null"#] {
+            let body = format!("{{{duplicate},{}", &valid[1..]);
+            assert!(serde_json::from_str::<Edit>(&body).is_err(), "{duplicate}");
+        }
     }
 
     #[test]

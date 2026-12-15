@@ -85,7 +85,7 @@ fn invalid_stored() -> sqlx::Error {
 #[cfg(test)]
 mod tests {
     use super::{Label, read};
-    use crate::domain::BottleId;
+    use crate::{domain::BottleId, storage::MIGRATIONS};
     use sqlx::{Connection, SqliteConnection};
 
     fn bottle(n: u8) -> BottleId {
@@ -94,11 +94,7 @@ mod tests {
 
     async fn database() -> SqliteConnection {
         let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        for migration in [
-            include_str!("../../migrations/001_distillery.sql"),
-            include_str!("../../migrations/002_origin.sql"),
-            include_str!("../../migrations/003_inventory.sql"),
-        ] {
+        for &migration in MIGRATIONS {
             sqlx::raw_sql(migration).execute(&mut db).await.unwrap();
         }
         sqlx::raw_sql(
