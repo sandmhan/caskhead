@@ -1,12 +1,13 @@
 //! Private inventory labels for collectible sets; authorization belongs to the caller.
 
 use crate::domain::valid_text;
-use sqlx::{Row, SqliteConnection, sqlite::SqliteRow};
+use sqlx::{QueryBuilder, Row, SqliteConnection, sqlite::SqliteRow};
 
 /// Visible choices per page, excluding one lookahead row.
 pub(crate) const PAGE_SIZE: usize = 20;
 const MAX_SLOTS: i64 = 128;
 const LABEL_BYTES: usize = 512;
+const TIMESTAMP_BYTES: usize = 64;
 
 /// Current label and both revisions for one physical purchase. Acquisition
 /// details, release notes and archive timestamps are not projected.
@@ -37,7 +38,9 @@ const BOTTLE_FIELDS: &str = "
          THEN r.name ELSE '' END AS name,
     CASE WHEN b.location IS NULL OR (typeof(b.location) = 'text' AND octet_length(b.location) <= 512)
          THEN b.location ELSE '' END AS location,
-    CASE typeof(b.archive_at) WHEN 'null' THEN 0 WHEN 'text' THEN 1 ELSE -1 END AS archived";
+    CASE WHEN b.archive_at IS NULL THEN NULL
+         WHEN typeof(b.archive_at) = 'text' AND octet_length(b.archive_at) <= 64
+         THEN b.archive_at ELSE '' END AS archive_at";
 
 const CHOICES_FROM: &str = "
     FROM bottle AS b
@@ -72,8 +75,11 @@ pub(crate) async fn choices(
     let skipped = page
         .checked_sub(1)
         .ok_or_else(|| sqlx::Error::InvalidArgument("set bottle page must start at 1".into()))?;
-    let sql = format!("SELECT {BOTTLE_FIELDS} {CHOICES_FROM}");
-    let rows = sqlx::query(&sql)
+    let mut sql = QueryBuilder::new("SELECT ");
+    let rows = sql
+        .push(BOTTLE_FIELDS)
+        .push(CHOICES_FROM)
+        .build()
         .bind(set_id)
         .bind((PAGE_SIZE + 1) as i64)
         .bind(i64::from(skipped) * PAGE_SIZE as i64)
@@ -90,11 +96,13 @@ pub(crate) async fn linked_labels(
     db: &mut SqliteConnection,
     set_id: [u8; 16],
 ) -> sqlx::Result<Vec<LinkedLabel>> {
-    let sql = format!(
-        "SELECT CASE WHEN typeof(s.position) = 'integer' THEN s.position ELSE 0 END AS position,
-                {BOTTLE_FIELDS} {LINKED_FROM}"
+    let mut sql = QueryBuilder::new(
+        "SELECT CASE WHEN typeof(s.position) = 'integer' THEN s.position ELSE 0 END AS position,",
     );
-    let rows = sqlx::query(&sql)
+    let rows = sql
+        .push(BOTTLE_FIELDS)
+        .push(LINKED_FROM)
+        .build()
         .bind(set_id)
         .bind(MAX_SLOTS + 1)
         .fetch_all(db)
@@ -121,18 +129,20 @@ pub(crate) async fn linked_labels(
 fn decode(row: &SqliteRow) -> sqlx::Result<BottleLabel> {
     let redact = |_| invalid_row();
     let id: Option<[u8; 16]> = row.try_get("id").map_err(redact)?;
-    let archived = match row.try_get::<i64, _>("archived").map_err(redact)? {
-        0 => false,
-        1 => true,
-        _ => return Err(invalid_row()),
-    };
+    let archive: Option<String> = row.try_get("archive_at").map_err(redact)?;
+    if archive
+        .as_deref()
+        .is_some_and(|value| !valid_text(value, TIMESTAMP_BYTES))
+    {
+        return Err(invalid_row());
+    }
     let label = BottleLabel {
         id: id.ok_or_else(invalid_row)?,
         bottle_revision: row.try_get("bottle_revision").map_err(redact)?,
         release_revision: row.try_get("release_revision").map_err(redact)?,
         name: row.try_get("name").map_err(redact)?,
         location: row.try_get("location").map_err(redact)?,
-        archived,
+        archived: archive.is_some(),
     };
     if label.bottle_revision <= 0
         || label.release_revision <= 0
@@ -339,6 +349,24 @@ mod tests {
         .unwrap();
         assert!(matches!(linked_labels(&mut db, MAIN).await,
             Err(sqlx::Error::Protocol(message)) if message == "invalid stored set bottle label"));
+    }
+
+    #[tokio::test]
+    async fn rejects_corrupt_archive_state_for_linked_bottles() {
+        let mut db = database().await;
+        for value in [b"  ".as_slice(), b"private\0", b"\xff", &[b'x'; 66]] {
+            let mut tx = db.begin().await.unwrap();
+            sqlx::query(
+                "UPDATE bottle SET archive_at = CAST(? AS TEXT), revision = revision + 1 WHERE archive_at IS NOT NULL"
+            )
+            .bind(value)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            assert!(matches!(linked_labels(&mut tx, MAIN).await,
+                Err(sqlx::Error::Protocol(message)) if message == "invalid stored set bottle label"));
+            tx.rollback().await.unwrap();
+        }
     }
 
     #[tokio::test]

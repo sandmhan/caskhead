@@ -14,8 +14,8 @@ const MAX_ROWS: usize = (PAGE_SIZE + 1) * MAX_SLOTS;
 
 // Page by headers before joining slots, including a header with no slots so
 // the reader rejects rather than silently skips it. Bound all text and IDs
-// before SQLx decodes them. Link states are empty (0), active (1), archived
-// (2) and missing (-1); a malformed ID paired with a link is never empty.
+// before SQLx decodes them. Distinguish empty slots from malformed or
+// missing links, and validate the same archive state as the set detail read.
 const SELECT: &str = "
     WITH page AS MATERIALIZED (
         SELECT id, name, slot_count, revision, created_at
@@ -33,14 +33,15 @@ const SELECT: &str = "
            CASE WHEN typeof(s.position) = 'integer' THEN s.position ELSE 0 END,
            CASE WHEN typeof(s.label) = 'text' AND octet_length(s.label) <= ?3
                 THEN s.label ELSE '' END,
-           CASE WHEN typeof(s.bottle_id) = 'blob' AND octet_length(s.bottle_id) = 16
-                THEN s.bottle_id END,
-           CASE WHEN s.bottle_id IS NULL THEN 0
-                WHEN b.id IS NULL THEN -1
-                WHEN b.archive_at IS NULL THEN 1 ELSE 2 END
+           b.id,
+           CASE WHEN b.archive_at IS NULL THEN NULL
+                WHEN typeof(b.archive_at) = 'text' AND octet_length(b.archive_at) <= ?4
+                THEN b.archive_at ELSE '' END,
+           s.bottle_id IS NULL
     FROM page AS p
     LEFT JOIN slot AS s ON s.set_id = p.id
-    LEFT JOIN bottle AS b ON b.id = s.bottle_id
+    LEFT JOIN bottle AS b ON b.id = CASE WHEN typeof(s.bottle_id) = 'blob'
+                                        AND octet_length(s.bottle_id) = 16 THEN s.bottle_id END
     ORDER BY p.created_at DESC, p.id DESC, s.position
     LIMIT ?5";
 
@@ -53,7 +54,8 @@ type SlotRow = (
     i64,
     String,
     Option<[u8; 16]>,
-    i64,
+    Option<String>,
+    bool,
 );
 
 /// Owner-only summary. Neither slot labels nor linked bottle IDs are returned.
@@ -80,7 +82,11 @@ pub(crate) async fn headers(db: &mut SqliteConnection, page: u32) -> sqlx::Resul
         .bind(TIMESTAMP_BYTES as i64)
         .bind((MAX_ROWS + 1) as i64)
         .fetch_all(db)
-        .await?;
+        .await
+        .map_err(|error| match error {
+            sqlx::Error::ColumnDecode { .. } => invalid_row(),
+            other => other,
+        })?;
 
     // A valid page could never fill the extra joined row. Fail on overflow
     // instead of trying to validate a potentially truncated set.
@@ -103,14 +109,19 @@ fn header(slots: &[SlotRow]) -> sqlx::Result<SetHeader> {
     let id = id.ok_or_else(invalid_row)?;
     let mut linked = HashSet::new();
     let mut active_count = 0;
-    for (index, (_, _, _, _, _, position, label, bottle, state)) in slots.iter().enumerate() {
+    for (index, (_, _, _, _, _, position, label, bottle, archive, empty)) in
+        slots.iter().enumerate()
+    {
         if *position != (index + 1) as i64 || !valid_text(label, LABEL_BYTES) {
             return Err(invalid_row());
         }
-        match (bottle, state) {
-            (None, 0) => (),
-            (Some(bottle), 1 | 2) if linked.insert(*bottle) => {
-                active_count += u8::from(*state == 1);
+        match (*empty, bottle, archive.as_deref()) {
+            (true, None, None) => (),
+            (false, Some(id), archive)
+                if linked.insert(*id)
+                    && archive.is_none_or(|value| valid_text(value, TIMESTAMP_BYTES)) =>
+            {
+                active_count += u8::from(archive.is_none());
             }
             _ => return Err(invalid_row()),
         }
@@ -339,6 +350,10 @@ mod tests {
             "UPDATE slot SET bottle_id = '0123456789abcdef' WHERE position = 2",
             "UPDATE slot SET bottle_id = unhex(printf('%032x', 1)) WHERE position = 2",
             "UPDATE slot SET bottle_id = unhex(printf('%032x', 2)) WHERE position = 3",
+            "UPDATE bottle SET archive_at = '  ' WHERE archive_at IS NOT NULL",
+            "UPDATE bottle SET archive_at = 'private' || char(0) WHERE archive_at IS NOT NULL",
+            "UPDATE bottle SET archive_at = CAST(x'ff' AS TEXT) WHERE archive_at IS NOT NULL",
+            "UPDATE bottle SET archive_at = hex(zeroblob(33)) WHERE archive_at IS NOT NULL",
         ] {
             let mut tx = db.begin().await.unwrap();
             sqlx::query(sql).execute(&mut *tx).await.unwrap();
