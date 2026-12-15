@@ -526,6 +526,8 @@ A separate loopback-only Linux drill with the `20ea344` debug binary used `--jso
 - The private draw returned the three opened IDs in each case, without requiring the same order. Requesting four returned 2.
 - SQLite integrity and foreign-key checks were clean. This sample does not qualify all exit paths or supported platforms.
 
+[PR #158](https://github.com/sandmhan/caskhead/pull/158), reviewed `1cf2f799ebea55502a0e5d7028a23b54bf2a1760` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49583193470)), integrated the file confirmations at `e9da067`.
+
 ## Desktop collection smoke
 
 F02, N04 — [PR #58](https://github.com/sandmhan/caskhead/pull/58), `0b0380b5a372e68d657956513696a7b0bfd3797a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49333265925)).
@@ -925,6 +927,8 @@ On isolated Linux before [the lock](../src/storage/lease.rs), `serve --port 0` i
 - After both graceful termination and a separate `SIGKILL`, exclusive acquisition succeeded. List, confirmed add and backup returned 1 without changing the database or sidecar digests. Preview of an existing ZIP still worked. After unlocking, listing worked again; SQLite had exactly the two admitted purchases and passed integrity and foreign-key checks.
 
 On `97f8a17`, isolated Linux `cargo test --locked --offline --test storage_lease --test lease_cli --test storage --test serve` passed 32 tests. [Pool tests](../tests/storage_lease.rs) cover symlink aliases, refusal before initialization or upgrade and exclusion until the last pool clone is released. [CLI tests](../tests/lease_cli.rs) check redaction, unchanged files, independent preview and retry. Both new test binaries passed five further runs each. `cargo test --locked --offline --lib storage::` passed 112 tests, including stale directory identity checks and the confirmed writer’s lock after preflight.
+
+On `202445c`, the same four integration targets passed 32 tests on Linux. The extended CLI test checks exit 1, a path-free retry diagnostic and unchanged files for refused collection, wishlist, flight, backup, export and import commands. Both preview and recovery to a new directory succeeded while the configured directory was locked. The server prevented an exclusive lock until exit.
 
 ## Scratch restore
 
