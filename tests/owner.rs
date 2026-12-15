@@ -1013,8 +1013,7 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
         }
     };
     check_selection(&page);
-    let (_, version) = page.split_once("data-filter-version=\"").unwrap();
-    let version = version.split_once('"').unwrap().0;
+    let version = csv_filter_version(&page);
     let csv_headers =
         format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n");
     let csv = server
@@ -1027,6 +1026,24 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
             && !csv.contains(",703,opened,")
             && !csv.contains(",704,opened,")
     );
+    // Replace a JSON string's contents after serialization: these are single
+    // backslash escapes on the wire, not JSON strings containing backslashes.
+    for name in ["search", "kind", "location", "tag"] {
+        for escape in [r"\ud800", r"\udc00"] {
+            let mut draft = filters.clone();
+            draft[name] = "WIRE_UNICODE".into();
+            let wire = draft.to_string().replace("WIRE_UNICODE", escape);
+            server.filters(&headers, &wire, 400).await;
+            let retained = server.send("GET /owner/collection", &cookie, "", 200).await;
+            check_selection(&retained);
+            assert_eq!(rendered_tag(&retained), "");
+            assert!(retained.contains(&format!("data-filter-version=\"{version}\"")));
+            let after = server
+                .send("GET /owner/export.csv", &csv_headers, "", 200)
+                .await;
+            assert_eq!(after.split_once("\r\n\r\n").unwrap().1, csv);
+        }
+    }
     for name in ["search", "kind", "location"] {
         for invalid in [
             "bad\rvalue".to_owned(),
@@ -1046,6 +1063,18 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
                 .await;
             assert_eq!(after.split_once("\r\n\r\n").unwrap().1, csv);
         }
+    }
+    let mut corrected = filters.clone();
+    for name in ["search", "kind", "location", "tag"] {
+        corrected[name] = "WIRE_UNICODE".into();
+    }
+    let wire = corrected
+        .to_string()
+        .replace("WIRE_UNICODE", r"\ud83d\ude00");
+    server.filters(&headers, &wire, 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    for name in ["search", "kind", "location", "tag"] {
+        assert_eq!(rendered_filter(&page, name), "😀");
     }
     let at_limit = format!("\n{}\n", "é".repeat(255));
     assert_eq!(at_limit.len(), 512);
@@ -3157,6 +3186,39 @@ async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
             .contains("Private")
     );
     edit["revision"] = next.into();
+    let saved = json!({"tags":["gift","oak"],"fields":fields});
+    for target in ["tag", "name", "value"] {
+        for escape in [r"\ud800", r"\udc00"] {
+            let mut draft = edit.clone();
+            match target {
+                "tag" => draft["tags"] = json!(["WIRE_UNICODE"]),
+                "name" => draft["fields"] = json!([["WIRE_UNICODE", "text", "value"]]),
+                _ => draft["fields"] = json!([["name", "text", "WIRE_UNICODE"]]),
+            }
+            let wire = draft.to_string().replace("WIRE_UNICODE", escape);
+            server.request(POST, &headers, JSON, wire, 400).await;
+            assert_eq!(
+                details(server.send(GET, &read.replace(rev, next), "", 200).await),
+                saved
+            );
+        }
+    }
+    // A well-formed surrogate pair on the wire is accepted and stored as a
+    // supplementary Unicode scalar in each metadata text position.
+    edit["tags"] = json!(["WIRE_UNICODE"]);
+    edit["fields"] = json!([["WIRE_UNICODE", "text", "WIRE_UNICODE"]]);
+    let corrected = edit.to_string().replace("WIRE_UNICODE", r"\ud83d\ude00");
+    server.request(POST, &headers, JSON, corrected, 303).await;
+    let corrected_revision = "9007199254740995";
+    assert_eq!(
+        details(
+            server
+                .send(GET, &read.replace(rev, corrected_revision), "", 200)
+                .await
+        ),
+        json!({"tags":["😀"],"fields":[["😀", "text", "😀"]]})
+    );
+    edit["revision"] = corrected_revision.into();
     edit["tags"] = json!([]);
     edit["fields"] = json!([]);
     server
@@ -3165,7 +3227,7 @@ async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
     assert_eq!(
         details(
             server
-                .send(GET, &read.replace(rev, "9007199254740995"), "", 200)
+                .send(GET, &read.replace(rev, "9007199254740996"), "", 200)
                 .await
         ),
         empty

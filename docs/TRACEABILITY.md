@@ -539,6 +539,8 @@ Repeating the WebKitGTK drill with the `1153aa9` test binary, all eight invalid 
 
 After merging [#180](https://github.com/sandmhan/caskhead/pull/180), `d5f4340` passed the same focused command with `acquisition_ shared_release_` added (nine tests), the three integration suites (109 tests), all-target Clippy with warnings denied and 515 Node tests. Separate isolated WebKitGTK runs at 200% zoom and 320 CSS px repeated the eight entry errors, computed names and two confirmed saves above, and the three [purchase and shared release corrections](#unicode-text-in-purchase-and-release-edits) with exact stored text.
 
+[PR #181](https://github.com/sandmhan/caskhead/pull/181), reviewed `da539d9233951ffef2bd8340e635448ea7ccefa1` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49642462068)), integrated at `1a65e5a`.
+
 ### Optional purchase details at desktop entry
 
 F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). [PR #112](https://github.com/sandmhan/caskhead/pull/112), `9c80c397e19be41170e76c4357041c6a8439ba9b` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49454678467)). The [desktop entry guide](user/USER_GUIDE.md#add-a-sealed-bottle) and [owner API contract](architecture/API_CONTRACTS.md) cover optional purchase date and price on both creation paths.
@@ -820,6 +822,20 @@ On candidate `246d71c`, all six NUL [filter simulations](../tests/owner-filters.
 On `b1b018d`, `cargo test --locked --offline --test owner --test collection` passed 103 tests on isolated Linux loopback. The [multiline owner tests](../tests/owner.rs) verified HTTP 422, unchanged selection, unchanged filter version and byte-identical CSV for direct submissions containing U+0000. The automated WebKitGTK drill focused Search, Type, Location and Tag in turn. Each linked error described the affected field, raw CSV consent cleared and the page stayed 320 CSS px wide. Clearing each field removed its warning; applying a corrected location with two adjacent spaces preserved both in the applied summary. Human keyboard and screen-reader qualification remains pending.
 
 After integrating #176, `fe61a3e` passed `cargo test --locked --offline --test owner -- multiline_filters_roundtrip multiline_tag_filter private_filters_combine csv_download_` (nine tests), the owner and collection suites plus `--test csv_import --test csv_preview --test export_cli` (125 tests), all-target Clippy with warnings denied, the offline debug build and 485 Node checks. In isolated WebKitGTK at 200% zoom, each error link returned focus without changing the URL fragment. No filter POST was observed for the four invalid drafts; applying the corrected location produced exactly one. A separate [download check](#csv-download-record-count) again saved all 10,001 raw and 10,000 protected records and warned only above the limit.
+
+### Invalid Unicode in filters and metadata
+
+[PR #182](https://github.com/sandmhan/caskhead/pull/182), reviewed `f734326eb0f520c319b86bacf35c2a1dfbe4c1db` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49644888839)), integrated at `cf2888a`.
+
+F02, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In isolated Linux WebKitGTK at 200% zoom (320 CSS px), the `d5f4340` debug build sent a POST for an unpaired high surrogate in each of Search, Type, Location and Tag. The tag, custom field name and text value editors also failed to link the problem to the affected control. The drill assigned text programmatically, not via the clipboard, and did not save invalid metadata. See [finding bottles](user/USER_GUIDE.md#finding-bottles) and [tags and custom fields](user/USER_GUIDE.md#tags-and-custom-fields).
+
+On Node 24.20.0, `node --test tests/owner-filters.test.cjs tests/owner-metadata.test.cjs` passed all 95 simulations on the assembled `512e7ad` code. With only the two shipped scripts switched back to `beb807c`, 11 correction cases failed. The simulations cover focus and linked correction, clearing filters and raw CSV consent, valid surrogate pairs, a literal replacement character and the exact submitted payload. Human accessibility and platform qualification remain pending.
+
+On `1873b3e` (same tree as `512e7ad`), `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 519 checks. In isolated Linux loopback, `cargo test --locked --offline --test owner -- multiline_filters_roundtrip metadata_round_trips_one_active_purchase` passed both [owner tests](../tests/owner.rs). Single high and low surrogate escapes in JSON returned 400 in all seven positions. Applied filters, version and CSV were unchanged, and saved metadata still read back at the same revision. Valid escaped pairs round-tripped. The owner, collection and inventory suites passed 108 tests and all-target Clippy passed with warnings denied.
+
+Repeating the zoom drill with both the test and debug builds, all seven errors focused the control and linked back to it. Correcting each value cleared the error. No POST occurred during the invalid attempts or metadata review. After one confirmed metadata save, applying the corrected tag filter selected one of 26 purchases. Reopening the editor showed the exact supplementary character followed by literal U+FFFD in the tag, custom field name and text value.
+
+After integrating [#181](https://github.com/sandmhan/caskhead/pull/181), `1385339` passed the same focused command with `entry_text_` added (three tests), all 109 owner, collection and inventory tests, all-target Clippy with warnings denied and 527 Node tests. Separate isolated WebKitGTK runs at 200% zoom and 320 CSS px on the debug build repeated the seven linked corrections and exact metadata readback above, plus the eight [entry errors](#invalid-text-at-desktop-entry), computed names and two confirmed 512-byte saves.
 
 ### Applied collection filters
 

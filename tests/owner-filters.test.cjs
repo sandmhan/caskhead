@@ -338,6 +338,52 @@ for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
   });
 }
 
+for (const [name, label, malformed] of [
+  ['search', 'Search name or brand', 'Oak\uD800'],
+  ['kind', 'Type', '\uDC00Malt'],
+  ['location', 'Location', 'Shelf\uD800\uD83E\uDD43'],
+  ['tag', 'Tag', '\uD83E\uDD43\uDFFF'],
+]) {
+  test(`${label} blocks a lone surrogate before POST and links retyping to the focused field`, () => {
+    const ui = setup({restored: {[name]: malformed}});
+    const field = ui.field(name);
+    selectRaw(ui);
+    ui.apply();
+    assert.equal(ui.requests.length, 0, 'do not POST a filter containing a lone surrogate');
+    assertRawReset(ui);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(field.value, malformed, 'do not silently replace the malformed character');
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(ui.alert.children.length, 1);
+    const [link] = ui.alert.children;
+    assert.equal(link.localName, 'a');
+    assert.equal(link.href, `#filter-${name}`);
+    assert.ok(link.textContent.startsWith(`${label}:`));
+    assert.match(link.textContent, /retype the filter/i);
+    link.focus();
+    assert.equal(link.fire('click').defaultPrevented, true, 'keep the fragment out of the URL');
+    assert.equal(ui.document.activeElement, field);
+
+    ui.editFilter(name, 'Rye\uD800\uD800');
+    assert.deepEqual(ui.alert.children, [link], 'keep the correction linked during an invalid edit');
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    const corrected = ' Oak\n\uD83E\uDD43\uFFFD Rye ';
+    ui.editFilter(name, corrected);
+    assertCleared(ui, field);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(ui.requests.length, 0, 'editing does not apply filters');
+    ui.apply();
+    assert.equal(ui.requests.length, 1);
+    assertPost(ui.requests[0], {
+      csrf, search: '', kind: '', location: '', tag: appliedTag,
+      status: 'sealed', sort: 'newest', archived: true, [name]: corrected,
+    });
+  });
+}
+
 test('a linked filter error updates when the draft changes between space/byte and NUL errors', () => {
   const ui = setup();
   ui.editTag(' ');
@@ -361,20 +407,22 @@ test('a linked filter error updates when the draft changes between space/byte an
   assertCleared(ui);
 });
 
-test('Clear filters bypasses a NUL error, resets raw consent and posts only the reset', () => {
-  const ui = setup({restored: {search: 'Sample\u0000Rye'}});
-  ui.apply();
-  const search = ui.field('search');
-  assert.equal(search.getAttribute('aria-invalid'), 'true');
-  assert.equal(ui.requests.length, 0);
+for (const [name, character] of [['NUL', '\u0000'], ['lone surrogate', '\uDBFF']]) {
+  test(`Clear filters bypasses a ${name} error, resets raw consent and posts only the reset`, () => {
+    const ui = setup({restored: {search: `Sample${character}Rye`}});
+    ui.apply();
+    const search = ui.field('search');
+    assert.equal(ui.requests.length, 0, `do not POST a filter containing a ${name}`);
+    assert.equal(search.getAttribute('aria-invalid'), 'true');
 
-  selectRaw(ui);
-  ui.apply('clear');
-  assertRawReset(ui);
-  assertCleared(ui, search);
-  assert.equal(ui.requests.length, 1);
-  assertPost(ui.requests[0], {csrf, clear: true});
-});
+    selectRaw(ui);
+    ui.apply('clear');
+    assertRawReset(ui);
+    assertCleared(ui, search);
+    assert.equal(ui.requests.length, 1);
+    assertPost(ui.requests[0], {csrf, clear: true});
+  });
+}
 
 test('Tab and Shift+Tab reveal the clipped filter and its outline after native focus scroll', () => {
   const ui = setup();

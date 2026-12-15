@@ -67,6 +67,10 @@ function textError(input) {
   const label = input.labels[0].textContent;
   const limit = Number(input.dataset.maxBytes);
   if (value.includes('\0')) return `${label}: remove the null character or retype the filter.`;
+  // TextEncoder replaces lone surrogates; Unicode matching leaves valid pairs intact.
+  if (value.length <= limit && /[\uD800-\uDFFF]/u.test(value)) {
+    return `${label}: retype the filter to replace the invalid character.`;
+  }
   // Check length before encoding so even a large paste has bounded encoding cost.
   if (value.length > limit || /^\p{White_Space}+$/u.test(value) || new TextEncoder().encode(value).length > limit) {
     return `${label}: enter up to ${limit} UTF-8 bytes or leave blank. Spaces alone are not valid.`;
