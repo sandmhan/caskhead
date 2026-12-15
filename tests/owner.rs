@@ -14,6 +14,8 @@ mod dashboard;
 mod flights;
 #[path = "owner/import.rs"]
 mod import;
+#[path = "owner/import_filtered.rs"]
+mod import_filtered;
 #[path = "owner/import_guards.rs"]
 mod import_guards;
 #[path = "owner/import_logout.rs"]
