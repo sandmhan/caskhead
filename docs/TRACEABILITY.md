@@ -391,9 +391,18 @@ Additional debug-build drills used synthetic CSV on isolated Linux loopback. Int
 
 A valid 64 MiB CSV preview succeeded, but desktop confirmation returned 408 even though all 4,096 purchases and releases persisted. After checking the store, CLI `import` with `--yes --duplicates skip --json` skipped all 4,096; all formula-leading notes matched byte for byte. A timeout is not evidence of rollback. See [desktop CSV recovery guidance](user/USER_GUIDE.md#desktop-csv-import).
 
-F14 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15), uncertain desktop confirmation. On the integration candidate (`eac058e` with the re-preview assertions), `TZ=Pacific/Honolulu node --test tests/owner-import*.test.cjs` passed 29 tests and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 455 on Linux with Node 24.20.0. The [client simulations](../tests/owner-import.test.cjs) check that a lost reply, HTTP 408 or another unusable response does not automatically send another request. An explicit preview sends the original file without confirmation headers. A report with all IDs present does not claim the earlier import succeeded or that saved fields match, and confirmation still requires a new duplicate choice.
+### Checking an uncertain CSV import
 
-The [loopback regression](../tests/owner/import.rs) `explicit_repreview_after_discarded_commit_reply_finds_all_existing_without_writing` is pending execution on this candidate. It discards a successful confirmation body, then checks file-order diagnostics, unchanged SQLite `data_version` on the same observer connection and byte-identical raw CSV readback before and after preview. It does not induce a real timeout. This recovery path does not resolve or requalify the 64 MiB desktop deadline, and the Node results are not browser or platform evidence.
+F14 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15). On `22e1680`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 455 checks. The [desktop tests](../tests/owner-import.test.cjs) exercise lost, timed-out and malformed confirmations. None retries automatically. The owner can [preview the unchanged file](user/USER_GUIDE.md#desktop-csv-import) without saving. When all IDs already exist, the message distinguishes that observation from proof of success or matching fields.
+
+On Linux loopback, `cargo test --locked --offline --test owner -- import::explicit_repreview` passed. The [HTTP regression](../tests/owner/import.rs) discards the body of a successful response, then previews the same three records, including a multiline note. It checks existing IDs in file order, byte-identical raw CSV and an unchanged SQLite data version on one observer connection. It does not simulate a timeout.
+
+Two additional isolated Linux loopback checks used the pre-message-change `c2f76ab` debug build, fresh tmpfs stores and identical 64 MiB synthetic CSV files with 4,096 distinct purchases and releases. Neither sent a second confirmation:
+
+- With the confirmation body ignored (HTTP 200, 4.236 s), explicit preview reported every ID as existing. Purchase and release counts, summed bottle revisions, total note length and number of formula-leading notes were unchanged across the preview.
+- With another connection holding `BEGIN IMMEDIATE` during confirmation, the request timed out (HTTP 408, 5.003 s). After releasing the writer, preview reported no issues. Both tables were empty before and after that preview.
+
+Together with the earlier 408 **with** persisted purchases, this shows why a timeout alone cannot determine the outcome. These checks do not establish a performance guarantee or change the five-second deadline.
 
 ## Desktop bottle entry
 
