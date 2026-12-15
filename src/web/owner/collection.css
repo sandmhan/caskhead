@@ -106,3 +106,10 @@ dialog { width: 32rem; color: var(--text); background: var(--surface); border: 2
 dialog::backdrop { background: rgb(0 0 0 / 60%); }
 dialog canvas { max-width: 100%; height: auto; }
 dialog input { display: block; width: 100%; margin-block: 0.75rem; }
+/* Tabbing to a long correction can place it flush with the dialog edge. */
+#photo-error a {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.5rem;
+  outline-offset: -3px;
+}
