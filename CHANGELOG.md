@@ -94,7 +94,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
-- Move keyboard focus to **Saving…** when you confirm tags and fields, shared release changes, retirement or restoration. A delayed result no longer takes focus back from the return link.
+- Confirming desktop edits to purchases, contents, tags and fields or shared releases puts keyboard focus on **Saving…**. The same applies when archiving or restoring a bottle, or retiring or restoring a release. If you tab to the return link, the result no longer pulls focus back.
 - If purchase, tags and fields, or shared release details fail to load, the desktop editor brings the error into focus instead of leaving it below a long bottle description. It keeps your place if you already moved on.
 - Desktop CSV downloads, previews and imports now explain when another CSV transfer or backup is busy. Wait for it to finish, then request a new download or preview the file again. Nothing retries automatically.
 
