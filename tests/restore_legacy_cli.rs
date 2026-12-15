@@ -29,6 +29,8 @@ async fn database(version: usize, alteration: &'static str) -> Vec<u8> {
         include_str!("../migrations/005_photo.sql"),
         include_str!("../migrations/006_barcode.sql"),
         include_str!("../migrations/007_tasting.sql"),
+        include_str!("../migrations/008_wishlist.sql"),
+        include_str!("../migrations/009_wishlist_conversion.sql"),
     ];
     for &migration in &migrations[..version] {
         sqlx::raw_sql(migration).execute(&pool).await.unwrap();
@@ -133,14 +135,14 @@ fn preview(bytes: &[u8], live_db: &[u8], expected_exit: i32) {
 }
 
 #[tokio::test]
-async fn preview_accepts_schema_5_through_7_archives() {
+async fn preview_accepts_schema_5_through_9_archives() {
     // A separate old collection would upgrade if preview opened it for serving.
     let live_db = database(
         5,
         "UPDATE release SET name = 'synthetic live collection', revision = revision + 1",
     )
     .await;
-    for version in [5, 6, 7] {
+    for version in 5..=9 {
         let db = database(version, "").await;
         let zip = fixture::archive(&db, None, |m| m["schema_version"] = json!(version));
         preview(&zip, &live_db, 0);
@@ -155,7 +157,9 @@ async fn preview_rejects_inconsistent_or_unsupported_versions_and_ddl() {
     let v5_claiming_v6 = database(5, "PRAGMA user_version=6").await;
     let v6_claiming_v5 = database(6, "PRAGMA user_version=5").await;
     let v5_claiming_v7 = database(5, "PRAGMA user_version=7").await;
-    let unsupported = database(7, "PRAGMA user_version=8").await;
+    let v7_claiming_v8 = database(7, "PRAGMA user_version=8").await;
+    let v8_claiming_v9 = database(8, "PRAGMA user_version=9").await;
+    let unsupported = database(9, "PRAGMA user_version=10").await;
     let extra_ddl = database(5, "CREATE TABLE unexpected(id INTEGER)").await;
     let wrong_app = database(5, "PRAGMA application_id=0").await;
     for (db, manifest_version) in [
@@ -166,7 +170,9 @@ async fn preview_rejects_inconsistent_or_unsupported_versions_and_ddl() {
         (&v5_claiming_v6, 5), // DDL and manifest agree, header does not
         (&v4, 4),             // a real, but unsupported historical schema
         (&v5_claiming_v7, 7),
-        (&unsupported, 8),
+        (&v7_claiming_v8, 8),
+        (&v8_claiming_v9, 9),
+        (&unsupported, 10),
         (&extra_ddl, 5),
         (&wrong_app, 5),
     ] {

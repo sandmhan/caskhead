@@ -48,19 +48,19 @@ mod tests {
 
     async fn database() -> SqliteConnection {
         let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        // Exercise the schema 9 link contract independently of the migration runner.
+        // Use the real link DDL with minimal parent tables.
         sqlx::raw_sql(
             "PRAGMA foreign_keys = ON;
              CREATE TABLE wishlist (id BLOB PRIMARY KEY) STRICT;
-             CREATE TABLE bottle (id BLOB PRIMARY KEY) STRICT;
-             CREATE TABLE wishlist_conversion (
-                 wish_id BLOB PRIMARY KEY REFERENCES wishlist(id),
-                 bottle_id BLOB NOT NULL UNIQUE REFERENCES bottle(id)
-             ) STRICT;",
+             CREATE TABLE bottle (id BLOB PRIMARY KEY) STRICT;",
         )
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::raw_sql(include_str!("../../migrations/009_wishlist_conversion.sql"))
+            .execute(&mut db)
+            .await
+            .unwrap();
         sqlx::query("INSERT INTO wishlist (id) VALUES (?), (?)")
             .bind(FIRST_WISH.0)
             .bind(SECOND_WISH.0)

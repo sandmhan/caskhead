@@ -2,8 +2,9 @@
 
 use caskhead::{
     application::{
-        ConversionTarget, InventoryError, ReleaseChange, add_wish, bottle, change_release,
-        convert_wish, converted_bottle, create_bottle, create_release, release, wish,
+        BottleChange, ConversionTarget, InventoryError, ReleaseChange, add_wish, bottle,
+        change_bottle, change_release, convert_wish, converted_bottle, create_bottle,
+        create_release, release, wish,
     },
     domain::{
         Acquisition, Bottle, BottleContents, BottleId, BottleStatus, Price, Release,
@@ -125,6 +126,22 @@ async fn exact_release_and_revision_save_actual_purchase_and_replay_conflicts() 
     assert_converted(&pool, &original, &saved).await;
     assert_bottle_count(&pool, 1).await;
     assert_eq!(release(&pool, RELEASE).await.unwrap(), catalog);
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn archiving_the_purchase_does_not_reopen_the_wish() {
+    let (_dir, pool, catalog) = setup().await;
+    let original = record_wish(&pool).await;
+    let buy = |id| convert_wish(&pool, WISH, existing(&catalog), id, contents(), purchase());
+    let saved = buy(FIRST).await.unwrap();
+    let archived = change_bottle(&pool, FIRST, saved.revision, BottleChange::Archive)
+        .await
+        .unwrap();
+    assert!(archived.archived);
+    assert!(matches!(buy(SECOND).await, Err(InventoryError::Conflict)));
+    assert_converted(&pool, &original, &archived).await;
+    assert_bottle_count(&pool, 1).await;
     pool.close().await;
 }
 

@@ -206,6 +206,48 @@ async fn release_id_collision_preserves_original_and_leaves_wish_unconverted() {
 }
 
 #[tokio::test]
+async fn failed_link_insert_rolls_back_both_new_records() {
+    let (_dir, pool) = setup().await;
+    sqlx::query(
+        "CREATE TRIGGER reject_conversion BEFORE INSERT ON wishlist_conversion
+         BEGIN SELECT RAISE(ABORT, 'synthetic conversion failure'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let convert = || {
+        convert_wish(
+            &pool,
+            WISH,
+            ConversionTarget::New {
+                release_id: NEW_RELEASE,
+            },
+            NEW_BOTTLE,
+            contents(),
+            purchase(),
+        )
+    };
+    assert!(matches!(convert().await, Err(InventoryError::Storage(_))));
+    assert!(matches!(
+        release(&pool, NEW_RELEASE).await,
+        Err(InventoryError::Missing)
+    ));
+    assert!(matches!(
+        bottle(&pool, NEW_BOTTLE).await,
+        Err(InventoryError::Missing)
+    ));
+    assert_eq!(converted_bottle(&pool, WISH).await.unwrap(), None);
+    assert_eq!(wish(&pool, WISH).await.unwrap(), draft());
+
+    sqlx::query("DROP TRIGGER reject_conversion")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(convert().await.unwrap().id, NEW_BOTTLE);
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn conversion_preserves_exact_name_wish_and_acquisition_after_restart_and_zip_recovery() {
     let (root, pool) = setup().await;
     let saved = convert_wish(
@@ -280,7 +322,9 @@ async fn conversion_preserves_exact_name_wish_and_acquisition_after_restart_and_
     let scratch = storage::restore_scratch(&archive, archive_dir.path())
         .await
         .unwrap();
-    let recovered = storage::open(scratch.path()).await.unwrap();
+    let recovered = storage::open_current_read_only(scratch.path())
+        .await
+        .unwrap();
     assert_eq!(wish(&recovered, WISH).await.unwrap(), draft());
     assert_eq!(
         converted_bottle(&recovered, WISH).await.unwrap(),
