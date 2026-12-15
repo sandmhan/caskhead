@@ -22,6 +22,7 @@ if (template) {
       selected = {release: button.dataset.release, revision: button.dataset.revision};
       root.querySelector('#selected-name').textContent = card.querySelector('h2').textContent;
       root.querySelector('#selected-brand').textContent = card.querySelector('p').textContent;
+      root.querySelector('#selected-release-id').textContent = selected.release;
       const main = document.querySelector('main');
       main.className = 'session';
       main.replaceChildren(root);
@@ -130,8 +131,8 @@ form.addEventListener('submit', event => {
   const name = selected ? document.querySelector('#selected-name').textContent : draft.name;
   const brand = selected ? document.querySelector('#selected-brand').textContent : draft.brand;
   const price = draft.cost_minor && `${draft.cost_minor} ${draft.currency} (minor units)`;
-  const values = [name, brand || 'Unknown', `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown',
-    price || 'Unknown', draft.location || 'Unknown'];
+  const values = [name, brand || 'Unknown', ...(selected ? [selected.release] : []),
+    `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown', price || 'Unknown', draft.location || 'Unknown'];
   review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
   fields.disabled = true;
   fields.hidden = true;

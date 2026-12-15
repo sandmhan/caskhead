@@ -11,9 +11,11 @@ const original = {
   abv_bp: '4525', batch: '', release_year: '2024', mash_bill: '', cask: '', notes: 'First\r\nSecond',
 };
 const revision = '9007199254740993';
+const releaseId = 'a'.repeat(32);
+const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
-function setup(mode, post = () => saved, cardIdentity = original) {
+function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0) {
   const state = {focused: null, focusCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
@@ -71,12 +73,13 @@ function setup(mode, post = () => saved, cardIdentity = original) {
   const review = new Element('review'), heading = new Element(), edit = new Element('edit'), save = new Element('save');
   review.hidden = true;
   review.querySelector = selector => selector === 'h2' ? heading : null;
-  const values = Array.from({length: mode === 'shared' ? 4 : 6}, () => new Element());
+  const values = Array.from({length: mode === 'another' ? 7 : mode === 'new' ? 6 : 4}, () => new Element());
   review.querySelectorAll = selector => selector === 'dd' ? values : [];
   const title = new Element();
   const nodes = Object.fromEntries([
     error, review, edit, save, ...inputs,
     ...(mode === 'shared' ? [] : [new Element('save-next')]),
+    ...(mode === 'another' ? [new Element('selected-release-id')] : []),
     ...['result', 'selected', 'selected-name', 'selected-brand', 'impact', 'confirm-impact', 'before', 'after'].map(id => new Element(id)),
   ].map(node => [node.id, node]));
   const content = {
@@ -85,11 +88,12 @@ function setup(mode, post = () => saved, cardIdentity = original) {
   const main = new Element();
   main.querySelector = selector => main.children[0]?.querySelector(selector) ?? null;
   const cardName = {textContent: cardIdentity.name}, cardBrand = {textContent: cardIdentity.brand};
-  const button = Object.assign(new Element(), {
-    dataset: {release: 'a'.repeat(32), shared: 'a'.repeat(32), revision},
-    closest: () => ({querySelector: selector => selector === 'h2' ? cardName : cardBrand,
-      querySelectorAll: () => [cardName, cardBrand]}),
-  });
+  const buttons = (mode === 'another' ? [releaseId, matchingReleaseId] : [releaseId]).map(id =>
+    Object.assign(new Element(), {
+      dataset: {release: id, shared: id, revision},
+      closest: () => ({querySelector: selector => selector === 'h2' ? cardName : cardBrand,
+        querySelectorAll: () => [cardName, cardBrand]}),
+    }));
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
   const window = new Element();
@@ -100,7 +104,7 @@ function setup(mode, post = () => saved, cardIdentity = original) {
         '#another': mode === 'another' ? {content} : null,
         '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
       })[selector] ?? content.querySelector(selector),
-      querySelectorAll: selector => selector === (mode === 'shared' ? 'button[data-shared]' : 'button[data-release]') ? [button] : [],
+      querySelectorAll: selector => selector === (mode === 'shared' ? 'button[data-shared]' : 'button[data-release]') ? buttons : [],
       createElement: () => new Element(),
     },
     FormData: function (submittedForm) {
@@ -124,7 +128,7 @@ function setup(mode, post = () => saved, cardIdentity = original) {
       return options.method === 'POST' ? post() : {status: 200, json: async () => original};
     },
   }, {filename: script});
-  if (mode !== 'new') button.fire('click');
+  if (mode !== 'new') buttons[cardIndex].fire('click');
   return {state, nodes, form, fields, review, heading, error, values, csrf, draft, window};
 }
 
@@ -188,7 +192,8 @@ for (const mode of ['new', 'another']) {
     assert.equal(review.hidden, false);
     assert.equal(state.focused, heading);
     assert.deepEqual(values.map(value => value.textContent), [
-      original.name, mode === 'new' ? 'Unknown' : original.brand, '4294967295 mL', 'Unknown', 'Unknown', '  Shelf updated',
+      original.name, mode === 'new' ? 'Unknown' : original.brand, ...(mode === 'another' ? [releaseId] : []),
+      '4294967295 mL', 'Unknown', 'Unknown', '  Shelf updated',
     ]);
     assert.equal(state.requests.length, 0);
     nodes.save.fire('click');
@@ -214,7 +219,7 @@ function fillBottle(ui) {
   nodes['entry-currency'].value = 'JPY';
 }
 
-function assertReviewedPost(ui, index, location) {
+function assertReviewedPost(ui, index, location, release = releaseId) {
   const {url, options} = ui.state.requests[index];
   assert.equal(url, '/owner/new');
   assert.equal(options.method, 'POST');
@@ -224,7 +229,7 @@ function assertReviewedPost(ui, index, location) {
   assert.deepEqual(JSON.parse(options.body), {
     csrf: ui.csrf, draft: ui.draft, confirm: true, capacity_ml: 700, location,
     purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY',
-    ...(ui.nodes['release-name'] ? {name: original.name, brand: original.brand} : {release: 'a'.repeat(32), revision}),
+    ...(ui.nodes['release-name'] ? {name: original.name, brand: original.brand} : {release, revision}),
   });
 }
 
@@ -248,7 +253,8 @@ for (const mode of ['new', 'another']) {
     assert.equal(form.fire('submit'), true);
     assert.equal(review.hidden, false);
     assert.deepEqual(values.map(value => value.textContent), [
-      identity.name, identity.brand, '700 mL', '2024-02-29', '0 JPY (minor units)', location,
+      identity.name, identity.brand, ...(mode === 'another' ? [releaseId] : []),
+      '700 mL', '2024-02-29', '0 JPY (minor units)', location,
     ]);
     assert.equal(state.requests.length, 0, 'selection and review do not write');
 
@@ -258,6 +264,31 @@ for (const mode of ['new', 'another']) {
     assertReviewedPost(ui, 0, location);
   });
 }
+
+test('Add another: same-name, same-brand releases show the chosen full ID at selection and review', async () => {
+  // Open each card from a fresh collection, as the editor replaces the list.
+  for (const [cardIndex, id] of [releaseId, matchingReleaseId].entries()) {
+    const ui = setup('another', undefined, original, cardIndex);
+    const {state, nodes, form, review, heading, values} = ui;
+    assert.equal(nodes['selected-name'].textContent, original.name);
+    assert.equal(nodes['selected-brand'].textContent, original.brand);
+    assert.equal(nodes['selected-release-id'].textContent, id);
+
+    fillBottle(ui);
+    assert.equal(form.fire('submit'), true);
+    assert.equal(review.hidden, false);
+    assert.equal(state.focused, heading);
+    assert.deepEqual(values.slice(0, 3).map(value => value.textContent), [original.name, original.brand, id]);
+    assert.equal(state.requests.length, 0, 'the selected identity is shown without a request');
+    assert.deepEqual(state.navigation, []);
+
+    nodes.save.fire('click');
+    await settle();
+    assert.equal(state.requests.length, 1);
+    assertReviewedPost(ui, 0, 'Shelf A', id);
+    assert.deepEqual(state.navigation, []);
+  }
+});
 
 function assertSaveLocked({state, nodes, form, fields, review}, requestCount) {
   const wasHidden = review.hidden;
@@ -289,7 +320,8 @@ for (const mode of ['new', 'another']) {
       assert.equal(review.hidden, false);
       assert.equal(state.focused, heading);
       assert.deepEqual(ui.values.map(value => value.textContent), [
-        original.name, original.brand, '700 mL', '2024-02-29', '0 JPY (minor units)', 'Shelf A',
+        original.name, original.brand, ...(mode === 'another' ? [releaseId] : []),
+        '700 mL', '2024-02-29', '0 JPY (minor units)', 'Shelf A',
       ]);
       assert.equal(state.requests.length, 0, 'review alone must not write');
       assert.deepEqual(state.navigation, []);
@@ -377,7 +409,7 @@ for (const mode of ['new', 'another']) {
     nodes['save-next'].fire('click');
     assert.equal(state.requests.length, 1, 'editing does not authorize a retry');
     form.fire('submit');
-    assert.equal(ui.values[5].textContent, 'Shelf B');
+    assert.equal(ui.values.at(-1).textContent, 'Shelf B');
     assert.equal(state.requests.length, 1, 'a new review still needs explicit confirmation');
     assert.deepEqual(state.navigation, []);
     nodes['save-next'].fire('click');
@@ -518,7 +550,8 @@ for (const mode of ['new', 'another']) {
     assert.equal(fields.disabled && fields.hidden, true);
     assert.equal(state.focused, heading);
     assert.deepEqual(values.map(value => value.textContent), [
-      original.name, original.brand, '700 mL', '0001-01-01', '0 USD (minor units)', 'Shelf B',
+      original.name, original.brand, ...(mode === 'another' ? [releaseId] : []),
+      '700 mL', '0001-01-01', '0 USD (minor units)', 'Shelf B',
     ]);
     nodes.edit.fire('click');
     assert.equal(review.hidden, true);
@@ -532,7 +565,8 @@ for (const mode of ['new', 'another']) {
     assert.equal(state.requests.length, 0);
     form.fire('submit');
     assert.deepEqual(values.map(value => value.textContent), [
-      original.name, original.brand, '700 mL', '2000-02-29', '9223372036854775807 JPY (minor units)', 'Shelf B',
+      original.name, original.brand, ...(mode === 'another' ? [releaseId] : []),
+      '700 mL', '2000-02-29', '9223372036854775807 JPY (minor units)', 'Shelf B',
     ]);
     assert.equal(state.requests.length, 0);
     nodes.save.fire('click');

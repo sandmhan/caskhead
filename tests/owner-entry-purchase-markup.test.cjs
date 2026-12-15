@@ -35,7 +35,17 @@ for (const file of ['entry.html', 'another.html']) {
     const review = html.match(/<section\b[^>]*\bid="review"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? '';
     const list = review.match(/<dl>([\s\S]*?)<\/dl>/)?.[1] ?? '';
     const pairs = [...list.matchAll(/<dt>([^<]+)<\/dt>\s*<dd>\s*<\/dd>/g)].map(match => match[1]);
-    assert.deepEqual(pairs, ['Release name', 'Brand', 'Capacity', 'Purchase date', 'Price', 'Location']);
+    assert.deepEqual(pairs, ['Release name', 'Brand', ...(file === 'another.html' ? ['Release ID:'] : []),
+      'Capacity', 'Purchase date', 'Price', 'Location']);
     assert.match(review, /<button\b[^>]*id="save"[^>]*>Save bottle<\/button>/);
+  });
+
+  test(`${file}: only the existing-release selection has a visible Release ID label`, () => {
+    if (file === 'another.html') {
+      const beforeForm = html.split('<form')[0];
+      assert.match(beforeForm, /<p>Release ID: <span id="selected-release-id"><\/span><\/p>/);
+    } else {
+      assert.doesNotMatch(html, /Release ID|id="selected-release-id"/);
+    }
   });
 }
