@@ -7,6 +7,9 @@ const {runInNewContext} = require('node:vm');
 const asset = name => readFileSync(join(__dirname, '../src/web', name), 'utf8');
 const prefix = 'phone-entry-';
 const fieldIds = ['name', 'brand', 'capacity', 'location'];
+// The integration markup must supply these additional manual-only controls.
+const strengthIds = ['age', 'abv'];
+const strengthControls = strengthIds.flatMap(id => [id, `${id}-field`, `${id}-review`, `${id}-value`]);
 const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits', 'barcode-check',
   'barcode-error', 'barcode-error-link', 'barcode-result'];
 const controls = [
@@ -64,7 +67,8 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
-        const nodes = Object.fromEntries([...controls, ...scanIds].map(id => [id, new Element(prefix + id)]));
+        const nodes = Object.fromEntries([...controls, ...scanIds, ...strengthControls]
+          .map(id => [id, new Element(prefix + id)]));
         nodes['scan-file'].files = [];
         nodes['camera-file'].files = [];
         nodes.choice = new Select(prefix + 'choice');
@@ -74,7 +78,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         for (const id of ['barcode-format', 'barcode-digits']) {
           nodes[id].setAttribute('aria-describedby', nodes['barcode-hint'].id);
         }
-        nodes.form.reset = () => fieldIds.forEach(id => { nodes[id].value = ''; });
+        nodes.form.reset = () => [...fieldIds, ...strengthIds].forEach(id => { nodes[id].value = ''; });
         return {
           firstElementChild: {
             nodes,
@@ -125,8 +129,8 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   return {mount, state, pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
-function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = ''} = {}) {
-  for (const [id, value] of Object.entries({name, brand, capacity, location})) nodes[id].value = value;
+function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = '', age = '', abv = ''} = {}) {
+  for (const [id, value] of Object.entries({name, brand, capacity, location, age, abv})) nodes[id].value = value;
 }
 
 function review(nodes) {
@@ -619,8 +623,9 @@ test('single match fills locked fields, edits location, and saves only the exact
     return new Promise(resolve => { finish = resolve; });
   });
   const {nodes} = state.mounted;
-  fill(nodes, {name: 'Retained manual name', location: 'Shelf <A>'});
+  fill(nodes, {name: 'Retained manual name', location: 'Shelf <A>', age: '0', abv: '0.01'});
   const code = await lookup(nodes);
+  for (const id of strengthIds) assert.equal(nodes[`${id}-field`].hidden, true);
   assert.equal(state.focused, code.button, 'lookup does not steal focus');
   assert.equal(nodes.matches.hidden, false);
   assert.equal(nodes.choice.options[0].value, '');
@@ -650,6 +655,7 @@ test('single match fills locked fields, edits location, and saves only the exact
   assert.equal(nodes['brand-value'].textContent, single.brand);
   assert.equal(nodes['capacity-value'].textContent, '750 mL');
   assert.equal(nodes['location-value'].textContent, 'Shelf <A>');
+  for (const id of strengthIds) assert.equal(nodes[`${id}-review`].hidden, true);
   nodes.edit.fire('click');
   assert.equal(state.focused, nodes.location);
   assert.equal(nodes['reviewed-code'].hidden, true);
@@ -657,6 +663,8 @@ test('single match fills locked fields, edits location, and saves only the exact
   assert.equal(nodes.choice.value, '0');
   nodes.save.fire('click');
   nodes.location.value = '<Shelf B>';
+  nodes.age.value = 'not an age';
+  nodes.abv.value = '101';
   review(nodes);
   assert.equal(nodes['location-value'].textContent, '<Shelf B>');
   assert.equal(saves.length, 0);
@@ -686,10 +694,11 @@ test('single match fills locked fields, edits location, and saves only the exact
   assertNoBarcodeError(code);
   assert.equal(code.format.value, '');
   assert.equal(code.digits.value, '');
-  for (const id of fieldIds) {
+  for (const id of [...fieldIds, ...strengthIds]) {
     assert.equal(nodes[id].value, '');
     assert.equal(nodes[id].readOnly, false);
   }
+  for (const id of strengthIds) assert.equal(nodes[`${id}-field`].hidden, false);
   assert.equal(state.focused, nodes.result);
   cleanup();
 });
@@ -720,7 +729,7 @@ test('ambiguous sizes require selection (including manual) and code edits restor
     return matches({...single, package_ml: 700, brand: null}, single);
   }, async draft => { saves.push(structuredClone(draft)); return 201; });
   const {nodes} = state.mounted;
-  fill(nodes, {name: 'Manual name', brand: 'Manual brand', capacity: '375', location: 'Cellar'});
+  fill(nodes, {name: 'Manual name', brand: 'Manual brand', capacity: '375', location: 'Cellar', age: '12', abv: '46.25'});
   const code = await lookup(nodes);
   assert.equal(nodes.matches.hidden, false);
   assert.deepEqual(nodes.choice.options.map(option => option.value), ['', '0', '1']);
@@ -750,18 +759,27 @@ test('ambiguous sizes require selection (including manual) and code edits restor
   assert.equal(nodes.name.value, 'Manual name');
   assert.equal(nodes.brand.value, 'Manual brand');
   assert.equal(nodes.capacity.value, '375');
+  assert.equal(nodes.age.value, '12');
+  assert.equal(nodes.abv.value, '46.25');
+  for (const id of strengthIds) assert.equal(nodes[`${id}-field`].hidden, false);
   assert.equal(nodes.location.value, 'Cellar 2');
   assert.equal(nodes.capacity.readOnly, false);
   review(nodes);
   assert.equal(nodes['reviewed-code'].hidden, true);
   assert.equal(nodes['review-title'].textContent, 'Confirm new release and sealed bottle');
+  for (const id of strengthIds) assert.equal(nodes[`${id}-review`].hidden, false);
+  assert.equal(nodes['age-value'].textContent, '12 years');
+  assert.equal(nodes['abv-value'].textContent, '46.25%');
   nodes.edit.fire('click');
   nodes.name.value = 'Edited manual name';
+  nodes.abv.value = '0';
   pick(nodes, '1');
   code.type('00000117');
   assert.equal(nodes.matches.hidden, true);
   assert.equal(nodes.choice.options.length, 0);
   assert.equal(nodes.name.value, 'Edited manual name');
+  assert.equal(nodes.age.value, '12');
+  assert.equal(nodes.abv.value, '0');
   assert.equal(nodes.capacity.readOnly, false);
   code.type(originalCode.digits);
   assert.equal(nodes.matches.hidden, true, 'restoring digits does not restore a discarded choice');
@@ -1245,6 +1263,63 @@ test('review is editable, renders literal text and writes only on explicit Save'
   cleanup();
 });
 
+test('manual age and ABV are editable, saved as exact JSON integers, and cleared after Save', async () => {
+  const requests = [];
+  const csrf = 'ca'.repeat(32);
+  const {state, pairPhone} = setup({async fetch(path, options) {
+    if (path === '/pair/redeem') return new Response(csrf);
+    requests.push({path, headers: options.headers, body: JSON.parse(options.body)});
+    return new Response(null, {status: 201});
+  }});
+  pairPhone();
+  await turn();
+  const {nodes} = state.mounted;
+  fill(nodes, {age: '12', abv: '46.25'});
+  review(nodes);
+  assert.equal(nodes['age-value'].textContent, '12 years');
+  assert.equal(nodes['abv-value'].textContent, '46.25%');
+  nodes.edit.fire('click');
+  assert.equal(nodes.age.value, '12');
+  assert.equal(nodes.abv.value, '46.25');
+  assert.equal(nodes['age-value'].textContent, '');
+  assert.equal(nodes['abv-value'].textContent, '');
+  nodes.save.fire('click');
+  assert.equal(requests.length, 0);
+
+  for (const [age, abv, ageText, abvText, expected] of [
+    ['', '', 'Not specified', 'Not specified', {}],
+    ['65535', '0.29', '65535 years', '0.29%', {age_years: 65535, abv_bp: 29}],
+    ['0', '0', '0 years', '0%', {age_years: 0, abv_bp: 0}],
+    ['', '100.00', 'Not specified', '100.00%', {abv_bp: 10000}],
+    ['1', '', '1 year', 'Not specified', {age_years: 1}],
+    ['', '46.2', 'Not specified', '46.2%', {abv_bp: 4620}],
+  ]) {
+    fill(nodes, {age, abv});
+    const before = requests.length;
+    review(nodes);
+    assert.equal(nodes['age-value'].textContent, ageText);
+    assert.equal(nodes['abv-value'].textContent, abvText);
+    assert.equal(requests.length, before);
+    nodes.age.value = '7';
+    nodes.abv.value = '50';
+    nodes.save.fire('click');
+    await turn();
+    assert.equal(requests.length, before + 1);
+    const {path, headers, body} = requests.at(-1);
+    assert.equal(path, '/bottles');
+    assert.equal(headers['X-Caskhead-Csrf'], csrf);
+    assert.deepEqual(body, {
+      draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
+      confirm: true, name: 'Cask sample', brand: '', capacity_ml: 750, location: '', ...expected,
+    });
+    assert.match(nodes.result.textContent, /bottle saved/i);
+    for (const id of strengthIds) {
+      assert.equal(nodes[id].value, '');
+      assert.equal(nodes[`${id}-value`].textContent, '');
+    }
+  }
+});
+
 test('a second bottle after success requires a new review and a fresh draft', async () => {
   let draw = 0;
   const {mount, state} = setup({random: bytes => bytes.fill(draw++)});
@@ -1267,7 +1342,7 @@ test('a second bottle after success requires a new review and a fresh draft', as
   cleanup();
 });
 
-test('validates required fields, UTF-8 limits and whole u32 capacity with linked errors', () => {
+test('validates text, capacity, age and ABV with linked errors', () => {
   const {mount, state} = setup();
   const cleanup = mount(() => assert.fail('review must not save'));
   const {nodes} = state.mounted;
@@ -1276,6 +1351,9 @@ test('validates required fields, UTF-8 limits and whole u32 capacity with linked
     ['brand', '🍷'.repeat(129)], ['brand', ' '], ['location', 'é'.repeat(257)], ['location', 'a\0b'],
     ['capacity', ''], ['capacity', '0'], ['capacity', '4294967296'], ['capacity', '-1'],
     ['capacity', '1e3'], ['capacity', '1.5'], ['capacity', '01'],
+    ['age', '65536'], ['age', '-1'], ['age', '1.0'], ['age', '1e2'], ['age', '２'], ['age', ' '],
+    ['abv', '100.01'], ['abv', '-0.01'], ['abv', '46.250'], ['abv', '1e2'], ['abv', '46,25'],
+    ['abv', '46.25%'], ['abv', '40\n'], ['abv', ' '],
   ]) {
     fill(nodes);
     const validValue = nodes[field].value;
@@ -1308,6 +1386,7 @@ test('validates required fields, UTF-8 limits and whole u32 capacity with linked
 for (const [field, initial, stillInvalid, corrected] of [
   ['capacity', '00', '0', '1'],
   ['name', 'é'.repeat(258), 'é'.repeat(257), 'é'.repeat(256)],
+  ['abv', '101', '100.01', '100'],
 ]) {
   test(`a reported ${field} error stays linked until the input is valid`, () => {
     const {mount, state} = setup();
