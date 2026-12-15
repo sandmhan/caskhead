@@ -5,6 +5,10 @@ mod barcode;
 mod collection;
 mod contents;
 mod convert;
+mod dashboard;
+mod dashboard_catalog;
+mod dashboard_inventory;
+mod dashboard_tastings;
 mod entry;
 mod export;
 mod filters;
@@ -160,6 +164,7 @@ pub(super) fn build_owner(
         )
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
+        .route("/owner/dashboard", get(dashboard::page))
         .route("/owner/collection.css", get(collection::style))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))

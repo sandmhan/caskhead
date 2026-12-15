@@ -8,6 +8,8 @@ use tokio::{
 
 #[path = "owner/convert.rs"]
 mod convert;
+#[path = "owner/dashboard.rs"]
+mod dashboard;
 #[path = "support/phone_http.rs"]
 mod phone_http;
 #[path = "owner/wish.rs"]
@@ -467,6 +469,7 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
         for route in [
             "GET /owner",
             "GET /owner/collection",
+            "GET /owner/dashboard",
             "GET /owner/tastings",
             "GET /owner/wishlist",
         ] {

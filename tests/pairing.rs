@@ -132,8 +132,9 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     };
     // Issuing a replacement does not interrupt the existing phone.
     save(&old, before, 201).await;
-    // Paired entry does not expose the owner's private journals or wishlist form.
+    // Paired entry does not expose private owner views or their controls.
     for path in [
+        "/owner/dashboard",
         "/owner/tastings",
         "/owner/tasting-history.js",
         "/owner/wishlist",
