@@ -6,14 +6,20 @@ use std::{
 
 use serde::Serialize;
 
-use super::Browse;
-use crate::{application, domain::BottleStatus, storage};
+use super::{Add, Browse, add::Target};
+use crate::{
+    application::{self, InventoryError},
+    domain::{BottleId, BottleStatus, ReleaseId},
+    storage,
+};
 
 // Explicit projection: never serialize the bottle's acquisition details.
 #[derive(Serialize)]
 struct Item {
     bottle_id: String,
     release_id: String,
+    release_revision: String,
+    release_archived: bool,
     name: String,
     brand: Option<String>,
     kind: Option<String>,
@@ -80,6 +86,8 @@ pub async fn browse_collection(dir: &Path, command: Browse) -> ExitCode {
             Item {
                 bottle_id: application::uuid(bottle.id.0),
                 release_id: application::uuid(bottle.release_id.0),
+                release_revision: item.release_revision.to_string(),
+                release_archived: item.release_archived,
                 name: item.name,
                 brand: item.brand,
                 kind: item.kind,
@@ -102,6 +110,108 @@ pub async fn browse_collection(dir: &Path, command: Browse) -> ExitCode {
     };
     if report.write(io::stdout().lock(), json).is_err() {
         eprintln!("caskhead: could not write collection results");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+fn new_id() -> Result<[u8; 16], getrandom::Error> {
+    let mut id = [0; 16];
+    getrandom::fill(&mut id)?;
+    id[6] = (id[6] & 0x0f) | 0x40;
+    id[8] = (id[8] & 0x3f) | 0x80;
+    Ok(id)
+}
+
+#[derive(Serialize)]
+struct Added {
+    bottle_id: String,
+    release_id: String,
+}
+
+impl Added {
+    fn write(&self, mut out: impl Write, json: bool) -> io::Result<()> {
+        if json {
+            serde_json::to_writer(&mut out, self)?;
+            writeln!(out)?;
+        } else {
+            writeln!(
+                out,
+                "Added bottle {} to release {}.",
+                self.bottle_id, self.release_id
+            )?;
+        }
+        out.flush()
+    }
+}
+
+/// Commit one confirmed purchase. Report IDs only after the transaction commits.
+pub async fn add_bottle(dir: &Path, add: Add) -> ExitCode {
+    let (target, contents, acquisition, json) = match add.into_draft() {
+        Ok(draft) => draft,
+        Err(message) => {
+            eprintln!("caskhead: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    let (Ok(bottle), Ok(release)) = (new_id(), new_id()) else {
+        eprintln!("caskhead: could not allocate identifiers");
+        return ExitCode::FAILURE;
+    };
+    let Ok(pool) = storage::open_current_writer(dir).await else {
+        eprintln!("caskhead: add requires an existing, valid current database");
+        return ExitCode::FAILURE;
+    };
+    // The schema could have changed since the read-only preflight.
+    let Ok(tx) = storage::begin_current_write(&pool).await else {
+        pool.close().await;
+        eprintln!("caskhead: could not verify the collection for writing");
+        return ExitCode::FAILURE;
+    };
+    let id = BottleId(bottle);
+    let result = match target {
+        Target::New(details) => {
+            application::create_release_with_bottle_in(
+                tx,
+                ReleaseId(release),
+                &details,
+                id,
+                contents,
+                acquisition,
+            )
+            .await
+        }
+        Target::Existing(release_id, revision) => {
+            application::create_bottle_at_revision_in(
+                tx,
+                id,
+                release_id,
+                revision,
+                contents,
+                acquisition,
+            )
+            .await
+        }
+    };
+    pool.close().await;
+    let added = match result {
+        Ok(saved) => Added {
+            bottle_id: application::uuid(saved.id.0),
+            release_id: application::uuid(saved.release_id.0),
+        },
+        Err(InventoryError::Storage(_) | InventoryError::PhotoStorage) => {
+            eprintln!("caskhead: add failed; check the collection before retrying");
+            return ExitCode::FAILURE;
+        }
+        Err(error) => {
+            eprintln!("caskhead: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    if added.write(io::stdout().lock(), json).is_err() {
+        eprintln!(
+            "caskhead: bottle committed but report failed; check the collection before retrying"
+        );
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

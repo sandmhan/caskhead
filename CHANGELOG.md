@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Add a sealed bottle with `collection add --yes`, creating a release or reusing the active release and revision reviewed in `collection list --json` or `collection search TERM --json`. Each purchase has its own size, date, location and cost.
 - Recover a verified ZIP to a new directory with `restore FILE --to-new DIR --yes` or the library’s `storage::restore_new`. Both preserve the backed-up schema and photo history without replacing any existing folder. Use `--json` for a machine-readable confirmation or `restore FILE --preview` to verify without saving.
 - Browse an existing collection with `collection list` or `collection search TERM`. Combine filters, sort and page through results, or add `--json` for scripts. Costs, locations and notes stay out of the results.
 - Use `export --format json --output FILE` for a private, versioned snapshot with IDs, relationships and history. The unencrypted file includes blind flight assignments but no photos. Import version 1 into an existing empty collection with `import FILE --format json --yes`. Add `--json` for a machine-readable confirmation. Use a full ZIP for recovery.

@@ -10,6 +10,7 @@ use clap::{
 
 use crate::web::lan_address::LanAddress;
 
+mod add;
 mod browse;
 mod collection;
 mod export;
@@ -17,10 +18,21 @@ mod import;
 mod import_output;
 mod preview_input;
 mod preview_report;
+pub use add::Add;
 pub use browse::Browse;
-pub use collection::browse_collection;
+pub use collection::{add_bottle, browse_collection};
 pub use export::{export_collection_csv, export_collection_json};
 pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
+
+/// Collection operations on an existing current database.
+#[derive(Clone, Subcommand)]
+pub enum Collection {
+    /// Read a single page.
+    #[command(flatten)]
+    Browse(Browse),
+    /// Add a full, sealed bottle to a new or reviewed release.
+    Add(Add),
+}
 
 /// Local Caskhead commands.
 pub struct Cli {
@@ -194,11 +206,11 @@ pub enum Command {
         )]
         tessdata: Option<PathBuf>,
     },
-    /// List or search bottles in an existing collection without changing it.
+    /// List, search or add bottles in an existing collection.
     Collection {
         /// Select the collection operation.
         #[command(subcommand)]
-        command: Browse,
+        command: Collection,
     },
     /// Back up an existing, current collection without initializing or upgrading it.
     Backup {

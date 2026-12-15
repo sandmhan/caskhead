@@ -20,11 +20,13 @@ pub mod phone_credentials;
 pub mod sets;
 mod tastings;
 mod wishlist;
-pub(crate) use bottles::editable_metadata;
 pub use bottles::{
     BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,
     create_bottle, create_bottle_at_revision, create_mapped_bottle, create_release_with_bottle,
     duplicate_bottle, set_bottle_photo,
+};
+pub(crate) use bottles::{
+    create_bottle_at_revision_in, create_release_with_bottle_in, editable_metadata,
 };
 pub use conversions::{ConversionTarget, convert_wish, converted_bottle};
 pub(crate) use csv_import::import_current_csv;

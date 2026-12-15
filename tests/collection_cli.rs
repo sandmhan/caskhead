@@ -155,6 +155,8 @@ async fn assert_json(
             json!({
                 "bottle_id": uuid(bottle.id.0),
                 "release_id": uuid(bottle.release_id.0),
+                "release_revision": row.release_revision.to_string(),
+                "release_archived": row.release_archived,
                 "name": row.name,
                 "brand": row.brand,
                 "kind": row.kind,

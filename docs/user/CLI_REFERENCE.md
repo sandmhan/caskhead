@@ -44,9 +44,32 @@ Both commands read one page from an existing database with the current schema. T
 - Combine exact `--tag`, `--type`, `--location` and `--status sealed|opened|finished` filters. Text matches ignore ASCII case. Search, type and location values must be nonblank and at most 512 UTF-8 bytes. A tag must be nonblank and at most 64 UTF-8 bytes before trimming. Archived bottles are hidden unless you add `--include-archived`.
 - Choose `--sort name` (default), `purchase-newest` (unknown dates last) or `remaining-least`. Bottle UUID breaks ties. `--page` starts at 1 and `--page-size` defaults to 25 (1–100). Concurrent edits can shift later pages. Run `collection list` without options to reset.
 
-Text shows bottle UUID, quoted name with control characters escaped, state, remaining and total mL, and any archive marker. `--json` prints one object with `page`, `page_size`, `has_more` and `items`. Each item has `bottle_id`, `release_id` (lowercase hyphenated UUIDs), `name`, `brand` and `kind` (`null` when unknown), `status`, `capacity_ml`, `remaining_ml` and `archived`. Neither format prints acquisition details or notes.
+Text shows bottle UUID, quoted name with control characters escaped, state, remaining and total mL, and any archive marker. `--json` prints one object with `page`, `page_size`, `has_more` and `items`. Each item has `bottle_id`, `release_id` (lowercase hyphenated UUIDs), `release_revision` (decimal string), `release_archived` (boolean), `name`, `brand` and `kind` (`null` when unknown), `status`, `capacity_ml`, `remaining_ml` and `archived`. Neither format prints acquisition details or notes.
 
 Success, including an empty page, exits 0. Invalid arguments or data directory configuration exit 2. Storage or output failures exit 1; discard partial output. Errors go to stderr without echoing paths or filter values. Use `caskhead collection list --help` or `caskhead collection search --help` for syntax.
+
+### Add a bottle
+
+Use an existing, current collection. The command uses the same data directory precedence as `serve` but never creates or upgrades a database. Check the data directory first. Arguments, including prices and locations, can appear in shell history and process listings. Run `caskhead collection add --help` for syntax.
+
+```sh
+caskhead collection add --name 'Example rye' --brand 'Example' --capacity-ml 750 --yes --json
+caskhead collection search 'Example rye' --json
+```
+
+`--name` creates a **new** release and its first bottle together. It never matches by name. For another purchase of the same release, review a list or search result with `release_archived: false`. Copy its `release_id` and exact `release_revision` (not the bottle ID or bottle revision). Replace both example values below. Do not supply `--name` or `--brand` when reusing a release.
+
+```sh
+caskhead collection add --release-id 01234567-89ab-4def-8123-456789abcdef --release-revision 1 \
+  --capacity-ml 700 --location 'Upper shelf' --purchase-date 2024-02-29 \
+  --cost-minor 4250 --currency USD --yes
+```
+
+Each confirmed purchase starts sealed and full. Supply a positive whole number of milliliters. Name, optional brand and optional location must be nonblank and at most 512 UTF-8 bytes each. The purchase date is optional (`YYYY-MM-DD`). Give both a nonnegative cost and a supported uppercase currency code or neither; `4250` USD minor units means $42.50. Omitting a price records an unknown cost, not zero.
+
+- **0**: committed. Text reports both IDs; `--json` prints one object containing only `bottle_id` and `release_id` as lowercase hyphenated UUIDs.
+- **2**: missing `--yes`, invalid arguments or data directory configuration, or a missing, archived or changed release. Check the selection again.
+- **1**: storage or reporting failure. If the error says **committed**, the purchase is already saved. If the response is lost, check the collection before retrying: each successful invocation creates a distinct bottle.
 
 ### Create a backup
 
@@ -166,4 +189,4 @@ Errors go to stderr. A failed check is not a usable restore.
 Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
 ## Target contract (not yet implemented in full)
-`collection add|stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
+`collection stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.

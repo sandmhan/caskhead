@@ -7,7 +7,7 @@ use crate::{
     media::Photo,
     storage::{bottles, metadata, photos},
 };
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 
 /// A single explicit change, applied to the caller's expected revision.
 #[derive(Debug)]
@@ -135,7 +135,19 @@ pub async fn create_release_with_bottle(
     contents: BottleContents,
     acquisition: Acquisition,
 ) -> Result<Bottle, InventoryError> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    create_release_with_bottle_in(tx, release_id, details, id, contents, acquisition).await
+}
+
+// File adapters pass a writer reservation that already checked the current schema.
+pub(crate) async fn create_release_with_bottle_in(
+    mut tx: Transaction<'_, Sqlite>,
+    release_id: ReleaseId,
+    details: &ReleaseDetails,
+    id: BottleId,
+    contents: BottleContents,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
     super::save(&mut tx, release_id, details, None).await?;
     let new = insert(&mut tx, id, release_id, contents, acquisition, None).await?;
     tx.commit().await?;
@@ -187,7 +199,18 @@ pub async fn create_bottle_at_revision(
     contents: BottleContents,
     acquisition: Acquisition,
 ) -> Result<Bottle, InventoryError> {
-    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    create_bottle_at_revision_in(tx, id, release_id, revision, contents, acquisition).await
+}
+
+pub(crate) async fn create_bottle_at_revision_in(
+    mut tx: Transaction<'_, Sqlite>,
+    id: BottleId,
+    release_id: ReleaseId,
+    revision: i64,
+    contents: BottleContents,
+    acquisition: Acquisition,
+) -> Result<Bottle, InventoryError> {
     let new = insert(
         &mut tx,
         id,
