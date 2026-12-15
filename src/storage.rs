@@ -19,6 +19,7 @@ pub(crate) mod infinity_read;
 pub(crate) mod infinity_sources;
 pub(crate) mod infinity_write;
 pub(crate) mod inventory_totals;
+pub(crate) mod json_projections;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod print_selection;
@@ -169,6 +170,15 @@ pub(crate) async fn open_current_writer(dir: &Path) -> Result<SqlitePool, Error>
         .max_connections(1)
         .connect_with(options)
         .await?)
+}
+
+/// Validate the exact schema and references inside the export's read snapshot.
+pub(crate) async fn current_snapshot(
+    pool: &SqlitePool,
+) -> Result<Transaction<'static, Sqlite>, Error> {
+    let mut tx = pool.begin().await?;
+    check(&mut tx, MIGRATIONS).await?;
+    Ok(tx)
 }
 
 /// Hold the same writer reservation from the schema check through the operation.

@@ -13,7 +13,7 @@ mod import;
 mod import_output;
 mod preview_input;
 mod preview_report;
-pub use export::export_collection_csv;
+pub use export::{export_collection_csv, export_collection_json};
 pub use import::{confirm_import_csv, preview_import_csv};
 
 /// Local Caskhead commands.
@@ -77,18 +77,18 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         output: PathBuf,
     },
-    /// Export all matching bottles as spreadsheet-safe CSV from an existing, current collection.
+    /// Export an existing, current collection as spreadsheet-safe CSV or private JSON.
     Export {
-        /// Export format (only csv is supported).
+        /// Export format.
         #[arg(long, value_enum, value_name = "FORMAT")]
         format: ExportFormat,
         /// New, unencrypted file in a trusted folder outside the data directory (up to 64 MiB).
         #[arg(long, value_name = "FILE")]
         output: PathBuf,
-        /// Match one current tag exactly (trimmed, ASCII case-insensitive, up to 64 UTF-8 bytes).
+        /// CSV only: match one current tag exactly (trimmed, ASCII case-insensitive, up to 64 UTF-8 bytes).
         #[arg(long, value_name = "TAG")]
         tag: Option<String>,
-        /// Include archived bottles as well as active bottles.
+        /// CSV only: include archived bottles as well as active bottles.
         #[arg(long)]
         include_archived: bool,
     },
@@ -129,6 +129,8 @@ pub enum Command {
 pub enum ExportFormat {
     /// Spreadsheet-safe CSV; no raw mode.
     Csv,
+    /// Versioned full logical export for the local owner, including archived records and private flight data but no photos.
+    Json,
 }
 
 /// Duplicate policy for a confirmed local CSV import.
@@ -494,6 +496,99 @@ mod tests {
                 .is_err(),
                 "accepted {flags:?}"
             );
+        }
+    }
+
+    #[test]
+    fn export_accepts_json_with_an_output_file() {
+        let cli = Cli::try_parse_from([
+            "caskhead",
+            "export",
+            "--format",
+            "json",
+            "--output",
+            "collection export.json",
+        ])
+        .unwrap();
+        let Command::Export {
+            format: ExportFormat::Json,
+            output,
+            tag: None,
+            include_archived: false,
+        } = cli.command
+        else {
+            panic!("expected an unfiltered JSON export");
+        };
+        assert_eq!(output, PathBuf::from("collection export.json"));
+    }
+
+    #[test]
+    fn export_keeps_csv_format_and_filter_arguments() {
+        let cli = Cli::try_parse_from([
+            "caskhead",
+            "export",
+            "--format=csv",
+            "--output=collection.csv",
+            "--tag",
+            "  Sample Tag  ",
+            "--include-archived",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Export {
+                format: ExportFormat::Csv,
+                output,
+                tag: Some(tag),
+                include_archived: true,
+            } if output == std::path::Path::new("collection.csv") && tag == "  Sample Tag  "
+        ));
+    }
+
+    #[test]
+    fn export_requires_format_and_output_and_rejects_unknown_formats() {
+        use clap::error::ErrorKind;
+
+        for (flags, kind) in [
+            (
+                &["--output=collection.json"][..],
+                ErrorKind::MissingRequiredArgument,
+            ),
+            (&["--format=json"], ErrorKind::MissingRequiredArgument),
+            (
+                &["--format=xml", "--output=collection.xml"],
+                ErrorKind::InvalidValue,
+            ),
+        ] {
+            let error = Cli::try_parse_from(
+                ["caskhead", "export"]
+                    .into_iter()
+                    .chain(flags.iter().copied()),
+            )
+            .err()
+            .expect("invalid export arguments must be rejected");
+            assert_eq!(error.kind(), kind, "{flags:?}");
+        }
+    }
+
+    #[test]
+    fn export_help_describes_private_json_and_csv_only_filters() {
+        let error = Cli::try_parse_from(["caskhead", "export", "--help"])
+            .err()
+            .expect("help must be displayed");
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+        let help = error.to_string();
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        for text in [
+            "spreadsheet-safe CSV",
+            "private JSON",
+            "archived records and private flight data but no photos",
+            "unencrypted file",
+            "64 MiB",
+            "--tag <TAG> CSV only:",
+            "--include-archived CSV only:",
+        ] {
+            assert!(help.contains(text), "missing {text:?}: {help}");
         }
     }
 

@@ -2,7 +2,8 @@ use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
     cli::{
-        Cli, Command, ExportFormat, confirm_import_csv, export_collection_csv, preview_import_csv,
+        Cli, Command, ExportFormat, confirm_import_csv, export_collection_csv,
+        export_collection_json, preview_import_csv,
     },
     config, storage, web,
 };
@@ -44,13 +45,21 @@ async fn main() -> ExitCode {
         return backup(&dir, &output).await;
     }
     if let Command::Export {
-        format: ExportFormat::Csv,
+        format,
         output,
         tag,
         include_archived,
     } = cli.command
     {
-        return export_collection_csv(&dir, &output, tag, include_archived).await;
+        return match format {
+            ExportFormat::Csv => export_collection_csv(&dir, &output, tag, include_archived).await,
+            ExportFormat::Json if tag.is_some() || include_archived => {
+                // Never silently broaden a filtered request to a full private export.
+                eprintln!("caskhead: --tag and --include-archived apply only to CSV exports");
+                ExitCode::from(2)
+            }
+            ExportFormat::Json => export_collection_json(&dir, &output).await,
+        };
     }
     if let Command::Import {
         file,

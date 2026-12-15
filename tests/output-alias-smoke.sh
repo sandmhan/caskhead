@@ -23,9 +23,12 @@ kill -TERM "$server"
 wait "$server"
 trap - EXIT
 
-for kind in export backup; do
-    args=("$kind")
-    if [[ $kind == export ]]; then args+=(--format csv); fi
+for kind in csv json backup; do
+    if [[ $kind == backup ]]; then
+        args=(backup)
+    else
+        args=(export --format "$kind")
+    fi
     "$1" "${args[@]}" --data-dir alias --output "outside/$kind"
     test -s "outside/$kind"
     for pair in 'alias live' 'live alias'; do
@@ -40,5 +43,5 @@ for kind in export backup; do
         done
     done
 done
-echo 'CSV and ZIP refused live directory aliases and their descendants'
+echo 'CSV, JSON and ZIP refused live directory aliases and their descendants'
 ISOLATED

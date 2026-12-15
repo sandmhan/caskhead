@@ -228,6 +228,8 @@ A duplicate starts without tags or fields. Archiving and restoring keeps them. C
 
 ## Exporting a collection
 
+To keep IDs, links, custom fields and history, use the [local JSON export](CLI_REFERENCE.md#export-the-collection-as-json). It includes archived purchases and **reveals blind flight assignments**, regardless of current filters. Keep the unencrypted file private. Photos are excluded and JSON import is not available yet.
+
 For recovery, use **Full backup** on the native **Owner session** page. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
 
 In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.

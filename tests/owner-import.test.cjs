@@ -357,7 +357,7 @@ test('malformed previews never show partial reports or enable confirmation', asy
 });
 
 test('lost or malformed commit replies report uncertainty, never success or an automatic retry', async () => {
-  for (const answer of [null, response({inserted: '3', skipped: 0}), response({inserted: 3, skipped: -1}),
+  for (const answer of [null, response({}, {status: 408}), response({inserted: '3', skipped: 0}), response({inserted: 3, skipped: -1}),
     response({inserted: 2, skipped: 0}), response({inserted: 2, skipped: 1}),
     response({inserted: 3, skipped: 0}, {type: 'text/html'}), response({message: privateText}, {status: 500})]) {
     const ui = setup();
