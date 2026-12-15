@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Enter and review an optional price and currency on a paired phone, with or without a barcode match. Leave the price unknown and add it on desktop if you don’t want to send it over unencrypted HTTP.
 - Print synthetic barcode and label cards and follow a [phone testing guide](docs/development/PHONE_CAPTURE.md) that checks camera capture separately from saved files. Android and iOS qualification is still pending.
 - Build a separate native Nix package for optional label OCR with `nix build .#ocr --out-link result-ocr`. Supply your own trusted Tesseract and English model; the default package still runs without OCR.
 - Enter and review optional age and ABV when adding a new release on a paired phone. Adding a bottle to a barcode match still leaves the existing release unchanged.

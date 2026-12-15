@@ -271,10 +271,11 @@
 
     // Only transport fields go on the wire: labels and the normalized key are not selectors.
     const draft = { ...mappedDraft, package_ml: second.package_ml };
+    const pricedDraft = { ...draft, cost_minor: '9223372036854775807', currency: 'KWD' };
     const before = requests.length;
-    assert.equal(await saveMapped({ ...draft, gtin14, name: second.name, brand: second.brand }), 201);
+    assert.equal(await saveMapped({ ...pricedDraft, gtin14, name: second.name, brand: second.brand }), 201);
     assert.equal(requests.length, before + 1);
-    assertEntryPost(requests[before], '/bottles/mapped', draft, csrf);
+    assertEntryPost(requests[before], '/bottles/mapped', pricedDraft, csrf);
     assert.equal(requests[before].options.signal, requests[0].options.signal);
     assert.equal(await saveMapped(draft), 409);
     assert.equal(requests.length, before + 2, 'a conflict never retries');

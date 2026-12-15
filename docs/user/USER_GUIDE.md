@@ -24,7 +24,9 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
    For a new release, you can also enter age in whole years and ABV as a percentage, not as proof. Use a decimal point and up to two decimal places (e.g. `46.25`). Leave unknown values blank; `0` records an actual zero. These fields are not available when adding to a barcode match, which does not edit the existing release.
 
-   Choose **Review bottle**. If needed, follow the error link to the field, correct it and review again. In the review, choose **Edit bottle** or **Save bottle**. If the collection changed or you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
+   In either mode you can enter an optional **Price** in whole minor units and choose a **Currency**. For USD 12.50, enter `1250` and choose USD. For JPY 500, enter `500` and choose JPY. Use `0` with a currency for a free bottle. For an unknown price, leave the amount blank and the currency set to **Unknown**. Changing currency does not convert the amount. **Save bottle** sends any entered price over unencrypted HTTP. To keep the price off the network, leave it unknown and add it later under [desktop purchase details](#purchase-details).
+
+   Choose **Review bottle** and check the price before saving. If needed, follow the error link to the field, correct it and review again. In the review, choose **Edit bottle** or **Save bottle**. If the collection changed or you lose confirmation, check the desktop before adding anything again. A submitted save may still finish. Reloading the phone page requires a fresh PIN.
 5. Back on the desktop, confirm cancellation and choose **Revoke phone access** before signing out. This cancels the PIN and disconnects the phone. **Desktop sign-out alone does not revoke access.** Phone access expires after 30 minutes idle or eight hours total. Stop the server to close both listeners and clear pairing. Restart without `--lan` and `--accept-plaintext` to stay desktop-only.
 
 ### Scan a JPEG
@@ -43,7 +45,7 @@ Under **Check a barcode (optional)**, verify the scanned code or choose the form
 - **Multiple matches:** Choose the right release and size, or choose **Enter manually (new release)**, before reviewing. If labels look alike, compare the release ID on the review screen with the ID shown when you open **Save barcode** on the desktop card. Use **Edit bottle** to change your choice. If unsure, don’t save.
 - **No match or lookup unavailable:** You can continue with manual entry. If the code is invalid, use the linked error to return to the field and correct it before checking again. If access is denied, reload and ask the owner for a fresh PIN before saving.
 
-Editing the format or digits clears the selection and restores any manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
+Editing the format or digits clears the selection and restores any manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size, the price and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
 
 ### Check a saved PNG
 
