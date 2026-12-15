@@ -27,6 +27,7 @@ pub use bottles::{
 pub use conversions::{ConversionTarget, convert_wish, converted_bottle};
 pub(crate) use csv_import::import_current_csv;
 pub use csv_import::{CsvDuplicatePolicy, CsvImport, CsvImportError, import_csv};
+pub(crate) use csv_preview::parse as parse_upload;
 pub use csv_preview::{
     CsvPreview, CsvPreviewError, CsvPreviewIssue, CsvPreviewIssueKind, preview_csv,
 };

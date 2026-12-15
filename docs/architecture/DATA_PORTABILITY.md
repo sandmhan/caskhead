@@ -10,7 +10,7 @@ CSV UTF-8 RFC4180, header row, stable documented columns: bottle_id,release_id,b
 
 Bad CSV structure stops preview. Otherwise the report contains a count and at most one fixed diagnostic per rejected data record, in file order. Record numbers count the header as 1 and each multiline record once. Diagnostics do not include submitted values. After field validation, all field-valid rows with a repeated bottle ID or inconsistent fields for the same release ID are flagged. Remaining rows are checked against one SQLite read snapshot: a stored bottle ID (including archived), a retired release ID, or differing CSV fields for a stored release is a conflict. Different bottles may share a matching active release. Fields not represented in CSV are not compared. For new releases, origin names are validated but not resolved to catalog IDs.
 
-The [local CLI](../user/CLI_REFERENCE.md#preview-a-csv-import) uses the same preview. Preview does not save anything, make a duplicate-policy choice, or guarantee a later commit. There is no desktop or phone preview.
+The [local CLI](../user/CLI_REFERENCE.md#preview-a-csv-import) uses the same preview. Preview does not save anything, make a duplicate-policy choice, or guarantee a later commit. There is no phone preview.
 
 ### Atomic raw CSV import (library)
 
@@ -25,7 +25,11 @@ Bottles retain their IDs, start active at revision one and include current tags.
 
 ### Confirmed local CLI import
 
-The [CLI](../user/CLI_REFERENCE.md#confirm-a-csv-import) requires `--yes` with either `--duplicates reject` or `--duplicates skip`. It reads the regular file once, applies the same validation and duplicate rules as the library, and does not use preview as authorization. It preflights the collection read-only before opening a writer with database creation disabled and no migration path. It rechecks the complete current schema under the same writer reservation used for the import. SQLite may still use WAL coordination files. If stdout fails after commit, the command returns exit 1 and reports that the import committed. No desktop or phone import is available.
+The [CLI](../user/CLI_REFERENCE.md#confirm-a-csv-import) requires `--yes` with either `--duplicates reject` or `--duplicates skip`. It reads the regular file once, applies the same validation and duplicate rules as the library, and does not use preview as authorization. It preflights the collection read-only before opening a writer with database creation disabled and no migration path. It rechecks the complete current schema under the same writer reservation used for the import. SQLite may still use WAL coordination files. If stdout fails after commit, the command returns exit 1 and reports that the import committed. There is no phone import.
+
+### Desktop CSV import
+
+The [native owner API](API_CONTRACTS.md#import-raw-csv) uses the same parser and transactional checks. Preview stores only a random single-use token, SHA-256 digest of the complete file and issue time in the current session. It does not stage a second copy on disk or reserve any IDs. Confirmation requires the same file and an explicit duplicate choice. A new preview, expiration after five minutes or sign-out invalidates the grant. Existing IDs may change between preview and confirmation. Recheck the collection after an uncertain response rather than replaying the request.
 
 ## JSON and backup
 

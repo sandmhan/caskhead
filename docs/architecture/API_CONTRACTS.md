@@ -19,7 +19,9 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
 | GET/POST /sets | owner (planned) |
 | GET /export.csv, /export.json | owner |
-| POST /import/preview, /import/commit, /backup, /restore | owner only |
+| GET /owner/import | Native loopback owner only. Private CSV file picker and review page. `/owner/import.js` is a public static asset without credentials. |
+| POST /owner/import/preview, /owner/import/commit | [Native owner CSV import](#import-raw-csv). No phone or Compose access. |
+| POST /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
 | POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). Success sets HttpOnly cookie, 303 `/owner`. |
 | GET /owner | Current owner session only. Collection link and sign-out form with private CSRF value. Unauthenticated account and collection GETs return 401 with static sign-in instructions, never the form. |
@@ -226,6 +228,15 @@ Success is `200 application/json` with `Cache-Control: no-store`. Each page cont
 A catalog wish returns the release ID and the current name, optional brand, positive `revision` as a decimal string, and `retired` state. A draft name has `release`, `brand` and `revision` set to `null` and `retired: false`. `bottle` is the converted bottle ID even if archived, or `null` if not converted. Returned IDs are lowercase hex. `priority` is `low`, `normal` or `high`. A known target price returns `target_minor` as a decimal string (including `"0"`) and a currency code. Unknown price has both fields `null`. Missing rarity, date and notes are `null`. `links` is an ordered array of inert references, preserving duplicates.
 
 Invalid request target or duplicate/malformed cursor header: 400. Missing or expired owner session, including logout while the read is pending: 401. Missing, duplicate or invalid CSRF: 403. Unknown cursor: 404. Invalid cursor ID text: 422. Timeout: 408. Storage or stored data error: 500. Errors do not return wish details or reflect submitted headers. There is no phone or Compose route. [Conversion](#convert-a-wish) requires a separate confirmed POST.
+
+### Import raw CSV
+
+Both POSTs require the native owner session cookie, matching Host and Origin, exactly `Content-Type: text/csv` and a single `X-Caskhead-Csrf` from the page. No query, Content-Encoding, filename or multipart wrapper. Send the original [raw CSV bytes](DATA_PORTABILITY.md#read-only-preview), at most 64 MiB even when streamed. Import, CSV export and backup share one transfer slot. Responses are no-store.
+
+- `/owner/import/preview`: no confirmation headers. Returns 200 JSON, e.g. `{"data_records":2,"issues":[{"record":2,"kind":"existing_bottle"}],"token":"…"}`. The [CLI preview](../user/CLI_REFERENCE.md#preview-a-csv-import) has the same diagnostics without the token. The token is null if there are no data records or issues other than `existing_bottle`. Otherwise it is 64 lowercase hex characters, private to this session, valid for five minutes and only for these bytes. A new completed preview replaces the previous one, including across tabs.
+- `/owner/import/commit`: send the same bytes with exactly one each of `X-Caskhead-Preview` (token), `X-Caskhead-Duplicates` (`reject` or `skip`) and `X-Caskhead-Confirm: import`. Matching the session, token and content consumes the grant before attempting the [atomic import](DATA_PORTABILITY.md#atomic-raw-csv-import-library). The policy applies to IDs at write time. The server checks the owner session again after staging the rows and immediately before commit. Signing out while waiting for the writer rolls back the import. Signing out after the final check cannot cancel a commit already in progress. Success returns 200 JSON, e.g. `{"inserted":1,"skipped":1}`. No automatic retries. Check the collection after an interrupted request; a missing reply does not establish rollback.
+
+Malformed target or missing/duplicate confirmation fields: 400. Missing or expired session: 401. Denied Origin or CSRF: 403. Timeout: 408. Stale, mismatched or consumed grant or rejected batch: 409. Oversize: 413. Wrong type or encoding: 415. Invalid CSV structure, policy or confirmation: 422. Busy transfer: 429. Internal error: 500. No CSV cells in diagnostics.
 
 ### Manage collectible sets
 

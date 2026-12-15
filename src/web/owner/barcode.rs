@@ -109,6 +109,7 @@ mod tests {
             last: now,
             filters: Default::default(),
             filter_version: 0,
+            preview: None,
         })));
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, cookie.parse().unwrap());

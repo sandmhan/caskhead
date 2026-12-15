@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import CSV · Caskhead</title>
+<script src="/owner/history.js"></script>
+<script defer src="/owner/import.js"></script>
+<link rel="stylesheet" href="/owner/collection.css"></head>
+<body><main class="dashboard" id="csv-import" data-csrf="{{csrf}}">
+<h1>Import CSV</h1>
+<p>Make a full ZIP backup before importing. CSV is not a backup.</p>
+<noscript><p>Enable JavaScript to preview and confirm a CSV import.</p></noscript>
+<fieldset><legend>Choose a file to preview</legend>
+  <p id="import-format">Use raw Caskhead CSV (UTF-8, no BOM), not a spreadsheet-safe export. Do not open raw CSV in a spreadsheet: formulas could run.</p>
+  <p id="import-limits">Limits: 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.</p>
+  <label for="import-file">CSV file</label>
+  <div class="fields"><input type="file" id="import-file" accept=".csv,text/csv" aria-describedby="import-format import-limits" disabled></div>
+  <p>Preview does not change your collection.</p>
+  <button type="button" id="import-preview" disabled>Preview</button>
+</fieldset>
+<p id="import-status" role="status" tabindex="-1"></p>
+<p id="import-error" role="alert" tabindex="-1"></p>
+<section id="import-review" aria-labelledby="import-review-title" hidden>
+  <h2 id="import-review-title" tabindex="-1">Review CSV preview</h2>
+  <dl>
+    <dt>Data records</dt><dd id="import-total"></dd>
+    <dt>Records without issues</dt><dd id="import-eligible"></dd>
+    <dt>Records with issues</dt><dd id="import-issue-count"></dd>
+  </dl>
+  <div id="import-issue-details" hidden>
+    <h3 id="import-issues-title">Record issues in file order</h3>
+    <p>The header is record 1. A record can span multiple lines.</p>
+    <ol id="import-issues" aria-labelledby="import-issues-title" role="list"></ol>
+  </div>
+  <fieldset id="import-policy" hidden disabled aria-describedby="import-policy-help"><legend>Duplicate policy</legend>
+    <p id="import-policy-help">This choice applies to existing bottle IDs, including archived bottles. Import never overwrites them. Repeated bottle IDs within the file always cause the import to be rejected.</p>
+    <label class="archive" for="import-reject"><input type="radio" id="import-reject" name="duplicate-policy" value="reject"> Reject the import if a bottle ID already exists in the collection</label>
+    <label class="archive" for="import-skip"><input type="radio" id="import-skip" name="duplicate-policy" value="skip"> Skip records whose bottle IDs already exist in the collection</label>
+    <button type="button" id="import-confirm" disabled>Confirm import</button>
+  </fieldset>
+</section>
+<a href="/owner/collection">Return to collection</a>
+</main></body></html>

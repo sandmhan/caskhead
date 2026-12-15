@@ -143,6 +143,10 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         "/owner/infinity.js",
         "/owner/sets",
         "/owner/sets.js",
+        "/owner/import",
+        "/owner/import.js",
+        "/owner/import/preview",
+        "/owner/import/commit",
         "/owner/sets/page/2",
         "/owner/sets/00112233445546778899aabbccddeeff",
         "/owner/sets/00112233445546778899aabbccddeeff/page/2",
@@ -181,6 +185,9 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         "/owner/wishlist/convert",
     ] {
         phone_http::post_as(addr, path, &old, "application/json", b"{}", 404).await;
+    }
+    for path in ["/owner/import/preview", "/owner/import/commit"] {
+        phone_http::post_as(addr, path, &old, "text/csv", b"name\r\nSample\r\n", 404).await;
     }
     let response = post(addr, "/pair/redeem", ORIGIN, replacement.digits(), 200).await;
     let (new_cookie, new_csrf) = credentials(&response);

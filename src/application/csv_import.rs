@@ -47,12 +47,44 @@ pub async fn import_csv(
     input: &[u8],
     policy: CsvDuplicatePolicy,
 ) -> Result<CsvImport, CsvImportError> {
-    let parsed = csv_preview::parse(input)?;
-    let tx = pool
-        .begin_with("BEGIN IMMEDIATE")
+    csv_preview::parse(input)?
+        .stage(pool, policy)
+        .await?
+        .commit()
         .await
-        .map_err(|_| CsvImportError::Storage)?;
-    apply(tx, parsed, policy).await
+}
+
+// Keep counts private until commit. Dropping a staged import (for example,
+// after the owner signs out while waiting for the writer) rolls it back.
+pub(crate) struct PendingImport {
+    tx: Transaction<'static, Sqlite>,
+    counts: CsvImport,
+}
+
+impl PendingImport {
+    pub(crate) async fn commit(self) -> Result<CsvImport, CsvImportError> {
+        self.tx
+            .commit()
+            .await
+            .map_err(|_| CsvImportError::Storage)?;
+        Ok(self.counts)
+    }
+}
+
+impl csv_preview::Parsed {
+    // The desktop parses the upload off the async executor. Recheck the
+    // collection under the writer reservation, just as for local callers.
+    pub(crate) async fn stage(
+        self,
+        pool: &SqlitePool,
+        policy: CsvDuplicatePolicy,
+    ) -> Result<PendingImport, CsvImportError> {
+        let tx = pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| CsvImportError::Storage)?;
+        apply(tx, self, policy).await
+    }
 }
 
 // The local file adapter must check the schema under the reservation used to write.
@@ -65,14 +97,14 @@ pub(crate) async fn import_current_csv(
     let tx = begin_current_write(pool)
         .await
         .map_err(|_| CsvImportError::Storage)?;
-    apply(tx, parsed, policy).await
+    apply(tx, parsed, policy).await?.commit().await
 }
 
 async fn apply(
-    mut tx: Transaction<'_, Sqlite>,
+    mut tx: Transaction<'static, Sqlite>,
     mut parsed: csv_preview::Parsed,
     policy: CsvDuplicatePolicy,
-) -> Result<CsvImport, CsvImportError> {
+) -> Result<PendingImport, CsvImportError> {
     use CsvImportError::Storage;
     let mut releases = parsed.check(&mut tx).await?;
     if parsed.issues.iter().flatten().any(|issue| {
@@ -137,8 +169,7 @@ async fn apply(
         }
         result.inserted += 1;
     }
-    tx.commit().await.map_err(|_| Storage)?;
-    Ok(result)
+    Ok(PendingImport { tx, counts: result })
 }
 
 #[cfg(test)]

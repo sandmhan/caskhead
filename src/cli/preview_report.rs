@@ -2,31 +2,13 @@
 
 use std::fmt::Write as _;
 
-use serde_json::{Map, Value, json};
-
 use crate::application::{CsvPreview, CsvPreviewIssueKind};
 
 /// Render counts and diagnostics without submitted values or a trailing newline.
 /// An invalid field contains a schema field name, not the contents of the cell.
 pub(super) fn render(report: &CsvPreview, json: bool) -> String {
     if json {
-        let issues = report
-            .issues
-            .iter()
-            .map(|issue| {
-                let (kind, _, field) = describe(issue.kind);
-                let mut diagnostic = json!({"record": issue.record, "kind": kind});
-                if let Some(field) = field {
-                    diagnostic["field"] = Value::from(field);
-                }
-                diagnostic
-            })
-            .collect();
-        return Value::Object(Map::from_iter([
-            ("data_records".into(), Value::from(report.data_records)),
-            ("issues".into(), Value::Array(issues)),
-        ]))
-        .to_string();
+        return serde_json::json!(report).to_string();
     }
 
     let records = report.data_records;
@@ -38,33 +20,25 @@ pub(super) fn render(report: &CsvPreview, json: bool) -> String {
         plural(issues),
     );
     for issue in &report.issues {
-        let (_, reason, field) = describe(issue.kind);
+        let reason = describe(issue.kind);
         // Writing these numbers and strings to a String cannot fail.
         let _ = write!(output, "\nRecord {}: {reason}", issue.record);
-        if let Some(field) = field {
+        if let CsvPreviewIssueKind::InvalidField(field) = issue.kind {
             let _ = write!(output, ": {field}");
         }
     }
     output
 }
 
-fn describe(kind: CsvPreviewIssueKind) -> (&'static str, &'static str, Option<&'static str>) {
+fn describe(kind: CsvPreviewIssueKind) -> &'static str {
     use CsvPreviewIssueKind::*;
     match kind {
-        InvalidField(field) => ("invalid_field", "invalid field", Some(field)),
-        RepeatedBottleId => ("repeated_bottle_id", "repeated bottle ID in CSV", None),
-        ConflictingReleaseRows => (
-            "conflicting_release_rows",
-            "conflicting CSV rows for the same release",
-            None,
-        ),
-        ExistingBottle => ("existing_bottle", "bottle ID already exists", None),
-        RetiredRelease => ("retired_release", "release is retired", None),
-        ChangedRelease => (
-            "changed_release",
-            "release details differ from the current collection",
-            None,
-        ),
+        InvalidField(_) => "invalid field",
+        RepeatedBottleId => "repeated bottle ID in CSV",
+        ConflictingReleaseRows => "conflicting CSV rows for the same release",
+        ExistingBottle => "bottle ID already exists",
+        RetiredRelease => "release is retired",
+        ChangedRelease => "release details differ from the current collection",
     }
 }
 

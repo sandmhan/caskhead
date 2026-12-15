@@ -17,6 +17,7 @@ mod flight_controls;
 mod flight_create;
 mod flight_sheet;
 mod flights;
+mod import;
 mod infinity;
 mod infinity_command;
 mod infinity_summary;
@@ -81,6 +82,7 @@ struct Session {
     last: Instant,
     filters: crate::domain::CollectionQuery,
     filter_version: u64,
+    preview: Option<import::Grant>,
 }
 
 impl Access {
@@ -177,6 +179,16 @@ pub(super) fn build_owner(
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
+        .route("/owner/import", get(import::page))
+        .route("/owner/import.js", get(import::script))
+        .route(
+            import::PREVIEW,
+            post(import::upload).layer(axum::Extension(downloads.clone())),
+        )
+        .route(
+            import::COMMIT,
+            post(import::upload).layer(axum::Extension(downloads.clone())),
+        )
         .route("/owner/print/{version}", get(print::page))
         .route("/owner/print.css", get(print::style))
         .route(
@@ -404,6 +416,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | flight_change::PATH
         | flights::PATH
         | convert::PATH => "application/json",
+        import::PREVIEW | import::COMMIT => "text/csv",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };
@@ -475,6 +488,7 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
         last: now,
         filters: Default::default(),
         filter_version: 0,
+        preview: None,
     });
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
 }
@@ -573,6 +587,7 @@ mod tests {
             let state = Arc::new(Mutex::new(Access::Active(Session {
                 session,
                 csrf: csrf.clone(),
+                preview: None,
                 start: now,
                 last: now,
                 filters: Default::default(),
@@ -625,6 +640,7 @@ mod tests {
             let mut active = Access::Active(Session {
                 session: secret().unwrap(),
                 csrf: secret().unwrap(),
+                preview: None,
                 start,
                 last: start + Duration::from_secs(last_activity),
                 filters: Default::default(),
