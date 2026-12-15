@@ -470,6 +470,11 @@ F01, F04, F17 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7),
 
 On `4b240d9`, the `--test add_cli --test add_cli_safety` targets of `cargo test --locked --offline` passed all eight tests in a loopback-only Linux namespace. A separate debug CLI drill created one purchase, read its release ID and revision with `collection search --json`, then ran five pairs of simultaneous `collection add` processes against that selection. All eleven bottle IDs were distinct and shared one release. After ZIP backup, preview and restore to a new directory, the JSON search page was identical. SQLite checks before and after recovery found eleven full, sealed bottles, the exact original cost of 9,007,199,254,740,993 USD minor units, valid integrity and no foreign-key violations. This slice does not complete #17 or qualify Phase 05.
 
+Two further isolated Linux drills on `dd70c23` exercised the write boundary:
+
+- Held `BEGIN IMMEDIATE` from another SQLite connection. After observing the CLI's read/write database descriptor in `/proc`, committed a release edit (exit 2 for the stale selection), then repeated with a newer schema version (exit 1). Neither attempt added a bottle or echoed private values. The newer version remained unchanged.
+- Left 8 KiB free on a private 8 MiB tmpfs with an open WAL connection. Creating a new release and purchase failed with exit 1, empty stdout and a fixed diagnostic. After freeing space, reopening showed zero releases and bottles. One retry produced exactly one of each. Both drills passed integrity and foreign-key checks.
+
 ## Desktop collection smoke
 
 F02, N04 — [PR #58](https://github.com/sandmhan/caskhead/pull/58), `0b0380b5a372e68d657956513696a7b0bfd3797a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49333265925)).
