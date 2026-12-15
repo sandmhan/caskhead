@@ -947,7 +947,7 @@ On `32a00ad`, the same two targets passed 13 tests on isolated Linux, including 
 - Both exclusive locks could be acquired again. Both databases reopened immutable with the expected distinct bottle IDs, clean integrity and foreign-key checks, and matching photo hashes.
 - The retained original still had its extra nested file. The incoming database and PNG matched the ZIP byte for byte in either position.
 
-These are process interruptions on either side of the exchange, not power-loss tests. macOS and Docker Desktop qualification remain pending.
+These are process interruptions on either side of the exchange, not power-loss tests. macOS and Docker Desktop qualification remain pending. [PR #160](https://github.com/sandmhan/caskhead/pull/160) integrated the library at `26315b7c103d6ad3d6f8a860dc02d2b511e723ff` after [eight successful CI jobs](https://github.com/sandmhan/caskhead/actions/runs/49589637614) on `bdb21bb5c4a6c13bd35d765ccdfae25a5816e0dc`.
 
 ## Confirmed CLI replacement
 
@@ -957,6 +957,8 @@ F16, F17, N07 (partial) — [#16](https://github.com/sandmhan/caskhead/issues/16
 - [Refusal](../tests/replace_cli_safety.rs): invalid arguments and truncated archive returned 2; lock contention, occupied sibling and missing target returned 1. Diagnostics omitted private paths, stdout was empty, and snapshots of names, modes and contents were unchanged.
 - A separate debug CLI drill in a private Linux mount and network namespace used an 8 MiB tmpfs. Made a ZIP of the empty collection and added one synthetic bottle. Replacement while serving returned 1 with retry advice. After stopping the server, reserved space until only 8 KiB remained. Replacement returned 1 without changing the live files or leaving a stage. Released space and retried successfully with `--json`; a second attempt with the now occupied sibling returned 1. The restored collection had zero bottles, the retained original had one, and both passed integrity and foreign-key checks.
 - With the same zero-versus-one setup, injected `EOPNOTSUPP` at `RENAME_EXCHANGE` using `strace -f -e inject=renameat2:error=EOPNOTSUPP:when=2`. The command returned 1 with empty stdout and a path-free warning to keep the directories. The original stayed at the live name with unchanged file digests. The verified incoming copy remained at the sibling name. Both reopened with the expected counts and clean integrity and foreign-key checks. This simulated an unsupported operation, not a platform qualification.
+
+On `bb91bd7`, the same two CLI targets passed seven tests on isolated Linux. Empty `--replace=` and `--keep-original=` paths returned 2. A nonempty WAL or rollback journal also returned 2 with preservation advice in both output modes, leaving the files unchanged. The disk-full and retry drill passed again. `cargo test --locked --lib` passed 440 tests including the restore argument parser; `cargo clippy --locked --all-targets -- -D warnings` passed.
 
 ## Scratch restore
 
