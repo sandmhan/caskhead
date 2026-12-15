@@ -27,7 +27,7 @@ filters.addEventListener('submit', async event => {
   const clear = event.submitter?.name === 'clear';
   if (!clear) {
     // Native maxlength can silently apply a different, truncated filter.
-    for (const input of filters.querySelectorAll('input[data-max-bytes]')) {
+    for (const input of filters.querySelectorAll('[data-max-bytes]')) {
       const limit = Number(input.dataset.maxBytes);
       if (invalidText(input.value, limit)) {
         const link = document.createElement('a');
@@ -45,6 +45,7 @@ filters.addEventListener('submit', async event => {
       }
     }
   }
+  // Serialize the form entries as JSON, preserving LF in the Tag textarea.
   const payload = clear ? {csrf: filters.elements.namedItem('csrf').value, clear: true}
     : {...Object.fromEntries(new FormData(filters)), archived: filters.elements.namedItem('archived').checked};
   fields.disabled = true;
@@ -72,7 +73,7 @@ filters.addEventListener('submit', async event => {
 
 // Compare with server-rendered defaults, not potentially restored form values.
 function unapplied() {
-  return [...filters.querySelectorAll('input, select')].some(input => {
+  return [...filters.querySelectorAll('input, select, textarea')].some(input => {
     if (input.type === 'checkbox' || input.type === 'radio') return input.checked !== input.defaultChecked;
     if (input.options) return !input.selectedOptions[0]?.defaultSelected;
     return input.value !== input.defaultValue;

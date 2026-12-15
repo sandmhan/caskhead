@@ -10,9 +10,10 @@ const script = source('filters.js');
 const history = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8');
 const origin = 'http://localhost:8080';
 const csrf = 'a'.repeat(64);
+const appliedTag = 'Oak\nRye';
 const settle = () => new Promise(setImmediate);
 
-function setup({ restoredTag } = {}) {
+function setup({ defaultTag = appliedTag, restoredTag } = {}) {
   const document = {activeElement: null};
   class Element extends EventTarget {
     attributes = new Map();
@@ -36,22 +37,22 @@ function setup({ restoredTag } = {}) {
     }
   }
   const element = (props) => Object.assign(new Element(), props);
-  const input = (name, value, props) => element({name, value, defaultValue: value, ...props});
-  const text = (name, value, label, maxBytes = '512') => input(name, value, {
-    id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
+  const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
+  const text = (name, value, label, maxBytes = '512', localName = 'input') => input(name, value, {
+    localName, id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
   });
   const search = text('search', '', 'Search name or brand');
-  const tag = text('tag', 'malt', 'Tag', '64');
+  const tag = text('tag', defaultTag, 'Tag', '64', 'textarea');
   if (restoredTag !== undefined) tag.value = restoredTag;
-  const status = element({name: 'status', options: [
+  const status = element({localName: 'select', name: 'status', options: [
     {value: '', defaultSelected: false}, {value: 'sealed', defaultSelected: true},
   ], selectedIndex: 1});
   Object.defineProperty(status, 'selectedOptions', {get: () => [status.options[status.selectedIndex]]});
   const newest = input('sort', 'newest', {type: 'radio', checked: true, defaultChecked: true});
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
-  const textInputs = [search, text('kind', '', 'Type'), text('location', '', 'Location'), tag];
-  const inputs = [input('csrf', csrf), ...textInputs, status, newest, byName, archived];
+  const inputs = [input('csrf', csrf), search, text('kind', '', 'Type'), text('location', '', 'Location'),
+    tag, status, newest, byName, archived];
   const fields = element();
   const alert = element({id: 'filter-error'});
   const filters = element({
@@ -62,9 +63,11 @@ function setup({ restoredTag } = {}) {
       fieldset: fields,
       '[aria-invalid="true"]': inputs.find((input) => input.getAttribute('aria-invalid') === 'true'),
     })[selector] ?? null,
-    querySelectorAll: (selector) => ({
-      'input[data-max-bytes]': textInputs, 'input, select': inputs,
-    })[selector],
+    querySelectorAll: (selectors) => inputs.filter((control) => selectors.split(',').some((selector) => {
+      const [localName, attribute] = selector.trim().split('[');
+      return (!localName || control.localName === localName) &&
+        (!attribute || (attribute === 'data-max-bytes]' && control.dataset?.maxBytes !== undefined));
+    })),
   });
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
@@ -158,12 +161,20 @@ function assertCsvBlocked(ui, expectedRequests = 0) {
 }
 
 test('collection renders the filter script and accessible targets used by its handlers', () => {
-  const form = source('filters.rs');
+  const form = source('filters.rs').match(/<form\b[^>]+action="\/owner\/filters"[\s\S]*?<\/form>/)?.[0];
   const collection = source('collection.rs');
   assert.match(collection, /<script src="\/owner\/history\.js"><\/script>[\s\S]*<script defer src="\/owner\/filters\.js"><\/script>/);
-  assert.match(form, /<form[^>]+action="\/owner\/filters"/);
-  assert.match(form, /<label>Tag<input id="filter-tag"[^>]*data-max-bytes="64"[^>]*><\/label>/);
-  assert.doesNotMatch(form.match(/<input id="filter-tag"[^>]*>/)[0], /\bmaxlength\b/);
+  assert.ok(form, 'collection has a private filter form');
+  const tag = form.match(/<label>\s*Tag\s*(<textarea\b[^>]*>)[^<]*<\/textarea>\s*<\/label>/);
+  assert.ok(tag, 'Tag labels a textarea');
+  assert.match(tag[1], /\sid="filter-tag"(?=[\s>])/);
+  assert.match(tag[1], /\sname="tag"(?=[\s>])/);
+  assert.match(tag[1], /\sdata-max-bytes="64"(?=[\s>])/);
+  assert.doesNotMatch(tag[1], /\bmaxlength\b/i);
+  assert.equal(form.match(/<textarea\b/g).length, 1, 'only Tag is multiline');
+  for (const name of ['search', 'kind', 'location']) {
+    assert.match(form, new RegExp(`<input\\b[^>]*\\sid="filter-${name}"(?=[\\s>])`));
+  }
   assert.match(form, /<p\b[^>]*id="filter-error"[^>]*role="alert"/);
   assert.match(form, /<button\b[^>]*name="clear"[^>]*formnovalidate/);
   assert.match(collection, /<label[^>]*><input[^>]*id="csv-raw"[^>]*>[^<]*Never open raw CSV in a spreadsheet[^<]*<\/label>/);
@@ -171,9 +182,24 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
 });
 
+test('Apply filters posts the exact Tag LF as JSON', async () => {
+  const ui = setup({defaultTag: ''});
+  ui.editTag('Oak\nRye');
+  assert.equal(ui.requests.length, 0);
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {
+    csrf, search: '', kind: '', location: '', tag: 'Oak\nRye',
+    status: 'sealed', sort: 'newest', archived: true,
+  });
+  ui.requests[0].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+});
+
 for (const [name, value] of [
   ['a 66-byte tag with only 33 characters', 'é'.repeat(33)],
-  ['a whitespace-only tag', ' \u00a0\u0085'],
+  ['a whitespace-only multiline tag', ' \n\u00a0\u0085'],
   ['a 65-character ASCII tag', 'x'.repeat(65)],
 ]) {
   test(`${name} stops before POST and links the alert to the focused tag`, () => {
@@ -196,16 +222,18 @@ for (const [name, value] of [
   });
 }
 
-test('tag error stays while an edit is invalid and clears when corrected to 64 UTF-8 bytes', () => {
+test('tag error stays while invalid and clears at 64 UTF-8 bytes including LF', () => {
   const ui = setup();
-  ui.editTag('é'.repeat(34));
+  ui.editTag('é'.repeat(32) + '\nR');
   ui.apply();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.alert.children.length, 1);
   const [link] = ui.alert.children;
-  ui.editTag('é'.repeat(33));
+  ui.editTag('é'.repeat(31) + '\nRy');
   assert.equal(ui.tag.getAttribute('aria-invalid'), 'true');
   assert.equal(ui.tag.getAttribute('aria-describedby'), ui.alert.id);
   assert.equal(ui.alert.children[0], link, 'retain the alert link without announcing it again');
-  const corrected = 'é'.repeat(32);
+  const corrected = 'é'.repeat(31) + '\nR';
   ui.editTag(corrected);
   assertCleared(ui);
   assert.equal(ui.requests.length, 0, 'editing does not apply filters');
@@ -238,9 +266,9 @@ test('a linked whitespace error survives edits elsewhere and clears for an empty
   });
 });
 
-test('Clear filters bypasses invalid input and sends only the reset payload', async () => {
+test('Clear filters bypasses an invalid multiline draft and sends only the reset payload', async () => {
   const ui = setup();
-  ui.editTag('x'.repeat(65));
+  ui.editTag('x'.repeat(32) + '\n' + 'x'.repeat(32));
   ui.apply();
   assert.equal(ui.requests.length, 0);
   assert.equal(ui.tag.getAttribute('aria-invalid'), 'true');
@@ -253,8 +281,14 @@ test('Clear filters bypasses invalid input and sends only the reset payload', as
   assert.deepEqual(ui.navigations, ['/owner/collection']);
 });
 
-test('CSV blocks restored and edited values, then allows export at the rendered defaults', () => {
-  const ui = setup({restoredTag: ''});
+test('CSV blocks a restored Tag even when it differs from the applied Tag only by LF', () => {
+  const ui = setup({restoredTag: 'OakRye'});
+  assertCsvBlocked(ui);
+});
+
+test('CSV blocks edited Tag, status, sort and archive values until they match the rendered defaults', () => {
+  const ui = setup();
+  ui.editTag('OakRye');
   assertCsvBlocked(ui);
   ui.editTag(ui.tag.defaultValue);
   ui.status.selectedIndex = 0;
