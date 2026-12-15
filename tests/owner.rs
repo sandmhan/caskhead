@@ -3329,8 +3329,9 @@ async fn retirement_needs_current_impact_and_never_archives_bottles() {
         .await;
     server.send(GET, &read, "", 409).await;
     let next = "9007199254740994";
+    let retired_read = read.replace(rev, next);
     assert_eq!(
-        impact(&server.send(GET, &read.replace(rev, next), "", 200).await),
+        impact(&server.send(GET, &retired_read, "", 200).await),
         json!({"purchases":"3","retired":true})
     );
     let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
@@ -3364,8 +3365,40 @@ async fn retirement_needs_current_impact_and_never_archives_bottles() {
     server
         .request(POST, &headers, JSON, change.to_string(), 409)
         .await;
+    // Compare on one SQLite connection to detect commits by the HTTP server.
+    let mut observer = pool.acquire().await.unwrap();
+    let version_before: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    let stale = server.send(GET, &retired_read, "", 409).await;
+    assert!(!stale.contains(r#""purchases""#) && !stale.contains(r#""retired""#));
+
     let restored = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert_eq!(restored.matches("data-release=").count(), 2);
+    let restored_revision = "9007199254740995";
+    assert_eq!(
+        restored
+            .matches(&format!(
+                r#"data-retirement="{id}" data-revision="{restored_revision}" data-action="retire""#
+            ))
+            .count(),
+        2
+    );
+    let restored_read = read.replace(rev, restored_revision);
+    assert_eq!(
+        impact(&server.send(GET, &restored_read, "", 200).await),
+        json!({"purchases":"3","retired":false})
+    );
+    let version_after: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    assert_eq!(
+        version_after, version_before,
+        "retirement rereads wrote to the store"
+    );
+    drop(observer);
     let state:(i64,i64,i64)=sqlx::query_as("SELECT revision,(SELECT count(*) FROM bottle WHERE revision=1),(SELECT count(*) FROM bottle_history) FROM release WHERE archive_at IS NULL AND notes='Private'").fetch_one(&pool).await.unwrap();
     assert_eq!(state, (9007199254740995, 3, 0));
     pool.close().await;

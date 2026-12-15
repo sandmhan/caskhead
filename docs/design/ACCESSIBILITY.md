@@ -63,6 +63,10 @@ Procedure only (F03/N04, #7). Use the private native desktop [setup](#setup), bu
 
 Use the [evidence record](#evidence-record) and [stop rules](#stop-and-report). Record the actual focus and speech separately from visible or computed names, including repeated or missing row labels. Automated results do not stand in for this manual run.
 
+## Release retirement and restoration regression
+
+At 200% zoom and 320 CSS px wide, use a long release name and open its collection card in two tabs. Retire it in the second tab. In the first tab choose **Retire shared release** on the stale card. Check the error receives focus, confirmation stays disabled, and Tab reaches **Return to the collection** with the entire focus outline visible. Press Enter, open **Restore shared release** and check the count. Return without confirming. Repeat after restoring in the second tab, starting with the stale **Restore shared release** action. Only the second tab should write. With a delayed check, move focus to the return link before the error and verify it stays there. Record keyboard and screen-reader results separately from automated checks.
+
 ## Collection contrast regression
 
 Use an offline browser with synthetic bottles, at 320 CSS px. Test both light and dark system preferences. Verify `matchMedia('(prefers-color-scheme: dark)').matches` in the page; changing only the window theme may not change the page. With a local copy of axe-core loaded through browser automation, run `await axe.run(document)` on the collection and again with the photo dialog open. Check violations and inspect incomplete results by hand. Include Apply filters, Clear filters, Download CSV, every card action and Close. Enabled button text must reach 4.5:1 against its rendered background, and button boundaries and keyboard focus must reach 3:1 against adjacent colors. Do not load third-party scripts from a network or relax the app’s CSP.

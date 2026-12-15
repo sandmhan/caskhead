@@ -249,6 +249,8 @@ On the debug test build, the same browser steps now distinguished re-exporting a
 
 With padding and an inset outline on `3dc3995`, the [keyboard check](design/ACCESSIBILITY.md#rejected-photo-regression) in the debug build placed the 422 link at 214–326 CSS px and the 413 link at 173–357 CSS px. The 3 px solid outline with −3 px offset fit inside the dialog in both cases. Native Enter returned to the picker. Only an explicit corrected replacement advanced the revision; a separate [busy upload](#busy-photo-transfers) returned 429 and a deliberate retry succeeded. These automated tests supplied synthetic files, not a human file-picker or screen-reader check.
 
+Before refreshing with #186, `73b93e0` passed `cargo test --locked --offline` with `--test photos` (four tests), `--lib media::tests::` (five), and `--test owner -- photo_rejection:: photo_busy::` (two) on isolated Linux loopback.
+
 #### Busy photo transfers
 
 [PR #178](https://github.com/sandmhan/caskhead/pull/178), reviewed `c5e994232b4dd78c07bf953b544dfc8bbd1e3838` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49634954055)), integrated at `8fe77d3`.
@@ -287,6 +289,22 @@ F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7) dialo
 A separate isolated Linux WebKitGTK 2.52.6 check served the shipped photo script and dialog template with two synthetic purchase cards and a deferred test transport. Started a save on the first card, pressed Escape while it was pending, then activated the second card with Enter. Delivering the first save result did not request confirmation, change the second card’s status, or steal focus from **Close**. Enter on **Close** returned focus to the second card. This checks native keyboard dialog behavior, not the server, physical picker, pointer behavior or screen-reader qualification.
 
 ## Desktop release retirement
+
+### Retirement impact errors
+
+[PR #186](https://github.com/sandmhan/caskhead/pull/186), reviewed `9f24c4f3ebe62063e7a1dad561d31d03f663f3f5` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49654941074)), integrated at `16a18f6`.
+
+F01, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In two isolated Linux WebKitGTK views at 200% zoom (320 × 360 CSS px) on `11cefac`, the second view retired and then restored the same synthetic release with a 501-character name. After each change, the stale card in the first view returned HTTP 409 on the purchase check. Confirmation stayed disabled but focus stayed on the heading. The message began at 960 CSS px for retirement and 936 for restoration, below the viewport. After each failure, returning to the collection and opening the updated action showed the current count. The first view made no retirement POST.
+
+On `137d448`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 555 tests on Node 24.20.0. The [retirement simulations](../tests/owner-retirement.test.cjs) passed 20 cases, including both actions, failed and detached loads, preserving moved focus and requiring explicit confirmation. Substituting the `180300b` script failed 16 cases. On isolated Linux loopback, `cargo test --locked --offline --test owner --test collection --test inventory` passed 110 tests and all-target Clippy passed with warnings denied. After restore, [the owner test](../tests/owner.rs) observed a stale 409 without impact data, two visible active cards at the new revision, three linked purchases including the archived one, and unchanged SQLite `data_version` on the observer connection across those reads.
+
+The two-view check on the debug test build now focused the notices at 272–344 CSS px and preserved focus when moved before the response. Native Tab reached **Return to the collection** and Enter returned to the current card. The link itself ended at 360 CSS px, clipping the bottom of its 3 px outline with 4 px offset.
+
+With a padded link and inset outline on `f07d363`, [the same keyboard path](design/ACCESSIBILITY.md#release-retirement-and-restoration-regression) in the debug build placed the notices at 272–344 CSS px and the focused link at 316–360 CSS px in both directions. Its computed solid 3 px outline had a −3 px offset and fit inside the viewport. Enter returned to the collection with the opposite action and a fresh review showed the current count. The stale view made only GETs. These automated checks do not establish human keyboard or screen-reader qualification.
+
+**After integrating #185:** on `00d49af`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 602 tests. With Rust 1.98.1 on isolated Linux loopback, `cargo test --locked --offline --test owner -- retirement_ shared_release_ acquisition_ metadata_` passed 11 tests, the three suites above passed 110, and all-target Clippy with warnings denied and the debug build passed. At the same zoom and viewport, the two retirement paths and all three [editor load errors](#desktop-editor-load-errors) placed the focused message at 272–344 CSS px. In all five cases native Tab reached the return link at 316–360 CSS px with the entire 3 px inset outline visible. Moving focus before the failed check preserved it. The two-view checks repeated the retirement counts and confirmed HTTP 409 then 200 with current values when reopening purchase, metadata and shared release editors. The stale views sent no writes.
+
+### Original retirement checks
 
 Release retirement and restoration: [PR #53](https://github.com/sandmhan/caskhead/pull/53), `20f4e1869cfe170c0e1d3875c939d6a948b57674` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49312082500)).
 
@@ -618,6 +636,8 @@ Repeating the WebKitGTK check with the debug test binary from `59f5ff0`, each of
 After integrating #179, `43de334` passed `cargo test --locked --offline --lib --test owner -- shared_release_ acquisition_ entry_purchase_details_ backup_download backup_zip_recovers_purchase` (12 tests), the owner, inventory, collection, backup CLI, backup preview CLI and restore suites (127 tests), all-target Clippy with warnings denied, and all 507 Node tests. In separate isolated WebKitGTK runs at the same zoom and width, the debug build repeated all three correction and exact-save checks above and the [large backup fallback](#backup-beyond-the-browser-limit): one HTTP 413, no download, focused command-line guidance, then CLI backup, preview and restore to a new directory with both PNG revisions intact.
 
 ### Desktop editor load errors
+
+[PR #185](https://github.com/sandmhan/caskhead/pull/185), reviewed `62db2d99f9fc47637b499e3f8310409bda2123e6` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49652171272)), integrated at `823e336`.
 
 F01, F03, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). **Before the fix:** on `d7b36d5`, isolated Linux WebKitGTK at 200% zoom (320 × 360 CSS px) opened [three editors](user/USER_GUIDE.md#if-an-editor-cannot-open) on a synthetic card with a 501-character release name. Substituting a mismatched revision on the card produced HTTP 409 for each GET. Focus stayed on the heading, leaving the error below the viewport: its top was at 812 CSS px for purchase details and 860 for both metadata and shared release. The forms remained hidden and disabled. Moving focus to **Return to collection** during the request kept it there. Opening the same editors with current revisions returned 200 and kept heading focus. No editor POST occurred.
 

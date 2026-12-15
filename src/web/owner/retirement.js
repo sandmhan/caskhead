@@ -26,14 +26,22 @@ async function review(button) {
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const options = {mode: 'same-origin', cache: 'no-store'};
+  function showImpactError(message) {
+    if (!result.isConnected) return;
+    result.textContent = message;
+    if (document.activeElement === heading) {
+      result.focus({preventScroll: true});
+      result.scrollIntoView({block: 'nearest'});
+    }
+  }
   let purchases;
   try {
     const response = await fetch(path, {...options, redirect: 'error', headers: {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
     }});
     if (response.status !== 200) {
-      if (response.status === 401) result.textContent = expired;
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      if (response.status === 401) showImpactError(expired);
+      else if ([404, 409].includes(response.status)) showImpactError(changed);
       else throw new Error();
       return;
     }
@@ -41,9 +49,10 @@ async function review(button) {
     purchases = impact.purchases;
     if (impact.retired !== (action === 'restore') || typeof purchases !== 'string' || !/^[1-9]\d*$/.test(purchases)) throw new Error();
   } catch {
-    result.textContent = 'Cannot check purchases. Return to the collection to try again.';
+    showImpactError('Cannot check purchases. Return to the collection to try again.');
     return;
   }
+  if (!result.isConnected) return;
   main.querySelector('#impact').textContent = `Linked purchases: ${purchases}, including archived and filtered-out bottles. Their details and histories will not change.`;
   result.textContent = '';
   confirm.disabled = false;

@@ -26,6 +26,14 @@ header, nav { display: flex; align-items: center; justify-content: space-between
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages, .session #result { scroll-margin-block: 1rem; }
+/* Tab can align these links flush with the viewport or dialog edge. */
+.session #result + a[href="/owner/collection"],
+#photo-error a {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.5rem;
+  outline-offset: -3px;
+}
 .dashboard section { margin-block: 1.5rem; }
 .dashboard { max-inline-size: 48rem; margin: auto; }
 .dashboard table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); margin-block: 0.75rem; }
@@ -106,10 +114,3 @@ dialog { width: 32rem; color: var(--text); background: var(--surface); border: 2
 dialog::backdrop { background: rgb(0 0 0 / 60%); }
 dialog canvas { max-width: 100%; height: auto; }
 dialog input { display: block; width: 100%; margin-block: 0.75rem; }
-/* Tabbing to a long correction can place it flush with the dialog edge. */
-#photo-error a {
-  box-sizing: border-box;
-  max-width: 100%;
-  padding: 0.5rem;
-  outline-offset: -3px;
-}
