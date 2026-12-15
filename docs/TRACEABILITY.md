@@ -399,6 +399,8 @@ Additional isolated Linux drills with the debug CLI and library importer on that
 
 F03, F15 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#15](https://github.com/sandmhan/caskhead/issues/15). The [owner transfer test](../tests/owner/json_roundtrip.rs) uses loopback requests and the CLI, not browser automation. The [manual desktop transfer procedure](development/INVENTORY_EVIDENCE.md#manual-desktop-to-cli-json-transfer) remains pending. JSON omits photos; use a [ZIP backup](#desktop-backup) for recovery.
 
+On `4e18b38`, `cargo test --locked --offline --test owner json_roundtrip::` passed in a Linux network namespace with only loopback. The owner entered two purchases of one release and [replaced the first purchase’s metadata](../tests/owner/json_owner_edits.rs). A stale clear returned 409. After stopping the server, the [CLI transfer](../tests/owner/json_cli_transfer.rs) removed the synthetic source after export, imported into an independent empty collection, checked the unchanged input and compared re-exported JSON values except for `exported_at`. With the transfer files removed, a new owner server opened the destination read-only and rejected the original session. A fresh login retrieved the exact Unicode and CRLF text, minimum signed 64-bit integer and false flag. The sibling had no metadata. Filtering by `Gift` matched only the edited purchase; `Old` matched neither, while revision 2 still held `old` and text `001`.
+
 ## Confirmed CLI JSON import
 
 [PR #150](https://github.com/sandmhan/caskhead/pull/150), reviewed `21d72347d2eb0b29825f9c09831380efdc72638f` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49560982645)), merged into develop as `57b86c9` with the same tree.
