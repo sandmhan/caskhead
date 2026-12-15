@@ -66,9 +66,10 @@ impl Form {
                 _ => Err(invalid),
             };
         };
-        // Textareas normalize CR and CRLF to LF; Tag is still single-line.
-        if [&search, &kind, &location].iter().any(|s| s.contains('\r'))
-            || tag.contains(['\r', '\n'])
+        // Textareas normalize CR and CRLF to LF. Reject values that cannot round-trip.
+        if [&search, &kind, &location, &tag]
+            .iter()
+            .any(|s| s.contains('\r'))
         {
             return Err(invalid);
         }
@@ -168,6 +169,7 @@ fn applied_filters(query: &CollectionQuery) -> String {
 /// Render the applied query used for these results, independently of form drafts.
 pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
     let applied = applied_filters(query);
+    let tag = text(query.tag.as_deref().unwrap_or_default());
     // HTML drops one LF after each textarea start tag; supply it explicitly so
     // a leading LF in the applied filter survives parsing.
     format!(
@@ -184,7 +186,8 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 <div><label for="filter-location">Location</label>
 <textarea id="filter-location" name="location" rows="2" data-max-bytes="512">
 {}</textarea></div>
-<label>Tag<input id="filter-tag" name="tag" data-max-bytes="64" value="{}"></label>
+<div><label for="filter-tag">Tag</label><textarea id="filter-tag" name="tag" data-max-bytes="64" rows="2">
+{tag}</textarea></div>
 <label>Status<select name="status">
 <option value=""{}>Any status</option><option value="sealed"{}>Sealed</option>
 <option value="opened"{}>Opened</option><option value="finished"{}>Finished</option></select></label>
@@ -200,7 +203,6 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
         input(&query.search),
         input(query.kind.as_deref().unwrap_or_default()),
         input(query.location.as_deref().unwrap_or_default()),
-        input(query.tag.as_deref().unwrap_or_default()),
         selected(query.status.is_none()),
         selected(query.status == Some(BottleStatus::Sealed)),
         selected(query.status == Some(BottleStatus::Opened)),
@@ -215,19 +217,6 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn multiline_form([search, kind, location]: [&str; 3]) -> Form {
-        Form::Apply {
-            csrf: "test".into(),
-            search: search.into(),
-            kind: kind.into(),
-            location: location.into(),
-            tag: String::new(),
-            status: String::new(),
-            sort: "name".into(),
-            archived: false,
-        }
-    }
 
     #[test]
     fn multiline_filters_render_labelled_textareas_with_exact_escaped_values() {
@@ -267,9 +256,7 @@ mod tests {
     fn multiline_filters_apply_exact_lf_at_the_byte_limit() {
         let search = format!("\n{}a\nb", "é".repeat(254));
         assert_eq!(search.len(), 512);
-        let query = multiline_form([&search, "Rye\nSample", "\nShelf\nA"])
-            .query("test")
-            .unwrap();
+        let query = filter_query(&search, "Rye\nSample", "\nShelf\nA", "").unwrap();
         assert_eq!(query.search, search);
         assert_eq!(query.kind.as_deref(), Some("Rye\nSample"));
         assert_eq!(query.location.as_deref(), Some("\nShelf\nA"));
@@ -283,7 +270,7 @@ mod tests {
                 let mut values = ["valid"; 3];
                 values[index] = value;
                 assert_eq!(
-                    multiline_form(values).query("test"),
+                    filter_query(values[0], values[1], values[2], ""),
                     Err(StatusCode::UNPROCESSABLE_ENTITY),
                     "{name} accepted {value:?}"
                 );
@@ -300,6 +287,92 @@ mod tests {
         .split_once("</ul>")
         .unwrap()
         .0
+    }
+
+    fn filter_query(
+        search: &str,
+        kind: &str,
+        location: &str,
+        tag: &str,
+    ) -> Result<CollectionQuery, StatusCode> {
+        Form::Apply {
+            csrf: "test".into(),
+            search: search.into(),
+            kind: kind.into(),
+            location: location.into(),
+            tag: tag.into(),
+            status: "".into(),
+            sort: "name".into(),
+            archived: false,
+        }
+        .query("test")
+    }
+
+    #[test]
+    fn tag_filter_preserves_lf_and_counts_it_in_the_byte_limit() {
+        let limit = format!("\n{}\n", "é".repeat(31));
+        for tag in ["Oak\nRye", limit.as_str()] {
+            assert_eq!(
+                filter_query("", "", "", tag).unwrap().tag.as_deref(),
+                Some(tag)
+            );
+        }
+        assert_eq!(filter_query("", "", "", "").unwrap().tag, None);
+        for invalid in [format!("{limit}x"), " \n\t".into(), "Oak\0Rye".into()] {
+            assert_eq!(
+                filter_query("", "", "", &invalid),
+                Err(StatusCode::UNPROCESSABLE_ENTITY)
+            );
+        }
+    }
+
+    #[test]
+    fn tag_filter_rejects_cr_and_crlf() {
+        for newline in ["Oak\rRye", "Oak\r\nRye"] {
+            assert_eq!(
+                filter_query("", "", "", newline),
+                Err(StatusCode::UNPROCESSABLE_ENTITY)
+            );
+        }
+    }
+
+    fn tag_textarea(html: &str) -> (&str, &str) {
+        let (_, control) = html
+            .split_once(r#"<label for="filter-tag">Tag</label><textarea "#)
+            .unwrap();
+        let (attributes, contents) = control.split_once('>').unwrap();
+        (attributes, contents.split_once("</textarea>").unwrap().0)
+    }
+
+    #[test]
+    fn tag_textarea_keeps_leading_and_internal_lf_after_html_parsing() {
+        for tag in ["", "Oak\nRye", "\nOak\nRye\n"] {
+            let query = CollectionQuery {
+                tag: optional(tag.into()),
+                ..Default::default()
+            };
+            let html = controls(&query, "test");
+            let (attributes, contents) = tag_textarea(&html);
+            assert!(attributes.contains(r#"id="filter-tag" name="tag" data-max-bytes="64""#));
+            assert!(!attributes.contains("maxlength"));
+            // The HTML parser drops the first LF after the textarea start tag.
+            assert_eq!(contents.strip_prefix('\n').unwrap(), tag);
+        }
+    }
+
+    #[test]
+    fn tag_textarea_escapes_closing_tags_and_character_references() {
+        let tag = "Oak\n</TeXtArEa><b>&lt;";
+        let query = CollectionQuery {
+            tag: Some(tag.into()),
+            ..Default::default()
+        };
+        let html = controls(&query, "test");
+        assert!(!html.contains("<b>"));
+        assert_eq!(
+            tag_textarea(&html).1.strip_prefix('\n').unwrap(),
+            "Oak\n&lt;/TeXtArEa&gt;&lt;b&gt;&amp;lt;"
+        );
     }
 
     #[test]

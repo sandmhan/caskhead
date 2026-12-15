@@ -62,6 +62,7 @@
 
 ### Fixed
 - Preserve line breaks in desktop search, type and location filters so they can match multiline collection data. Apply the filters before downloading CSV.
+- Filter the desktop collection by an entire current tag with line breaks. CSV downloads still wait until tag edits are applied.
 - Keep an open desktop editor or photo selection when a filter update finishes late. After closing the photo dialog, use **Reload the collection** to see the new results.
 - The desktop rejects CSV downloads that do not match the requested mode, so a raw attachment is not offered as `caskhead.csv`.
 - **Scan PNG** on a paired phone rejects an invalid or unreadable PNG signature before sending the file. You can still use **Scan JPEG**, type the barcode or enter the release manually.

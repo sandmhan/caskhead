@@ -30,7 +30,8 @@ filters.addEventListener('submit', async event => {
     payload = {csrf: filters.elements.namedItem('csrf').value, clear: true};
   } else {
     // Native maxlength can silently apply a different, truncated filter.
-    for (const input of filters.querySelectorAll('input[data-max-bytes], textarea[data-max-bytes]')) {
+    const textareas = filters.querySelectorAll('textarea[data-max-bytes]');
+    for (const input of textareas) {
       const limit = Number(input.dataset.maxBytes);
       if (invalidText(input.value, limit)) {
         const link = document.createElement('a');
@@ -49,7 +50,7 @@ filters.addEventListener('submit', async event => {
     }
     payload = {...Object.fromEntries(new FormData(filters)), archived: filters.elements.namedItem('archived').checked};
     // Use the same LF values that were validated; FormData can normalize them to CRLF.
-    for (const textarea of filters.querySelectorAll('textarea[data-max-bytes]')) {
+    for (const textarea of textareas) {
       payload[textarea.name] = textarea.value;
     }
   }

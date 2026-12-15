@@ -642,7 +642,7 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     boundary["tag"] = "é".repeat(33).into();
     server.filters(&headers, &boundary.to_string(), 422).await;
     let retained = server.send("GET /owner/collection", &cookie, "", 200).await;
-    assert!(retained.contains(&format!("value=\"{}\"", "é".repeat(32))));
+    assert_eq!(rendered_tag(&retained), "é".repeat(32));
     let reply = server.filters(&headers, &body, 303).await;
     assert!(reply.contains("location: /owner/collection\r\n"));
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
@@ -661,7 +661,8 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     let second = server
         .send("GET /owner/collection/2", &cookie, "", 200)
         .await;
-    assert!(second.contains("499 of 750") && second.contains("value=\"Gift\""));
+    assert!(second.contains("499 of 750"));
+    assert_eq!(rendered_tag(&second), "Gift");
     check_sort(&second, "remaining");
     assert_eq!(second.matches("<li>").count(), 1);
     input["csrf"] = csrf.into();
@@ -700,11 +701,16 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     server.filters(&headers, &body, 401).await;
 }
 
+fn rendered_tag(page: &str) -> &str {
+    rendered_filter(page, "tag")
+}
+
 fn rendered_filter<'a>(page: &'a str, name: &str) -> &'a str {
     let marker = format!(r#"<textarea id="filter-{name}" name="{name}""#);
     let field = page.split_once(&marker).unwrap().1;
     let (attributes, contents) = field.split_once('>').unwrap();
-    assert!(attributes.contains(r#"data-max-bytes="512""#));
+    let limit = if name == "tag" { 64 } else { 512 };
+    assert!(attributes.contains(&format!(r#"data-max-bytes="{limit}""#)));
     assert!(!attributes.contains("maxlength"));
     // HTML parsing drops one initial LF after the opening tag.
     contents
@@ -801,6 +807,99 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
     for name in ["search", "kind", "location"] {
         assert_eq!(rendered_filter(&page, name), "\n&lt;/textarea&gt;&amp;");
     }
+}
+
+#[tokio::test]
+async fn multiline_tag_filter_matches_current_exact_tag_and_retains_selection() {
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES
+         (x'01010101010101010101010101010101','Line match'),
+         (x'02020202020202020202020202020202','Joined match'),
+         (x'03030303030303030303030303030303','Historical match');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+         SELECT id,id,750,750,'sealed' FROM release;
+         INSERT INTO bottle_metadata SELECT id,revision FROM bottle;
+         INSERT INTO bottle_tag SELECT bottle.id,bottle.revision,CASE name
+             WHEN 'Joined match' THEN 'oakrye' ELSE 'oak' || char(10) || 'rye' END
+             FROM bottle JOIN release ON bottle.release_id=release.id;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let edit = serde_json::json!({"csrf":csrf,"confirm":true,"bottle":"03".repeat(16),
+        "revision":"1","tags":["other"],"fields":[]});
+    server
+        .request(
+            "POST /owner/metadata",
+            &headers,
+            "application/json",
+            edit.to_string(),
+            303,
+        )
+        .await;
+    let mut filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"",
+        "tag":"Oak\nRye","status":"","sort":"name","archived":false});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let selected = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(selected.contains("Line match"));
+    assert!(!selected.contains("Joined match") && !selected.contains("Historical match"));
+    assert_eq!(rendered_tag(&selected), "Oak\nRye");
+    assert!(selected.contains(
+        r#"<li class="filter-chip">Tag: Oak
+Rye</li>"#
+    ));
+
+    // A rejected draft must not change either the selected value or results.
+    for (field, bad) in [
+        ("tag", "Oak\rRye".to_owned()),
+        ("tag", "é".repeat(33)),
+        ("tag", "x".repeat(65)),
+        ("search", "one\r\ntwo".to_owned()),
+        ("search", "one\rtwo".to_owned()),
+        ("kind", "one\r\ntwo".to_owned()),
+        ("kind", "one\rtwo".to_owned()),
+        ("location", "one\r\ntwo".to_owned()),
+        ("location", "one\rtwo".to_owned()),
+    ] {
+        let mut invalid = filters.clone();
+        invalid[field] = bad.into();
+        server.filters(&headers, &invalid.to_string(), 422).await;
+        let retained = server.send("GET /owner/collection", &cookie, "", 200).await;
+        assert_eq!(rendered_tag(&retained), "Oak\nRye");
+        assert!(retained.contains("Line match"));
+        assert!(!retained.contains("Joined match") && !retained.contains("Historical match"));
+    }
+    // The original selection and its export version survive rejected drafts.
+    let (_, version) = selected.split_once(r#"data-filter-version=""#).unwrap();
+    let (version, _) = version.split_once('"').unwrap();
+    let export = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n");
+    let reply = server.send("GET /owner/export.csv", &export, "", 200).await;
+    let (_, csv) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(csv.contains(",Line match,"));
+    assert!(!csv.contains(",Joined match,") && !csv.contains(",Historical match,"));
+
+    filters["tag"] = "OakRye".into();
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let joined = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(joined.contains("Joined match"));
+    assert!(!joined.contains("Line match") && !joined.contains("Historical match"));
+
+    // HTML parsing discards the first LF immediately after a textarea start tag.
+    // The extra LF is the safeguard; the next one is the selected value.
+    filters["tag"] = "\nOak\n</textarea><script>&\"".into();
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let escaped = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_eq!(
+        rendered_tag(&escaped),
+        "\nOak\n&lt;/textarea&gt;&lt;script&gt;&amp;\""
+    );
 }
 
 #[tokio::test]
