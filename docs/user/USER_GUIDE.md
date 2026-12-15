@@ -318,6 +318,8 @@ Keep the entire data directory private, including `photos/`. A missing or change
 2. To find it again, select **Include archived bottles** and choose **Apply filters**. If other filters hide it, clear them first, then include archived bottles again.
 3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again.
 
+For archive, restore, [purchase details](#purchase-details) and [contents](#bottle-contents), confirmation moves focus to **Saving…**. You can Tab to the return link while waiting; the result won’t move focus back. Returning does not cancel a request already sent.
+
 If the bottle changed or you see **Save not confirmed**, return to the collection and include archived bottles. Check the current state before making another change. A lost response does not mean the change failed.
 
 ## Purchase details

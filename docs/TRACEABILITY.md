@@ -623,6 +623,12 @@ In the isolated WebKit setup below at 320 CSS px, filtered to the first of two p
 
 F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7) linked warning follow-up. `node --test tests/owner-contents.test.cjs` passed three [simulated UI regressions](../tests/owner-contents.test.cjs) on Node 24.20.0; all three failed against the prior script when an invalid edit removed the error association. The tests check linked warnings across invalid and unrelated edits, remaining-volume feedback as capacity and status change, focus retention, and clearing the warning on correction. Correction does not open the review or send a request; the simulated editor sends one confirmed POST only after **Review changes** and **Save changes**. See the keyboard checks below.
 
+### Desktop delayed save focus
+
+F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). With Node 24.20.0, 23 simulated save regressions failed with the scripts from `d6be328` and passed with the candidate scripts. The [contents](../tests/owner-contents.test.cjs), [purchase](../tests/owner-acquisition.test.cjs) and [archive and restore](../tests/owner-archive.test.cjs) tests check that focus moves to **Saving…** on confirmation, settlement preserves focus on the return link, and scrolling is requested only for a connected status that still has focus. They also check that repeated activation sends no second POST. The three suites plus the [editor markup checks](../tests/owner-editor-load-markup.test.cjs) passed 53 tests. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 631 tests.
+
+These checks use simulated controls and transport. [Browser focus, outline visibility and screen-reader announcements](design/ACCESSIBILITY.md#desktop-save-focus-regression) were not tested in this run.
+
 ### Unicode text in purchase and release edits
 
 [PR #180](https://github.com/sandmhan/caskhead/pull/180), reviewed `25c4679d0c0d803e7f32481cf82c705159243f48` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49639861731)), integrated at `beb807c`.

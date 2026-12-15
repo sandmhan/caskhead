@@ -6,7 +6,15 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 const script = readFileSync(resolve(__dirname, '../src/web/owner/contents.js'), 'utf8');
+const template = readFileSync(resolve(__dirname, '../src/web/owner/contents.html'), 'utf8');
 const settle = () => new Promise(setImmediate);
+
+test('contents review has a focusable live status followed by Return to collection', () => {
+  const status = template.match(/<\/section>\s*(<p\b(?=[^>]*\sid="result")[^>]*>)\s*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/)?.[1] ?? '';
+  assert.match(status, /\srole="status"/);
+  assert.match(status, /\stabindex="-1"/);
+  assert.doesNotMatch(status, /\shidden(?:[\s=>])/);
+});
 
 function setup(respond = () => ({type: 'opaqueredirect'})) {
   let active;
