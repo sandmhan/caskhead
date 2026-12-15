@@ -7,8 +7,10 @@ const {runInNewContext} = require('node:vm');
 
 const script = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.js'), 'utf8');
 const settle = () => new Promise(setImmediate);
+const unknownPurchase = {purchase_date: '', cost_minor: '', currency: '', location: ''};
+const loaded = original => ({status: 200, json: async () => original});
 
-async function open(original = {purchase_date: '', cost_minor: '', currency: '', location: ''}) {
+function start(load) {
   let active;
   let focusCount = 0;
   class Element extends EventTarget {
@@ -62,7 +64,11 @@ async function open(original = {purchase_date: '', cost_minor: '', currency: '',
   form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
   review.append(el('h2'), el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
-  content.append(el('h1'), el('strong', 'selected'), form, review, el('p', 'result'));
+  const heading = el('h1'), result = el('p', 'result'), returnLink = el('a');
+  result.textContent = 'Loading purchase…';
+  returnLink.href = '/owner/collection';
+  returnLink.textContent = 'Return to collection';
+  content.append(heading, el('strong', 'selected'), form, review, result, returnLink);
   const button = Object.assign(el('button'), {
     dataset: {purchase: 'bottle-id', revision: '9007199254740993'},
     closest: () => ({querySelectorAll: () => [{textContent: 'Synthetic bottle'}]}),
@@ -71,19 +77,81 @@ async function open(original = {purchase_date: '', cost_minor: '', currency: '',
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#purchase-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-purchase]' ? [button] : [],
     createElement: el,
+    get activeElement() { return active; },
   };
+  const window = new EventTarget();
   const requests = [];
   const fetch = async (url, options) => {
     requests.push({url, options});
-    return options.method === 'POST' ? {type: 'opaqueredirect'} : {status: 200, json: async () => original};
+    return options.method === 'POST' ? {type: 'opaqueredirect'} : load();
   };
-  runInNewContext(script, {document, fetch, TextEncoder, location: {origin: 'http://localhost'}});
+  runInNewContext(script, {document, window, fetch, TextEncoder, location: {origin: 'http://localhost'}});
   button.fire('click');
-  await settle();
-  assert.equal(fields.disabled, false, 'the editor loaded');
-  return {form, fields, error, date, amount, currency, shelf, review, requests,
+  return {form, fields, error, date, amount, currency, shelf, review, requests, heading, result, returnLink, window,
     get: id => main.querySelector('#' + id), active: () => active, focusCount: () => focusCount};
 }
+
+async function open(original = unknownPurchase) {
+  const ui = start(() => loaded(original));
+  await settle();
+  assert.equal(ui.fields.disabled, false, 'the editor loaded');
+  return ui;
+}
+
+function assertReadOnly(ui) {
+  assert.equal(ui.fields.hidden, true);
+  assert.equal(ui.fields.disabled, true);
+  ui.form.fire('submit');
+  ui.get('save').fire('click');
+  assert.equal(ui.review.hidden, true);
+  assert.deepEqual(ui.requests.map(({url, options}) => [url, options.method ?? 'GET']), [['/owner/acquisition', 'GET']]);
+}
+
+for (const [reason, load, message] of [
+  ['stale revision', () => ({status: 409}), /Bottle changed or unavailable/],
+  ['missing bottle', () => ({status: 404}), /Bottle changed or unavailable/],
+  ['expired session', () => ({status: 401}), /Session expired/],
+  ['unexpected status', () => ({status: 503}), /Cannot load this purchase/],
+  ['network error', () => Promise.reject(new TypeError('offline')), /Cannot load this purchase/],
+  ['invalid purchase data', () => loaded({...unknownPurchase, cost_minor: 1}), /Cannot load this purchase/],
+]) {
+  test(`purchase load focuses the error for ${reason} if the heading still has focus`, async () => {
+    const ui = start(load);
+    assert.equal(ui.active(), ui.heading);
+    await settle();
+    assert.match(ui.result.textContent, message);
+    assertReadOnly(ui);
+    assert.ok(ui.active() === ui.result, 'the load error receives focus');
+  });
+}
+
+test('purchase load failure preserves focus on Return to collection', async () => {
+  const ui = start(() => ({status: 409}));
+  ui.returnLink.focus();
+  await settle();
+  assert.match(ui.result.textContent, /Bottle changed or unavailable/);
+  assert.equal(ui.active(), ui.returnLink);
+  assertReadOnly(ui);
+});
+
+test('purchase load failure does not move focus after page exit', async () => {
+  const ui = start(() => Promise.reject(new TypeError('offline')));
+  assert.equal(ui.active(), ui.heading);
+  ui.window.dispatchEvent(new Event('pagehide'));
+  await settle();
+  assert.equal(ui.focusCount(), 1, 'no focus call after pagehide');
+  assertReadOnly(ui);
+});
+
+test('successful purchase load leaves focus on the heading and enables the editor', async () => {
+  const ui = await open({purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY', location: 'Shelf A'});
+  assert.equal(ui.active(), ui.heading);
+  assert.equal(ui.fields.hidden, false);
+  assert.equal(ui.result.textContent, '');
+  assert.equal(ui.shelf.value, 'Shelf A');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.requests[0].options.method ?? 'GET', 'GET');
+});
 
 function update(field, value, event = 'input') { field.value = value; field.fire(event); }
 
