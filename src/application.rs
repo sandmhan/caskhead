@@ -3,6 +3,7 @@ mod export;
 pub mod pairing;
 pub mod phone_credentials;
 mod tastings;
+mod wishlist;
 pub(crate) use bottles::editable_metadata;
 pub use bottles::{
     BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,
@@ -12,6 +13,7 @@ pub use bottles::{
 pub use export::{CsvError, CsvMode, export_csv};
 pub use tastings::{add_tasting, tasting};
 pub(crate) use tastings::{add_tasting_at_revision, tasting_history};
+pub use wishlist::{add_wish, wish};
 
 use crate::{
     domain::{CollectionPage, CollectionQuery, ContentsError, Release, ReleaseDetails, ReleaseId},
