@@ -5,7 +5,7 @@ use crate::storage::csv_preview::current;
 use sqlx::{SqliteConnection, SqlitePool};
 
 /// A read-only report, not a plan, reservation, or authorization to write.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CsvPreview {
     /// Number of data records, including rejected records; excludes the header.
     pub data_records: usize,
@@ -14,16 +14,18 @@ pub struct CsvPreview {
 }
 
 /// A problem with one data record in an otherwise structurally valid CSV.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CsvPreviewIssue {
     /// One-based logical record number: the header is 1, even with multiline cells.
     pub record: usize,
     /// The first applicable rejection reason.
+    #[serde(flatten)]
     pub kind: CsvPreviewIssueKind,
 }
 
 /// Fixed preview diagnostics. A later import must explicitly handle duplicates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", content = "field", rename_all = "snake_case")]
 pub enum CsvPreviewIssueKind {
     /// The named column failed validation.
     InvalidField(&'static str),
@@ -66,21 +68,15 @@ pub enum CsvPreviewError {
 /// across field-valid file rows. Only remaining rows are checked against stored
 /// data (existing bottle, retired release, then differing release fields).
 pub async fn preview_csv(pool: &SqlitePool, input: &[u8]) -> Result<CsvPreview, CsvPreviewError> {
-    let mut parsed = parse(input)?;
-    if !parsed.rows.is_empty() {
-        let mut tx = pool.begin().await.map_err(|_| CsvPreviewError::Storage)?;
-        parsed.check(&mut tx).await?;
-        tx.commit().await.map_err(|_| CsvPreviewError::Storage)?;
-    }
-    Ok(parsed.report())
+    parse(input)?.preview(pool).await
 }
 
-pub(super) struct Parsed {
+pub(crate) struct Parsed {
     pub(super) rows: Vec<(usize, csv_row::Row)>,
     pub(super) issues: Vec<Option<CsvPreviewIssueKind>>,
 }
 
-pub(super) fn parse(input: &[u8]) -> Result<Parsed, CsvPreviewError> {
+pub(crate) fn parse(input: &[u8]) -> Result<Parsed, CsvPreviewError> {
     use CsvPreviewIssueKind::*;
     let cells = csv_records::records(input, &COLUMNS)
         .map_err(|(record, reason)| CsvPreviewError::InvalidCsv { record, reason })?;
@@ -123,6 +119,18 @@ pub(super) fn parse(input: &[u8]) -> Result<Parsed, CsvPreviewError> {
 }
 
 impl Parsed {
+    pub(crate) async fn preview(
+        mut self,
+        pool: &SqlitePool,
+    ) -> Result<CsvPreview, CsvPreviewError> {
+        if !self.rows.is_empty() {
+            let mut tx = pool.begin().await.map_err(|_| CsvPreviewError::Storage)?;
+            self.check(&mut tx).await?;
+            tx.commit().await.map_err(|_| CsvPreviewError::Storage)?;
+        }
+        Ok(self.report())
+    }
+
     // Caller holds a snapshot for preview, or the writer reservation for import.
     pub(super) async fn check(
         &mut self,

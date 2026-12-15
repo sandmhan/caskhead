@@ -242,7 +242,15 @@ Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes fo
 
 Run `caskhead --data-dir PATH import FILE --preview` to check fields and find conflicting bottle or release IDs. The report gives record numbers without echoing collection text. Count the header as record 1 and each multiline entry only once. An existing bottle ID is reported even when that bottle is archived. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview). Preview saves nothing.
 
-When ready, [confirm in the CLI](CLI_REFERENCE.md#confirm-a-csv-import) with `caskhead --data-dir PATH import FILE --yes --duplicates reject`. Choose `skip` instead to leave existing bottles alone while importing valid new ones. Confirmation checks the file and collection again before saving. Keep the raw CSV private and never open it in a spreadsheet. Import is not available in the browser.
+When ready, [confirm in the CLI](CLI_REFERENCE.md#confirm-a-csv-import) with `caskhead --data-dir PATH import FILE --yes --duplicates reject`. Choose `skip` instead to leave existing bottles alone while importing valid new ones. Confirmation checks the file and collection again before saving. Keep the raw CSV private and never open it in a spreadsheet.
+
+### Desktop CSV import
+
+Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) first. CSV does not restore photos, custom fields, archive state or history. Use only raw Caskhead CSV. The spreadsheet-safe download can introduce extra apostrophes in imported text.
+
+On the native owner collection page, choose **Import CSV**, select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
+
+Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab. If a request times out or the reply is lost, check the collection before trying again. Clear filters to see new bottles. For large files that exceed the desktop request deadline, use the local CLI after checking what was saved.
 
 ## Print a catalog
 

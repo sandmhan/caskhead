@@ -47,12 +47,23 @@ pub async fn import_csv(
     input: &[u8],
     policy: CsvDuplicatePolicy,
 ) -> Result<CsvImport, CsvImportError> {
-    let parsed = csv_preview::parse(input)?;
-    let tx = pool
-        .begin_with("BEGIN IMMEDIATE")
-        .await
-        .map_err(|_| CsvImportError::Storage)?;
-    apply(tx, parsed, policy).await
+    csv_preview::parse(input)?.commit(pool, policy).await
+}
+
+impl csv_preview::Parsed {
+    // The desktop parses the upload off the async executor. Recheck the
+    // collection under the writer reservation, just as for local callers.
+    pub(crate) async fn commit(
+        self,
+        pool: &SqlitePool,
+        policy: CsvDuplicatePolicy,
+    ) -> Result<CsvImport, CsvImportError> {
+        let tx = pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| CsvImportError::Storage)?;
+        apply(tx, self, policy).await
+    }
 }
 
 // The local file adapter must check the schema under the reservation used to write.
