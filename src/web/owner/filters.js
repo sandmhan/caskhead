@@ -1,5 +1,6 @@
 const filters = document.querySelector('form');
 const message = filters.querySelector('#filter-error');
+const filterProgress = filters.querySelector('#filter-progress');
 const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
 
@@ -92,11 +93,20 @@ filters.addEventListener('input', event => {
 });
 filters.addEventListener('change', resetRawConsent);
 
+let filterPageLeft = false;
+window.addEventListener('pagehide', () => { filterPageLeft = true; });
+
+function filterFormIsLive() {
+  return !filterPageLeft && filters.isConnected;
+}
+
 filters.addEventListener('submit', async event => {
   event.preventDefault();
+  if (!filterFormIsLive()) return;
   resetRawConsent();
-  clearError();
   const fields = filters.querySelector('fieldset');
+  if (fields.disabled) return;
+  clearError();
   const clear = event.submitter?.name === 'clear';
   let payload;
   if (clear) {
@@ -126,7 +136,11 @@ filters.addEventListener('submit', async event => {
       payload[textarea.name] = textarea.value;
     }
   }
+  // Move focus outside the fieldset before disabling the submit button.
+  filterProgress.textContent = clear ? 'Clearing filters…' : 'Applying filters…';
+  filterProgress.focus();
   fields.disabled = true;
+  let failure;
   try {
     // As on sign-in, send the public root only so WebKit supplies Origin.
     const response = await fetch(filters.action, {
@@ -134,26 +148,33 @@ filters.addEventListener('submit', async event => {
       referrer: location.origin + '/', referrerPolicy: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
     });
+    if (!filterFormIsLive()) return;
     if (response.type === 'opaqueredirect') {
-      if (!filters.isConnected) return;
-      if (document.querySelector('dialog[open]')) {
-        // A dialog may now hold an unsaved draft. Leave reloading to the owner.
-        const reload = document.querySelector('#filter-reload');
-        if (reload) reload.hidden = false;
+      if (!document.querySelector('dialog[open]')) {
+        // Navigate once so a failed read shows the collection recovery page,
+        // not a rejection of an already-applied filter.
+        location.assign('/owner/collection');
         return;
       }
-      // Navigate once so a failed read shows the collection recovery page,
-      // not a rejection of an already-applied filter.
-      location.assign('/owner/collection');
-      return;
+      // A dialog may now hold an unsaved draft. Leave reloading to the owner.
+      const reload = document.querySelector('#filter-reload');
+      if (reload) reload.hidden = false;
+    } else {
+      failure = response.status === 401 ? 'Session expired. Restart Caskhead to sign in.'
+        : 'Cannot apply filters. Check your entries or reload the collection.';
     }
-    message.textContent = response.status === 401 ? 'Session expired. Restart Caskhead to sign in.'
-      : 'Cannot apply filters. Check your entries or reload the collection.';
   } catch {
-    message.textContent = 'Cannot confirm filters. Check that Caskhead is running and reload.';
-  } finally {
-    fields.disabled = false;
+    failure = 'Cannot confirm filters. Check that Caskhead is running and reload.';
   }
+  if (!filterFormIsLive()) return;
+  fields.disabled = false;
+  if (failure) {
+    message.textContent = failure;
+    if (document.activeElement === filterProgress && document.hasFocus() && document.visibilityState === 'visible') {
+      message.focus();
+    }
+  }
+  filterProgress.textContent = '';
 });
 
 // Compare with server-rendered defaults, not potentially restored form values.
