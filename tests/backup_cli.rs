@@ -12,14 +12,17 @@ use tempfile::tempdir;
 
 const DATABASE: &str = "caskhead.sqlite3";
 
-fn run(root: &Path, live: &Path, args: &[&OsStr]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_caskhead"))
-        .current_dir(root)
+fn command(root: &Path, live: &Path, args: &[&OsStr]) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_caskhead"));
+    cmd.current_dir(root)
         .env("TMPDIR", root)
         .env("CASKHEAD_DATA_DIR", live)
-        .args(args)
-        .output()
-        .unwrap()
+        .args(args);
+    cmd
+}
+
+fn run(root: &Path, live: &Path, args: &[&OsStr]) -> Output {
+    command(root, live, args).output().unwrap()
 }
 
 fn assert_redacted(root: &Path, output: &Output) {
@@ -39,6 +42,15 @@ fn assert_failed(root: &Path, output: &Output, code: i32) {
 
 #[tokio::test]
 async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source() {
+    assert_wal_backup_round_trip(false).await;
+}
+
+#[tokio::test]
+async fn json_backup_and_preview_report_only_success_flags() {
+    assert_wal_backup_round_trip(true).await;
+}
+
+async fn assert_wal_backup_round_trip(json: bool) {
     let root = tempdir().unwrap();
     let live = root.path().join("private-live-dir");
     let ignored = root.path().join("private-ignored-dir");
@@ -50,7 +62,7 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
     let mut writer = pool.acquire().await.unwrap();
     sqlx::raw_sql(
         "PRAGMA wal_autocheckpoint=0;
-         INSERT INTO distillery(id, name) VALUES (zeroblob(16), 'Synthetic');",
+         INSERT INTO distillery(id, name) VALUES (zeroblob(16), 'private-synthetic-distillery');",
     )
     .execute(&mut *writer)
     .await
@@ -59,7 +71,7 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
     assert!(!wal_before.is_empty());
     assert_eq!(fs::read(&database).unwrap(), before);
     let filename = "private-backup.zip";
-    let output = run(
+    let mut backup = command(
         root.path(),
         &ignored,
         &[
@@ -70,7 +82,15 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
             filename.as_ref(),
         ],
     );
+    let report: &[u8] = if json {
+        backup.arg("--json");
+        b"{\"created\":true}\n"
+    } else {
+        b"Backup created; verify it with restore FILE --preview.\n"
+    };
+    let output = backup.output().unwrap();
     assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, report);
     assert!(output.stderr.is_empty());
     assert_redacted(root.path(), &output);
     assert!(!ignored.exists());
@@ -85,7 +105,7 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
     assert!(metadata.is_file());
     assert_eq!(metadata.permissions().mode() & 0o077, 0);
     let bytes = fs::read(&archive).unwrap();
-    let preview = run(
+    let mut restore = command(
         root.path(),
         &ignored,
         &[
@@ -94,9 +114,18 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
             "--preview".as_ref(),
         ],
     );
+    let report: &[u8] = if json {
+        restore.arg("--json");
+        b"{\"verified\":true}\n"
+    } else {
+        b"Backup verified; no live data was changed.\n"
+    };
+    let preview = restore.output().unwrap();
     assert!(preview.status.success(), "{preview:?}");
-    assert!(String::from_utf8_lossy(&preview.stdout).contains("Backup verified"));
+    assert_eq!(preview.stdout, report);
+    assert!(preview.stderr.is_empty());
     assert_redacted(root.path(), &preview);
+    assert!(!ignored.exists());
     assert_eq!(fs::read(&archive).unwrap(), bytes);
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 
@@ -108,10 +137,50 @@ async fn backup_preserves_committed_wal_data_in_a_private_zip_without_the_source
         .fetch_one(&copy)
         .await
         .unwrap();
-    assert_eq!(name, "Synthetic");
+    assert_eq!(name, "private-synthetic-distillery");
     copy.close().await;
     scratch.close().unwrap();
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn lost_backup_confirmation_returns_one_and_keeps_the_published_zip() {
+    use std::process::Stdio;
+
+    let root = tempdir().unwrap();
+    let live = root.path().join("private-live-dir");
+    storage::open(&live).await.unwrap().close().await;
+    let archive = root.path().join("private-backup.zip");
+
+    for json in [false, true] {
+        let full = fs::File::options().write(true).open("/dev/full").unwrap();
+        let mut backup = command(
+            root.path(),
+            &live,
+            &["backup".as_ref(), "--output".as_ref(), archive.as_os_str()],
+        );
+        if json {
+            backup.arg("--json");
+        }
+        let failed = backup
+            .stdout(Stdio::from(full))
+            .stderr(Stdio::piped())
+            .output()
+            .unwrap();
+        assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+        assert!(failed.stderr.starts_with(b"caskhead: "), "{failed:?}");
+        assert_redacted(root.path(), &failed);
+        assert!(archive.is_file());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+
+        let scratch = storage::restore_scratch(&archive, root.path())
+            .await
+            .unwrap();
+        scratch.close().unwrap();
+        fs::remove_file(&archive).unwrap();
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
 }
 
 #[tokio::test]
@@ -252,19 +321,24 @@ async fn backup_leaves_existing_destination_and_dangling_symlink_unchanged() {
     let dangling = root.path().join("private-dangling.zip");
     let target = root.path().join("private-absent-target.zip");
     symlink(&target, &dangling).unwrap();
-    for path in [&destination, &dangling] {
-        let output = run(
-            root.path(),
-            &live,
-            &["backup".as_ref(), "--output".as_ref(), path.as_os_str()],
-        );
-        assert_failed(root.path(), &output, 1);
+    for json in [false, true] {
+        for path in [&destination, &dangling] {
+            let mut backup = command(
+                root.path(),
+                &live,
+                &["backup".as_ref(), "--output".as_ref(), path.as_os_str()],
+            );
+            if json {
+                backup.arg("--json");
+            }
+            assert_failed(root.path(), &backup.output().unwrap(), 1);
+        }
+        assert_eq!(fs::read(&destination).unwrap(), b"private-previous-backup");
+        assert_eq!(fs::read_link(&dangling).unwrap(), target);
+        assert!(!target.exists());
+        assert_eq!(fs::read(&database).unwrap(), before);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 3);
     }
-    assert_eq!(fs::read(&destination).unwrap(), b"private-previous-backup");
-    assert_eq!(fs::read_link(&dangling).unwrap(), target);
-    assert!(!target.exists());
-    assert_eq!(fs::read(&database).unwrap(), before);
-    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 3);
 }
 
 #[tokio::test]
