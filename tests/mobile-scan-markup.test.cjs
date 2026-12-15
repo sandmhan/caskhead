@@ -36,6 +36,17 @@ test('scan instructions explain limits and preserve typed and manual entry', () 
   assert.doesNotMatch(html, /<script\b|\son(?:click|change|submit)\s*=/i);
 });
 
+test('PNG chooser describes local signature check, transfer and fallbacks', () => {
+  const hint = html.match(/<p\b[^>]*\bid="phone-entry-scan-hint"[^>]*>([\s\S]*?)<\/p>/);
+  assert.ok(hint);
+  assert.match(hint[1], /choosing a file.*sends nothing/i);
+  assert.match(hint[1], /Scan PNG.*phone.*signature.*before/i);
+  assert.match(hint[1], /original.*PNG.*metadata.*unencrypted HTTP/i);
+  assert.match(hint[1], /Scan JPEG/i);
+  assert.match(hint[1], /manually/i);
+  assert.match(html, /<input\b(?=[^>]*\bid="phone-entry-scan-file")(?=[^>]*\baria-describedby="phone-entry-scan-hint")[^>]*>/);
+});
+
 test('file chooser is constrained for narrow screens and keyboard focus remains visible', () => {
   assert.match(css, /fieldset\s*\{[^}]*min-inline-size:\s*0/);
   assert.match(css, /input,\s*select,\s*button\s*\{[^}]*max-width:\s*100%/);
