@@ -290,18 +290,31 @@ async fn json_keeps_linked_tastings_wish_conversion_and_ordered_references() {
 
 #[tokio::test]
 async fn each_infinity_addition_requires_a_distinct_debit_from_the_linked_bottle() {
+    check_distinct_debits([0xe1, 0xe1]).await;
+}
+
+#[tokio::test]
+async fn two_blends_cannot_share_one_source_debit() {
+    check_distinct_debits([0xe1, 0xe2]).await;
+}
+
+async fn check_distinct_debits(blends: [u8; 2]) {
     let dir = tempdir().unwrap();
     let pool = storage::open(&dir.path().join("source")).await.unwrap();
     seed_release(&pool).await;
     open_bottle(&pool, FIRST).await;
     open_bottle(&pool, SECOND).await;
-    let blend = InfinityId(id(0xe1));
-    infinity::create(&pool, blend, "Sample", 200).await.unwrap();
-    for revision in 1..=2 {
+    for (index, key) in blends.into_iter().enumerate() {
+        let blend = InfinityId(id(key));
+        let revision = index as i64 + 1;
+        let new_blend = index == 0 || key != blends[0];
+        if new_blend {
+            infinity::create(&pool, blend, "Sample", 200).await.unwrap();
+        }
         infinity::change(
             &pool,
             blend,
-            revision,
+            if new_blend { 1 } else { revision },
             infinity::Change::Add {
                 source: FIRST,
                 bottle_revision: revision,
