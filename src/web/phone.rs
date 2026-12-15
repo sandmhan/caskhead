@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     application::phone_credentials::PhoneSessions,
-    domain::{Barcode, Symbology},
+    domain::{Acquisition, Barcode, Symbology},
     storage::barcodes,
 };
 use axum::{
@@ -181,15 +181,22 @@ fn pairing_routes(page: Page) -> Router<Phone> {
 fn mobile_page(page: Page) -> Response {
     let template = include_str!("mobile-pair.html");
     let (html, policy) = if let Page::Entry { label_reader } = page {
-        let form = include_str!("mobile-entry.html");
-        let enabled;
+        let options: String = Acquisition::currencies()
+            .map(|code| {
+                let escaped = code
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;");
+                format!("<option>{escaped}</option>")
+            })
+            .collect();
+        let form = include_str!("mobile-entry.html").replace("<!--currency-options-->", &options);
         let form = if label_reader {
-            enabled = form.replacen(
+            form.replacen(
                 r#"<template id="mobile-entry">"#,
                 r#"<template id="mobile-entry" data-label-reader>"#,
                 1,
-            );
-            enabled.as_str()
+            )
         } else {
             form
         };
@@ -203,7 +210,7 @@ fn mobile_page(page: Page) -> Response {
                     r#"<script defer src="/mobile-entry.js"></script>"#,
                 ),
             )
-            .replace("<!--entry-form-->", form);
+            .replace("<!--entry-form-->", &form);
         (
             html,
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
@@ -454,6 +461,41 @@ mod manual_scan_tests {
     use hyper_util::service::TowerToHyperService;
     use serde_json::{Value, json};
     use sqlx::SqlitePool;
+
+    #[tokio::test]
+    async fn price_options_render_only_on_entry_with_or_without_label_reader() {
+        async fn html(page: Page) -> String {
+            let body = to_bytes(mobile_page(page).into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8(body.to_vec()).unwrap()
+        }
+        let pin = html(Page::Pairing).await;
+        assert!(!pin.contains("phone-entry-currency"));
+        for label_reader in [false, true] {
+            let entry = html(Page::Entry { label_reader }).await;
+            assert_eq!(entry.contains("data-label-reader"), label_reader);
+            assert!(!entry.contains("<!--currency-options-->"));
+            let options = entry
+                .split("id=\"phone-entry-currency\"")
+                .nth(1)
+                .unwrap()
+                .split("</select>")
+                .next()
+                .unwrap();
+            assert!(options.contains("<option value=\"\">Unknown</option>"));
+            for code in crate::domain::Acquisition::currencies() {
+                assert!(
+                    options.contains(&format!("<option>{code}</option>")),
+                    "missing {code}"
+                );
+            }
+            assert_eq!(
+                options.matches("<option").count(),
+                crate::domain::Acquisition::currencies().count() + 1
+            );
+        }
+    }
 
     const VALID: &str = r#"{"format":"EAN_8","digits":"00000116"}"#;
     const CHOICES: &str = "/scan/choices";
