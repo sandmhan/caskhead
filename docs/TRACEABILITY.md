@@ -516,6 +516,14 @@ On Linux with only loopback enabled, the `6764794` debug binary returned usage e
 - Redirecting either text or JSON confirmation to `/dev/full` returned 1 with a redacted diagnostic for all five operations. The ZIP remained usable, both exports retained the purchase and recovery still published a readable store. Retrying backup and exports to the existing paths returned 1 without changing file SHA-256 values. The original database digest was unchanged throughout.
 - `bash tests/output-alias-smoke.sh` with this binary checked that both exports and ZIP refused output inside bind aliases of the live directory and their descendants. This is not a live replacement or cross-platform drill.
 
+`cargo test --locked --offline --lib cli::` passed 70 tests on `20ea344`. With the same Cargo flags on `02605c0`, the seven `--test` targets [backup_cli](../tests/backup_cli.rs), [backup_preview_cli](../tests/backup_preview_cli.rs), [export_cli](../tests/export_cli.rs), [json_export_cli](../tests/json_export_cli.rs), [restore_legacy_cli](../tests/restore_legacy_cli.rs), [restore_new_cli](../tests/restore_new_cli.rs) and [restore_new_cli_safety](../tests/restore_new_cli_safety.rs) passed 38 tests. These include committed WAL data, invalid archives, preview cleanup, explicit recovery consent, existing destinations and lost reports.
+
+A separate loopback-only Linux drill with the `20ea344` debug binary used `--json` throughout after initializing two stores with `serve --port 0`. Preview and import accepted three opened bottles from raw CSV. Repeating the import with `reject` returned 2 and `skip` skipped all three. After `collection add` created a sealed bottle, the drill imported a logical JSON export into the second store and recovered a ZIP to a third. Repeating those operations returned 2 for nonempty JSON import and 1 for an existing recovery destination. Across all three stores:
+
+- List, search, stats (including exact cost above 2⁵³), empty wishlist and tag-filtered CSV bytes matched. The CSV excluded the sealed bottle.
+- The private draw returned the three opened IDs in each case, without requiring the same order. Requesting four returned 2.
+- SQLite integrity and foreign-key checks were clean. This sample does not qualify all exit paths or supported platforms.
+
 ## Desktop collection smoke
 
 F02, N04 — [PR #58](https://github.com/sandmhan/caskhead/pull/58), `0b0380b5a372e68d657956513696a7b0bfd3797a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49333265925)).

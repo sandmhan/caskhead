@@ -35,6 +35,8 @@ caskhead backup --data-dir "/private/cellar" --output "/private/backups/cellar-0
 caskhead restore "/private/backups/cellar-01.zip" --preview
 ```
 
+For scripts, add `--json` to each command. Backup reports `{"created":true}` and preview reports `{"verified":true}`. Check each exit code. If confirmation fails, a completed ZIP may still exist. Keep the file and run preview before deciding whether to make a new backup.
+
 The ZIP is **not encrypted**. It includes private details, archived purchases and referenced photo history regardless of desktop filters. Keep verified copies on separate protected storage. The [backup command](CLI_REFERENCE.md#create-a-backup) reads the current database without migrating it. Committed changes in the write-ahead log (WAL) are included; uncommitted changes are not. SQLite may create or update coordination files (`-wal`, `-shm`) alongside the database even for a read-only backup. Leave these files in place. Keep the folder private and stable. Caskhead refuses database files and sidecars with symbolic links or multiple hard links on Unix. Do not use hard links to keep copies. If the database needs recovery or an upgrade, preserve the original and use the matching application version. Never substitute a new empty collection.
 
 If a referenced photo is missing or damaged, even one used only by an earlier bottle revision, the command exits 1 without publishing a new ZIP. Keep the collection and earlier backups. You can [verify an earlier ZIP](#verify-a-backup) even if the original data directory is unavailable.
