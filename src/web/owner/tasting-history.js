@@ -53,7 +53,8 @@ function openHistory(button) {
   main.className = 'session';
   main.replaceChildren(template.content.cloneNode(true));
   document.title = 'Tasting history · Caskhead';
-  main.querySelector('#selected').textContent = [...details, `Bottle ID: ${bottle}`].join(' · ');
+  // The card details already include the full bottle ID before Location.
+  main.querySelector('#selected').textContent = details.join(' · ');
   const heading = main.querySelector('h1');
   const status = main.querySelector('#history-status');
   const notes = main.querySelector('#history-notes');

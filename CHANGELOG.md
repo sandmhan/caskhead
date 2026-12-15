@@ -87,6 +87,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Distinguish otherwise identical purchases by Bottle ID on desktop collection cards, in their action labels and when checking a photo or tasting history.
 - Running out of space while extracting a backup now reports a storage failure rather than suggesting the ZIP is corrupt.
 - Bring clipped desktop collection filter fields and their focus outlines into view when tabbing or returning to an invalid field.
 - Preserve line breaks in a barcode match’s release name and brand on the paired phone form, before and during review.

@@ -152,7 +152,7 @@ If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** 
 
 ## View tasting history
 
-Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and ID to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
+Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
 The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. To check for newly saved notes or refresh a changed bottle, choose **Return to collection** and reopen its history.
 
@@ -206,6 +206,8 @@ If the release or count changes, return to the collection for a fresh review. If
 ## Finding bottles
 
 Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
+
+On the native private collection, each card shows a **Bottle ID** of 32 lowercase hexadecimal characters. Compare the entire ID to distinguish purchases even when release, status and location are identical. The ID is also included in the accessible names of purchase-specific card actions. It appears in the **Bottle photo** dialog and the selected bottle summary in **Tasting history**. Check it before acting on a purchase. The ID identifies a collection record, not a physical label: match the record to the actual bottle using your own trusted method. The name-or-brand search does not search bottle IDs.
 
 At the top of **Collection**, choose **Skip to results** to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
 
@@ -264,7 +266,7 @@ Choose **Confirm import** and check the inserted and skipped counts. Confirmatio
 
 ## Bottle photos
 
-1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity and location. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
+1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
 2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
 3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
 
