@@ -12,8 +12,8 @@ fn status_text(status: BottleStatus) -> &'static str {
     }
 }
 
-// Both the paged list and whole-collection export use this predicate and order.
-fn filter_and_order(sql: &mut QueryBuilder<Sqlite>, query: &CollectionQuery) {
+// The paged list, export and flight draw use the same filter and order rules.
+pub(super) fn filter_and_order(sql: &mut QueryBuilder<Sqlite>, query: &CollectionQuery) {
     sql.push(" WHERE 1=1");
     if !query.include_archived {
         sql.push(" AND b.archive_at IS NULL");

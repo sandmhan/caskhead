@@ -12,7 +12,7 @@ pub(crate) async fn insert(
     id: [u8; 16],
     order: &[BottleId],
 ) -> sqlx::Result<()> {
-    if !(2..=24).contains(&order.len()) {
+    if !crate::domain::FLIGHT_SLOTS.contains(&order.len()) {
         return Err(sqlx::Error::InvalidArgument(
             "flight must contain 2 to 24 bottles".into(),
         ));
@@ -118,6 +118,7 @@ mod tests {
         insert(&mut tx, FLIGHT, &order).await.unwrap();
         tx.commit().await.unwrap();
 
+        assert_eq!(header(&mut db).await, (24, 0, 1));
         let stored = read(&mut db, FLIGHT).await.unwrap().unwrap();
         assert_eq!(stored.revision, 1);
         assert!(!stored.revealed);

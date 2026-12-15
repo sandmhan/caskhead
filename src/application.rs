@@ -3,6 +3,8 @@ pub mod analytics;
 mod bottles;
 mod conversions;
 mod export;
+/// Host-authorized library draws, saved flights, anonymous scoring and reveal.
+pub mod flights;
 pub mod pairing;
 pub mod phone_credentials;
 mod tastings;

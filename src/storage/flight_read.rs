@@ -1,9 +1,7 @@
 //! Private storage read for a blind flight.
 
-use crate::domain::{BottleId, Rating};
+use crate::domain::{BottleId, FLIGHT_SLOTS, Rating};
 use sqlx::SqliteConnection;
-
-const MAX_SLOTS: i64 = 24;
 
 // Keep the header even if its slots are missing. Project malformed values to
 // invalid sentinels so large corrupt values never reach SQLx, and so a corrupt
@@ -42,14 +40,14 @@ pub(crate) async fn read(
     let rows = sqlx::query_as::<_, StoredRow>(SELECT)
         .bind(id)
         // Read one extra row to detect overflow instead of truncating it.
-        .bind(MAX_SLOTS + 1)
+        .bind(*FLIGHT_SLOTS.end() as i64 + 1)
         .fetch_all(db)
         .await
         .map_err(|_| sqlx::Error::Protocol("could not read stored flight".into()))?;
     let Some(&(slot_count, revision, revealed, ..)) = rows.first() else {
         return Ok(None);
     };
-    if !(2..=MAX_SLOTS).contains(&slot_count) || rows.len() != slot_count as usize || revision < 1 {
+    if !FLIGHT_SLOTS.contains(&rows.len()) || rows.len() as i64 != slot_count || revision < 1 {
         return Err(invalid_stored_flight());
     }
     let revealed = match revealed {
