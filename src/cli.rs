@@ -10,10 +10,11 @@ use crate::web::lan_address::LanAddress;
 
 mod export;
 mod import;
+mod import_output;
 mod preview_input;
 mod preview_report;
 pub use export::export_collection_csv;
-pub use import::preview_import_csv;
+pub use import::{confirm_import_csv, preview_import_csv};
 
 /// Local Caskhead commands.
 #[derive(Parser)]
@@ -91,14 +92,21 @@ pub enum Command {
         #[arg(long)]
         include_archived: bool,
     },
-    /// Check a raw Caskhead CSV against an existing, current collection without importing it.
+    /// Preview or import bottles from a raw Caskhead CSV using an existing, current collection.
+    #[command(group(clap::ArgGroup::new("import_mode").required(true).args(["preview", "yes"])))]
     Import {
         /// Regular local CSV file (up to 64 MiB); no final symlink.
         #[arg(value_name = "FILE")]
         file: PathBuf,
-        /// Required: report problems without saving changes.
-        #[arg(long, required = true)]
+        /// Report problems without saving changes; cannot be combined with confirmation.
+        #[arg(long, conflicts_with = "duplicates")]
         preview: bool,
+        /// Confirm the import. Requires --duplicates.
+        #[arg(long, requires = "duplicates")]
+        yes: bool,
+        /// How to handle duplicate bottle IDs. Requires --yes.
+        #[arg(long, value_enum, value_name = "POLICY", requires = "yes")]
+        duplicates: Option<ImportDuplicates>,
         /// Print a JSON report instead of text.
         #[arg(long)]
         json: bool,
@@ -121,6 +129,15 @@ pub enum Command {
 pub enum ExportFormat {
     /// Spreadsheet-safe CSV; no raw mode.
     Csv,
+}
+
+/// Duplicate policy for a confirmed local CSV import.
+#[derive(Clone, ValueEnum)]
+pub enum ImportDuplicates {
+    /// Reject duplicates.
+    Reject,
+    /// Skip duplicates.
+    Skip,
 }
 
 fn parse_lan_address(value: &str) -> Result<LanAddress, String> {
@@ -476,6 +493,91 @@ mod tests {
                 )
                 .is_err(),
                 "accepted {flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn import_accepts_preview_and_explicit_confirmation_with_optional_json() {
+        let input = std::path::Path::new("input.csv");
+        for json in [false, true] {
+            let parse = |flags: &[&str]| {
+                Cli::try_parse_from(
+                    ["caskhead", "import", "input.csv"]
+                        .into_iter()
+                        .chain(flags.iter().copied())
+                        .chain(json.then_some("--json")),
+                )
+                .unwrap()
+                .command
+            };
+            assert!(matches!(
+                parse(&["--preview"]),
+                Command::Import { file, preview: true, yes: false, duplicates: None, json: report_json }
+                    if file == input && report_json == json
+            ));
+            assert!(matches!(
+                parse(&["--yes", "--duplicates", "reject"]),
+                Command::Import { file, preview: false, yes: true, duplicates: Some(ImportDuplicates::Reject), json: report_json }
+                    if file == input && report_json == json
+            ));
+            assert!(matches!(
+                parse(&["--duplicates", "skip", "--yes"]),
+                Command::Import { file, preview: false, yes: true, duplicates: Some(ImportDuplicates::Skip), json: report_json }
+                    if file == input && report_json == json
+            ));
+        }
+    }
+
+    #[test]
+    fn import_rejects_incomplete_or_conflicting_modes_and_invalid_policy() {
+        for flags in [
+            &[][..],
+            &["--json"],
+            &["--yes"],
+            &["--duplicates", "reject"],
+            &["--preview", "--yes"],
+            &["--preview", "--duplicates", "skip"],
+            &["--preview", "--yes", "--duplicates", "reject"],
+            &["--yes", "--duplicates"],
+            &["--yes", "--duplicates", "update"],
+            &["--yes", "--duplicates=Reject"],
+            &["--preview=false"],
+            &["--yes=false", "--duplicates", "skip"],
+        ] {
+            assert!(
+                Cli::try_parse_from(
+                    ["caskhead", "import", "input.csv"]
+                        .into_iter()
+                        .chain(flags.iter().copied())
+                )
+                .is_err(),
+                "accepted {flags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn import_rejects_duplicate_flags() {
+        for flags in [
+            &["--preview", "--preview"][..],
+            &["--preview", "--json", "--json"],
+            &["--yes", "--duplicates", "reject", "--yes"],
+            &["--yes", "--duplicates=reject", "--duplicates=reject"],
+            &["--yes", "--duplicates=reject", "--duplicates", "skip"],
+            &["--yes", "--duplicates=skip", "--json", "--json"],
+        ] {
+            let error = Cli::try_parse_from(
+                ["caskhead", "import", "input.csv"]
+                    .into_iter()
+                    .chain(flags.iter().copied()),
+            )
+            .err()
+            .expect("duplicate import flag must be rejected");
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::ArgumentConflict,
+                "{flags:?}"
             );
         }
     }

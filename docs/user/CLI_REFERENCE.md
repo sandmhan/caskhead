@@ -69,13 +69,30 @@ caskhead --data-dir PATH import FILE --preview [--json]
 
 Use the [raw Caskhead CSV format](../architecture/DATA_PORTABILITY.md#read-only-preview), for example by selecting **Raw text for machine import only** and then **Download raw CSV** in the native owner collection. **Never open raw CSV in a spreadsheet.** Keep the unencrypted file in a trusted local folder, keep it stable while preview runs, and pass a regular file, not a symlink. Limits are 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.
 
-Preview requires an existing, valid database on the current schema. It never creates or upgrades the database, imports rows, or changes the input. SQLite may still use `-wal` and `-shm` coordination files. `--preview` is required; there is no `--yes` or duplicate-policy option.
+Preview requires an existing, valid database on the current schema. It never creates or upgrades the database, imports rows, or changes the input. SQLite may still use `-wal` and `-shm` coordination files. Do not combine `--preview` with `--yes` or `--duplicates`.
 
 - **0**: preview finished with no issues.
 - **1**: operational failure, such as an unreadable file, unusable database or output error.
 - **2**: preview found row issues, or input or arguments were invalid.
 
 A completed preview (including one with row issues) writes its report to stdout. With `--json` it is one JSON object, for example `{"data_records":1,"issues":[{"record":2,"kind":"invalid_field","field":"remaining_ml"}]}`. Only `invalid_field` has a `field` key. Record numbers count the header as 1 and each multiline record once. Errors go to stderr. Invalid CSV structure or an unreadable collection produces no report. Neither stream echoes file paths, IDs or cell values.
+
+### Confirm a CSV import
+
+```sh
+caskhead --data-dir PATH import FILE --yes --duplicates reject [--json]
+```
+
+Use the same raw CSV and existing, current collection as in preview. Review the preview first, then choose a policy explicitly. Confirmation reads and revalidates the supplied file and checks the current collection in the write transaction; it does not depend on a saved preview. It never initializes or upgrades a database or changes the input file.
+
+- `reject` rejects the whole file if any bottle ID already exists, including archived bottles.
+- `skip` ignores each existing bottle's whole row without updating it or adding its release or origin. Invalid fields, repeated IDs in the file and conflicting release rows still reject the whole file. A new bottle can reuse a matching active release; it cannot reuse a retired or changed one.
+
+- **0**: committed; stdout reports inserted and skipped bottles, e.g. `{"inserted":1,"skipped":0}` with `--json`.
+- **1**: operational or output failure. If the command says it committed but could not write the report, or if you lose the response, check the collection before retrying.
+- **2**: invalid arguments or input, or the batch was rejected under the chosen policy. Use `--preview` to inspect validation errors and conflicts; preview also lists existing bottles that `skip` can ignore.
+
+Confirmation errors go to stderr. A rejected batch produces no stdout report. CSV is not a backup: history, archive state, photos and custom fields are not restored. Use `caskhead import --help` for syntax.
 
 ### Verify a backup
 
@@ -88,4 +105,4 @@ A completed preview (including one with row issues) writes its report to stdout.
 Errors go to stderr. A failed check is not a usable restore.
 
 ## Target contract (not yet implemented in full)
-`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; confirmed CSV import; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Import/restore preview and confirmation; noninteractive explicit `--yes` only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
+`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.

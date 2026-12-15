@@ -1,4 +1,4 @@
-//! Read a bounded local input for CSV preview; interpretation belongs to the parser.
+//! Read bounded local CSV for preview or confirmation; interpretation belongs to the parser.
 
 use std::{
     fs::{self, File},
