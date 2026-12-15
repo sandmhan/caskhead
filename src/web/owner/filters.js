@@ -116,11 +116,14 @@ download.addEventListener('click', async () => {
     else if ([408, 413].includes(response.status)) result.textContent = 'Export timed out or exceeded 64 MiB. Try narrower filters.';
     else if (response.status === 429) result.textContent = 'Another download is in progress. Try again when it finishes.';
     else if (response.status === 200) {
+      const filename = machine ? 'caskhead-raw.csv' : 'caskhead.csv';
+      if (response.headers.get('Content-Type') !== 'text/csv; charset=utf-8' ||
+          response.headers.get('Content-Disposition') !== `attachment; filename="${filename}"`) throw new Error();
       const file = await response.blob();
       if (!csv.isConnected) return;
       if (!file.size || file.size !== Number(response.headers.get('Content-Length'))) throw new Error();
       const link = document.createElement('a');
-      link.download = machine ? 'caskhead-raw.csv' : 'caskhead.csv';
+      link.download = filename;
       // Keep at most one object URL while the browser starts saving.
       releaseFile();
       link.href = URL.createObjectURL(file);

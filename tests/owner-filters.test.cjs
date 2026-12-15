@@ -119,7 +119,7 @@ function setup({ restoredTag } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, tag, status, archived, fields, alert, raw, download, result,
+    document, window, tag, status, archived, fields, alert, csv, raw, download, result,
     requests, navigations, files, clicks, revoked,
     sortByName(on) { byName.checked = on; newest.checked = !on; },
     apply(name = '') {
@@ -280,12 +280,62 @@ test('CSV waits for the collection to reload even if a filter request sends unch
   assertCsvBlocked(ui, 1);
 });
 
-const csvFile = new Blob(['name\r\nSynthetic Rye\r\n'], {type: 'text/csv'});
-const csvResponse = (size = csvFile.size) => ({
+// Match the response headers from src/web/owner/export.rs for each mode.
+const csvType = 'text/csv; charset=utf-8';
+const csvDisposition = (raw) => `attachment; filename="${raw ? 'caskhead-raw.csv' : 'caskhead.csv'}"`;
+const csvFile = new Blob(['name\r\nSynthetic Rye\r\n'], {type: csvType});
+const csvResponse = ({raw = false, size = csvFile.size} = {}) => ({
   status: 200,
-  headers: new Headers({'Content-Length': String(size)}),
+  headers: new Headers({
+    'Content-Type': csvType,
+    'Content-Disposition': csvDisposition(raw),
+    'Content-Length': String(size),
+  }),
   blob: async () => csvFile,
 });
+
+for (const [label, raw, header, value] of [
+  ['raw attachment for a safe request', false, 'Content-Disposition', csvDisposition(true)],
+  ['safe attachment for a raw request', true, 'Content-Disposition', csvDisposition(false)],
+  ['missing Content-Type', false, 'Content-Type', null],
+  ['non-CSV Content-Type', false, 'Content-Type', 'text/html; charset=utf-8'],
+  ['non-UTF-8 CSV Content-Type', false, 'Content-Type', 'text/csv; charset=iso-8859-1'],
+  ['missing Content-Disposition', false, 'Content-Disposition', null],
+  ['inline disposition with the expected filename', false, 'Content-Disposition', 'inline; filename="caskhead.csv"'],
+]) {
+  test(`CSV rejects ${label} before reading the blob and allows a safe retry`, async () => {
+    const ui = setup();
+    ui.raw.checked = raw;
+    ui.raw.fire('change');
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Csv'], raw ? 'raw-confirmed' : undefined);
+
+    let blobReads = 0;
+    const response = csvResponse({raw});
+    if (value === null) response.headers.delete(header);
+    else response.headers.set(header, value);
+    response.blob = async () => { blobReads += 1; return csvFile; };
+    ui.requests[0].reply(response);
+    await settle();
+    assert.deepEqual(ui.clicks, [], 'do not click a download link for invalid headers');
+    assert.deepEqual(ui.files, [], 'do not allocate an object URL');
+    assert.equal(blobReads, 0, 'reject headers before reading the body');
+    assert.match(ui.result.textContent, /could not download CSV/i);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.csv.disabled, false, 're-enable the download controls for retry');
+    assert.equal(ui.raw.checked, false);
+    assert.equal(ui.download.textContent, 'Download CSV');
+
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 2);
+    assert.equal(Object.hasOwn(ui.requests[1].options.headers, 'X-Caskhead-Csv'), false);
+    ui.requests[1].reply(csvResponse());
+    await settle();
+    assert.deepEqual(ui.clicks.map(({filename}) => filename), ['caskhead.csv']);
+  });
+}
 
 for (const success of [true, false]) {
   test(`raw consent is used once and the next CSV is safe after ${success ? 'success' : 'failure'}`, async () => {
@@ -299,7 +349,7 @@ for (const success of [true, false]) {
     assert.equal(ui.requests[0].options.headers['X-Caskhead-Csv'], 'raw-confirmed');
     assert.equal(ui.raw.checked, false, 'consume consent before the response');
     assert.equal(ui.download.textContent, 'Download CSV');
-    if (success) ui.requests[0].reply(csvResponse());
+    if (success) ui.requests[0].reply(csvResponse({raw: true}));
     else ui.requests[0].reject(new Error('Network error'));
     await settle();
     assert.equal(ui.raw.checked, false);
@@ -335,7 +385,7 @@ test('CSV refuses a body shorter than Content-Length', async () => {
   const ui = setup();
   ui.download.focus();
   ui.download.fire('click');
-  ui.requests[0].reply(csvResponse(csvFile.size + 1));
+  ui.requests[0].reply(csvResponse({size: csvFile.size + 1}));
   await settle();
   assert.match(ui.result.textContent, /could not download CSV/i);
   assert.equal(ui.document.activeElement, ui.result);
