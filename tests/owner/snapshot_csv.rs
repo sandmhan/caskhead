@@ -67,9 +67,8 @@ fn check_csv(body: &str, committed: bool) {
     assert!(rows.next().is_none(), "unexpected additional North CSV row");
 }
 
-/// Return the safe CSV body for comparison with the pending-writer and restored copies.
-/// `committed` is true only after the live writer moves the North purchase to South.
-pub(super) async fn north(server: &Server, cookie: &str, committed: bool) -> String {
+/// Apply the North filter once per owner session, before comparing downloads.
+pub(super) async fn apply_north(server: &Server, cookie: &str) {
     let page = server.send("GET /owner/collection", cookie, "", 200).await;
     // Only filter on location: neither the shared release nor the bottle status
     // should mask a leak of the South purchase into the North results.
@@ -84,6 +83,11 @@ pub(super) async fn north(server: &Server, cookie: &str, committed: bool) -> Str
             303,
         )
         .await;
+}
+
+/// Return the safe CSV body for the already applied North filter.
+/// `committed` selects the state after the writer moves the purchase to South.
+pub(super) async fn north(server: &Server, cookie: &str, committed: bool) -> String {
     let page = server.send("GET /owner/collection", cookie, "", 200).await;
     check_page(&page, committed);
     let csrf = csrf_value(&page);

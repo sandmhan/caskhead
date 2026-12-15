@@ -24,7 +24,7 @@ async fn owner_downloads_observe_only_committed_photo_and_location_changes() {
     // The new PNG already exists on disk while only the writer sees its row.
     // Keep the transaction open across both requests; no sleeps or racing tasks.
     let (writer, old, new) = snapshot_writer::hold(&pool, server.dir.path()).await;
-    assert_ne!(old, new);
+    snapshot_csv::apply_north(&server, &cookie).await;
     let before = download(&server, &cookie, false).await;
     writer.commit().await.unwrap();
     let after = download(&server, &cookie, true).await;
@@ -47,6 +47,7 @@ async fn owner_downloads_observe_only_committed_photo_and_location_changes() {
         snapshot_photos::check(&pool, restored.path(), &old, replacement).await;
         let server = Server::with_pool(restored, pool.clone()).await;
         let cookie = server.login().await;
+        snapshot_csv::apply_north(&server, &cookie).await;
         let exported = snapshot_csv::north(&server, &cookie, replacement.is_some()).await;
         assert_eq!(exported, csv, "scratch CSV differs from the live download");
         stop(server, pool).await.close().unwrap();

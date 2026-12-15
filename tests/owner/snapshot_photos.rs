@@ -20,8 +20,9 @@ pub(super) async fn check(pool: &SqlitePool, dir: &Path, old: &[u8], new: Option
     assert_eq!(a.contents, full);
     assert_eq!(b.contents, full);
     assert!(!a.archived && !b.archived);
+    assert_eq!(b.revision, 1);
     assert_eq!(b.acquisition.location.as_deref(), Some("South"));
-    assert_eq!(bottle_photo(pool, second, b.revision).await.unwrap(), None);
+    assert_eq!(bottle_photo(pool, second, 1).await.unwrap(), None);
 
     let at_two = bottle_revision(pool, first, 2).await.unwrap();
     assert_eq!(at_two.id, first);

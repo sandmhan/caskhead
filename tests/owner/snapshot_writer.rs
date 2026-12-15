@@ -45,7 +45,7 @@ async fn fixture_exposes_the_move_and_replacement_only_after_commit() {
 }
 
 /// Seed an empty WAL collection and return the open writer plus old and new PNGs.
-/// Commit the writer only after the first owner download finishes.
+/// Commit the writer only after both pre-commit downloads finish.
 pub(super) async fn hold(
     pool: &SqlitePool,
     dir: &Path,
