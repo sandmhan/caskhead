@@ -2,11 +2,14 @@ use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
     cli::{
-        Cli, Collection, Command, ExportFormat, ImportFormat, Wishlist, add_bottle,
+        Cli, Collection, Command, ExportFormat, ImportFormat, Tasting, Wishlist, add_bottle,
         browse_collection, collection_stats, confirm_import_csv, confirm_import_json,
-        export_collection_csv, export_collection_json, list_wishes, preview_import_csv,
+        export_collection_csv, export_collection_json, generate_flight, list_wishes,
+        preview_import_csv,
     },
-    config, storage, web,
+    config,
+    domain::CollectionQuery,
+    storage, web,
 };
 use clap::Parser;
 use tokio::signal;
@@ -63,6 +66,24 @@ async fn main() -> ExitCode {
             Collection::Add(add) => add_bottle(&dir, add).await,
             Collection::Stats { json } => collection_stats(&dir, json).await,
         };
+    }
+    if let Command::Tasting { command } = cli.command {
+        let Tasting::Generate {
+            count,
+            search,
+            kind,
+            location,
+            tag,
+            json,
+        } = command;
+        let filters = CollectionQuery {
+            search: search.unwrap_or_default(),
+            kind,
+            location,
+            tag,
+            ..CollectionQuery::default()
+        };
+        return generate_flight(&dir, filters, usize::from(count), json).await;
     }
     if let Command::Wishlist { command } = cli.command {
         return match command {
@@ -160,6 +181,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
         b"collection" => Some("invalid collection arguments; use collection --help"),
         b"wishlist" => Some("invalid wishlist arguments; use wishlist list --help"),
+        b"tasting" => Some("invalid tasting arguments; use tasting generate --help"),
         b"export" => Some("invalid export arguments; use export --help"),
         b"import" => Some("invalid import arguments; use import --help"),
         b"restore" => Some("invalid restore arguments; use restore --help"),
@@ -309,6 +331,7 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
         Command::Backup { .. }
         | Command::Collection { .. }
         | Command::Wishlist { .. }
+        | Command::Tasting { .. }
         | Command::Export { .. }
         | Command::Import { .. }
         | Command::Restore { .. } => {

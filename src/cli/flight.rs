@@ -75,21 +75,26 @@ fn draw_diagnostic(error: FlightError) -> (ExitCode, &'static str) {
 
 fn write_assignments(mut out: impl Write, assignments: &[BottleId], json: bool) -> io::Result<()> {
     if json {
-        // The only interpolated values are slot integers and canonical UUIDs,
-        // which cannot contain JSON escapes. No labels or filters reach this writer.
-        out.write_all(br#"{"host_assignments":["#)?;
-        for (index, id) in assignments.iter().enumerate() {
-            if index != 0 {
-                out.write_all(b",")?;
-            }
-            write!(
-                out,
-                r#"{{"slot":{},"bottle_id":"{}"}}"#,
-                index + 1,
-                uuid(id.0)
-            )?;
+        // Project only the bounded pouring order, never the flight or its filters.
+        #[derive(serde::Serialize)]
+        struct Assignment {
+            slot: usize,
+            bottle_id: String,
         }
-        writeln!(out, "]}}")?;
+        #[derive(serde::Serialize)]
+        struct Report {
+            host_assignments: Vec<Assignment>,
+        }
+        let host_assignments = assignments
+            .iter()
+            .enumerate()
+            .map(|(index, id)| Assignment {
+                slot: index + 1,
+                bottle_id: uuid(id.0),
+            })
+            .collect();
+        serde_json::to_writer(&mut out, &Report { host_assignments })?;
+        writeln!(out)?;
     } else {
         writeln!(out, "Private host assignments")?;
         for (index, id) in assignments.iter().enumerate() {
@@ -112,8 +117,8 @@ mod tests {
     // Deliberately reverse UUID order. The first ID has alphabetic hex digits,
     // and the second has leading zeroes; neither may change case or width.
     const ASSIGNMENTS: [BottleId; 2] = [
-        BottleId(0xabcdef12_3456_4789_8abc_def012345678_u128.to_be_bytes()),
-        BottleId(0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes()),
+        BottleId(0xabcdef12_34564789_8abcdef0_12345678_u128.to_be_bytes()),
+        BottleId(0x00112233_44554677_8899aabb_ccddeeff_u128.to_be_bytes()),
     ];
     const JSON: &str = concat!(
         r#"{"host_assignments":[{"slot":1,"bottle_id":"abcdef12-3456-4789-8abc-def012345678"},"#,
