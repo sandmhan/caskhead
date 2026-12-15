@@ -132,6 +132,16 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     };
     // Issuing a replacement does not interrupt the existing phone.
     save(&old, before, 201).await;
+    // Entry access does not include the owner's private tasting journal.
+    phone_http::post_as(
+        addr,
+        "/owner/tastings",
+        &old,
+        "application/json",
+        b"{}",
+        404,
+    )
+    .await;
     let response = post(addr, "/pair/redeem", ORIGIN, replacement.digits(), 200).await;
     let (new_cookie, new_csrf) = credentials(&response);
     for denied in [
