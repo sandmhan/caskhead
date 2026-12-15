@@ -2,6 +2,8 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
+Wishlist entry is not available in the browser or CLI yet. The [library can validate wishlist drafts](../architecture/DATA_MODEL.md) without saving them, opening links or adding owned bottles.
+
 ## Desktop sign-in (native only)
 
 This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
