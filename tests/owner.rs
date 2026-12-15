@@ -479,6 +479,7 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             "GET /owner/collection",
             "GET /owner/dashboard",
             "GET /owner/print/0",
+            "GET /owner/import",
             "GET /owner/infinity",
             "GET /owner/infinity/page/2",
             "GET /owner/infinity/00112233445546778899aabbccddeeff",
@@ -495,6 +496,11 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             assert!(!denied.contains(csrf));
         }
         backup(&server, &headers, csrf, 401).await;
+        for route in ["POST /owner/import/preview", "POST /owner/import/commit"] {
+            server
+                .request(route, &headers, "text/csv", "name\r\nSample\r\n", 401)
+                .await;
+        }
         for route in [
             "POST /owner/infinity",
             "POST /owner/flights",
