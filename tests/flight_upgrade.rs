@@ -102,7 +102,7 @@ async fn schema_nine_upgrade_reopen_snapshot_and_zip_preserve_data() {
     old.close().await;
 
     let upgraded = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&upgraded).await, 10);
+    assert_eq!(version(&upgraded).await, 11);
     assert_existing_data(&upgraded).await;
     sqlx::raw_sql(
         "INSERT INTO flight(id,slot_count) VALUES (x'06060606060606060606060606060606',2);
@@ -173,7 +173,7 @@ async fn schema_nine_upgrade_reopen_snapshot_and_zip_preserve_data() {
 }
 
 async fn assert_current_data(pool: &SqlitePool) {
-    assert_eq!(version(pool).await, 10);
+    assert_eq!(version(pool).await, 11);
     assert_existing_data(pool).await;
     let flight: (i64, i64, i64, String) = sqlx::query_as("SELECT slot_count,revealed,revision,created_at FROM flight WHERE id=x'06060606060606060606060606060606'")
         .fetch_one(pool).await.unwrap();
@@ -200,7 +200,7 @@ async fn upgraded_flight_schema_enforces_strict_constraints_and_foreign_keys() {
     let dir = tempdir().unwrap();
     create_v9(dir.path()).await.close().await;
     let pool = storage::open(dir.path()).await.unwrap();
-    assert_eq!(version(&pool).await, 10);
+    assert_eq!(version(&pool).await, 11);
     let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
         .fetch_one(&pool)
         .await
