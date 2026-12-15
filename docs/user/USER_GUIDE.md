@@ -1,6 +1,6 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can [look up typed barcodes](#check-a-barcode) in your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. [Checking a saved PNG](#check-a-saved-png) requires the separate paired scan endpoint. Live camera capture is not available, and real phone scanning is not yet qualified.
+Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The form does not request a live camera. Scanning has not yet been verified on Android or iOS.
 
 ## Desktop sign-in (native only)
 

@@ -92,7 +92,7 @@ type Reply = Result<Response, StatusCode>;
 /// # }
 /// ```
 pub fn owner_router(port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
-    build_owner(port, pool, None)
+    build_owner(port, pool, None, Default::default())
 }
 
 /// Like [`owner_router`], with authenticated POSTs to issue a PIN or revoke
@@ -113,13 +113,14 @@ pub fn owner_router_with_pairing(
     pool: &sqlx::SqlitePool,
     sessions: Arc<tokio::sync::Mutex<PhoneSessions>>,
 ) -> io::Result<Router> {
-    build_owner(port, pool, Some(sessions))
+    build_owner(port, pool, Some(sessions), Default::default())
 }
 
-fn build_owner(
+pub(super) fn build_owner(
     port: u16,
     pool: &sqlx::SqlitePool,
     sessions: Option<Arc<tokio::sync::Mutex<PhoneSessions>>>,
+    transfers: super::MediaTransfers,
 ) -> io::Result<Router> {
     let options = pool.connect_options();
     let dir = options
@@ -221,7 +222,7 @@ fn build_owner(
             photo::PATH,
             get(photo::current)
                 .post(photo::upload)
-                .layer(axum::Extension(photo::Transfers::default())),
+                .layer(axum::Extension(transfers)),
         )
         .route(
             "/owner/export.csv",

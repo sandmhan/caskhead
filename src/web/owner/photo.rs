@@ -1,5 +1,6 @@
 //! A raw PNG, never a client-supplied filename, URL or multipart envelope.
 use super::{Reply, Shared, recheck, target, target_revision, unique};
+use crate::web::MediaTransfers as Transfers;
 use crate::{
     application::{InventoryError, bottle, bottle_photo, set_bottle_photo},
     media::{MAX_PHOTO_BYTES, PhotoError, PhotoProcessor},
@@ -12,11 +13,9 @@ use axum::{
     response::{IntoResponse, Redirect},
 };
 use sqlx::SqlitePool;
-use std::sync::Arc;
 use tokio_stream::StreamExt;
 
 pub(super) const PATH: &str = "/owner/photo";
-pub(super) type Transfers = Arc<tokio::sync::Mutex<PhotoProcessor>>;
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
 pub(super) async fn script() -> impl IntoResponse {

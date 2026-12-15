@@ -19,7 +19,8 @@
 - Download all matching bottles from the native collection or export from the library as UTF-8 CSV, with spreadsheet formula protection by default and an explicit raw mode for data transfer.
 - Edit tags and typed custom fields on individual bottles in the desktop collection. Review changes before saving and filter by the current tags.
 - Validate UPC-A, UPC-E, EAN-8 and EAN-13 in the library without losing leading zeros or guessing the format of eight-digit codes.
-- Decode axis-aligned UPC-A, UPC-E, EAN-8 and EAN-13 from grayscale pixels offline in the library. The app does not accept barcode photos yet.
+- Decode axis-aligned UPC-A, UPC-E, EAN-8 and EAN-13 from grayscale pixels offline in the library.
+- Choose a still PNG on the paired phone and select **Scan PNG** to check a barcode against the local catalog. Scanning does not save the image or a bottle. You can still type the code or enter a release manually.
 - Check typed UPC-A, UPC-E, EAN-8 and EAN-13 codes against the local catalog in the paired phone preview. Review a matching release and package size before saving a sealed bottle, or switch back to your manual draft.
 - Match barcodes against supplied catalog entries offline in the library. Keep different releases and package sizes as separate choices and preserve the original scan for manual entry.
 - Save confirmed barcode mappings in the local catalog and look them up offline in the library. Retiring a release hides its mappings without deleting them.
@@ -30,7 +31,7 @@
 - Save a new release and its first bottle together in the library. An invalid purchase or a reused ID leaves both records unchanged.
 - Prepare local storage for shared releases and separate bottle histories, with a rollback snapshot before upgrading existing databases.
 - Add and duplicate individual bottles in the library and look up any saved revision. Each bottle keeps its own price, location and history. Invalid pours and conflicting edits leave it unchanged.
-- Scan a still PNG for UPC-A, UPC-E, EAN-8 or EAN-13 offline in the library, without saving the image. The paired phone form is prepared to check a PNG against the local catalog, but requires a separate scan endpoint. Typed and manual entry remain available.
+- Scan a still PNG for UPC-A, UPC-E, EAN-8 or EAN-13 offline in the library and paired phone API, without saving the image.
 - View, save and replace a still PNG on an individual bottle from the native desktop collection. The library and native owner API strip embedded metadata and keep the earlier version in private history.
 - Download a full, unencrypted ZIP from the native owner page, including archived bottles, earlier photos and each purchase’s own history of tags and custom fields regardless of filters (64 MiB browser limit).
 - Make a temporary copy of the collection and its photo history in the library, even while edits continue. Save it to a new, unencrypted ZIP with a checksum for each file. Restore into temporary storage without replacing your collection. Both backup and restore check each photo’s link to its bottle history.
@@ -45,7 +46,7 @@
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
 - Extract tentative name, age, alcohol percentage and package size from supplied label text in the library. Review conflicting readings against their source. Image recognition is not yet available.
-- Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation. Phone scanning is not yet available.
+- Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.

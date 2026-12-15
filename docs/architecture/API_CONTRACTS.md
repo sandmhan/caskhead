@@ -15,7 +15,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /mobile-entry.js; GET /mobile-entry.css | Public static assets on `phone_router_with_entry` only. Same Host and target restrictions as the PIN page. |
 | POST /scan | Paired phone only on the opt-in entry router. Check a typed retail barcode; no image decoding or catalog lookup. |
 | POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
-| POST /scan/png | Planned on the opt-in paired entry router. Decode a transient PNG; no catalog lookup or write. |
+| POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | paired or owner (planned) |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
@@ -83,7 +83,13 @@ Empty errors: 400 for an invalid target or malformed object (including missing, 
 
 The `gtin14` is a 14-digit string; no match is `choices: []`. Each item is one active release and package size, ordered by release ID bytes then ascending `package_ml` (positive u32). `release` is 32 lowercase hex digits and `revision` is a positive decimal i64 string, not a JSON number. `name` and `brand` are catalog text; `brand` is `null` if absent. The same snapshot supplies the choices, labels and revisions. An empty 409 means more than 256 active choices (no partial result); an empty 500 means a lookup or response failure. Neither is an unknown code. The route never selects a choice, writes inventory or saves a mapping. The phone form prefills a single match. When several choices exist, the user must select one or explicitly choose manual entry.
 
-The phone client expects `POST /scan/png` on the opt-in entry router; it is not registered in the client-only candidate. The request uses the same target, peer, Host, Origin, phone cookie and CSRF rules as `/scan`, but sends one `Content-Type: image/png`, no Content-Encoding, and up to 10 MiB of raw PNG bytes, not multipart or a filename. The expected response is 200 with JSON containing exactly `format`, `digits` and `gtin14` as strings, e.g. `{"format":"EAN_8","digits":"00000116","gtin14":"00000000000116"}`. An empty 204 means a valid image with no readable code; denial (403), timeout (408), size (413), wrong media type (415), invalid PNG (422) and busy (429) are separate failures. The client does not retry. On 200 it checks the decoded code separately via `/scan/choices` and only accepts matches for the same GTIN-14. Neither request saves a bottle or mapping.
+### Decode a paired PNG
+
+`POST /scan/png` requires the same target, peer, Host, Origin, phone cookie and `X-Caskhead-Csrf` as `/scan`. Send exactly `Content-Type: image/png` with no Content-Encoding, filenames or multipart wrapper. Send a still, non-interlaced PNG up to 10 MiB, 20 million pixels and 131,072 pixels wide. The server counts streamed bytes even without Content-Length. The route checks pairing before reading the body, again before processing it and again before forming a decode response.
+
+Success is `200 application/json`, for example `{"format":"UPC_E","digits":"01234505","gtin14":"00012000003455"}`. The format and digits are the decoded representation; retain leading zeros. The reader reports the bars shared by UPC-A and zero-prefixed EAN-13 as UPC-A. A valid raster without a consistent detected code returns empty 204. No image or catalog data is returned; nothing is saved or looked up. To look up a decoded code separately, send only its `format` and `digits` to `/scan/choices` and review before saving any purchase.
+
+Empty protected responses: 400 invalid target, length or unreadable body; 403 denied; 408 body or processing deadline; 413 encoded or raster limit; 415 unsupported media type or encoding; 422 invalid or unsupported PNG; 429 busy; 500 internal failure. `Cache-Control: no-store` applies. Desktop photo transfers and phone scans share one slot in the native server. The native listener can close the socket at its overall deadline before sending a timeout response. Do not retry automatically. The phone form calls this API only on **Scan PNG**, not on file selection. On 200 it sends the decoded format and digits separately to `/scan/choices`, accepting choices only if the GTIN-14 agrees. Neither request saves a bottle.
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 
