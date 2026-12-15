@@ -208,6 +208,15 @@ test('collection renders the filter script and accessible targets used by its ha
   const collection = source('collection.rs');
   assert.match(collection, /<script src="\/owner\/history\.js"><\/script>[\s\S]*<script defer src="\/owner\/filters\.js"><\/script>/);
   assert.match(form, /<form[^>]+action="\/owner\/filters"/);
+  for (const [name, label] of multilineFilters) {
+    const id = `filter-${name}`;
+    assert.ok(form.includes(`<label for="${id}">${label}</label>`));
+    const field = form.match(new RegExp(`<textarea id="${id}"[^>]*>`))?.[0];
+    assert.ok(field, `missing textarea for ${name}`);
+    assert.ok(field.includes(`name="${name}"`));
+    assert.match(field, /\bdata-max-bytes="512"/);
+    assert.doesNotMatch(field, /\bmaxlength\b/);
+  }
   assert.match(form, /<label>Tag<input id="filter-tag"[^>]*data-max-bytes="64"[^>]*><\/label>/);
   assert.doesNotMatch(form.match(/<input id="filter-tag"[^>]*>/)[0], /\bmaxlength\b/);
   assert.match(form, /<p\b[^>]*id="filter-error"[^>]*role="alert"/);

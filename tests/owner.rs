@@ -768,8 +768,9 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
     for name in ["search", "kind", "location"] {
         for invalid in [
             "bad\rvalue".to_owned(),
-            format!("{}x", "é".repeat(256)),
-            "   ".to_owned(),
+            "bad\r\nvalue".to_owned(),
+            format!("{}\n", "é".repeat(256)),
+            "\n \n".to_owned(),
         ] {
             let mut draft = filters.clone();
             draft[name] = invalid.into();
@@ -783,12 +784,14 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
             assert_eq!(after.split_once("\r\n\r\n").unwrap().1, csv);
         }
     }
+    let at_limit = format!("\n{}\n", "é".repeat(255));
+    assert_eq!(at_limit.len(), 512);
     for name in ["search", "kind", "location"] {
         let mut boundary = filters.clone();
-        boundary[name] = "é".repeat(256).into();
+        boundary[name] = at_limit.as_str().into();
         server.filters(&headers, &boundary.to_string(), 303).await;
         let page = server.send("GET /owner/collection", &cookie, "", 200).await;
-        assert_eq!(rendered_filter(&page, name), "é".repeat(256));
+        assert_eq!(rendered_filter(&page, name), at_limit);
     }
     for name in ["search", "kind", "location"] {
         filters[name] = "\n</textarea>&".into();
