@@ -82,23 +82,31 @@ function setup(original = {tags: [], fields: []}) {
 const settle = () => new Promise(setImmediate);
 async function open(original) { const ui = setup(original); ui.button.fire('click'); await settle(); return ui; }
 const inputs = row => row.elements;
+const labels = row => row.querySelectorAll('label');
 const remove = row => row.children.at(-1).fire('click');
 
 for (const type of ['tag', 'field']) {
-  test(`${type} rows keep unique label targets and restore focus on removal`, async () => {
+  test(`${type} rows keep stable numbered labels and restore focus on removal`, async () => {
     const ui = await open();
     const list = ui[type + 's'], add = ui.get('add-' + type);
     add.fire('click'); const first = list.children[0];
     assert.equal(ui.active(), inputs(first)[0]);
     add.fire('click'); const second = list.children[1];
+    const survivorIds = inputs(second).map(control => control.id);
     remove(first); assert.equal(ui.active(), inputs(second)[0]);
     add.fire('click'); const third = list.children[1];
     remove(third); assert.equal(ui.active(), add);
     add.fire('click');
-    const labels = list.children.flatMap(row => row.children.filter(c => c.tagName === 'label'));
-    const controls = list.children.flatMap(row => inputs(row));
+    assert.equal(ui.active(), inputs(list.children[1])[0]);
+    assert.deepEqual(inputs(second).map(control => control.id), survivorIds);
+    const rowLabels = list.children.flatMap(labels);
+    const controls = list.children.flatMap(inputs);
     assert.equal(new Set(controls.map(c => c.id)).size, controls.length);
-    assert.deepEqual(labels.map(l => l.htmlFor), controls.map(c => c.id));
+    assert.deepEqual(rowLabels.map(l => l.htmlFor), controls.map(c => c.id));
+    assert.deepEqual(rowLabels.map(l => l.textContent), type === 'tag' ? ['Tag 2', 'Tag 4'] : [
+      'Name for field 2', 'Type for field 2', 'Value for field 2',
+      'Name for field 4', 'Type for field 4', 'Value for field 4',
+    ]);
     assert.equal(new Set(list.children.map(row => row.children[0].textContent)).size, list.children.length);
   });
   test(`${type} rows stop at 32 and can be added after removal`, async () => {
@@ -115,10 +123,17 @@ test('loaded and newly added tag and field labels stay unique across both lists'
   const ui = await open({tags: ['one'], fields: [['Batch', 'text', '001']]});
   ui.get('add-tag').fire('click'); ui.get('add-field').fire('click');
   const rows = [...ui.tags.children, ...ui.fields.children];
-  const controls = rows.flatMap(row => inputs(row));
-  const labels = rows.flatMap(row => row.children.filter(c => c.tagName === 'label'));
+  const controls = rows.flatMap(inputs);
+  const rowLabels = rows.flatMap(labels);
   assert.equal(new Set(controls.map(c => c.id)).size, controls.length);
-  assert.deepEqual(labels.map(l => l.htmlFor), controls.map(c => c.id));
+  assert.deepEqual(rowLabels.map(l => l.htmlFor), controls.map(c => c.id));
+  const labelTexts = rowLabels.map(l => l.textContent);
+  assert.deepEqual(labelTexts, [
+    'Tag 1', 'Tag 3',
+    'Name for field 2', 'Type for field 2', 'Value for field 2',
+    'Name for field 4', 'Type for field 4', 'Value for field 4',
+  ]);
+  assert.equal(new Set(labelTexts).size, labelTexts.length);
 });
 
 test('the linked error survives invalid edits and unrelated removal without moving focus', async () => {
@@ -204,8 +219,10 @@ test('invalid rows expose a focusable error link, clear on correction, and requi
   assert.equal(ui.error.children.length, 0);
   type.value = 'integer'; value.value = '01'; ui.form.fire('submit');
   assert.equal(ui.active(), value); assert.equal(value.attributes['aria-invalid'], 'true');
+  assert.equal(ui.error.children[0].href, '#' + value.id);
   value.value = '1'; value.fire('input'); ui.form.fire('submit');
   assert.equal(ui.review.hidden, false); assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.deepEqual(ui.get('after').children.map(el => el.textContent), ['Tag', 'existing', 'Batch (integer)', '1']);
   assert.equal(ui.requests.length, 1, 'loading and reviewing do not persist');
   ui.get('edit').fire('click');
   assert.equal(ui.review.hidden, true);

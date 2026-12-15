@@ -120,10 +120,10 @@ async function openEditor(button) {
         row.append(title, input);
         return input;
       }
-      const first = control(type === 'tag' ? 'Tag' : 'Name', name);
+      const first = control(type === 'tag' ? legend.textContent : `Name for field ${number}`, name);
       if (type === 'field') {
-        control('Type', kind, true);
-        control('Value', raw);
+        control(`Type for field ${number}`, kind, true);
+        control(`Value for field ${number}`, raw);
       }
       const remove = document.createElement('button');
       remove.type = 'button';
