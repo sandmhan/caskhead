@@ -14,9 +14,11 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
   const review = get('review');
   const edit = get('edit');
   const submit = get('save');
-  const inputs = ['name', 'brand', 'capacity', 'location'].map(get);
-  const [name, brand, capacity, location] = inputs;
-  const releaseFields = [name, brand, capacity];
+  const inputIds = ['name', 'brand', 'capacity', 'location', 'age', 'abv'];
+  const inputs = inputIds.map(get);
+  const [name, brand, capacity, location, age, abv] = inputs;
+  const releaseFields = [name, brand, capacity, age, abv];
+  const manualOnly = ['age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
   const encoder = new TextEncoder();
   const listeners = new AbortController();
   const {signal} = listeners;
@@ -39,12 +41,14 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
       matched = selection;
       const {choice} = selection;
       [name.value, brand.value, capacity.value] = [choice.name, choice.brand ?? '', String(choice.package_ml)];
+      age.value = abv.value = '';
       if (releaseFields.includes(invalidField)) clearError();
     } else if (matched) {
-      [name.value, brand.value, capacity.value] = manual;
+      releaseFields.forEach((input, index) => { input.value = manual[index]; });
       matched = manual = undefined;
     }
     for (const input of releaseFields) input.readOnly = Boolean(matched);
+    for (const wrapper of manualOnly) wrapper.hidden = Boolean(matched);
     legend.textContent = matched ? 'Existing release and sealed bottle' : manualLegend;
   }
 
@@ -71,6 +75,20 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
       && !/[\0\r\n\p{Surrogate}]/u.test(value) && encoder.encode(value).length <= 512;
   }
 
+  function wholeYears(value) {
+    if (!/^[0-9]+$/.test(value)) return;
+    const years = Number(value);
+    if (years <= 65535) return years;
+  }
+
+  function basisPoints(value) {
+    const parts = /^([0-9]+)(?:\.([0-9]{1,2}))?$/.exec(value);
+    if (!parts) return;
+    // Join decimal digits into an integer instead of multiplying a floating-point percent.
+    const points = Number(parts[1] + (parts[2] ?? '').padEnd(2, '0'));
+    if (points <= 10000) return points;
+  }
+
   function validationError(input) {
     const {value} = input;
     if (input === name && !validText(value)) {
@@ -84,6 +102,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
     }
     if (input === location && value !== '' && !validText(value)) {
       return 'Location: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.';
+    }
+    if (input === age && value !== '' && wholeYears(value) === undefined) {
+      return 'Age: enter whole years from 0 to 65535, or leave blank.';
+    }
+    if (input === abv && value !== '' && basisPoints(value) === undefined) {
+      return 'ABV: enter 0 to 100 with up to two decimal places (e.g. 46.25), or leave blank.';
     }
   }
 
@@ -106,7 +130,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
     reviewTitle.textContent = manualTitle;
     reviewedCode.hidden = true;
     reviewedCode.textContent = '';
-    for (const id of ['name', 'brand', 'capacity', 'location']) get(`${id}-value`).textContent = '';
+    for (const id of inputIds) get(`${id}-value`).textContent = '';
   }
 
   form.addEventListener('input', event => {
@@ -150,6 +174,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
       reviewedCode.hidden = false;
     } else {
       bottle = {name: name.value, brand: brand.value, capacity_ml: Number(capacity.value)};
+      const years = wholeYears(age.value);
+      const points = basisPoints(abv.value);
+      if (years !== undefined) bottle.age_years = years;
+      if (points !== undefined) bottle.abv_bp = points;
+      get('age-value').textContent = years === undefined ? 'Not specified' : `${years} ${years === 1 ? 'year' : 'years'}`;
+      get('abv-value').textContent = points === undefined ? 'Not specified' : `${abv.value}%`;
       draft = {send: save, payload: {...details, ...bottle}};
     }
     get('name-value').textContent = bottle.name;
