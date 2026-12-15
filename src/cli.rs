@@ -214,10 +214,10 @@ impl TryFrom<CliArgs> for Cli {
             use ErrorKind::{ArgumentConflict, MissingRequiredArgument};
 
             let error = match (preview, to_new, yes, json) {
-                (true, None, false, false) | (false, Some(_), true, _) => None,
+                (true, None, false, _) | (false, Some(_), true, _) => None,
                 (true, _, _, _) => Some((
                     ArgumentConflict,
-                    "--preview cannot be combined with --to-new, --yes or --json",
+                    "--preview cannot be combined with --to-new or --yes",
                 )),
                 (false, Some(_), false, _) => Some((
                     MissingRequiredArgument,
@@ -304,6 +304,9 @@ pub enum Command {
         /// New, unencrypted ZIP outside the data directory; never overwrites a file.
         #[arg(long, value_name = "FILE")]
         output: PathBuf,
+        /// Print a JSON confirmation instead of text (does not change the ZIP).
+        #[arg(long)]
+        json: bool,
     },
     /// Export an existing, current collection as spreadsheet-safe CSV or private JSON.
     Export {
@@ -319,6 +322,9 @@ pub enum Command {
         /// CSV only: include archived bottles as well as active bottles.
         #[arg(long)]
         include_archived: bool,
+        /// Print a JSON confirmation instead of text (does not select the export format).
+        #[arg(long)]
+        json: bool,
     },
     /// Preview raw Caskhead CSV or import raw CSV or private JSON into an existing, current collection.
     #[command(group(clap::ArgGroup::new("import_mode").required(true).args(["preview", "yes"])))]
@@ -345,14 +351,14 @@ pub enum Command {
     /// Verify a backup or recover it into a new directory. Never replaces live data.
     #[command(
         group(clap::ArgGroup::new("restore_mode").required(true).args(["preview", "to_new"])),
-        after_help = "Forms:\n  caskhead restore FILE --preview\n  caskhead restore FILE --to-new DIR --yes [--json]\n\nIgnores --data-dir and CASKHEAD_DATA_DIR."
+        after_help = "Forms:\n  caskhead restore FILE --preview [--json]\n  caskhead restore FILE --to-new DIR --yes [--json]\n\nIgnores --data-dir and CASKHEAD_DATA_DIR."
     )]
     Restore {
         /// Backup archive to verify or recover.
         #[arg(value_name = "FILE")]
         file: PathBuf,
         /// Verify only, in temporary storage.
-        #[arg(long, conflicts_with_all = ["yes", "json"])]
+        #[arg(long, conflicts_with = "yes")]
         preview: bool,
         /// Recover into a new directory that does not exist. Requires --yes.
         #[arg(long, value_name = "DIR", requires = "yes")]
@@ -360,8 +366,8 @@ pub enum Command {
         /// Confirm recovery into the directory selected by --to-new.
         #[arg(long, requires = "to_new")]
         yes: bool,
-        /// Print a JSON recovery report instead of text. Not available with --preview.
-        #[arg(long, requires = "to_new")]
+        /// Print a JSON verification or recovery report instead of text.
+        #[arg(long)]
         json: bool,
     },
     /// Compose only: listen on all container IPv4 interfaces, port 8080.
@@ -754,6 +760,62 @@ mod tests {
     }
 
     #[test]
+    fn backup_and_export_json_flags_select_reports_not_payload_formats() {
+        for report in [false, true] {
+            let backup = Cli::try_parse_from(
+                ["caskhead", "backup", "--output=archive.zip"]
+                    .into_iter()
+                    .chain(report.then_some("--json")),
+            )
+            .unwrap();
+            assert!(matches!(backup.command, Command::Backup { json, .. } if json == report));
+            for format in ["csv", "json"] {
+                let export = Cli::try_parse_from(
+                    ["caskhead", "export", "--format", format, "--output=file"]
+                        .into_iter()
+                        .chain(report.then_some("--json")),
+                )
+                .unwrap();
+                assert!(
+                    matches!(export.command, Command::Export { format: ExportFormat::Csv, json, .. } if format == "csv" && json == report)
+                        || matches!(export.command, Command::Export { format: ExportFormat::Json, json, .. } if format == "json" && json == report)
+                );
+            }
+        }
+        for args in [
+            &["backup", "--output=file", "--json", "--json"][..],
+            &[
+                "export",
+                "--format=csv",
+                "--output=file",
+                "--json",
+                "--json",
+            ],
+        ] {
+            assert_eq!(
+                Cli::try_parse_from(["caskhead"].into_iter().chain(args.iter().copied()))
+                    .err()
+                    .unwrap()
+                    .kind(),
+                ErrorKind::ArgumentConflict
+            );
+        }
+    }
+
+    #[test]
+    fn backup_help_describes_json_as_confirmation() {
+        let help = Cli::try_parse_from(["caskhead", "backup", "--help"])
+            .err()
+            .unwrap()
+            .to_string()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(help.contains("--json Print a JSON confirmation"), "{help}");
+        assert!(help.contains("does not change the ZIP"), "{help}");
+    }
+
+    #[test]
     fn export_accepts_json_with_an_output_file() {
         let cli = Cli::try_parse_from([
             "caskhead",
@@ -769,6 +831,7 @@ mod tests {
             output,
             tag: None,
             include_archived: false,
+            json: false,
         } = cli.command
         else {
             panic!("expected an unfiltered JSON export");
@@ -795,6 +858,7 @@ mod tests {
                 output,
                 tag: Some(tag),
                 include_archived: true,
+                json: false,
             } if output == std::path::Path::new("collection.csv") && tag == "  Sample Tag  "
         ));
     }
@@ -841,6 +905,8 @@ mod tests {
             "64 MiB",
             "--tag <TAG> CSV only:",
             "--include-archived CSV only:",
+            "--json Print a JSON confirmation",
+            "does not select the export format",
         ] {
             assert!(help.contains(text), "missing {text:?}: {help}");
         }
@@ -1022,13 +1088,19 @@ mod tests {
 
     #[test]
     fn restore_accepts_preview_and_confirmed_recovery_with_optional_json() {
-        let preview =
-            Cli::try_parse_from(["caskhead", "restore", "cellar backup.zip", "--preview"]).unwrap();
-        assert!(matches!(
-            preview.command,
-            Command::Restore { file, preview: true, to_new: None, yes: false, json: false }
-                if file == std::path::Path::new("cellar backup.zip")
-        ));
+        for report in [false, true] {
+            let preview = Cli::try_parse_from(
+                ["caskhead", "restore", "cellar backup.zip", "--preview"]
+                    .into_iter()
+                    .chain(report.then_some("--json")),
+            )
+            .unwrap();
+            assert!(matches!(
+                preview.command,
+                Command::Restore { file, preview: true, to_new: None, yes: false, json }
+                    if file == std::path::Path::new("cellar backup.zip") && json == report
+            ));
+        }
 
         for (flags, report_json) in [
             (&["--to-new", "chosen directory", "--yes"][..], false),
@@ -1074,7 +1146,10 @@ mod tests {
             ),
             (&["input.zip", "--to-new"], InvalidValue),
             (&["input.zip", "--preview", "--yes"], ArgumentConflict),
-            (&["input.zip", "--preview", "--json"], ArgumentConflict),
+            (
+                &["input.zip", "--preview", "--json", "--json"],
+                ArgumentConflict,
+            ),
             (
                 &["input.zip", "--preview", "--to-new=out", "--yes"],
                 ArgumentConflict,
@@ -1164,6 +1239,28 @@ mod tests {
     }
 
     #[test]
+    fn restore_effective_mode_validation_accepts_json_preview_but_not_unconfirmed_recovery() {
+        let args = |preview, to_new, yes| CliArgs {
+            data_dir: None,
+            command: Command::Restore {
+                file: "input.zip".into(),
+                preview,
+                to_new,
+                yes,
+                json: true,
+            },
+        };
+        assert!(Cli::try_from(args(true, None, false)).is_ok());
+        for invalid in [
+            args(false, None, false),
+            args(false, Some("out".into()), false),
+            args(true, Some("out".into()), true),
+        ] {
+            assert!(Cli::try_from(invalid).is_err());
+        }
+    }
+
+    #[test]
     fn restore_help_describes_both_modes_and_does_not_offer_live_replacement() {
         let error = Cli::try_parse_from(["caskhead", "restore", "--help"])
             .err()
@@ -1172,8 +1269,9 @@ mod tests {
         let help = error.to_string();
         let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
         for text in [
-            "restore FILE --preview",
+            "restore FILE --preview [--json]",
             "restore FILE --to-new DIR --yes [--json]",
+            "JSON verification or recovery report",
             "new directory",
             "Never replaces live data",
             "Ignores --data-dir and CASKHEAD_DATA_DIR",

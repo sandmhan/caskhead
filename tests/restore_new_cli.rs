@@ -223,6 +223,14 @@ async fn cli_backup_recovers_private_history_and_photos_without_the_original() {
         b"Backup verified; no live data was changed.\n",
     );
     assert!(snapshot(root) == before, "preview changed or left files");
+    success(
+        run(root, ignored, &["restore", ARCHIVE, "--preview", "--json"]),
+        b"{\"verified\":true}\n",
+    );
+    assert!(
+        snapshot(root) == before,
+        "JSON preview changed or left files"
+    );
 
     success(
         run(
@@ -306,7 +314,7 @@ async fn invalid_restore_modes_exit_two_without_touching_files() {
         &["--json"],
         &["--to-new", JSON_DEST, "--json"],
         &["--preview", "--yes"],
-        &["--preview", "--json"],
+        &["--preview", "--json", "--json"],
         &["--preview", "--to-new", TEXT_DEST],
         &["--preview", "--to-new", TEXT_DEST, "--yes"],
         &["--yes", "--to-new"],
