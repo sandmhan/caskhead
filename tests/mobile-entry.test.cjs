@@ -9,6 +9,7 @@ const prefix = 'phone-entry-';
 const fieldIds = ['name', 'brand', 'capacity', 'location'];
 const strengthIds = ['age', 'abv'];
 const strengthControls = strengthIds.flatMap(id => [id, `${id}-field`, `${id}-hint`, `${id}-review`, `${id}-value`]);
+const purchaseDateControls = ['purchased', 'purchased-hint', 'purchased-value'];
 const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits', 'barcode-check',
   'barcode-error', 'barcode-error-link', 'barcode-result'];
 const controls = [
@@ -76,7 +77,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
-        const nodes = Object.fromEntries([...controls, ...scanIds, ...strengthControls]
+        const nodes = Object.fromEntries([...controls, ...scanIds, ...strengthControls, ...purchaseDateControls]
           .map(id => [id, new Element(prefix + id)]));
         nodes['scan-file'].files = [];
         nodes['camera-file'].files = [];
@@ -94,8 +95,8 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         for (const id of ['barcode-format', 'barcode-digits']) {
           nodes[id].setAttribute('aria-describedby', nodes['barcode-hint'].id);
         }
-        for (const id of strengthIds) nodes[id].setAttribute('aria-describedby', nodes[`${id}-hint`].id);
-        nodes.form.reset = () => [...fieldIds, ...strengthIds].forEach(id => { nodes[id].value = ''; });
+        for (const id of [...strengthIds, 'purchased']) nodes[id].setAttribute('aria-describedby', nodes[`${id}-hint`].id);
+        nodes.form.reset = () => [...fieldIds, ...strengthIds, 'purchased'].forEach(id => { nodes[id].value = ''; });
         return {
           firstElementChild: {
             nodes,
@@ -153,8 +154,8 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   return {mount, state, pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
-function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = '', age = '', abv = ''} = {}) {
-  for (const [id, value] of Object.entries({name, brand, capacity, location, age, abv})) nodes[id].value = value;
+function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = '', age = '', abv = '', purchased = ''} = {}) {
+  for (const [id, value] of Object.entries({name, brand, capacity, location, age, abv, purchased})) nodes[id].value = value;
 }
 
 function review(nodes) {
@@ -724,6 +725,73 @@ test('single match fills locked fields, edits location, and saves only the exact
   }
   for (const id of strengthIds) assert.equal(nodes[`${id}-field`].hidden, false);
   assert.equal(state.focused, nodes.result);
+  cleanup();
+});
+
+test('purchase date stays editable across barcode choices and is reviewed for a matched purchase', async () => {
+  const {mount, state} = setup();
+  const saves = [];
+  const cleanup = mount(() => assert.fail('wrong save route'),
+    async () => matches({...single, package_ml: 700}, single),
+    async draft => { saves.push(structuredClone(draft)); return 201; });
+  const {nodes} = state.mounted;
+  const date = nodes.purchased;
+  const value = nodes['purchased-value'];
+  fill(nodes, {purchased: '1900-02-29'});
+  const code = await lookup(nodes);
+  pick(nodes, '0');
+  assert.equal(date.value, '1900-02-29');
+  assert.equal(date.readOnly, false);
+  assert.equal(nodes.form.fire('submit'), true);
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(state.focused, date);
+  assert.equal(date.getAttribute('aria-invalid'), 'true');
+  assert.equal(nodes['error-link'].getAttribute('href'), `#${date.id}`);
+  assert.match(nodes['error-link'].textContent, /YYYY-MM-DD/);
+  pick(nodes, '1');
+  pick(nodes, '');
+  assert.equal(date.value, '1900-02-29');
+  assert.equal(date.getAttribute('aria-describedby'), `${nodes['purchased-hint'].id} ${nodes.error.id}`);
+  date.value = '2000-02-29';
+  nodes.form.fire('input', date);
+  pick(nodes, '1');
+  code.type('00000117');
+  assert.equal(date.value, '2000-02-29');
+  await lookup(nodes);
+  pick(nodes, '1');
+  review(nodes);
+  assert.equal(value.textContent, '2000-02-29');
+  nodes.edit.fire('click');
+  assert.equal(date.value, '2000-02-29');
+  assert.equal(value.textContent, '');
+  nodes.save.fire('click');
+  assert.deepEqual(saves, []);
+
+  date.value = '2024-02-29';
+  nodes.form.fire('input', date);
+  review(nodes);
+  assert.equal(value.textContent, '2024-02-29');
+  assert.deepEqual(saves, []);
+  date.value = '2024-03-01'; // The save sends the reviewed draft, not the live field.
+  nodes.save.fire('click');
+  await turn();
+  const expected = {
+    draft: 'c0c1c2c3c4c546c788c9cacbcccdcecf', confirm: true,
+    release: single.release, revision: single.revision, ...originalCode, package_ml: 750, location: '',
+  };
+  assert.deepEqual(saves, [{...expected, purchase_date: '2024-02-29'}]);
+  assert.match(nodes.result.textContent, /bottle saved/i);
+  assert.equal(date.value, '');
+  assert.equal(value.textContent, '');
+
+  await lookup(nodes);
+  pick(nodes, '1');
+  review(nodes);
+  assert.equal(value.textContent, 'Not specified');
+  assert.equal(saves.length, 1);
+  nodes.save.fire('click');
+  await turn();
+  assert.deepEqual(saves, [{...expected, purchase_date: '2024-02-29'}, expected]);
   cleanup();
 });
 
@@ -2023,6 +2091,50 @@ test('manual age and ABV are editable, saved as exact JSON integers, and cleared
   }
 });
 
+test('manual purchase date is optional and the paired request sends only the reviewed date', async () => {
+  const requests = [];
+  const csrf = 'ca'.repeat(32);
+  const {state, pairPhone} = setup({async fetch(path, options) {
+    if (path === '/pair/redeem') return new Response(csrf);
+    requests.push({path, headers: options.headers, body: JSON.parse(options.body)});
+    return new Response(null, {status: 201});
+  }});
+  pairPhone();
+  await turn();
+  const {nodes} = state.mounted;
+  fill(nodes, {purchased: '0001-01-01'});
+  review(nodes);
+  assert.equal(nodes['purchased-value'].textContent, '0001-01-01');
+  nodes.edit.fire('click');
+  assert.equal(nodes.purchased.value, '0001-01-01');
+  assert.equal(nodes['purchased-value'].textContent, '');
+  nodes.save.fire('click');
+  assert.deepEqual(requests, []);
+
+  for (const purchased of ['0001-01-01', '2000-02-29', '9999-12-31', '']) {
+    fill(nodes, {purchased});
+    nodes.form.fire('input', nodes.purchased);
+    const before = requests.length;
+    review(nodes);
+    assert.equal(nodes['purchased-value'].textContent, purchased || 'Not specified');
+    assert.equal(requests.length, before);
+    nodes.purchased.value = '2026-09-17';
+    nodes.save.fire('click');
+    await turn();
+    assert.equal(requests.length, before + 1);
+    const {path, headers, body} = requests.at(-1);
+    assert.equal(path, '/bottles');
+    assert.equal(headers['X-Caskhead-Csrf'], csrf);
+    assert.deepEqual(body, {
+      draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
+      confirm: true, name: 'Cask sample', brand: '', capacity_ml: 750, location: '',
+      ...(purchased ? {purchase_date: purchased} : {}),
+    });
+    assert.equal(nodes.purchased.value, '');
+    assert.equal(nodes['purchased-value'].textContent, '');
+  }
+});
+
 test('a second bottle after success requires a new review and a fresh draft', async () => {
   let draw = 0;
   const {mount, state} = setup({random: bytes => bytes.fill(draw++)});
@@ -2045,7 +2157,7 @@ test('a second bottle after success requires a new review and a fresh draft', as
   cleanup();
 });
 
-test('validates text, capacity, age and ABV with linked errors', () => {
+test('validates text, capacity, age, ABV and purchase date with linked errors', () => {
   const {mount, state} = setup();
   const cleanup = mount(() => assert.fail('review must not save'));
   const {nodes} = state.mounted;
@@ -2057,6 +2169,9 @@ test('validates text, capacity, age and ABV with linked errors', () => {
     ['age', '65536'], ['age', '-1'], ['age', '1.0'], ['age', '1e2'], ['age', '２'], ['age', ' '],
     ['abv', '100.01'], ['abv', '-0.01'], ['abv', '46.250'], ['abv', '1e2'], ['abv', '46,25'],
     ['abv', '46.25%'], ['abv', '40\n'], ['abv', ' '],
+    ...['0000-01-01', '10000-01-01', '1900-02-29', '2023-02-29', '2024-02-30', '2024-04-31',
+      '2024-00-01', '2024-13-01', '2024-01-00', '2024-01-32', '2024-1-01', '2024/01/01',
+      '２０２４-01-01', ' 2024-01-01', '2024-01-01 ', '2024-01-01\n', ' '].map(value => ['purchased', value]),
   ]) {
     fill(nodes);
     const validValue = nodes[field].value;
@@ -2099,6 +2214,7 @@ for (const [field, initial, stillInvalid, corrected] of [
   ['capacity', '00', '0', '1'],
   ['name', 'é'.repeat(258), 'é'.repeat(257), 'é'.repeat(256)],
   ['abv', '101', '100.01', '100'],
+  ['purchased', '1900-02-29', '2000-02-30', '2000-02-29'],
 ]) {
   test(`a reported ${field} error stays linked until the input is valid`, () => {
     const {mount, state} = setup();

@@ -16,11 +16,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const review = get('review');
   const edit = get('edit');
   const submit = get('save');
-  const inputIds = ['name', 'brand', 'age', 'abv', 'capacity', 'location'];
+  const inputIds = ['name', 'brand', 'age', 'abv', 'capacity', 'purchased', 'location'];
   const inputs = inputIds.map(get);
   const descriptions = new Map(inputs.map(input => [input, input.getAttribute('aria-describedby')]));
-  const [name, brand, age, abv, capacity, location] = inputs;
+  const [name, brand, age, abv, capacity, purchased, location] = inputs;
   const releaseFields = [name, brand, age, abv, capacity];
+  const bottleFields = [purchased, location];
   const manualOnly = ['age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
   const encoder = new TextEncoder();
   const listeners = new AbortController();
@@ -42,7 +43,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
 
   function setMatch(selection, awaitingChoice) {
     if (selection) {
-      // Location belongs to this bottle in either mode; only save the release fields.
+      // The purchase date and location belong to the bottle in either mode.
       if (!matched) manual = releaseFields.map(input => input.value);
       matched = selection;
       const {choice} = selection;
@@ -100,6 +101,13 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     if (points <= 10000) return points;
   }
 
+  function validPurchaseDate(value) {
+    if (value.length !== 10 || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) return false;
+    // As on desktop, round-trip an ISO date to reject normalized days like February 30.
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }
+
   function validationError(input) {
     const {value} = input;
     if (input === name && !validText(value)) {
@@ -110,6 +118,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     }
     if (input === capacity && (!/^[1-9][0-9]{0,9}$/.test(value) || Number(value) > 4294967295)) {
       return 'Capacity: enter whole mL from 1 to 4294967295 without leading zeros.';
+    }
+    if (input === purchased && value !== '' && !validPurchaseDate(value)) {
+      return 'Purchase date: enter a real date as YYYY-MM-DD or leave it blank.';
     }
     if (input === location && value !== '' && !validText(value)) {
       return 'Location: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.';
@@ -172,7 +183,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     result.textContent = '';
     if (!barcodeCheck.canReview()) return;
 
-    for (const input of matched ? [location] : inputs) {
+    for (const input of matched ? bottleFields : inputs) {
       const error = validationError(input);
       if (error) return invalid(input, error);
     }
@@ -185,6 +196,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       return;
     }
     const details = {draft: id, confirm: true, location: location.value};
+    if (purchased.value !== '') details.purchase_date = purchased.value;
     let bottle;
     if (matched) {
       const {choice, format, digits, text} = matched;
@@ -207,6 +219,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     get('name-value').textContent = bottle.name;
     get('brand-value').textContent = bottle.brand || 'Not specified';
     get('capacity-value').textContent = `${bottle.capacity_ml} mL`;
+    get('purchased-value').textContent = details.purchase_date ?? 'Not specified';
     get('location-value').textContent = details.location || 'Not specified';
     barcodeCheck.pause();
     labelCheck?.clear();
