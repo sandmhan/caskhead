@@ -50,6 +50,8 @@ This sample did not verify cache provenance for every response, perform every wr
 
 ### Owner HTTP workflow companion
 
+[PR #193](https://github.com/sandmhan/caskhead/pull/193), reviewed `2e4c4ec78e47420dec9a4ce4c0f5682dc6da0a61` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49672678448)), integrated at `a82dd1d`.
+
 [#7](https://github.com/sandmhan/caskhead/issues/7) — partial coverage for N01, F03, F14 and F18. On `d1f4f64` in a Linux network namespace with only loopback, `cargo test --locked --offline --test owner offline_ -- --test-threads=1` passed seven checks. The additions cover:
 
 - [Confirmed purchases](../tests/owner/offline_purchases.rs): create two distinct sealed purchases through owner HTTP requests and verify separate acquisition details and release notes.
@@ -392,9 +394,15 @@ The [full backup](#desktop-backup) downloaded in that session included all 28 bo
 
 ### Desktop download preparation focus
 
-F14, F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). On the prepared working tree based on `8dd4e27` with integration edits, Node 24.20.0 passed all 111 checks in `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs` and all 724 in `TZ=Pacific/Honolulu node --test tests/*.test.cjs`. The [CSV](../tests/owner-filters.test.cjs) and [ZIP](../tests/owner-backup.test.cjs) simulations check focus on pending status, reveal of the still-focused final message, no corrective scroll when focus moves within or outside the page, and no late download after page exit. Before the integration edits, two focused checks reproduced a CSV scroll after page focus was lost and ZIP controls being re-enabled after page exit.
+F14, F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). On the download-only candidate `e7bfb8b`, Node 24.20.0 passed all 111 checks in `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs` and all 724 in `TZ=Pacific/Honolulu node --test tests/*.test.cjs`. The [CSV](../tests/owner-filters.test.cjs) and [ZIP](../tests/owner-backup.test.cjs) simulations check focus on pending status, reveal of the still-focused final message, no corrective scroll when focus moves within or outside the page, and no late download after page exit. Before the integration edits, two focused checks reproduced a CSV scroll after page focus was lost and ZIP controls being re-enabled after page exit.
 
-The [desktop keyboard and screen-reader procedure](design/ACCESSIBILITY.md#desktop-download-focus-regression) remains pending. Node simulations do not establish actual browser focus, viewport visibility, disk saves, accessibility qualification or #8 completion.
+[CSV preview and confirmation](../tests/owner-import.test.cjs) also cover delayed replies, selection changes, leaving the page and one-use confirmation ([#15](https://github.com/sandmhan/caskhead/issues/15)). On `1157784`, `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/owner-{import*,backup,filters,save-focus-markup}.test.cjs` passed 156 checks.
+
+In isolated Linux WebKitGTK at 200% zoom (320 × 360 CSS px), the original desktop lost focus to the page body during all four transfers. Each delayed reply then took focus away from a link. On `9c1325c` the link kept focus, but 26 preview issues pushed **Return to collection** below the viewport (top 3,344 CSS px). The confirmation message also pushed its bottom edge to 368 CSS px.
+
+On `1157784`, native Enter started each action twice. All eight HTTP 200 responses were delayed before delivery to the scripts. Moving to a link during preparation kept it focused and visible, including native Tab to **Return to collection** during both import steps (final bounds approximately 309–353 CSS px). Without moving away, the result or preview heading was visible. Both raw downloads contained 26 records, both ZIPs passed entry CRC checks and both duplicate skips reported zero inserted and 26 skipped. This run predates the additional page blur and exit guards in the joined candidate. CRC checks do not establish restore integrity.
+
+The [desktop keyboard and screen-reader procedure](design/ACCESSIBILITY.md#desktop-download-focus-regression) remains pending. Neither simulated controls nor these automated observations establish accessibility or platform qualification.
 
 ### CSV preparation timeout and size limit
 
