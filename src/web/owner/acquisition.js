@@ -34,11 +34,13 @@ async function purchase(button) {
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   const options = {mode: 'same-origin', cache: 'no-store'};
-  let pageLeft = false;
-  window.addEventListener('pagehide', () => { pageLeft = true; }, {once: true});
   function loadFailed(message) {
+    if (!result.isConnected) return;
     result.textContent = message;
-    if (!pageLeft && document.activeElement === heading) result.focus();
+    if (document.activeElement === heading) {
+      result.focus();
+      result.scrollIntoView({block: 'nearest'});
+    }
   }
   let original;
   try {

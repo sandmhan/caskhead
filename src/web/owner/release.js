@@ -20,16 +20,18 @@ async function openRelease(button) {
   get('selected').textContent = selected.join(' · ');
   const heading = main.querySelector('h1');
   heading.focus();
-  let pageLeft = false;
-  window.addEventListener('pagehide', () => { pageLeft = true; }, {once: true});
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   const inputs = [...fields.querySelectorAll('textarea, input')];
   const review = get('review'), save = get('save'), edit = get('edit');
   const result = get('result'), error = get('release-error');
   function loadFailed(message) {
+    if (!result.isConnected) return;
     result.textContent = message;
-    if (!pageLeft && document.activeElement === heading) result.focus();
+    if (document.activeElement === heading) {
+      result.focus();
+      result.scrollIntoView({block: 'nearest'});
+    }
   }
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Release or purchase count changed. Return to the collection and review again.';

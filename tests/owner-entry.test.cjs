@@ -97,6 +97,10 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
   const window = new Element();
+  nodes.result.isConnected = true;
+  nodes.result.scrollIntoView = ({block}) => { nodes.result.scrollBlock = block; };
+  // history.js clears the document on pagehide.
+  window.addEventListener('pagehide', () => { nodes.result.isConnected = false; });
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
     window,
     document: {
@@ -665,10 +669,12 @@ for (const [failure, response, message] of [
       assert.equal(state.focused, title);
       if (destination === 'return link') nodes.selected.focus(); // Stand-in for the link outside the editor form.
       if (destination === 'pagehide') window.fire('pagehide');
-      const focused = state.focused, calls = state.focusCalls;
+      const focused = state.focused, calls = state.focusCalls, loading = nodes.result.textContent;
       finish();
       await settle();
-      assert.match(nodes.result.textContent, message);
+      if (destination === 'pagehide') assert.equal(nodes.result.textContent, loading);
+      else assert.match(nodes.result.textContent, message);
+      assert.equal(nodes.result.scrollBlock, destination === 'heading' ? 'nearest' : undefined);
       assert.equal(state.focused, destination === 'heading' ? nodes.result : focused);
       assert.equal(state.focusCalls, calls + (destination === 'heading' ? 1 : 0));
       assert.equal(fields.disabled, true);

@@ -80,6 +80,10 @@ function start(load) {
     get activeElement() { return active; },
   };
   const window = new EventTarget();
+  result.isConnected = true;
+  result.scrollIntoView = ({block}) => { result.scrollBlock = block; };
+  // history.js clears the document on pagehide.
+  window.addEventListener('pagehide', () => { result.isConnected = false; });
   const requests = [];
   const fetch = async (url, options) => {
     requests.push({url, options});
@@ -122,6 +126,7 @@ for (const [reason, load, message] of [
     assert.match(ui.result.textContent, message);
     assertReadOnly(ui);
     assert.ok(ui.active() === ui.result, 'the load error receives focus');
+    assert.equal(ui.result.scrollBlock, 'nearest');
   });
 }
 
@@ -131,6 +136,7 @@ test('purchase load failure preserves focus on Return to collection', async () =
   await settle();
   assert.match(ui.result.textContent, /Bottle changed or unavailable/);
   assert.equal(ui.active(), ui.returnLink);
+  assert.equal(ui.result.scrollBlock, undefined);
   assertReadOnly(ui);
 });
 
@@ -140,6 +146,7 @@ test('purchase load failure does not move focus after page exit', async () => {
   ui.window.dispatchEvent(new Event('pagehide'));
   await settle();
   assert.equal(ui.focusCount(), 1, 'no focus call after pagehide');
+  assert.equal(ui.result.textContent, 'Loading purchase…');
   assertReadOnly(ui);
 });
 

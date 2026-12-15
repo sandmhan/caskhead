@@ -176,6 +176,10 @@ A wish shows its draft name or the catalog release’s current name, brand and r
 
 If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
 
+## If an editor cannot open
+
+**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If it changed, the message gets focus unless you already moved away from the heading. Choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
+
 ## Edit a shared release
 
 1. Choose **Edit shared release** on a bottle. Check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
