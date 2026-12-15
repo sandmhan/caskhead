@@ -1,14 +1,13 @@
 use crate::domain::{
-    Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, ContentsError, Price,
-    ReleaseDetails, ReleaseId, valid_text,
+    Acquisition, Bottle, BottleContents, BottleId, BottleMetadata, BottleStatus, ContentsError,
+    Price, ReleaseDetails, ReleaseId, valid_text,
 };
 
-/// Conflict-checking data from a validated raw CSV row. No purchase payload is
-/// needed after validation; origin names are not resolved into IDs in preview.
+/// Validated purchase and release. CSV has no origin ID or revision history.
 #[derive(Debug)]
 pub(super) struct Row {
-    pub(super) bottle_id: BottleId,
-    pub(super) release_id: ReleaseId,
+    pub(super) bottle: Bottle,
+    pub(super) metadata: BottleMetadata,
     pub(super) release: ReleaseDetails,
     pub(super) origin: [Option<String>; 3],
 }
@@ -114,10 +113,17 @@ pub(super) fn parse(cells: &[String; 20]) -> Result<Row, &'static str> {
             field
         }
     })?;
-    parse_bottle(cells)?;
+    let (contents, acquisition, metadata) = parse_bottle(cells)?;
     Ok(Row {
-        bottle_id,
-        release_id,
+        bottle: Bottle {
+            id: bottle_id,
+            release_id,
+            contents,
+            acquisition,
+            revision: 1,
+            archived: false,
+        },
+        metadata,
         release,
         origin: [distillery, country, region],
     })
@@ -203,7 +209,7 @@ mod tests {
     fn preserves_raw_values_and_zero() {
         let parsed = parse(&row()).unwrap();
         assert_eq!(
-            parsed.bottle_id.0,
+            parsed.bottle.id.0,
             [
                 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
                 0xee, 0xff
