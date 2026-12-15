@@ -17,6 +17,9 @@ mod flight_controls;
 mod flight_create;
 mod flight_sheet;
 mod flights;
+mod infinity;
+mod infinity_command;
+mod infinity_summary;
 mod metadata;
 mod pair;
 mod photo;
@@ -179,6 +182,19 @@ pub(super) fn build_owner(
         .route(
             flight_change::PATH,
             post(flight_change::save).layer(DefaultBodyLimit::max(flight_change::BODY_LIMIT)),
+        )
+        .route(
+            infinity_command::PATH,
+            post(infinity_command::save)
+                .layer(DefaultBodyLimit::max(infinity_command::BODY_LIMIT))
+                .get(infinity::index),
+        )
+        .route("/owner/infinity.js", get(infinity::script))
+        .route("/owner/infinity/page/{page}", get(infinity::index))
+        .route("/owner/infinity/{id}", get(infinity::detail))
+        .route(
+            "/owner/infinity/{id}/{shares}/{ledger}/{sources}",
+            get(infinity::detail),
         )
         .route("/owner/flight-actions.js", get(flights::actions))
         .route("/owner/flights/{id}/results", get(flights::results))
@@ -367,6 +383,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | metadata::PATH
         | tasting::PATH
         | wish::PATH
+        | infinity_command::PATH
         | flight_change::PATH
         | flights::PATH
         | convert::PATH => "application/json",

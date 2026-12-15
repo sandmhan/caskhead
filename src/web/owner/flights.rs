@@ -46,7 +46,7 @@ pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Re
     Ok(Html(document("Set up a blind flight", &form)).into_response())
 }
 
-fn document(title: &str, body: &str) -> String {
+pub(super) fn document(title: &str, body: &str) -> String {
     format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
