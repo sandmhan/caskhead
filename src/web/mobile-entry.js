@@ -27,7 +27,10 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const [name, brand, age, abv, capacity, purchased, location] = inputs;
   const releaseFields = [name, brand, age, abv, capacity];
   const bottleFields = [purchased, location];
-  const manualOnly = ['age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
+  const manualOnly = ['name-field', 'brand-field', 'age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
+  const matchedIdentity = get('matched-identity');
+  const matchedName = get('matched-name');
+  const matchedBrand = get('matched-brand');
   const encoder = new TextEncoder();
   const listeners = new AbortController();
   const {signal} = listeners;
@@ -61,6 +64,10 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     }
     for (const input of releaseFields) input.readOnly = Boolean(matched);
     for (const wrapper of manualOnly) wrapper.hidden = Boolean(matched);
+    // Single-line inputs strip line feeds, so show the original catalog text directly.
+    matchedName.textContent = matched?.choice.name ?? '';
+    matchedBrand.textContent = matched ? matched.choice.brand ?? 'Not specified' : '';
+    matchedIdentity.hidden = !matched;
     legend.textContent = matched ? 'Existing release and sealed bottle' : manualLegend;
     labelCheck?.show(!fields.disabled && !matched && !awaitingChoice, get('choice'));
     labelCheck?.clear();
