@@ -48,6 +48,26 @@ After [PR #171](https://github.com/sandmhan/caskhead/pull/171), `9faf001` also r
 
 This sample did not verify cache provenance for every response, perform every write or run the [full offline desktop procedure](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification). It does not qualify other packages, platforms or phones.
 
+### Owner HTTP workflow companion
+
+[#7](https://github.com/sandmhan/caskhead/issues/7) — partial coverage for N01, F03, F14 and F18. On `d1f4f64` in a Linux network namespace with only loopback, `cargo test --locked --offline --test owner offline_ -- --test-threads=1` passed seven checks. The additions cover:
+
+- [Confirmed purchases](../tests/owner/offline_purchases.rs): create two distinct sealed purchases through owner HTTP requests and verify separate acquisition details and release notes.
+- [Filtered duplicate skip](../tests/owner/offline_skip.rs): check that safe and raw CSV contain just the selected purchase, preview the exact raw bytes as one existing bottle, explicitly confirm skip, and check that the applied filter and both downloads are unchanged.
+- [Photo and restart](../tests/owner/offline_restart.rs) and [print and dashboard](../tests/owner/offline_views.rs): check the canonical PNG before and after reopening the same store, old-session denial, fresh sign-in with no location filter, and no photo on the other purchase. With the location filter applied, check print membership and omission of private values, whole-collection dashboard count, and direct assets on both sides of the restart.
+
+On the same revision, `cargo test --locked --offline --test owner --test collection --test photos --test csv_import --test csv_preview` passed 129 tests. Formatting, all-target Clippy with warnings denied and `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` (706 tests on Node 24.20.0) passed. The HTTP suite does not itself enforce network denial or observe browser behavior.
+
+**Automated browser observation — 2026-12-15, Linux x86_64, native debug build `d1f4f64`.** Sandboxed WebKitGTK 2.52.6 used an ephemeral context at 200% zoom (320 × 360 CSS px). The browser and server launched in a private namespace with only loopback and no external routes. Resource observation started before sign-in and continued across a server stop and restart on the same port.
+
+- Two purchases and the North release note were saved through the desktop. Applying, clearing and reapplying the location filter selected only North on reapplication. Both CSV downloads contained only North with the expected price, currency, location and note. The PNG was saved and reopened after reload. Previewing the raw download and confirming **skip** reported zero inserted and one skipped, with the selection retained.
+- Print showed North without South or the seeded private values. The dashboard showed two bottles. After restart and fresh sign-in, both original purchases appeared with the location filter reset. The North photo reopened; reapplying the filter and repeating the print and dashboard checks passed.
+- All 249 observed loads completed. Of 251 request callbacks, 248 were HTTP requests to the exact loopback origin, including two sign-in redirects. All observed HTTP responses carried `no-store`; 21 distinct scripts and styles had the expected MIME types. Three other loads were browser-local PNG blobs with the same embedded origin and no HTTP method. The observer initially misclassified them as network traffic; after checking scheme, origin, MIME and method separately, the repeat showed no failed loads or external requests.
+
+After integrating `570d35e`, `fc5406a` passed the same seven focused and 129 suite checks, formatting, all-target Clippy with warnings denied, and the Honolulu Node run (708 tests). An isolated repeat with `cargo build --locked --offline` and the same sandboxed browser passed the desktop steps above, again with 249 completed loads, 248 loopback HTTP requests, three local PNG blobs and no observed external requests or load failures.
+
+**Full [offline desktop qualification](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification): not run.** Headers and an ephemeral context do not establish cache provenance for each response. This observation does not qualify other browsers, packages, platforms or accessibility.
+
 ## Desktop collectible sets
 
 [PR #140](https://github.com/sandmhan/caskhead/pull/140), reviewed `a77b6cef2be5c3cacb15dc0f22c438a4579cd40a` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49521290898)).
@@ -494,6 +514,8 @@ On `4e18b38`, `cargo test --locked --offline --test owner json_roundtrip::` pass
 On `772096d`, after integrating the CSV scanner, the same Linux isolation check passed with `cargo test --locked --offline --test owner json_roundtrip::owner_metadata_survives_independent_cli_json_transfer -- --exact`, including the purchase IDs and revisions on both metadata controls. `cargo test --locked --offline --test owner --test json_inventory --test json_export_cli --test json_import_cli --test csv_preview --test csv_import` passed 119 tests. The 12 `--lib csv_records` tests, `cargo clippy --locked --offline --all-targets -- -D warnings` and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (467 tests) also passed.
 
 #### Editing transferred metadata
+
+[PR #192](https://github.com/sandmhan/caskhead/pull/192), reviewed `cedbdbd88cc3ad7f1f01506affee57d532fdaf2e` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49670303608)), integrated at `570d35e`.
 
 F03, F15 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#15](https://github.com/sandmhan/caskhead/issues/15). On `747abbb`, the exact [owner transfer test](../tests/owner/json_roundtrip.rs) above passed again on isolated Linux loopback. A fresh owner session reopened the imported store for writing, loaded the first purchase and changed only its tags. A read-only reopen found all four revisions, including `gift, oak` before the edit and `oak, sherry` afterward with unchanged typed fields. The sibling still had no metadata at revision 1. On `a26fcbd`, Node 24.20.0 passed 37 focused metadata checks and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 679 tests, including [simulated textarea normalization](../tests/owner-metadata.test.cjs) with both untouched and deliberately changed values. On isolated Linux loopback, `cargo test --locked --offline --test owner --test collection --test json_inventory --test json_export --test json_export_cli --test json_import_cli` passed 124 tests, including the extended transfer case. Formatting and all-target Clippy with warnings denied passed.
 

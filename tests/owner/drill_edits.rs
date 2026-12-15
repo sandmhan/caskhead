@@ -83,7 +83,7 @@ async fn current_metadata(server: &Server, target: &str, revision: i64) -> Value
     serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
 
-fn tiny_png() -> Vec<u8> {
+pub(super) fn tiny_png() -> Vec<u8> {
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, 1, 1);
     // Distinguish the raw fixture from the canonical re-encoding.
