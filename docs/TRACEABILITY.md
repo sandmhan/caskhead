@@ -255,6 +255,8 @@ On an empty synthetic collection, Orca speech diagnostics during keyboard naviga
 
 ### Visible desktop bottle identity
 
+[PR #118](https://github.com/sandmhan/caskhead/pull/118), reviewed `57b9ec331be0fce07ca83a9945aa82f0b07a67ca` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49466743277)).
+
 F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 297 tests each on Node 22.23.3 and 24.20.0. The [stylesheet guard](../tests/owner-identity-style.test.cjs) failed against the base stylesheet and passed on the candidate. It checks whitespace preservation and wrapping rules for cards, entry review and action summaries, not rendered layout. The [entry simulations](../tests/owner-entry.test.cjs) check literal strings on selection and review, no request before confirmation, and one POST with the exact purchase values and the selected release reference when applicable.
 
 `cargo test --locked --offline --test owner` passed 40 tests on isolated Linux loopback. The [loopback case](../tests/owner.rs) `collection_card_identity_preserves_literal_whitespace_and_label_targets` checks escaped card strings and each **Add another** button’s label target and release reference.
