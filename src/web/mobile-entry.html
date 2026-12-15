@@ -36,7 +36,7 @@
     </fieldset>
     <fieldset id="phone-entry-label-panel" hidden>
       <legend>Read a label (optional)</legend>
-      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG or JPEG up to 10 MiB. Choosing a file sends nothing. When you press Read label, your phone converts a JPEG of up to 20 megapixels to PNG locally, with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG. If you choose a PNG, it sends the entire original file, including any metadata. Both uploads go to your computer over unencrypted HTTP. Age and ABV suggestions are for reference only. Explicitly choose any suggestion you want to use, then review the editable draft before saving. Manual entry remains available.</p>
+      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG or JPEG up to 10 MiB. Choosing a file sends nothing. When you press Read label, your phone converts a JPEG of up to 20 megapixels to PNG locally, with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG. If you choose a PNG, it sends the entire original file, including any metadata. Both uploads go to your computer over unencrypted HTTP. Check age and ABV carefully: a percentage could describe the grain mix instead. Explicitly choose any suggestion you want to use, then review the editable draft before saving. Manual entry remains available.</p>
       <p><label for="phone-entry-label-file">Label image (PNG or JPEG)</label>
         <input id="phone-entry-label-file" type="file" accept="image/png,image/jpeg" aria-describedby="phone-entry-label-hint"></p>
       <button id="phone-entry-label-read" type="button">Read label</button>
@@ -56,6 +56,12 @@
           <input id="phone-entry-name" name="name" type="text" required></p>
         <p><label for="phone-entry-brand">Brand (optional)</label>
           <input id="phone-entry-brand" name="brand" type="text"></p>
+        <p id="phone-entry-age-field"><label for="phone-entry-age">Age in years (optional)</label>
+          <input id="phone-entry-age" name="age_years" type="text" inputmode="numeric" aria-describedby="phone-entry-age-hint">
+          <span id="phone-entry-age-hint">Enter whole years from 0 to 65535, or leave blank.</span></p>
+        <p id="phone-entry-abv-field"><label for="phone-entry-abv">ABV percent (optional)</label>
+          <input id="phone-entry-abv" name="abv_percent" type="text" inputmode="decimal" aria-describedby="phone-entry-abv-hint">
+          <span id="phone-entry-abv-hint">Enter 0 to 100 percent with up to two decimal places, not proof, or leave blank.</span></p>
         <p><label for="phone-entry-capacity">Capacity in mL (required)</label>
           <input id="phone-entry-capacity" name="capacity_ml" type="text" inputmode="numeric" required></p>
         <p><label for="phone-entry-location">Location (optional)</label>
@@ -67,10 +73,12 @@
       <h3 id="phone-entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h3>
       <p id="phone-entry-reviewed-code" hidden></p>
       <dl>
-        <dt>Release name</dt><dd id="phone-entry-name-value"></dd>
-        <dt>Brand</dt><dd id="phone-entry-brand-value"></dd>
-        <dt>Capacity</dt><dd id="phone-entry-capacity-value"></dd>
-        <dt>Location</dt><dd id="phone-entry-location-value"></dd>
+        <div><dt>Release name</dt><dd id="phone-entry-name-value"></dd></div>
+        <div><dt>Brand</dt><dd id="phone-entry-brand-value"></dd></div>
+        <div id="phone-entry-age-review"><dt>Age</dt><dd id="phone-entry-age-value"></dd></div>
+        <div id="phone-entry-abv-review"><dt>ABV</dt><dd id="phone-entry-abv-value"></dd></div>
+        <div><dt>Capacity</dt><dd id="phone-entry-capacity-value"></dd></div>
+        <div><dt>Location</dt><dd id="phone-entry-location-value"></dd></div>
       </dl>
       <button id="phone-entry-edit" type="button">Edit bottle</button>
       <button id="phone-entry-save" type="button">Save bottle</button>

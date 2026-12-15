@@ -54,7 +54,10 @@ test('instructions disclose explicit transfer and distinguish locally converted 
 
 test('instructions describe optional support, explicit review and manual entry', () => {
   assert.match(hint, /optional[^.]*server/i);
-  assert.match(hint, /age[^.]*ABV[^.]*reference only/i);
+  assert.match(hint, /PNG[^.]*10 MiB/i);
+  assert.match(hint, /unencrypted HTTP/i);
+  assert.match(hint, /check age[^.]*ABV[^.]*grain mix/i);
+  assert.doesNotMatch(hint, /reference only/i);
   assert.match(hint, /explicitly[^.]*suggestion/i);
   assert.match(hint, /review[^.]*before sav/i);
   assert.match(hint, /manual/i);

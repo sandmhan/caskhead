@@ -70,7 +70,7 @@ Share one adapter by cloning it. While its worker is active, another call return
 
 With [explicit native configuration](../user/CLI_REFERENCE.md#enable-the-optional-paired-ocr-api), [`POST /ocr`](API_CONTRACTS.md#read-a-paired-label) prepares the PNG in memory, then passes only the re-encoded image to the local adapter. It holds the shared media transfer slot during upload, preparation and recognition without holding the session lock across those stages. If the caller disconnects, the adapter keeps its own worker slot through subprocess cleanup. The response preserves exact text and all sourced proposals; nothing is saved. See [integration checks](../TRACEABILITY.md#paired-label-ocr).
 
-The paired [manual draft](../user/USER_GUIDE.md#read-a-label-optional) renders text and source excerpts as plain text. Only **Use** copies a proposed name or capacity to an editable field. Age and ABV are for reference only. Choosing or reading a file does not look up a barcode, select a release or save. A read never replaces bottle review and confirmation. See [phone checks](../TRACEABILITY.md#phone-label-review).
+The paired [manual draft](../user/USER_GUIDE.md#read-a-label-optional) renders text and source excerpts as plain text. Only **Use** copies a proposed name, capacity, age or ABV to the corresponding editable field. ABV proposals are displayed and copied as percentages with two decimal places. Confirmed manual entry converts the decimal digits to integer basis points. A mapped purchase never changes the release. Choosing or reading a file does not look up a barcode, select a release or save. A read never replaces bottle review and confirmation. See [phone checks](../TRACEABILITY.md#phone-label-review).
 
 ## Capture requirements
 

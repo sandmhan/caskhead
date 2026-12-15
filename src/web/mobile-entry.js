@@ -16,9 +16,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const review = get('review');
   const edit = get('edit');
   const submit = get('save');
-  const inputs = ['name', 'brand', 'capacity', 'location'].map(get);
-  const [name, brand, capacity, location] = inputs;
-  const releaseFields = [name, brand, capacity];
+  const inputIds = ['name', 'brand', 'age', 'abv', 'capacity', 'location'];
+  const inputs = inputIds.map(get);
+  const descriptions = new Map(inputs.map(input => [input, input.getAttribute('aria-describedby')]));
+  const [name, brand, age, abv, capacity, location] = inputs;
+  const releaseFields = [name, brand, age, abv, capacity];
+  const manualOnly = ['age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
   const encoder = new TextEncoder();
   const listeners = new AbortController();
   const {signal} = listeners;
@@ -44,12 +47,14 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       matched = selection;
       const {choice} = selection;
       [name.value, brand.value, capacity.value] = [choice.name, choice.brand ?? '', String(choice.package_ml)];
+      age.value = abv.value = '';
       if (releaseFields.includes(invalidField)) clearError();
     } else if (matched) {
-      [name.value, brand.value, capacity.value] = manual;
+      releaseFields.forEach((input, index) => { input.value = manual[index]; });
       matched = manual = undefined;
     }
     for (const input of releaseFields) input.readOnly = Boolean(matched);
+    for (const wrapper of manualOnly) wrapper.hidden = Boolean(matched);
     legend.textContent = matched ? 'Existing release and sealed bottle' : manualLegend;
     labelCheck?.show(!fields.disabled && !matched && !awaitingChoice, get('choice'));
     labelCheck?.clear();
@@ -58,7 +63,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   function clearError() {
     if (!invalidField) return;
     invalidField.removeAttribute('aria-invalid');
-    invalidField.removeAttribute('aria-describedby');
+    const description = descriptions.get(invalidField);
+    if (description) invalidField.setAttribute('aria-describedby', description);
+    else invalidField.removeAttribute('aria-describedby');
     invalidField = undefined;
     errorLink.removeAttribute('href');
     errorLink.textContent = '';
@@ -66,8 +73,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
 
   function invalid(input, message) {
     invalidField = input;
+    const description = descriptions.get(input);
     input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', 'phone-entry-error');
+    input.setAttribute('aria-describedby', description ? `${description} phone-entry-error` : 'phone-entry-error');
     errorLink.setAttribute('href', `#${input.id}`);
     errorLink.textContent = message;
     input.focus();
@@ -76,6 +84,20 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   function validText(value) {
     return value.length <= 512 && !/^\p{White_Space}*$/u.test(value)
       && !/[\0\r\n\p{Surrogate}]/u.test(value) && encoder.encode(value).length <= 512;
+  }
+
+  function wholeYears(value) {
+    if (!/^[0-9]+$/.test(value)) return;
+    const years = Number(value);
+    if (years <= 65535) return years;
+  }
+
+  function basisPoints(value) {
+    const parts = /^([0-9]+)(?:\.([0-9]{1,2}))?$/.exec(value);
+    if (!parts) return;
+    // Join decimal digits into an integer instead of multiplying a floating-point percent.
+    const points = Number(parts[1] + (parts[2] ?? '').padEnd(2, '0'));
+    if (points <= 10000) return points;
   }
 
   function validationError(input) {
@@ -91,6 +113,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     }
     if (input === location && value !== '' && !validText(value)) {
       return 'Location: enter up to 512 UTF-8 bytes, not just spaces, or leave blank.';
+    }
+    if (input === age && value !== '' && wholeYears(value) === undefined) {
+      return 'Age: enter whole years from 0 to 65535, or leave blank.';
+    }
+    if (input === abv && value !== '' && basisPoints(value) === undefined) {
+      return 'ABV: enter 0 to 100 with up to two decimal places (e.g. 46.25), or leave blank.';
     }
   }
 
@@ -113,7 +141,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     reviewTitle.textContent = manualTitle;
     reviewedCode.hidden = true;
     reviewedCode.textContent = '';
-    for (const id of ['name', 'brand', 'capacity', 'location']) get(`${id}-value`).textContent = '';
+    for (const id of inputIds) get(`${id}-value`).textContent = '';
     labelCheck?.show(!matched);
   }
 
@@ -124,8 +152,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   }
 
   function applySuggestion(field, value) {
-    const input = field === 'names' ? name : capacity;
-    input.value = String(value);
+    const input = {names: name, volume_ml: capacity, age_years: age, abv}[field];
+    input.value = field === 'abv' ? (value / 100).toFixed(2) : String(value);
     draftEdited(input);
     input.focus();
   }
@@ -168,6 +196,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       reviewedCode.hidden = false;
     } else {
       bottle = {name: name.value, brand: brand.value, capacity_ml: Number(capacity.value)};
+      const years = wholeYears(age.value);
+      const points = basisPoints(abv.value);
+      if (years !== undefined) bottle.age_years = years;
+      if (points !== undefined) bottle.abv_bp = points;
+      get('age-value').textContent = years === undefined ? 'Not specified' : `${years} ${years === 1 ? 'year' : 'years'}`;
+      get('abv-value').textContent = points === undefined ? 'Not specified' : `${abv.value}%`;
       draft = {send: save, payload: {...details, ...bottle}};
     }
     get('name-value').textContent = bottle.name;
@@ -240,10 +274,10 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
   const maxImageBytes = 10 * 1024 * 1024;
   const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   const groups = [
-    ['names', validText, value => `Name: ${value}`, true],
-    ['volume_ml', value => inRange(value, 1, 4294967295), value => `Capacity: ${value} mL`, true],
-    ['age_years', value => inRange(value, 0, 65535), value => `Age (reference only): ${value} years`, false],
-    ['abv', value => inRange(value, 0, 10000), value => `ABV (reference only): ${(value / 100).toFixed(2)}%`, false],
+    ['names', validText, 'Name', String],
+    ['volume_ml', value => inRange(value, 1, 4294967295), 'Capacity', value => `${value} mL`],
+    ['age_years', value => inRange(value, 0, 65535), 'Age', value => `${value} ${value === 1 ? 'year' : 'years'}`],
+    ['abv', value => inRange(value, 0, 10000), 'ABV', value => `${(value / 100).toFixed(2)}%`],
   ];
   const readErrors = new Map([
     [204, 'No readable label text was found.'],
@@ -342,23 +376,18 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
     text.textContent = response.text;
     displayed = request;
     let hasSuggestions = false;
-    for (const [key, , describe, applicable] of groups) {
+    for (const [key, , label, format] of groups) {
       for (const {value, source} of response[key]) {
         const row = document.createElement('li');
-        const description = `${describe(value)} — Source: ${source}`;
-        if (applicable) {
-          const use = document.createElement('button');
-          use.type = 'button';
-          use.textContent = `Use ${description}`;
-          use.addEventListener('click', () => {
-            if (panel.hidden || displayed !== request || input.files[0] !== request.file) return;
-            status.textContent = `${key === 'names' ? 'Name' : 'Capacity'} applied to the draft. Not saved yet.`;
-            apply(key, value);
-          });
-          row.append(use);
-        } else {
-          row.textContent = description;
-        }
+        const use = document.createElement('button');
+        use.type = 'button';
+        use.textContent = `Use ${label}: ${format(value)} — Source: ${source}`;
+        use.addEventListener('click', () => {
+          if (panel.hidden || displayed !== request || input.files[0] !== request.file) return;
+          status.textContent = `${label} applied to the draft. Not saved yet.`;
+          apply(key, value);
+        });
+        row.append(use);
         options.append(row);
         hasSuggestions = true;
       }
