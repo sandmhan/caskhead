@@ -162,6 +162,65 @@ async fn preview_is_read_only_and_exact_bytes_require_explicit_one_time_commit()
 }
 
 #[tokio::test]
+async fn explicit_repreview_after_discarded_commit_reply_finds_all_existing_without_writing() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/import", &cookie, "", 200).await;
+    let headers = format!(
+        "{}{cookie}X-Caskhead-Csrf: {}\r\n",
+        server.origin(),
+        csrf_value(&page)
+    );
+    // Use file order different from bottle ID order, with a multiline record.
+    let mut first = row(3, 30, "Synthetic A");
+    first[19] = "=Synthetic, first line\nsecond line".into();
+    let bytes = csv([first, row(1, 10, "Synthetic B"), row(2, 20, "Synthetic C")]);
+    let initial = preview(&server, &headers, &bytes).await;
+    assert_eq!(initial["data_records"], 3);
+    assert_eq!(initial["issues"], json!([]));
+
+    // The helper verifies HTTP 200; discard the success body instead of using
+    // its counts. This models a lost confirmation, not a transport timeout.
+    drop(commit(&server, &headers, &bytes, token(&initial), "reject", 200).await);
+    let export_headers =
+        format!("{headers}X-Caskhead-Filters: 0\r\nX-Caskhead-Csv: raw-confirmed\r\n");
+    let readback = || server.send("GET /owner/export.csv", &export_headers, "", 200);
+    let before = readback().await;
+    let before = before.split_once("\r\n\r\n").unwrap().1;
+    assert_eq!(before.as_bytes(), bytes.as_slice());
+    let pool = caskhead::storage::open_current_read_only(server.dir.path())
+        .await
+        .unwrap();
+    // The same observer detects commits even if row counts stay unchanged.
+    let mut observer = pool.acquire().await.unwrap();
+    let version_before: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+
+    let repreview = preview(&server, &headers, &bytes).await;
+    assert_eq!(repreview["data_records"], 3);
+    assert_eq!(
+        repreview["issues"],
+        json!([
+            {"record": 2, "kind": "existing_bottle"},
+            {"record": 3, "kind": "existing_bottle"},
+            {"record": 4, "kind": "existing_bottle"}
+        ])
+    );
+    let version_after: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    assert_eq!(
+        version_after, version_before,
+        "re-preview wrote to the store"
+    );
+    let after = readback().await;
+    assert_eq!(after.split_once("\r\n\r\n").unwrap().1, before);
+}
+
+#[tokio::test]
 async fn completed_previews_supersede_older_grants_even_for_the_same_bytes() {
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
