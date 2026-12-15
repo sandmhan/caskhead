@@ -234,6 +234,12 @@ Duplicate a bottle to reuse its release and size. The new bottle starts sealed a
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
 
+## Collection analytics in the library
+
+Owner adapters can call [`application::analytics::analytics_snapshot`](../../src/application/analytics.rs) on an open pool. This reads the whole collection regardless of page filters. It counts finished bottles and bottles on retired releases, but not archived bottles, their tasting notes, wish prices or historical revisions. The five most recent entries use creation time, not purchase date.
+
+Read each currency total in its own minor units. A zero cost or rating is known; missing values are counted separately. Proof samples count bottles, while ratings and flavor counts count tasting notes. One note can contribute to several flavors. See the [ranking and calculation rules](../architecture/DATA_MODEL.md#data-model). Desktop and CLI views are not available yet.
+
 ## Convert a wish in the library
 
 Call [`convert_wish`](../../src/application/conversions.rs) with a saved wish ID, a fresh bottle ID, and the actual bottle contents and purchase details. For a catalog wish, pass the exact release ID and revision you reviewed. For a draft name, pass a fresh release ID; the new release uses the original name as entered. The wish keeps its notes, references and target price. An unknown actual price stays unknown.

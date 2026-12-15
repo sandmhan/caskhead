@@ -1,3 +1,5 @@
+/// Private, read-only collection analytics for owner adapters.
+pub mod analytics;
 mod bottles;
 mod conversions;
 mod export;
