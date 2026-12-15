@@ -37,6 +37,25 @@ fn failure(root: &Path, out: &Output, code: i32) {
 }
 
 #[test]
+fn stats_help_is_discoverable_without_opening_storage() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let live = root.join("private-missing");
+    for (args, expected) in [
+        (&["collection", "--help"][..], "summarize"),
+        (&["collection", "stats", "--help"][..], "--json"),
+    ] {
+        let out = run(root, &live, args);
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        let help = String::from_utf8(out.stdout).unwrap();
+        assert!(help.contains("stats"), "{help}");
+        assert!(help.to_ascii_lowercase().contains(expected), "{help}");
+        assert!(!live.exists());
+    }
+}
+
+#[test]
 fn invalid_flags_fail_before_storage_access_with_fixed_redacted_diagnostics() {
     let dir = tempdir().unwrap();
     let root = dir.path();
@@ -47,6 +66,9 @@ fn invalid_flags_fail_before_storage_access_with_fixed_redacted_diagnostics() {
         &["collection", "stats", "--json", "--json"],
         &["collection", "stats", "--json=private-value"],
         &["collection", "stats", "--json", "private-extra"],
+        &["collection", "stats", "--tag", "private-tag"],
+        &["collection", "stats", "--page", "2"],
+        &["collection", "stats", "--include-archived"],
     ] {
         failure(root, &run(root, &live, args), 2);
         assert!(!live.exists(), "storage created for {args:?}");
@@ -223,5 +245,9 @@ async fn failed_stdout_is_an_operation_failure_in_both_modes() {
             .output()
             .unwrap();
         failure(root, &out, 1);
+        assert_eq!(
+            out.stderr,
+            b"caskhead: could not write collection statistics\n"
+        );
     }
 }
