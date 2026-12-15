@@ -24,13 +24,17 @@ function photo(revision, blob) {
 
 function setup() {
   let active;
-  const dialogs = [], requests = [], decodes = [], draws = [];
+  const dialogs = [], requests = [], decodes = [], draws = [], reveals = [];
   class Control extends EventTarget {
-    constructor(id) { super(); this.id = id; this.attributes = {}; this.children = []; }
+    constructor(id) { super(); this.id = id; this.attributes = {}; this.children = []; this.focusCalls = 0; }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
     replaceChildren(...children) { this.children = children; }
-    focus() { if (!this.disabled) active = this; }
+    focus() {
+      this.focusCalls++;
+      if (!this.disabled && !this.group?.hidden) active = this;
+    }
+    scrollIntoView({block}) { reveals.push({target: this, block}); }
     click() {
       if (this.disabled || this.group?.hidden) return;
       this.focus();
@@ -89,6 +93,7 @@ function setup() {
     ]}),
   }));
   const document = {
+    get activeElement() { return active; },
     querySelector: selector => ({
       '#photo-template': {content: {querySelector: () => ({cloneNode: cloneDialog})}},
       '[name=csrf]': {value: 'test-csrf'},
@@ -109,7 +114,7 @@ function setup() {
     createImageBitmap(image) { decodes.push(image.name); return image.decoded; },
   });
   return {
-    dialogs, requests, decodes, draws, active: () => active, cards,
+    dialogs, requests, decodes, draws, reveals, active: () => active, cards,
     leavePage: () => window.dispatchEvent(new Event('pagehide')),
     open(i) {
       assert.ok(dialogs.every(dialog => !dialog.open), 'close the modal before opening another purchase');
@@ -224,6 +229,101 @@ async function startSave(ui) {
   dialog.querySelector('#photo-save').click();
   assert.equal(ui.requests[1].options.method, 'POST');
   return dialog;
+}
+
+test('Save focuses Saving synchronously and reveals the updated status without refocusing', async () => {
+  const ui = setup();
+  const dialog = ui.open(0);
+  ui.requests[0].respond(photo(purchases[0].revision));
+  await settle();
+  dialog.select({name: 'draft.png', size: 100});
+  const status = dialog.querySelector('#photo-status'), save = dialog.querySelector('#photo-save');
+  save.click();
+  assert.equal(status.textContent, 'Saving…');
+  assert.equal(ui.active(), status, 'focus arrives in the click, before yielding');
+  assert.equal(status.focusCalls, 1);
+  assert.equal(ui.requests[1].options.method, 'POST');
+  save.click();
+  assert.equal(ui.requests.length, 2, 'a pending save cannot be submitted again');
+
+  ui.requests[1].respond({status: 409});
+  await settle();
+  assert.match(status.textContent, /Bottle changed/);
+  assert.equal(ui.active(), status);
+  assert.equal(status.focusCalls, 1);
+  assert.deepEqual(ui.reveals, [{target: status, block: 'nearest'}]);
+});
+
+test('a deferred confirmation preview reveals Close if focus moves there during decoding', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  const close = dialog.querySelector('#photo-close'), status = dialog.querySelector('#photo-status');
+  const decoded = deferred();
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(status.textContent, 'Saved. Checking the photo…');
+  ui.requests[2].respond(photo(purchases[1].revision, async () => ({name: 'saved photo', decoded: decoded.promise})));
+  await settle();
+  assert.deepEqual(ui.decodes, ['saved photo']);
+  assert.equal(dialog.querySelector('canvas').hidden, true);
+  close.focus();
+  const closeFocusCalls = close.focusCalls;
+  const image = bitmap('saved photo').decoded;
+  decoded.resolve(image);
+  await settle();
+
+  assert.match(status.textContent, /^Photo saved\./);
+  assert.equal(dialog.querySelector('canvas').hidden, false);
+  assert.deepEqual(ui.draws, ['saved photo']);
+  assert.equal(image.closed, true);
+  assert.equal(ui.active(), close);
+  assert.equal(close.focusCalls, closeFocusCalls);
+  assert.equal(status.focusCalls, 1);
+  assert.deepEqual(ui.reveals, [{target: status, block: 'nearest'}, {target: close, block: 'nearest'}]);
+  assert.equal(ui.requests.length, 3);
+});
+
+for (const busyStage of ['POST', 'confirmation GET']) {
+  test(`a delayed busy ${busyStage} reveals Close without taking focus back`, async () => {
+    const ui = setup();
+    const dialog = ui.open(0);
+    ui.requests[0].respond(photo(purchases[0].revision, async () => bitmap('previous photo')));
+    await settle();
+    const selected = {name: 'draft.png', size: 100};
+    const close = dialog.querySelector('#photo-close'), status = dialog.querySelector('#photo-status');
+    const file = dialog.querySelector('input'), save = dialog.querySelector('#photo-save');
+    const canvas = dialog.querySelector('canvas');
+    dialog.select(selected);
+    save.click();
+    close.focus();
+    const closeFocusCalls = close.focusCalls;
+    const post = ui.requests[1];
+    const afterSave = busyStage === 'confirmation GET';
+    if (afterSave) {
+      post.respond({type: 'opaqueredirect'});
+      await settle();
+      assert.equal(ui.active(), close, 'keep Close focused while checking');
+      assert.equal(status.textContent, 'Saved. Checking the photo…');
+      ui.requests[2].respond({status: 429});
+    } else {
+      post.respond({status: 429});
+    }
+    await settle();
+
+    assert.match(status.textContent, afterSave ? /^Photo saved\..*busy/ : /^Not saved:.*busy/);
+    assert.equal(ui.active(), close);
+    assert.equal(close.focusCalls, closeFocusCalls);
+    assert.equal(status.focusCalls, 1);
+    assert.deepEqual(ui.reveals, Array.from({length: afterSave ? 2 : 1}, () => ({target: close, block: 'nearest'})));
+    assert.equal(dialog.querySelector('fieldset').hidden, afterSave);
+    assert.equal(canvas.hidden, afterSave);
+    assert.equal(ui.requests.length, afterSave ? 3 : 2, 'busy never retries automatically');
+    if (!afterSave) {
+      assert.equal(file.files[0], selected);
+      assert.equal(file.disabled, false);
+      assert.equal(save.disabled, false);
+    }
+  });
 }
 
 for (const present of [false, true]) {
@@ -359,6 +459,7 @@ test('a save rejected after pagehide does not report an outcome or attempt to fo
   assert.equal(ui.requests.length, 2);
   assert.equal(status.textContent, 'Saving…');
   assert.equal(focusAttempts, 0);
+  assert.deepEqual(ui.reveals, []);
 });
 
 test('closing during the confirmation read does not draw or try to focus the old outcome', async () => {
@@ -373,11 +474,13 @@ test('closing during the confirmation read does not draw or try to focus the old
   first.close();
   await settle();
   const next = ui.open(1);
+  const revealsAtClose = [...ui.reveals];
   check.respond(photo(purchases[1].revision, async () => bitmap('closed purchase')));
   await settle();
   assert.equal(check.options.signal.aborted, true);
   assert.deepEqual(ui.decodes, []);
   assert.equal(focusAttempts, 0);
+  assert.deepEqual(ui.reveals, revealsAtClose);
   assert.equal(ui.active(), next.querySelector('#photo-close'));
 });
 
@@ -419,6 +522,26 @@ test('an empty or oversized selection links and focuses the picker without uploa
     dialog.querySelector('#photo-save').click();
     assert.equal(ui.requests.length, 1, 'invalid draft makes no POST');
   }
+});
+
+test('a delayed file rejection leaves Close focused and still links to the picker for correction', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  const close = dialog.querySelector('#photo-close'), file = dialog.querySelector('input');
+  close.focus();
+  ui.requests[1].respond({status: 422});
+  await settle();
+
+  assert.equal(ui.active(), close);
+  assert.deepEqual(ui.reveals, [{target: close, block: 'nearest'}]);
+  const error = dialog.querySelector('#photo-error');
+  assert.equal(file.disabled, false);
+  assert.equal(file.attributes['aria-describedby'], error.id);
+  assert.equal(error.children[0].click().defaultPrevented, true);
+  assert.equal(ui.active(), file);
+  dialog.select({name: 'corrected.png', size: 80});
+  assert.equal(error.children.length, 0);
+  assert.equal(ui.requests.length, 2, 'correction still requires an explicit save');
 });
 
 for (const [code, present] of [[413, false], [413, true], [422, false], [422, true]]) {
