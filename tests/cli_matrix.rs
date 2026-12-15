@@ -1,6 +1,8 @@
 //! F17 (#17): exercise the documented CLI against private synthetic collections.
 use std::process::Command;
 
+#[path = "cli_matrix/exits.rs"]
+mod exits;
 #[path = "cli_matrix/transfer.rs"]
 mod transfer;
 
