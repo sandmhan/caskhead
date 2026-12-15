@@ -1,0 +1,39 @@
+<template id="wish-editor">
+<h1 tabindex="-1">Add wish</h1>
+<p id="selected"></p>
+<form method="post" action="/owner/wishlist" autocomplete="off" novalidate>
+<p id="wish-error" role="alert"></p>
+<fieldset hidden disabled><legend>Wish details</legend>
+<div id="name-row">
+<label for="name">Draft name (required)</label>
+<textarea id="name" rows="2" required aria-describedby="name-help"></textarea>
+<p id="name-help">Name the wish if it is not for an existing release. Use up to 512 UTF-8 bytes.</p>
+</div>
+<label for="priority">Priority</label>
+<select id="priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option></select>
+<label for="amount">Target price in minor units (optional)</label>
+<input id="amount" type="text" inputmode="numeric" aria-describedby="price-help">
+<label for="currency">Target price currency (optional)</label>
+<select id="currency" aria-describedby="price-help"><option value="">Unknown</option>{currencies}</select>
+<p id="price-help">For example, enter 1250 minor units for USD 12.50. Use whole digits without leading zeros, from 0 to 9223372036854775807. Choose a currency when entering an amount, or leave both fields blank if the price is unknown.</p>
+<label for="rarity">Rarity (optional)</label>
+<textarea id="rarity" rows="2" aria-describedby="rarity-help"></textarea>
+<p id="rarity-help">Use up to 512 UTF-8 bytes.</p>
+<label for="date">Wish date (optional)</label>
+<input id="date" type="date">
+<label for="notes">Notes (optional)</label>
+<textarea id="notes" rows="3" aria-describedby="notes-help"></textarea>
+<p id="notes-help">Use up to 16,384 UTF-8 bytes.</p>
+<label for="links">Manual references (optional)</label>
+<textarea id="links" rows="3" spellcheck="false" autocapitalize="off" aria-describedby="links-help"></textarea>
+<p id="links-help">Enter lowercase http:// or https:// references, one per line, with no blank lines, including after the last reference. Use up to 16 references and 2048 UTF-8 bytes per reference, without spaces. References are saved as plain text and are not opened or fetched by Caskhead.</p>
+<p><button type="submit">Review wish</button></p>
+</fieldset></form>
+<section id="review" aria-labelledby="wish-review-title" hidden>
+<h2 id="wish-review-title" tabindex="-1">Confirm wish</h2>
+<dl class="purchase-values" id="after"></dl>
+<button type="button" id="edit">Edit</button> <button type="button" id="save">Save wish</button>
+</section>
+<p id="result" role="status" tabindex="-1"></p>
+<a href="/owner/collection">Return to collection</a>
+</template>
