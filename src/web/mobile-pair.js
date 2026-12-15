@@ -79,6 +79,24 @@
           });
           return response?.status ?? 403;
         },
+        async (png, signal = controller.signal) => {
+          // Unmount aborts the scan on pagehide; the entry signal also gates
+          // old callbacks before and after any await, even after re-pairing.
+          const inactive = () => controller.signal.aborted || signal.aborted || !csrf;
+          if (inactive()) return {status: 403};
+          try {
+            const response = await post('/scan/png', {
+              'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf,
+            }, png, signal);
+            if (inactive()) return {status: 403};
+            if (response.status !== 200) return {status: response.status};
+            const code = await response.json();
+            if (!inactive()) return {status: 200, code};
+          } catch {
+            // No retry or error body. The phone form offers typed fallback.
+          }
+          return {status: inactive() ? 403 : 502};
+        },
       );
     }
 

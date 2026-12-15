@@ -1,6 +1,6 @@
 // The phone page calls this after pairing. Its callbacks own transport and
 // credentials. Call cleanup before mounting again; it does not undo a write.
-function mountPhoneEntry(save, checkBarcode, saveMapped) {
+function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
   if (document.getElementById('phone-entry')) throw new Error('Phone entry is already mounted');
   const template = document.getElementById('mobile-entry');
   const entry = template.content.cloneNode(true).firstElementChild;
@@ -28,7 +28,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped) {
   let draft;
   let matched;
   let manual;
-  const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, signal);
+  const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, scanPng, signal);
 
   function setMatch(selection) {
     if (selection) {
@@ -203,10 +203,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped) {
   };
 }
 
-function bindBarcodeCheck(get, check, setMatch, signal) {
+function bindBarcodeCheck(get, check, setMatch, scanPng, signal) {
   const panel = get('barcode');
   const format = get('barcode-format');
   const digits = get('barcode-digits');
+  const photo = get('camera-file');
+  const cameraResult = get('camera-result');
   const hint = get('barcode-hint').id;
   const error = get('barcode-error').id;
   const link = get('barcode-error-link');
@@ -218,6 +220,18 @@ function bindBarcodeCheck(get, check, setMatch, signal) {
   let pending;
   let lookup;
   let invalidField;
+  let scan;
+
+  function cancelScan() {
+    scan?.abort();
+    scan = undefined;
+    cameraResult.textContent = '';
+  }
+
+  function clearPhoto() {
+    cancelScan();
+    photo.value = '';
+  }
 
   function description(input) {
     return input === select ? result.id : hint;
@@ -260,6 +274,7 @@ function bindBarcodeCheck(get, check, setMatch, signal) {
   }
 
   function edited() {
+    cancelScan();
     clearResult();
     discardLookup();
     if (invalidField === format && !lengths.has(format.value)) return;
@@ -333,8 +348,58 @@ function bindBarcodeCheck(get, check, setMatch, signal) {
     invalidField?.focus();
   }, {signal});
 
+  photo.addEventListener('change', cancelScan, {signal});
+  signal.addEventListener('abort', clearPhoto, {once: true});
+  get('camera-button').addEventListener('click', async () => {
+    if (panel.hidden || scan || signal.aborted) return;
+    const file = photo.files?.[0];
+    if (!file) {
+      cameraResult.textContent = 'Choose a JPEG photo first, or type the barcode below.';
+      return;
+    }
+    photo.value = '';
+    clearError();
+    clearResult();
+    discardLookup();
+    const request = new AbortController();
+    scan = request;
+    cameraResult.textContent = 'Preparing JPEG on this phone…';
+    const fallback = 'You can type the barcode or enter the bottle manually.';
+    let failure = `Could not prepare this JPEG. Choose a supported JPEG up to 10 MiB and 20 MP. ${fallback}`;
+    try {
+      const png = await phoneJpegPng(file);
+      // Browser decode cannot be recalled; do not upload its stale result.
+      if (request.signal.aborted) return;
+      failure = `Could not scan this photo. ${fallback}`;
+      cameraResult.textContent = 'Scanning barcode…';
+      const {status, code} = (await scanPng(png, request.signal)) ?? {};
+      if (request.signal.aborted) return;
+      if (status === 200 && code && Object.keys(code).length === 3
+          && typeof code.digits === 'string' && code.digits.length === lengths.get(code.format)
+          && !/[^0-9]/.test(code.digits) && typeof code.gtin14 === 'string'
+          && code.gtin14.length === 14 && !/[^0-9]/.test(code.gtin14)) {
+        format.value = code.format;
+        digits.value = code.digits;
+        cameraResult.textContent = 'Barcode read. Verify the format and digits, then choose Check barcode.';
+      } else if (status === 204) {
+        cameraResult.textContent = `No readable barcode found. ${fallback}`;
+      } else if (status === 403) {
+        cameraResult.textContent = 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.';
+      } else if (status === 429) {
+        cameraResult.textContent = `Image processing is busy. ${fallback}`;
+      } else {
+        cameraResult.textContent = failure;
+      }
+    } catch {
+      if (!request.signal.aborted) cameraResult.textContent = failure;
+    } finally {
+      if (scan === request) scan = undefined;
+    }
+  }, {signal});
+
   get('barcode-check').addEventListener('click', async () => {
     if (panel.hidden || pending) return;
+    cancelScan();
     clearError();
     clearResult();
     discardLookup();
@@ -388,6 +453,7 @@ function bindBarcodeCheck(get, check, setMatch, signal) {
       return true;
     },
     pause() {
+      clearPhoto();
       if (!lookup) clearResult();
       clearError();
     },

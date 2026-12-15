@@ -21,6 +21,7 @@ test('optional barcode fieldset has a labelled JPEG camera picker and explicit s
   assert.match(button[1], /\btype="button"/);
   assert.match(button[1], /\baria-describedby="phone-entry-camera-hint"/);
   assert.equal(button[2].trim(), 'Scan JPEG');
+  assert.match(barcode, /id="phone-entry-camera-result"[^>]*role="status"/);
 });
 
 test('camera hint discloses limits, explicit transfer, privacy and alternatives', () => {

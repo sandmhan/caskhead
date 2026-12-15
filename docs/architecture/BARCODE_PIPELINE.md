@@ -1,6 +1,6 @@
 # Barcode and OCR
 
-Phase 00: the [dev-only decoder comparison](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. Camera capture is not available in the phone form.
+The Phase 00 [dev-only decoder comparison](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. See the [paired JPEG preview](#paired-jpeg-preview) for the phone form.
 
 The library validates a reported symbology and its original ASCII digits with `Barcode::new`. It checks the length and check digit, expands UPC-E, and keeps the original representation alongside the GTIN-14 key. Eight digits alone do not identify a symbology: `00000116` is valid as both UPC-E and EAN-8, with different keys. A manual caller must ask which format it is, not guess. The offline decoder experiment uses this same validator. The validation-only [`POST /scan`](API_CONTRACTS.md) accepts a typed code and returns its GTIN-14. The phone form uses the separate catalog lookup below.
 
@@ -16,7 +16,13 @@ The reader itself adds no dependencies and does not open image files, accept upl
 
 Only the opt-in phone entry router exposes [`POST /scan/png`](API_CONTRACTS.md#decode-a-paired-png). The native desktop photo and paired PNG routes share one transfer slot and blocking processor. The handler reserves the transfer slot before reading authorized bytes, without holding the session lock during upload or decode. The upload has a 15-second read budget; the native listener independently caps the entire connection at 15 seconds. A blocking worker has its own five-second processing deadline, including waiting to start, PNG validation and the barcode read. A timeout or disconnect does not forcibly stop synchronous work; the worker retains its permit until it exits. Revocation or replacement before the final check discards the result; it cannot recall a response already authorized.
 
-[PNG validation](decisions/0007-photo-validation.md) supplies the encoded size, dimensions, CRC, still-image and complete-file checks. Normalize rows to 8-bit samples, composite alpha over white and collect only a bounded grayscale plane. No re-encoding, file retention, catalog lookup or writes. No camera or file picker in the phone form. See [candidate coverage](../TRACEABILITY.md#paired-png-decoding).
+[PNG validation](decisions/0007-photo-validation.md) supplies the encoded size, dimensions, CRC, still-image and complete-file checks. Normalize rows to 8-bit samples, composite alpha over white and collect only a bounded grayscale plane. No re-encoding, file retention, catalog lookup or writes. See [API coverage](../TRACEABILITY.md#paired-png-decoding).
+
+## Paired JPEG preview
+
+The paired form offers a JPEG file input with `capture="environment"` as a browser hint; it does not use live `getUserMedia`. Picking a file does not read or send it. **Scan JPEG** checks the MIME type and limits the source to 10 MiB and 20 million pixels. [JPEG preflight](../../src/web/mobile-jpeg.js) checks the framing of a single 8-bit baseline or progressive image with up to four components and 64 scans. It does not establish decodability. The [browser conversion](../../src/web/mobile-convert.js) uses `createImageBitmap` and a canvas, checks the decoded dimensions (allowing an orientation swap), and scales the longest side to at most 2048 pixels. Only the resulting PNG blob of at most 10 MiB is sent to the existing paired decoder. No original JPEG, filename or original JPEG metadata is sent.
+
+Successful decoding fills the editable format and digit fields without looking up the code. **Check barcode** then reads catalog choices; **Save bottle** still requires a reviewed draft. Cancelled or superseded scans cannot update the draft. The browser may finish a local conversion after cancellation, but the page does not send that result. A request already sent may finish server-side; the API does not save the image. No automatic retry, HEIC conversion, or external lookup. See [preview coverage and pending checks](../TRACEABILITY.md#paired-jpeg-preview).
 
 ## Catalog lookup
 
@@ -28,7 +34,7 @@ The [SQLite mapping API](../../src/storage/barcodes.rs) stores a validated barco
 
 The paired entry router exposes `entry_choices` through [POST /scan/choices](API_CONTRACTS.md). The [paired phone form](../user/USER_GUIDE.md#check-a-barcode) prefills one match, requires a decision for multiple choices and keeps manual entry available even if lookup fails. Changing the code discards the selection and restores the manual release fields. The lookup returns no notes or purchase details and cannot change a release, bottle or mapping.
 
-For the planned scan flow, a barcode is an identifier, not product metadata. No remote lookup. Capture via mobile file input accept=image/* capture=environment (browser hint, not guarantee); upload existing image or enter digits manually. HTTP LAN live getUserMedia is not required. Decode on the laptop with a bounded worker after validating the uploaded image. Qualify the decoder against real captures before advertising camera support. Do not promise arbitrary symbologies. Known mapping fills release/package size; multiple matches prompt choice; unknown opens editable form with code. Do not auto-create or overwrite catalog. Subsequent scans reuse saved mapping. Multiple physical bottles per code valid.
+A barcode identifies a product; it does not supply product metadata. There is no remote lookup. Later lookups can reuse a saved mapping; multiple physical bottles may share one code. No scan or lookup creates or overwrites a catalog entry.
 
 ## Desktop barcode confirmation
 
@@ -44,7 +50,7 @@ The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) send
 
 A match contains the format, original digits and GTIN-14. A valid PNG with no readable code or conflicting codes on sampled lines returns `Ok(None)`; invalid or oversized PNGs and busy or timed-out workers return errors instead. The scan shares one worker slot with photo processing on the same processor and its clones. The five-second deadline includes blocking-executor queue time. A synchronous call can outlive cancellation or timeout; it retains the slot until it exits.
 
-The library neither stores the scan image nor looks up or writes catalog data. The [paired PNG route](#paired-png-decoding-api) uses this library; the phone form does not yet accept images. Keep typed entry available. See [synthetic coverage and remaining checks](../TRACEABILITY.md#offline-png-scan).
+The library neither stores the scan image nor looks up or writes catalog data. The [paired PNG route](#paired-png-decoding-api) uses this library; the [JPEG preview](#paired-jpeg-preview) is a separate browser adapter. Keep typed entry available. See [synthetic coverage and remaining checks](../TRACEABILITY.md#offline-png-scan).
 
 ## Label text review
 
@@ -52,4 +58,4 @@ The library's [`suggest_label`](../../src/domain/label_suggestions.rs) takes opt
 
 Each proposal includes a byte range in the original text. Keep the original unchanged for review and render it as untrusted text. Show repetitions and conflicts, even if values agree after conversion. A percentage could be a grain proportion rather than ABV. No proposal is a confirmed fact, and the parser never changes a draft or saves a bottle. Manual entry must remain available even on failure.
 
-Still planned: optional Tesseract local adapter behind feature/config, with installed language data and no downloads at runtime. Extract candidate name, age, ABV, volume; show source text and uncertainty, require confirmation. Never infer missing fields as facts. No shell interpolation; bounded subprocess time, output and concurrency. Barcode/OCR failures leave manual entry available. Strip EXIF from retained images, discard temporary captures unless user elects to save. The scan API currently supports PNG only. JPEG capture and HEIC fallback remain future work. Test rotated, blurry, glare, invalid checksum, unknown, ambiguous, oversized and malformed inputs with synthetic/licensed fixtures. Phase 02 must demonstrate real Android and iOS capture or record explicit blocker.
+Still planned: optional Tesseract local adapter behind feature/config, with installed language data and no downloads at runtime. Extract candidate name, age, ABV, volume; show source text and uncertainty, require confirmation. Never infer missing fields as facts. No shell interpolation; bounded subprocess time, output and concurrency. Barcode/OCR failures leave manual entry available. Strip EXIF from retained images, discard temporary captures unless user elects to save. The scan API accepts PNG only. For the optional JPEG preview, HEIC sources must be replaced with JPEG or typed digits. Test rotated, blurry, glare, invalid checksum, unknown, ambiguous, oversized and malformed inputs with synthetic/licensed fixtures. Phase 02 must demonstrate real Android and iOS capture or record explicit blocker.

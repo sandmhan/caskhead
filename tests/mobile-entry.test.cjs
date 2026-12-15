@@ -12,10 +12,10 @@ const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits
 const controls = [
   'title', 'form', 'fields', 'error', 'error-link', 'result', 'review', 'review-title',
   ...fieldIds, ...fieldIds.map(field => `${field}-value`), 'edit', 'save', ...barcodeIds,
-  'matches', 'choice', 'legend', 'reviewed-code',
+  'matches', 'choice', 'legend', 'reviewed-code', 'camera-file', 'camera-button', 'camera-result',
 ];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0))} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), convert} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -100,6 +100,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     },
     TextEncoder,
     AbortController,
+    phoneJpegPng: convert,
     crypto: {
       getRandomValues(bytes) {
         assert.ok([16, 32].includes(bytes.length));
@@ -150,6 +151,18 @@ function barcode(nodes) {
     check() { get('check').fire('click'); },
   };
 }
+
+function camera(nodes) {
+  const file = nodes['camera-file'];
+  return {
+    file, result: nodes['camera-result'],
+    choose(selected) { file.files = [selected]; file.value = 'selected'; file.fire('change'); },
+    scan() { nodes['camera-button'].fire('click'); },
+  };
+}
+
+const jpegFile = {type: 'image/jpeg'};
+const scannedCode = {format: 'UPC_E', digits: '00000116', gtin14: '00000100000016'};
 
 function assertLinkedError(code, input) {
   assert.equal(input.getAttribute('aria-invalid'), 'true');
@@ -305,6 +318,153 @@ const single = {
   name: 'Sample <Rye>', brand: 'A & B <b>', package_ml: 750,
 };
 const matches = (...choices) => ({status: 200, text: GTIN, choices});
+
+test('only Scan JPEG converts and uploads; the decoded barcode waits for a separate lookup', async () => {
+  const png = new Blob(['converted'], {type: 'image/png'});
+  const conversions = [], uploads = [], checks = [];
+  const {mount, state} = setup({convert: async file => { conversions.push(file); return png; }});
+  const noSave = () => assert.fail('not saving');
+  const cleanup = mount(noSave, async payload => {
+    checks.push(structuredClone(payload));
+    return matches(single);
+  }, noSave, async (blob, signal) => {
+    assert.equal(blob, png);
+    assert.equal(signal.aborted, false);
+    uploads.push(blob);
+    return {status: 200, code: scannedCode};
+  });
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  const photo = camera(nodes);
+  fill(nodes, {name: 'Manual draft'});
+  photo.choose(jpegFile);
+  assert.deepEqual(conversions, []);
+  assert.deepEqual(uploads, []);
+  photo.scan();
+  photo.scan();
+  await turn();
+  assert.deepEqual(conversions, [jpegFile]);
+  assert.deepEqual(uploads, [png]);
+  assert.equal(photo.file.value, '');
+  assert.equal(code.format.value, 'UPC_E');
+  assert.equal(code.digits.value, '00000116');
+  assert.match(photo.result.textContent, /check barcode/i);
+  assert.deepEqual(checks, []);
+  assert.equal(nodes.name.value, 'Manual draft');
+  assert.equal(nodes.review.hidden, true);
+  code.check();
+  await turn();
+  assert.deepEqual(checks, [originalCode]);
+  assert.equal(nodes.name.value, single.name);
+  cleanup();
+});
+
+test('a pending catalog lookup cannot restore an old match after scanning a new code', async () => {
+  let finishLookup;
+  const {mount, state} = setup({convert: async () => 'PNG'});
+  const unused = () => assert.fail('not saving');
+  const cleanup = mount(unused, () => new Promise(resolve => { finishLookup = resolve; }), unused,
+    async () => ({status: 200, code: scannedCode}));
+  const {nodes} = state.mounted;
+  fill(nodes, {name: 'Manual draft'});
+  const code = barcode(nodes);
+  code.choose('EAN_8');
+  code.type('00000116');
+  code.check();
+  assert.equal(typeof finishLookup, 'function');
+  const photo = camera(nodes);
+  photo.choose(jpegFile);
+  photo.scan();
+  await turn();
+  finishLookup({status: 200, text: '00000000000116', choices: [single]});
+  await turn();
+  assert.equal(code.format.value, 'UPC_E');
+  assert.equal(code.digits.value, '00000116');
+  assert.equal(nodes.name.value, 'Manual draft');
+  assert.equal(nodes.matches.hidden, true);
+  cleanup();
+});
+
+for (const reason of ['file change', 'typed edit', 'check', 'review', 'page exit']) {
+  test(`JPEG scan cannot upload or apply a stale result after ${reason}`, async () => {
+    for (const phase of ['conversion', 'upload']) {
+      let finishConvert, finishScan, uploadSignal;
+      const {mount, state} = setup({convert: () => new Promise(resolve => { finishConvert = resolve; })});
+      const noSave = () => assert.fail('not saving');
+      const cleanup = mount(noSave, async () => matches(), noSave, (_png, signal) => {
+        uploadSignal = signal;
+        return new Promise(resolve => { finishScan = resolve; });
+      });
+      const {nodes} = state.mounted;
+      const code = barcode(nodes);
+      const photo = camera(nodes);
+      fill(nodes);
+      code.choose('EAN_8');
+      code.type('00000117');
+      photo.choose(jpegFile);
+      photo.scan();
+      assert.equal(typeof finishConvert, 'function');
+      if (phase === 'upload') {
+        finishConvert('PNG');
+        await turn();
+        assert.equal(uploadSignal.aborted, false);
+      }
+      switch (reason) {
+        case 'file change': photo.choose({type: 'image/jpeg'}); break;
+        case 'typed edit': code.type('00000118'); break;
+        case 'check': code.check(); break;
+        case 'review': review(nodes); nodes.edit.fire('click'); break;
+        case 'page exit': cleanup(); break;
+      }
+      if (phase === 'upload') {
+        assert.equal(uploadSignal.aborted, true);
+        finishScan({status: 200, code: scannedCode});
+      } else {
+        finishConvert('PNG');
+      }
+      await turn();
+      if (phase === 'conversion') assert.equal(uploadSignal, undefined);
+      assert.equal(code.format.value, 'EAN_8');
+      assert.equal(code.digits.value, reason === 'typed edit' ? '00000118' : '00000117');
+      if (reason !== 'page exit') assert.equal(photo.result.textContent, '');
+      cleanup();
+    }
+  });
+}
+
+for (const [respond, expected] of [
+  [{status: 204}, /no readable barcode/i],
+  [{status: 403}, /fresh pin/i],
+  [{status: 429}, /busy/i],
+  [{status: 200, code: {...scannedCode, digits: '0000116\n'}}, /could not.*scan/i],
+  [new Error('private conversion error'), /could not.*jpeg/i],
+]) {
+  test(`JPEG outcome ${respond.status ?? 'conversion failure'} preserves manual entry`, async () => {
+    let uploads = 0;
+    const {mount, state} = setup({convert: async () => {
+      if (respond instanceof Error) throw respond;
+      return 'PNG';
+    }});
+    const unused = () => assert.fail('not saving or checking');
+    const cleanup = mount(unused, unused, unused, async () => { uploads++; return respond; });
+    const {nodes} = state.mounted;
+    const photo = camera(nodes);
+    const code = barcode(nodes);
+    code.choose('EAN_8');
+    code.type('00000117');
+    photo.choose(jpegFile);
+    photo.scan();
+    await turn();
+    assert.match(photo.result.textContent, expected);
+    assert.doesNotMatch(photo.result.textContent, /private conversion error/);
+    assert.equal(uploads, respond instanceof Error ? 0 : 1);
+    assert.equal(code.format.value, 'EAN_8');
+    assert.equal(code.digits.value, '00000117');
+    fill(nodes);
+    review(nodes);
+    cleanup();
+  });
+}
 
 for (const [outcome, respond, expected] of [
   ['403', async () => ({status: 403}), /pair again/i],
