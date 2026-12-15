@@ -298,11 +298,13 @@ The desktop request has a five-second deadline; the CSV limits remain 64 MiB per
 
 - If the photo service is **busy while checking**, wait for the other transfer to finish, then close and reopen **Bottle photo** to check again. A failed check does not mean the photo is missing. After a confirmed save, do not resend the photo because the follow-up check is busy.
 - If the upload reports **busy** (429), that attempt did **not** save the photo. The dialog keeps your selection and shows the previously loaded image, if any. Wait for the other transfer to finish, check the bottle and filename, then choose **Save photo** or **Replace photo** again. Nothing retries automatically.
-- If Caskhead rejects a replacement PNG and reports **Not saved**, your previous photo is still saved. Choose a valid file before trying again.
+- For a size rejection (HTTP 413), resize the image locally and save a smaller PNG. The processed PNG can exceed 10 MiB even when the original fits.
+- For an invalid image (HTTP 422), re-export it locally as a still, non-interlaced PNG. Resizing alone may not fix the format.
+- In both cases, **Not saved** means the attempt did not replace your photo. Any image still visible is the previously saved photo, not the rejected file. Select the corrected file, check the bottle and filename, then choose **Save photo** or **Replace photo**. Nothing retries automatically.
 
 Closing the dialog discards the selected file and stops checking the photo in that dialog. It does not undo a save request already sent. If a save is interrupted or not confirmed, its outcome is unknown: **do not resend**. Reopen **Bottle photo** to check what is saved; a request may still finish after a check. If the bottle changed, reload the collection and review the purchase again.
 
-[PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB and 20 million pixels. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Resize the image or convert it locally to a smaller PNG if necessary. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
+[PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB, 20 million pixels and 131,072 pixels wide. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
 
 Pass the prepared result and current bottle revision to [`set_bottle_photo`](../../src/application/bottles.rs). Use `bottle_photo` to read the photo for a specific revision. Replacing a photo keeps the previous version on disk. Archiving preserves it; a duplicate starts without it. These operations are private. The [native owner API](../architecture/API_CONTRACTS.md) can attach a PNG to one active bottle and check its current photo. The dialog uses `GET /owner/photo` to check the saved image and bottle revision.
 
