@@ -34,6 +34,11 @@ async fn photo() -> Photo {
     PhotoProcessor::default().prepare(bytes).await.unwrap()
 }
 
+// During a concurrent fork, another child can inherit a writable script
+// descriptor until exec. Keep creation through reaping together so starting
+// the new script cannot fail with ETXTBSY. This lock is test-binary local.
+static FIXTURE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 // The only process launched by the adapter is this local script, never an
 // installed OCR engine. Its input and arguments are recorded under tessdata.
 fn test_command(name: &str) -> PathBuf {
@@ -72,6 +77,7 @@ fn temp() -> TempDir {
 
 #[tokio::test]
 async fn sends_prepared_png_and_exact_arguments_and_retains_conflicts() {
+    let _fixture = FIXTURE_LOCK.lock().await;
     let dir = temp();
     let executable = double(
         dir.path(),
@@ -147,6 +153,7 @@ fn rejects_relative_executable_or_tessdata_paths() {
 
 #[tokio::test]
 async fn missing_executable_is_unavailable_without_holding_the_worker_slot() {
+    let _fixture = FIXTURE_LOCK.lock().await;
     let dir = temp();
     let root = dir.path();
     let adapter = Tesseract::new(root.join("ocr double"), root.to_path_buf()).unwrap();
@@ -169,6 +176,7 @@ async fn missing_executable_is_unavailable_without_holding_the_worker_slot() {
 
 #[tokio::test]
 async fn nonzero_exit_discards_partial_text_and_redacts_diagnostics() {
+    let _fixture = FIXTURE_LOCK.lock().await;
     let dir = temp();
     let executable = double(
         dir.path(),
@@ -188,6 +196,7 @@ async fn nonzero_exit_discards_partial_text_and_redacts_diagnostics() {
 
 #[tokio::test]
 async fn invalid_utf8_and_oversize_stdout_are_output_errors() {
+    let _fixture = FIXTURE_LOCK.lock().await;
     let photo = photo().await;
     for body in [
         "printf '\\377'".to_owned(),
