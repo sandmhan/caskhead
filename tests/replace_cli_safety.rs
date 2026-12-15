@@ -1,16 +1,18 @@
-//! F16/F17: failed live replacement is non-destructive at the CLI boundary.
+//! F16/F17: refused stopped-collection replacement is non-destructive at the CLI boundary.
 #![cfg(unix)]
 
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Command, Output},
+    time::Duration,
 };
 
 use caskhead::storage;
 use tempfile::{Builder, TempDir};
+use tokio::time::{sleep, timeout};
 
 const ARCHIVE: &str = "private-backup.zip";
 const LIVE: &str = "private-live";
@@ -67,6 +69,22 @@ async fn fixture() -> TempDir {
         .await
         .unwrap();
     pool.close().await;
+    drop(pool);
+    // Let SQLx finish releasing the fixture's shared lease before running a
+    // child that must reach validation rather than fail on lock contention.
+    let directory = File::open(root.join(LIVE)).unwrap();
+    timeout(Duration::from_secs(5), async {
+        loop {
+            match directory.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) => sleep(Duration::from_millis(10)).await,
+                Err(error) => panic!("failed to probe fixture directory lease: {error}"),
+            }
+        }
+    })
+    .await
+    .expect("fixture directory lease still held after closing the pool");
+    drop(directory);
     dir
 }
 
@@ -110,6 +128,8 @@ async fn invalid_replace_flags_fail_before_any_filesystem_change() {
         &["--keep-original", PREVIOUS],
         &["--replace"],
         &["--replace", LIVE, "--keep-original"],
+        &["--replace=", "--keep-original", PREVIOUS, "--yes"],
+        &["--replace", LIVE, "--keep-original=", "--yes"],
         &[
             "--replace",
             LIVE,
@@ -212,6 +232,30 @@ async fn occupied_previous_and_missing_live_fail_without_initializing_or_overwri
                 "changed files for {live}, {previous}"
             );
         }
+    }
+}
+
+#[tokio::test]
+async fn pending_recovery_sidecars_are_preserved_and_replacement_is_refused() {
+    let dir = fixture().await;
+    let root = dir.path();
+    for name in ["caskhead.sqlite3-wal", "caskhead.sqlite3-journal"] {
+        let sidecar = root.join(LIVE).join(name);
+        fs::write(&sidecar, b"synthetic pending recovery data").unwrap();
+        let before = snapshot(root);
+        for json in [false, true] {
+            let out = run(
+                root,
+                ARCHIVE,
+                &["--replace", LIVE, "--keep-original", PREVIOUS, "--yes"],
+                json,
+            );
+            rejected(root, &out, 2);
+            let diagnostic = String::from_utf8_lossy(&out.stderr);
+            assert!(diagnostic.contains("preserve"), "{out:?}");
+            assert_eq!(snapshot(root), before);
+        }
+        fs::remove_file(sidecar).unwrap();
     }
 }
 

@@ -197,7 +197,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     }
 }
 
-// A lost confirmation does not undo a published backup or recovered directory.
+// A lost confirmation does not undo a backup, recovery or replacement.
 fn confirmation(report: &str, lost: &str) -> ExitCode {
     use std::io::Write;
 
