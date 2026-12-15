@@ -651,6 +651,8 @@ Automated Linux WebKitGTK at 200% zoom (320 × 360 CSS px) reproduced focus movi
 
 The assembled `e71d566` has the same application sources. On isolated Linux loopback, `cargo test --locked --offline --test owner --test collection --test inventory --test photos --test barcodes` passed 125 tests. Formatting and all-target Clippy with warnings denied passed. On this build at the same zoom, **Add a sealed bottle** repeated the keyboard check with **Save bottle** and **Save and add next** (eight more 303s). Only a delivered success with **Save and add next** opened a fresh blank draft. Withheld replies showed **Save not confirmed** without navigating or repeating the POST.
 
+After merging `aa5ec59`, `e842c7f` passed `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (706), the five Rust suites above (125), formatting and all-target Clippy with warnings denied. Eight isolated WebKitGTK sessions at the same zoom repeated both photo focus paths, picker correction, the deliberate busy retry, and delivered and withheld replies for existing and new releases, barcode mapping and **Save and add next**. All passed, including the outline checks on the focused status, return link and **Close**.
+
 [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending. These automated checks do not qualify a phone or assistive technology.
 
 ### Unicode text in purchase and release edits
