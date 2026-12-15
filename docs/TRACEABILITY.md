@@ -415,6 +415,12 @@ Additional debug-build drills used synthetic CSV on isolated Linux loopback. Int
 
 A valid 64 MiB CSV preview succeeded, but desktop confirmation returned 408 even though all 4,096 purchases and releases persisted. After checking the store, CLI `import` with `--yes --duplicates skip --json` skipped all 4,096; all formula-leading notes matched byte for byte. A timeout is not evidence of rollback. See [desktop CSV recovery guidance](user/USER_GUIDE.md#desktop-csv-import).
 
+### Large CSV records
+
+F14 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15), [#8](https://github.com/sandmhan/caskhead/issues/8). Before changing the scanner, `cargo test --locked --offline --test csv_preview long_notes_` passed both [long-note regressions](../tests/csv_preview.rs) on `fcb1e36`. They check exact preservation of a 16,384-byte note with quotes, Unicode and embedded CRLF after reopening, and late syntax errors in logical record 3 without leaking the note or inserting records.
+
+A Linux debug build from that worktree used the [64 MiB fixture](development/TESTING_STRATEGY.md#f14-desktop-csv-latency-and-recovery-drill) with native owner HTTP requests, isolated loopback and a fresh temporary store on tmpfs. Preview, reject-policy confirmation and explicit re-preview returned 200 in 3.256, 4.169 and 3.752 seconds respectively. Before and after re-preview, read-only snapshots matched all 4,096 purchase and release ID pairs, capacities, remaining volumes, statuses, initial revisions, release names and complete notes. Re-preview identified all 4,096 existing purchases in file order. This is a single HTTP observation, not a browser run or a guarantee against timeouts.
+
 ### Checking an uncertain CSV import
 
 [PR #167](https://github.com/sandmhan/caskhead/pull/167), reviewed `c7a64063616481a6668e698d76c01ef462f52e8a` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49609491512)), integrated at `d81b88c`.
