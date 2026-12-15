@@ -27,6 +27,10 @@ use tempfile::tempdir;
 
 #[path = "support/archive.rs"]
 mod fixture;
+#[path = "restore_legacy_photo/refusal.rs"]
+mod refusal;
+#[path = "support/snapshot.rs"]
+mod snapshot;
 use fixture::{DB, archive};
 
 #[tokio::test]

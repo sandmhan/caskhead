@@ -1,7 +1,6 @@
 //! #16 #17 (F16/F17/N07): neither recovery to a new folder nor replacement
 //! may silently migrate a legacy archive. Upgrade and rollback snapshots are separate.
 use std::{
-    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -99,27 +98,9 @@ async fn assert_data(pool: &SqlitePool) {
     );
 }
 
-// Include directories and every file so retention is checked before SQLite is
-// opened again (which may itself create coordination files).
-fn tree(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
-    fn visit(root: &Path, dir: &Path, entries: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            let path = entry.path();
-            let relative = path.strip_prefix(root).unwrap().to_owned();
-            if entry.file_type().unwrap().is_dir() {
-                entries.insert(relative, None);
-                visit(root, &path, entries);
-            } else {
-                assert!(entry.file_type().unwrap().is_file());
-                entries.insert(relative, Some(fs::read(path).unwrap()));
-            }
-        }
-    }
-    let mut entries = BTreeMap::new();
-    visit(root, root, &mut entries);
-    entries
-}
+#[path = "support/snapshot.rs"]
+mod snapshot;
+use snapshot::tree;
 
 fn replace(root: &Path, input: &Path, live: &Path, previous: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_caskhead"))
@@ -198,20 +179,24 @@ async fn cli_rejects_future_and_mismatched_schemas_without_replacing() {
     ] {
         let root = tempdir().unwrap();
         let (live, _) = original(root.path()).await;
-        let before = tree(&live);
         let db = database(schema, alteration).await;
         let bytes = fixture::archive(&db, None, |m| m["schema_version"] = json!(manifest));
         let input = root.path().join("backup.zip");
         let previous = root.path().join("previous");
         fs::write(&input, &bytes).unwrap();
+        let before = tree(root.path());
 
         let out = replace(root.path(), &input, &live, &previous);
         assert_eq!(out.status.code(), Some(2), "{out:?}");
         assert!(out.stdout.is_empty(), "{out:?}");
-        assert!(!out.stderr.is_empty(), "{out:?}");
-        assert_eq!(tree(&live), before);
-        assert_eq!(fs::read(&input).unwrap(), bytes);
-        assert!(!previous.exists());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("replacement refused"),
+            "{out:?}"
+        );
+        assert!(
+            tree(root.path()) == before,
+            "refusal changed files or left staging debris"
+        );
     }
 }
 
