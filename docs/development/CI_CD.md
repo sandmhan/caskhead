@@ -22,7 +22,7 @@ Optional Linux acceleration requires a dedicated public Cachix cache with manage
 2. Set repository Actions variables `CACHIX_CACHE_NAME` (short name) and `CACHIX_PUBLIC_KEY` (verified `name.cachix.org-1:…` public key). The key is public; never add a private signing key.
 3. After successful reviewed delivery, [the warmer](../../.github/workflows/cache-dependencies.yml) checks ancestry on protected `develop`. It does not check out a feature branch or download run artifacts. It builds missing dependencies independently and only the final push step receives the token. Warming is outside the merge gate. Check its run and the next delivery's restore log for the same store path.
 
-The build runner tries a signature-checked `nix copy` for just the dependency closure, not a general application substituter. A miss, outage or bad signature falls back to local builds. Remove the repository variables to disable the integration. No cache credentials are needed for local source builds, verification or release tags.
+The build runner uses `nix-store --realise` for the dependency output with Cachix added alongside cache.nixos.org. Both are needed because Cachix omits paths already on the upstream cache. Signature checks remain enabled. The extra substituter is not selected for the application build. A miss, outage or bad signature falls back to local builds. Remove the repository variables to disable the integration. No cache credentials are needed for local source builds, verification or release tags.
 
 ## Compose package and provenance
 

@@ -166,6 +166,7 @@ jobs:
           echo 'experimental-features = nix-command flakes' > nix.conf
           if [[ $CACHE =~ ^[a-z0-9][a-z0-9-]*$ && $KEY == "$CACHE.cachix.org-1:"* && ${KEY#*:} =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
             printf 'extra-trusted-public-keys = %s\n' "$KEY" >> nix.conf
+            printf 'extra-trusted-substituters = https://%s.cachix.org\n' "$CACHE" >> nix.conf
             echo "DEPS_CACHE=https://$CACHE.cachix.org" >> "$GITHUB_ENV"
           fi
           sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
@@ -178,7 +179,8 @@ jobs:
         run: |
           set -euo pipefail
           deps=$(nix eval --no-update-lock-file --raw .#cargoArtifacts.outPath)
-          if timeout 90s nix copy --from "$DEPS_CACHE" "$deps"; then
+          # Cachix omits paths already available from cache.nixos.org.
+          if timeout 90s nix-store --option extra-substituters "$DEPS_CACHE" --realise "$deps"; then
             echo "Restored $deps"
           else
             echo '::notice::No usable dependency cache; building locally.'
