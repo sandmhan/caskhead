@@ -99,8 +99,17 @@
     issues.replaceChildren(...entries);
     get('issue-details').hidden = entries.length === 0;
     review.hidden = false;
-    feedback(!body.data_records ? 'No data records to import.' : blocking
-      ? 'Correct the listed issues in the CSV file before importing.' : 'Preview ready. Choose a duplicate policy to continue.');
+    if (!body.data_records) {
+      feedback('No data records to import.');
+    } else if (blocking) {
+      feedback('Correct the listed issues in the CSV file before importing.');
+    } else if (entries.length === body.data_records) {
+      feedback('All bottle IDs already exist in the collection. ' +
+        'This does not prove that an earlier import succeeded or that the stored fields match this file. ' +
+        'You can return to the collection without confirming another import.');
+    } else {
+      feedback('Preview ready. Choose a duplicate policy to continue.');
+    }
     return get('review-title');
   }
 
@@ -163,7 +172,8 @@
       }
     } catch {
       if (current()) focus = feedback(committing
-        ? 'Import not confirmed. Check the collection before trying again.'
+        ? 'Import not confirmed. Check the collection before trying again. The request may still finish. ' +
+          'Choose Preview with the unchanged CSV file to check its IDs without changing the collection.'
         : 'Cannot preview this CSV. Check the file and server, then choose Preview again.', true);
     } finally {
       // A delayed reply cannot unlock a newer review or focus an old result.
