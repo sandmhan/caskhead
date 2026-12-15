@@ -27,8 +27,23 @@ async fn main() -> ExitCode {
             error.exit();
         }
     };
-    if let Command::Restore { ref file, .. } = cli.command {
-        return preview_restore(file).await;
+    // Recovery never opens or initializes the configured collection.
+    if let Command::Restore {
+        file,
+        preview,
+        to_new,
+        yes,
+        json,
+    } = &cli.command
+    {
+        return match (*preview, to_new, *yes, *json) {
+            (true, None, false, false) => preview_restore(file).await,
+            (false, Some(destination), true, json) => recover(file, destination, json).await,
+            _ => {
+                eprintln!("caskhead: invalid restore arguments; use restore --help");
+                ExitCode::from(2)
+            }
+        };
     }
     let dir = match config::data_dir(
         cli.data_dir,
@@ -132,7 +147,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
         b"export" => Some("invalid export arguments; use export --help"),
         b"import" => Some("invalid import arguments; use import --help"),
-        b"restore" => Some("invalid restore arguments; use restore FILE --preview"),
+        b"restore" => Some("invalid restore arguments; use restore --help"),
         _ => general,
     }
 }
@@ -164,6 +179,42 @@ async fn backup(dir: &Path, output: &Path) -> ExitCode {
                 "caskhead: backup failed; check the collection and use a new file in a writable folder outside the data directory"
             );
             ExitCode::FAILURE
+        }
+    }
+}
+
+async fn recover(file: &Path, destination: &Path, json: bool) -> ExitCode {
+    use std::io::Write;
+
+    match storage::restore_new(file, destination).await {
+        Ok(()) => {
+            let report = if json {
+                r#"{"restored":true}"#
+            } else {
+                "Backup restored to a new directory."
+            };
+            let mut out = io::stdout().lock();
+            if writeln!(out, "{report}")
+                .and_then(|()| out.flush())
+                .is_err()
+            {
+                eprintln!(
+                    "caskhead: backup restored but confirmation failed; check the new directory"
+                );
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Err(storage::Error::Filesystem(_) | storage::Error::Database(_)) => {
+            // A parent-directory sync can fail after exclusive publication.
+            eprintln!(
+                "caskhead: recovery failed; keep the ZIP and check the destination, permissions and space before retrying"
+            );
+            ExitCode::FAILURE
+        }
+        Err(_) => {
+            eprintln!("caskhead: invalid or unsupported backup; keep the original");
+            ExitCode::from(2)
         }
     }
 }
