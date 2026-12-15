@@ -8,15 +8,30 @@ use axum::{
     Extension,
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect},
 };
 use serde::Deserialize;
 use sqlx::SqlitePool;
 
 pub(super) const PATH: &str = "/owner/wishlist/convert";
+// Leave room for the 512-byte location fully JSON-escaped and the fixed fields.
 pub(super) const BODY_LIMIT: usize = 8 * 1024;
 const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+
+pub(super) fn form() -> Result<String, StatusCode> {
+    Ok(
+        super::acquisition::with_currency_options(include_str!("convert.html"))
+            .replace("{draft}", &entry::draft::<32>()?),
+    )
+}
+
+pub(super) async fn script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("convert.js"),
+    )
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

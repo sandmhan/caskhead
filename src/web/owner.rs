@@ -4,6 +4,7 @@ mod archive;
 mod barcode;
 mod collection;
 mod contents;
+mod convert;
 mod entry;
 mod export;
 mod filters;
@@ -226,6 +227,11 @@ pub(super) fn build_owner(
             wish::PATH,
             post(wish::save).layer(DefaultBodyLimit::max(wish::BODY_LIMIT)),
         )
+        .route("/owner/convert.js", get(convert::script))
+        .route(
+            convert::PATH,
+            post(convert::save).layer(DefaultBodyLimit::max(convert::BODY_LIMIT)),
+        )
         .route("/owner/photo.js", get(photo::script))
         .route("/owner/tasting-history.js", get(tasting_history::script))
         .route(
@@ -328,7 +334,8 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | release::RETIREMENT
         | metadata::PATH
         | tasting::PATH
-        | wish::PATH => "application/json",
+        | wish::PATH
+        | convert::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };

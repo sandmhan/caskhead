@@ -20,6 +20,12 @@ function control(scope, tag, id) {
   return opening;
 }
 
+test('collection loads the conversion module and renders its inert template even without bottle cards', () => {
+  const collection = readFileSync(join(__dirname, '../src/web/owner/collection.rs'), 'utf8');
+  assert.match(collection, /<script type="module" src="\/owner\/convert\.js"><\/script>/);
+  assert.match(collection, /html\.push_str\(&convert::form\(\)\?\);/);
+});
+
 test('conversion starts inert and requires explicit review', () => {
   const html = markup();
   const [template, body] = element(html, 'template', 'convert-editor');

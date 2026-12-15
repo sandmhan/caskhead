@@ -220,6 +220,8 @@ The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle l
 
 ## Convert a wish in the library
 
+The desktop collection does not yet provide a way to select a saved wish for conversion. Conversion is not a phone or CLI action.
+
 Call [`convert_wish`](../../src/application/conversions.rs) with a saved wish ID, a fresh bottle ID, and the actual bottle contents and purchase details. For a catalog wish, pass the exact release ID and revision you reviewed. For a draft name, pass a fresh release ID; the new release uses the original name as entered. The wish keeps its notes, references and target price. An unknown actual price stays unknown.
 
 If a save is interrupted, use `converted_bottle` to check whether the wish has a linked bottle before retrying. Each wish can be converted only once, even if the bottle is later archived. [Full ZIP backups](BACKUP_RESTORE.md) keep the wish and its link to the bottle; collection CSV is not a wishlist backup.
