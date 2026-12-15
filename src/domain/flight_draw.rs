@@ -1,6 +1,6 @@
 //! Selection of physical bottles for the host's private flight draw.
 
-use crate::domain::BottleId;
+use super::{BottleId, FLIGHT_SLOTS};
 use std::collections::BTreeSet;
 
 const MAX_ATTEMPTS_PER_INDEX: usize = 64;
@@ -24,7 +24,7 @@ pub(crate) fn draw(
     count: usize,
     mut random: impl FnMut() -> Option<u64>,
 ) -> Result<Vec<BottleId>, DrawError> {
-    if !(2..=24).contains(&count) {
+    if !FLIGHT_SLOTS.contains(&count) {
         return Err(DrawError::InvalidCount);
     }
     if candidates.len() < count {

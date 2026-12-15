@@ -59,6 +59,10 @@ impl CollectionQuery {
         if !(1..=100).contains(&self.page_size) {
             return Err("page_size");
         }
+        self.validate_filters()
+    }
+
+    pub(crate) fn validate_filters(&self) -> Result<(), &'static str> {
         if self.tag.as_ref().is_some_and(|s| !valid_text(s, 64)) {
             return Err("tag");
         }

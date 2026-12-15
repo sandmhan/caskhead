@@ -5,11 +5,12 @@ const MAX_CANDIDATES: u16 = 10_000;
 
 /// Read all matching opened, nonarchived bottles with liquid, including bottles
 /// on retired releases. Use validated collection filters; ignore their archive,
-/// status, and pagination settings. More than 10,000 matches is an error.
+/// status, and pagination settings. Return `None` if over 10,000 bottles match,
+/// never a truncated pool. An empty pool is `Some(vec![])`.
 pub(crate) async fn candidates(
     db: &mut SqliteConnection,
     filters: &CollectionQuery,
-) -> sqlx::Result<Vec<BottleId>> {
+) -> sqlx::Result<Option<Vec<BottleId>>> {
     let query = CollectionQuery {
         include_archived: false,
         status: Some(BottleStatus::Opened),
@@ -24,11 +25,12 @@ pub(crate) async fn candidates(
     sql.push(" LIMIT ").push_bind(i64::from(MAX_CANDIDATES) + 1);
     let rows = sql.build().fetch_all(db).await?;
     if rows.len() > usize::from(MAX_CANDIDATES) {
-        return Err(sqlx::Error::Protocol("too many flight candidates".into()));
+        return Ok(None);
     }
     rows.into_iter()
         .map(|row| row.try_get::<[u8; 16], _>("id").map(BottleId))
-        .collect()
+        .collect::<sqlx::Result<_>>()
+        .map(Some)
 }
 
 #[cfg(test)]
@@ -114,7 +116,7 @@ mod tests {
         query.validate().unwrap();
         assert_eq!(
             candidates(&mut db, &query).await.unwrap(),
-            (1..=7).map(id).collect::<Vec<_>>()
+            Some((1..=7).map(id).collect())
         );
     }
 
@@ -136,7 +138,7 @@ mod tests {
         query.validate().unwrap();
         assert_eq!(
             candidates(&mut db, &query).await.unwrap(),
-            [id(1), id(2), id(3)]
+            Some(vec![id(1), id(2), id(3)])
         );
     }
 
@@ -154,17 +156,14 @@ mod tests {
         let query = CollectionQuery::default();
         assert_eq!(
             candidates(&mut db, &query).await.unwrap(),
-            (1..=10_000).map(id).collect::<Vec<_>>()
+            Some((1..=10_000).map(id).collect())
         );
         sqlx::query("UPDATE bottle SET status = 'opened', revision = 2 WHERE id = ?")
             .bind(id(10_001).0)
             .execute(&mut db)
             .await
             .unwrap();
-        assert!(matches!(
-            candidates(&mut db, &query).await,
-            Err(sqlx::Error::Protocol(_))
-        ));
+        assert_eq!(candidates(&mut db, &query).await.unwrap(), None);
     }
 
     #[tokio::test]

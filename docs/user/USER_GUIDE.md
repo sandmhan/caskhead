@@ -4,6 +4,8 @@ Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). No CLI or phone wishlist is available yet.
 
+Blind flights are [library-only](../architecture/DATA_MODEL.md#data-model). Keep the bottle order private while pouring. Share only the anonymous scoring sheet until you choose to reveal the assignments and scores. Flights are not saved, and there is no desktop, phone or CLI flight interface yet.
+
 ## Desktop sign-in (native only)
 
 This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.

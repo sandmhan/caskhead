@@ -1,6 +1,6 @@
 //! Participant-safe blind scoring, independent of host assignments.
 
-use crate::domain::Rating;
+use super::{FLIGHT_SLOTS, Rating};
 use serde::ser::{Serialize, SerializeSeq, SerializeStruct, Serializer};
 
 /// A bounded list of anonymous scores. Slot numbers are one-based ordinals.
@@ -15,7 +15,7 @@ pub struct BlindSheet {
 impl BlindSheet {
     /// Create a sheet with 2 through 24 initially unscored slots.
     pub fn new(count: usize) -> Option<Self> {
-        (2..=24).contains(&count).then(|| Self {
+        FLIGHT_SLOTS.contains(&count).then(|| Self {
             scores: vec![None; count],
         })
     }
