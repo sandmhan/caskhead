@@ -86,6 +86,37 @@ pub async fn read(db: &mut sqlx::SqliteConnection) -> Result<Summary, sqlx::Erro
     }
 }
 
+/// One of the latest nonarchived entries. Purchases of the same release stay distinct.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RecentEntry {
+    /// Stable identifier of the physical bottle.
+    pub bottle_id: crate::domain::BottleId,
+    /// Current release name, even if the release has been retired.
+    pub name: String,
+}
+
+pub(crate) async fn recent(db: &mut sqlx::SqliteConnection) -> sqlx::Result<Vec<RecentEntry>> {
+    // Timestamps can tie at second precision. Break ties by immutable bottle ID.
+    sqlx::query_as::<_, ([u8; 16], Option<String>)>(
+        "SELECT b.id, CASE WHEN octet_length(r.name) <= 512 THEN r.name END
+         FROM bottle b JOIN release r ON r.id = b.release_id
+         WHERE b.archive_at IS NULL ORDER BY b.created_at DESC, b.id DESC LIMIT 5",
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|(id, name)| {
+        let name = name
+            .filter(|s| crate::domain::valid_text(s, 512))
+            .ok_or_else(|| sqlx::Error::Protocol("invalid stored release name".into()))?;
+        Ok(RecentEntry {
+            bottle_id: crate::domain::BottleId(id),
+            name,
+        })
+    })
+    .collect()
+}
+
 #[derive(Default)]
 struct Totals {
     summary: Summary,

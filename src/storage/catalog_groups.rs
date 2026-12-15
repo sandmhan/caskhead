@@ -138,7 +138,11 @@ pub async fn read(db: &mut SqliteConnection) -> Result<Summary, sqlx::Error> {
 }
 
 fn catalog_label(label: Option<String>) -> Result<String, sqlx::Error> {
-    label.ok_or_else(|| sqlx::Error::Protocol("invalid stored catalog label".into()))
+    // The query already applied the field-specific byte bound. Reject blank or
+    // NUL-containing labels rather than showing a misleading chart or table.
+    label
+        .filter(|text| !text.trim().is_empty() && !text.contains('\0'))
+        .ok_or_else(|| sqlx::Error::Protocol("invalid stored catalog label".into()))
 }
 
 #[cfg(test)]

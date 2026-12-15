@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Read private collection analytics in the library: bottle counts, acquisition totals by currency, proof, catalog groups, ratings and flavor counts. Missing values stay separate from zero. No desktop dashboard, phone access or CLI command yet.
 - From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Choose **View wishlist** to check saved wishes by ID, including retired releases and wishes already converted to bottles. Manual references appear as text only.
 - Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.
 - From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags.
