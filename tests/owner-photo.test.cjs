@@ -83,7 +83,10 @@ function setup() {
   }
   const cards = purchases.map((dataset, i) => Object.assign(new Control(), {
     dataset,
-    closest: () => ({querySelectorAll: () => [{textContent: 'Same release'}, {textContent: `Shelf ${i + 1}`}]}),
+    closest: () => ({querySelectorAll: () => [
+      {textContent: 'Same release'}, {textContent: `Bottle ID: ${dataset.bottle}`},
+      {textContent: `Location: Shelf ${i + 1}`},
+    ]}),
   }));
   const document = {
     querySelector: selector => ({
@@ -165,7 +168,8 @@ test('switching purchases during a photo body read preserves the new preview and
   assert.deepEqual(ui.decodes, ['second purchase']);
   assert.deepEqual(ui.draws, ['second purchase']);
   assert.equal(second.querySelector('canvas').hidden, false);
-  assert.match(second.querySelector('#photo-details').textContent, /Shelf 2/);
+  assert.equal(second.querySelector('#photo-details').textContent,
+    `Same release · Bottle ID: ${purchases[1].bottle} · Location: Shelf 2`);
   assert.equal(ui.requests.length, 2, 'opening and picking a draft only read photos');
 
   second.querySelector('#photo-save').click();
