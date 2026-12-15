@@ -1,30 +1,8 @@
+use super::csv_columns::COLUMNS;
 use crate::{domain::CollectionQuery, storage::bottles};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio_stream::StreamExt;
-
-const COLUMNS: [&str; 20] = [
-    "bottle_id",
-    "release_id",
-    "brand",
-    "name",
-    "type",
-    "distillery",
-    "country",
-    "region",
-    "age_years",
-    "abv_percent",
-    "batch",
-    "capacity_ml",
-    "remaining_ml",
-    "status",
-    "purchase_date",
-    "cost_minor",
-    "currency",
-    "location",
-    "tags",
-    "notes",
-];
 
 /// Spreadsheet protection changes the exported text, never the stored record.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

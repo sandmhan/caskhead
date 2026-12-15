@@ -2,6 +2,10 @@
 pub mod analytics;
 mod bottles;
 mod conversions;
+mod csv_columns;
+mod csv_preview;
+mod csv_records;
+mod csv_row;
 mod export;
 /// Host-authorized library draws, saved flights, anonymous scoring and reveal.
 pub mod flights;
@@ -20,6 +24,9 @@ pub use bottles::{
     duplicate_bottle, set_bottle_photo,
 };
 pub use conversions::{ConversionTarget, convert_wish, converted_bottle};
+pub use csv_preview::{
+    CsvPreview, CsvPreviewError, CsvPreviewIssue, CsvPreviewIssueKind, preview_csv,
+};
 pub use export::{CsvError, CsvMode, export_csv};
 pub use tastings::{add_tasting, tasting};
 pub(crate) use tastings::{add_tasting_at_revision, tasting_history};

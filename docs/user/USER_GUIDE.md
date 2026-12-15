@@ -222,11 +222,15 @@ For recovery, use **Full backup** on the native **Owner session** page. [Downloa
 
 In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.
 
-Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. For a local file without a browser, use [command-line export](CLI_REFERENCE.md#export-bottles-as-csv). It supports spreadsheet-safe CSV with an optional tag filter and an option to include archived bottles. It does not use the filters set in your browser. CSV import is pending.
+Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. For a local file without a browser, use [command-line export](CLI_REFERENCE.md#export-bottles-as-csv). It supports spreadsheet-safe CSV with an optional tag filter and an option to include archived bottles. It does not use the filters set in your browser. There is no desktop, phone or CLI workflow to import CSV.
 
 The normal download protects against formulas. **Never open raw CSV in a spreadsheet.** Only for machine transfer, check **Raw text for machine import only**, then **Download raw CSV** for `caskhead-raw.csv`. The checkbox resets after each request. If the response does not match the requested format or mode, Caskhead shows an error and does not offer a file to save. A retry uses the spreadsheet-safe mode unless you select raw again.
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
+
+### Preview a raw CSV (library only)
+
+Local library callers can pass raw Caskhead CSV bytes to `application::preview_csv` to check fields and find conflicting bottle or release IDs. The report gives logical record numbers without echoing collection text. An existing bottle ID is reported even when that bottle is archived. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-library-preview). Preview saves nothing; duplicate choices and import are not yet available.
 
 ## Print a catalog
 

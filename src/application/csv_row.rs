@@ -3,38 +3,35 @@ use crate::domain::{
     ReleaseDetails, ReleaseId, valid_text,
 };
 
-/// Validated raw export row. Origin names require resolution before persistence.
+/// Conflict-checking data from a validated raw CSV row. No purchase payload is
+/// needed after validation; origin names are not resolved into IDs in preview.
 #[derive(Debug)]
 pub(super) struct Row {
     pub(super) bottle_id: BottleId,
     pub(super) release_id: ReleaseId,
     pub(super) release: ReleaseDetails,
-    pub(super) distillery: Option<String>,
-    pub(super) country: Option<String>,
-    pub(super) region: Option<String>,
-    pub(super) contents: BottleContents,
-    pub(super) acquisition: Acquisition,
-    pub(super) metadata: BottleMetadata,
+    pub(super) origin: [Option<String>; 3],
 }
 
 fn uuid(value: &str) -> Option<[u8; 16]> {
+    const HYPHENS: [usize; 4] = [8, 13, 18, 23];
     let bytes = value.as_bytes();
-    if bytes.len() != 36 || [8, 13, 18, 23].iter().any(|&i| bytes[i] != b'-') {
+    if bytes.len() != 36 || HYPHENS.iter().any(|&i| bytes[i] != b'-') {
         return None;
     }
     let mut result = [0; 16];
-    let mut nibble = 0;
-    for (i, &byte) in bytes.iter().enumerate() {
-        if [8, 13, 18, 23].contains(&i) {
-            continue;
-        }
+    let hex = bytes
+        .iter()
+        .copied()
+        .enumerate()
+        .filter_map(|(i, byte)| (!HYPHENS.contains(&i)).then_some(byte));
+    for (nibble, byte) in hex.enumerate() {
         let digit = match byte {
             b'0'..=b'9' => byte - b'0',
             b'a'..=b'f' => byte - b'a' + 10,
             _ => return None,
         };
-        result[nibble / 2] |= digit << if nibble % 2 == 0 { 4 } else { 0 };
-        nibble += 1;
+        result[nibble / 2] |= digit << if nibble.is_multiple_of(2) { 4 } else { 0 };
     }
     Some(result)
 }
@@ -117,6 +114,19 @@ pub(super) fn parse(cells: &[String; 20]) -> Result<Row, &'static str> {
             field
         }
     })?;
+    parse_bottle(cells)?;
+    Ok(Row {
+        bottle_id,
+        release_id,
+        release,
+        origin: [distillery, country, region],
+    })
+}
+
+fn parse_bottle(
+    cells: &[String; 20],
+) -> Result<(BottleContents, Acquisition, BottleMetadata), &'static str> {
+    let optional = |i: usize| (!cells[i].is_empty()).then(|| cells[i].clone());
     let capacity = number(&cells[11]).ok_or("capacity_ml")?;
     let remaining = number(&cells[12]).ok_or("remaining_ml")?;
     let status = match cells[13].as_str() {
@@ -156,17 +166,7 @@ pub(super) fn parse(cells: &[String; 20]) -> Result<Row, &'static str> {
     {
         return Err("tags");
     }
-    Ok(Row {
-        bottle_id,
-        release_id,
-        release,
-        distillery,
-        country,
-        region,
-        contents,
-        acquisition,
-        metadata,
-    })
+    Ok((contents, acquisition, metadata))
 }
 
 #[cfg(test)]
@@ -217,11 +217,12 @@ mod tests {
         assert_eq!(parsed.release.batch.as_deref(), Some("001"));
         assert_eq!(parsed.release.abv_bp, Some(4005));
         assert_eq!(parsed.release.age_years, Some(0));
-        assert_eq!(parsed.contents.remaining_ml(), 0);
-        assert_eq!(parsed.acquisition.cost.unwrap().minor, 0);
-        assert_eq!(parsed.acquisition.location.as_deref(), Some("+Shelf"));
+        let (contents, acquisition, metadata) = parse_bottle(&row()).unwrap();
+        assert_eq!(contents.remaining_ml(), 0);
+        assert_eq!(acquisition.cost.unwrap().minor, 0);
+        assert_eq!(acquisition.location.as_deref(), Some("+Shelf"));
         assert_eq!(parsed.release.notes.as_deref(), Some("@note,\nquoted"));
-        assert_eq!(parsed.metadata.tags().collect::<Vec<_>>(), ["gift", "rare"]);
+        assert_eq!(metadata.tags().collect::<Vec<_>>(), ["gift", "rare"]);
     }
 
     #[test]
@@ -261,8 +262,8 @@ mod tests {
         cells[18] = "[]".into();
         let parsed = parse(&cells).unwrap();
         assert_eq!(parsed.release.abv_bp, None);
-        assert_eq!(parsed.acquisition.cost, None);
-        assert_eq!(parsed.distillery, None);
+        assert_eq!(parse_bottle(&cells).unwrap().1.cost, None);
+        assert_eq!(parsed.origin, [None, None, None]);
         cells[6] = "US".into();
         assert_eq!(parse(&cells).unwrap_err(), "country");
         cells[6].clear();
