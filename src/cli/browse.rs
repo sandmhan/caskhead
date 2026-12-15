@@ -117,7 +117,7 @@ impl From<Status> for BottleStatus {
 }
 
 #[derive(Clone)]
-struct BrowseText<const MAX: usize>;
+pub(super) struct BrowseText<const MAX: usize>;
 
 impl<const MAX: usize> TypedValueParser for BrowseText<MAX> {
     type Value = String;

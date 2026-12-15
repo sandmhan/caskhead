@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Draw a private, unsaved pouring order with `tasting generate --count 3`. Filter opened bottles by name or brand, type, location and tag. Text and `--json` both reveal bottle IDs to the host.
 - Browse saved wishes with `wishlist list`. Continue to older wishes with `--before` or use `--json` for scripts. Prices, notes and references stay out of the summary.
 - Run `collection stats` for a private summary of stock, costs by currency, proof, categories, distilleries, ratings and flavors. Add `--json` for scripts. Missing values stay separate from zero.
 - Add a sealed bottle with `collection add --yes`, creating a release or reusing the active release and revision reviewed in `collection list --json` or `collection search TERM --json`. Each purchase has its own size, date, location and cost.

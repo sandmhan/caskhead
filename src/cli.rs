@@ -14,6 +14,7 @@ mod add;
 mod browse;
 mod collection;
 mod export;
+mod flight;
 mod import;
 mod import_output;
 mod preview_input;
@@ -24,6 +25,7 @@ pub use add::Add;
 pub use browse::Browse;
 pub use collection::{add_bottle, browse_collection, collection_stats};
 pub use export::{export_collection_csv, export_collection_json};
+pub use flight::generate_flight;
 pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
 pub use wishlist::list_wishes;
 
@@ -49,6 +51,32 @@ fn parse_uuid(value: &str) -> Option<[u8; 16]> {
         id[i / 2] |= digit << if i.is_multiple_of(2) { 4 } else { 0 };
     }
     Some(id)
+}
+
+/// Local, private host operations. Never show the output to participants.
+#[derive(Clone, Subcommand)]
+pub enum Tasting {
+    /// Draw a private, unsaved pouring order from opened bottles. Host only.
+    Generate {
+        /// Number of distinct bottles to draw (2–24).
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(2..=24))]
+        count: u8,
+        /// Match a literal substring of a release name or brand.
+        #[arg(long, value_name = "TERM", value_parser = browse::BrowseText::<512>)]
+        search: Option<String>,
+        /// Match a whiskey type exactly, ignoring ASCII case.
+        #[arg(long = "type", value_name = "TYPE", value_parser = browse::BrowseText::<512>)]
+        kind: Option<String>,
+        /// Match a storage location exactly, ignoring ASCII case.
+        #[arg(long, value_parser = browse::BrowseText::<512>)]
+        location: Option<String>,
+        /// Match a current tag, ignoring surrounding whitespace and ASCII case.
+        #[arg(long, value_parser = browse::BrowseText::<64>)]
+        tag: Option<String>,
+        /// Print the private slot-to-bottle mapping as one JSON object.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Read-only wishlist operations.
@@ -258,6 +286,12 @@ pub enum Command {
         /// Select the collection operation.
         #[command(subcommand)]
         command: Collection,
+    },
+    /// Draw a private flight for the host, not a participant score sheet.
+    Tasting {
+        /// Select the tasting operation.
+        #[command(subcommand)]
+        command: Tasting,
     },
     /// Browse saved wishes in an existing collection.
     Wishlist {

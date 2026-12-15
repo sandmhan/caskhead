@@ -73,6 +73,23 @@ Each item includes `wish_id`, `name`, `priority` (`low`, `normal` or `high`), `c
 
 Like `collection stats`, the command uses the same data directory precedence as `serve`, reads an existing, current database, and never initializes or upgrades it. SQLite may still use WAL coordination files. Success, including an empty page, exits 0. Invalid arguments, bad data directory configuration or a cursor that does not identify a saved wish exit 2. Storage or output failures exit 1. Errors go to stderr; discard partial output on failure. Use `caskhead wishlist list --help` for syntax.
 
+### Generate a private flight
+
+**Host only.** Both output formats reveal the bottle assigned to each glass. Keep the terminal, output and command history private. For a saved flight, scoring and an anonymous participant sheet, use the [desktop flight workflow](USER_GUIDE.md#set-up-a-blind-flight) instead.
+
+```sh
+caskhead tasting generate --count 3
+caskhead tasting generate --count 2 --type Rye --location Shelf --json
+```
+
+Use `collection list --status opened --json` to match bottle IDs to names privately. The draw considers all matching unarchived opened bottles with liquid remaining, including bottles from retired releases. It selects 2–24 distinct physical bottles at random, so two bottles may have the same release. Each invocation makes a fresh draw. Keep the original order for pouring and reveal: the command does not save it, reserve liquid or change inventory.
+
+Combine `--search TERM` (literal substring of name or brand), `--type TYPE`, `--location LOCATION` and `--tag TAG` as in [collection search](#list-and-search-bottles). There are no paging, status or archive options. Like `collection stats`, generation reads a current database without creating or upgrading it. SQLite may still use WAL coordination files.
+
+- **0**: text lists `slot: bottle UUID` in pouring order. `--json` prints one object with `host_assignments`, an ordered array of objects containing only `slot` (starting at 1) and `bottle_id` (lowercase hyphenated UUID).
+- **2**: invalid arguments or data directory configuration, fewer eligible bottles than requested, or more than 10,000 matches. Adjust the count or filters. Use `caskhead tasting generate --help` for syntax.
+- **1**: storage, randomization or output failure. Errors go to stderr. Discard partial output.
+
 ### Add a bottle
 
 Use an existing, current collection. The command uses the same data directory precedence as `serve` but never creates or upgrades a database. Check the data directory first. Arguments, including prices and locations, can appear in shell history and process listings. Run `caskhead collection add --help` for syntax.
@@ -214,4 +231,4 @@ Errors go to stderr. A failed check is not a usable restore.
 Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
 ## Target contract (not yet implemented in full)
-`tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
+Live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
