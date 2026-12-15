@@ -29,9 +29,16 @@ impl From<serde_json::Error> for JsonImportError {
 
 impl From<sqlx::Error> for JsonImportError {
     fn from(error: sqlx::Error) -> Self {
-        if error.as_database_error().is_some_and(|e| {
-            e.is_check_violation() || e.is_foreign_key_violation() || e.is_unique_violation()
-        }) {
+        // SQLite's low byte is the primary result code. Include NOT NULL
+        // and RAISE(ABORT) from our history/metadata triggers, which SQLx
+        // does not classify as CHECK violations. Never expose SQL messages.
+        const SQLITE_CONSTRAINT: i32 = 19;
+        if error
+            .as_database_error()
+            .and_then(|e| e.code())
+            .and_then(|code| code.parse::<i32>().ok())
+            .is_some_and(|code| code & 0xff == SQLITE_CONSTRAINT)
+        {
             Invalid
         } else {
             Storage
@@ -141,7 +148,7 @@ async fn insert(db: &mut SqliteConnection, rows: &Rows<'_>, mut record: Record) 
     query.push(")");
     if rows.table == "bottle" {
         query.push(
-            " ON CONFLICT(id) DO UPDATE SET release_id=excluded.release_id,
+            " ON CONFLICT(id) DO UPDATE SET
             purchase_date=excluded.purchase_date, cost_minor=excluded.cost_minor,
             currency=excluded.currency, capacity_ml=excluded.capacity_ml,
             remaining_ml=excluded.remaining_ml, status=excluded.status,
@@ -164,6 +171,7 @@ async fn replay(db: &mut SqliteConnection, doc: &mut Document<'_>) -> Result<()>
     let mut marker = metadata.next()?;
     while let Some(current) = live.next()? {
         let id = current.get("id").ok_or(Invalid)?.clone();
+        let release = current.get("release_id").ok_or(Invalid)?.clone();
         let created = current.get("created_at").ok_or(Invalid)?.clone();
         let mut revision = 1;
         let mut final_state = Some(current);
@@ -178,7 +186,10 @@ async fn replay(db: &mut SqliteConnection, doc: &mut Document<'_>) -> Result<()>
             } else {
                 final_state.take().ok_or(Invalid)?
             };
-            if state.get("revision") != Some(&Cell::Number(revision)) {
+            // History belongs to the same purchase and never changes its release.
+            if state.get("revision") != Some(&Cell::Number(revision))
+                || state.get("release_id") != Some(&release)
+            {
                 return Err(Invalid);
             }
             insert(db, &live, state).await?;

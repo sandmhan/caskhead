@@ -55,7 +55,7 @@ Each record contains every named column of that entity in [schema 12](../../migr
 
 An authorized owner adapter can pass the complete original bytes (up to 64 MiB) to [`application::import_json`](../../src/application/json_import.rs) with a fresh, migrated collection. The reader requires version 1, the exact object fields (no duplicate keys), the wire types above, valid UTC timestamps, canonical decimal strings and strictly increasing primary keys in each array. Do not resave the document through a spreadsheet or a parser that changes keys, types or array order.
 
-The importer reserves the writer before checking the current schema and emptiness. It never replaces or merges purchases. Prior revisions pass through the normal bottle checks and history triggers; empty metadata markers still clear prior values. Invalid records or relationships roll back the entire import. A successful return means the transaction committed. If interrupted during commit, inspect the destination before retrying. The file is not authenticated: use only trusted exports.
+The importer reserves the writer before checking the current schema and emptiness. It never replaces or merges purchases. Prior revisions pass through the normal bottle checks and history triggers. Each purchase keeps the same release ID across its history, and empty metadata markers still clear prior values. The importer validates the catalog and journal records, checks collector-tool relationships, and replays infinity ledgers before committing. Invalid records or relationships roll back the entire import. A successful return means the transaction committed. If interrupted during commit, inspect the destination before retrying. The file is not authenticated: use only trusted exports.
 
 ## Full backup
 
