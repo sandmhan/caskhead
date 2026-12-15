@@ -123,6 +123,53 @@ async fn import_reuses_matching_release_across_batches_without_overwriting_priva
     assert_eq!(release(&pool, id).await.unwrap(), original);
 }
 
+#[tokio::test]
+async fn import_shares_fresh_origins_by_full_triple_without_linking_existing_namesakes() {
+    use caskhead::application::{CsvDuplicatePolicy, import_csv, release};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let namesake_id = [5_u8; 16];
+    sqlx::query(
+        "INSERT INTO distillery(id, name, country, region) VALUES (?, 'Mill', 'US', 'North')",
+    )
+    .bind(namesake_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let input = csv([(1, 10, "North"), (2, 20, "North"), (3, 30, "South")].map(
+        |(bottle, release, region)| {
+            let mut cells = row(bottle, release, "Rye");
+            [cells[5], cells[6], cells[7]] = ["Mill", "US", region].map(str::to_owned);
+            cells
+        },
+    ));
+    assert_eq!(
+        import_csv(&pool, &input, CsvDuplicatePolicy::Reject)
+            .await
+            .unwrap()
+            .inserted,
+        3
+    );
+    let mut origins = Vec::new();
+    for value in [10_u128, 20, 30] {
+        let id = release(&pool, ReleaseId(value.to_be_bytes()))
+            .await
+            .unwrap()
+            .details
+            .distillery_id
+            .unwrap();
+        assert_ne!(id, namesake_id);
+        origins.push(id);
+    }
+    assert_eq!(origins[0], origins[1]);
+    assert_ne!(origins[0], origins[2]);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM distillery")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 3);
+}
+
 fn issue(record: usize, kind: CsvPreviewIssueKind) -> CsvPreviewIssue {
     CsvPreviewIssue { record, kind }
 }

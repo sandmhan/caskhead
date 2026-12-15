@@ -1,8 +1,9 @@
 //! Atomic raw CSV import against temporary SQLite collections (F14, #15).
 use caskhead::{
     application::{
-        BottleChange, CsvDuplicatePolicy, CsvImportError, CsvMode, bottle, bottle_metadata,
-        change_bottle, create_bottle, create_release, export_csv, import_csv, release,
+        BottleChange, CsvDuplicatePolicy, CsvImport, CsvImportError, CsvMode, CsvPreviewIssueKind,
+        bottle, bottle_metadata, change_bottle, create_bottle, create_release, export_csv,
+        import_csv, release,
     },
     domain::{
         Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, CollectionQuery,
@@ -142,10 +143,14 @@ async fn raw_round_trip_preserves_ids_fields_and_shared_release_and_handles_repl
     let expected = rows_by_id(&bytes);
     assert_eq!(expected.len(), 3);
     let (dir, pool) = store().await;
-    assert!(
+    assert_eq!(
         import_csv(&pool, &bytes, CsvDuplicatePolicy::Reject)
             .await
-            .is_ok()
+            .unwrap(),
+        CsvImport {
+            inserted: 3,
+            skipped: 0,
+        }
     );
     pool.close().await;
 
@@ -159,17 +164,25 @@ async fn raw_round_trip_preserves_ids_fields_and_shared_release_and_handles_repl
     ] {
         let saved = bottle(&pool, id).await.unwrap();
         assert_eq!(saved.release_id, product);
+        assert_eq!(saved.revision, 1);
+        assert!(!saved.archived);
         let metadata = bottle_metadata(&pool, id, saved.revision).await.unwrap();
         assert_eq!(metadata.tags().collect::<Vec<_>>(), tags);
     }
     let shared = release(&pool, SHARED).await.unwrap();
     assert_eq!(shared.details.name, "=Test Release");
     assert_eq!(shared.details.notes.as_deref(), Some(NOTES));
-    assert!(
-        import_csv(&pool, &bytes, CsvDuplicatePolicy::Reject)
-            .await
-            .is_err()
-    );
+    let Err(CsvImportError::Rejected(report)) =
+        import_csv(&pool, &bytes, CsvDuplicatePolicy::Reject).await
+    else {
+        panic!("replay must be rejected because the bottle IDs exist");
+    };
+    assert_eq!(report.data_records, 3);
+    assert_eq!(report.issues.len(), 3);
+    for (record, issue) in (2..=4).zip(report.issues) {
+        assert_eq!(issue.record, record);
+        assert_eq!(issue.kind, CsvPreviewIssueKind::ExistingBottle);
+    }
     assert_eq!(rows_by_id(&raw_csv(&pool).await), expected);
 
     // Skip must not overwrite a local edit, even when the original CSV is valid.
@@ -186,10 +199,14 @@ async fn raw_round_trip_preserves_ids_fields_and_shared_release_and_handles_repl
     .await
     .unwrap();
     let before = rows_by_id(&raw_csv(&pool).await);
-    assert!(
+    assert_eq!(
         import_csv(&pool, &bytes, CsvDuplicatePolicy::Skip)
             .await
-            .is_ok()
+            .unwrap(),
+        CsvImport {
+            inserted: 0,
+            skipped: 3,
+        }
     );
     pool.close().await;
 

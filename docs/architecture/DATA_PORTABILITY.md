@@ -14,7 +14,7 @@ The [local CLI](../user/CLI_REFERENCE.md#preview-a-csv-import) uses the same pre
 
 ### Atomic raw CSV import (library)
 
-A trusted owner adapter can pass the confirmed bytes to [`application::import_csv`](../../src/application/csv_import.rs). Use raw Caskhead CSV, not a spreadsheet-safe export: protection apostrophes would become part of the data. The same header, limits, field validation and in-file conflict checks apply as in preview. There is no arbitrary field mapping, overwrite or implicit duplicate policy.
+A trusted owner adapter can pass the confirmed bytes to [`application::import_csv`](../../src/application/csv_import.rs). Use raw Caskhead CSV, not a spreadsheet-safe export: protection apostrophes would become part of the data. The same header, limits, field validation and in-file conflict checks apply as in preview. A policy is required; neither policy overwrites existing data or assigns a new bottle ID to a duplicate. Arbitrary field mapping and update or create-another behavior for duplicates are outside this slice.
 
 - `CsvDuplicatePolicy::Reject` rejects the entire file if any bottle ID is already stored, including archived bottles.
 - `CsvDuplicatePolicy::Skip` leaves each existing bottle untouched and ignores that row’s purchase and release, even if the stored purchase has changed. It never creates an orphan release or origin for a skipped row. Invalid fields, repeated bottle IDs within the file and conflicting release rows still reject the whole file.
