@@ -56,7 +56,7 @@ Choose a new filename in an existing private, writable folder outside the data d
 The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) protects formula-like text by prefixing it with an apostrophe. There is no raw mode in this command. CSV does not preserve photos, custom fields or history and is not a backup.
 
 - **0**: created; confirmation on stdout. CSV bytes go only to `FILE`.
-- **1**: operation failed, for example an unsupported database, existing destination or size limit. A final directory sync failure can leave a complete file whose durability was not confirmed.
+- **1**: operation failed, for example an unsupported database, existing destination or size limit. A final directory sync failure can leave a complete file whose durability was not confirmed. If writing the confirmation fails, the complete file is already in place.
 - **2**: invalid arguments, tag or data directory configuration.
 
 Errors go to stderr without echoing paths or collection values. Use `caskhead export --help` for syntax.

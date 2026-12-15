@@ -238,8 +238,6 @@ The normal download protects against formulas. **Never open raw CSV in a spreads
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
-The [logical JSON export](../architecture/DATA_PORTABILITY.md#logical-json-version-1) is library-only. It contains private history and unrevealed flight assignments, but no photos. There is no JSON import, desktop download or CLI command. Keep using a full ZIP for recovery.
-
 ### Preview a raw CSV
 
 Run `caskhead --data-dir PATH import FILE --preview` to check fields and find conflicting bottle or release IDs. The report gives record numbers without echoing collection text. Count the header as record 1 and each multiline entry only once. An existing bottle ID is reported even when that bottle is archived. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview). Preview saves nothing.
