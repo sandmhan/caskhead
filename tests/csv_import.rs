@@ -1,8 +1,8 @@
 //! Atomic raw CSV import against temporary SQLite collections (F14, #15).
 use caskhead::{
     application::{
-        BottleChange, CsvDuplicatePolicy, CsvMode, bottle, bottle_metadata, change_bottle,
-        create_bottle, create_release, export_csv, import_csv, release,
+        BottleChange, CsvDuplicatePolicy, CsvImportError, CsvMode, bottle, bottle_metadata,
+        change_bottle, create_bottle, create_release, export_csv, import_csv, release,
     },
     domain::{
         Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, CollectionQuery,
@@ -267,19 +267,20 @@ async fn injected_sql_failure_rolls_back_import_after_reopen() {
     .execute(&pool)
     .await
     .unwrap();
-    assert!(
-        import_csv(&pool, &bytes, CsvDuplicatePolicy::Reject)
-            .await
-            .is_err()
-    );
-    pool.close().await;
-
-    let pool = storage::open(dir.path()).await.unwrap();
+    assert!(matches!(
+        import_csv(&pool, &bytes, CsvDuplicatePolicy::Reject).await,
+        Err(CsvImportError::Storage)
+    ));
     assert_no_imported_rows(&pool).await;
+    // Restore the exact expected schema before the normal reopen checks it.
     sqlx::query("DROP TRIGGER fail_csv_tag")
         .execute(&pool)
         .await
         .unwrap();
+    pool.close().await;
+
+    let pool = storage::open(dir.path()).await.unwrap();
+    assert_no_imported_rows(&pool).await;
     // Identical bytes succeed without the fault, so the error was not CSV validation.
     assert!(
         import_csv(&pool, &bytes, CsvDuplicatePolicy::Reject)
