@@ -140,7 +140,7 @@ Errors go to stderr. A failed check is not a usable restore.
 
 ### Recover to a new directory
 
-`caskhead restore FILE --to-new DIR --yes [--json]` verifies a trusted ZIP and saves the database and photo history at the original schema. Use a **new** name in an existing, stable, private folder outside all collections. This command ignores `--data-dir` and `CASKHEAD_DATA_DIR`, never switches a running instance and refuses even an empty existing directory. The filesystem must support exclusive rename. See [recovery guidance](BACKUP_RESTORE.md#verify-a-backup).
+`caskhead restore FILE --to-new DIR --yes [--json]` verifies a trusted ZIP and saves the database and photo history at the original schema. Use a **new** name in an existing, stable, private folder outside all collections. This command ignores `--data-dir` and `CASKHEAD_DATA_DIR`, never switches a running instance and refuses even an empty existing directory. The filesystem must support exclusive rename. See [recovery guidance](BACKUP_RESTORE.md#recover-to-a-new-directory).
 
 - **0**: `Backup restored to a new directory.` or `{"restored":true}` on stdout.
 - **1**: operational or reporting failure. The destination may already exist, including after a failed final sync or lost confirmation. Keep the ZIP and check the destination before retrying. Never automatically delete it.
