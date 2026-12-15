@@ -256,7 +256,15 @@ Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) fi
 
 On the native owner collection page, choose **Import CSV**, select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
 
-Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab. If a request times out or the reply is lost, check the collection before trying again. Clear filters to see new bottles. For large files that exceed the desktop request deadline, use the local CLI after checking what was saved.
+Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab.
+
+If confirmation times out or its reply is lost, **do not blindly retry**. The request may still finish after the first check. The outcome is uncertain, not a confirmed rollback. Keep the original file unchanged and private.
+
+1. Return to the collection. Choose **Clear filters**, then select **Include archived bottles** and choose **Apply filters**. Check all pages and compare full bottle IDs and available details with the file. Ignore the hyphens in CSV IDs when comparing them with the cards. Clearing filters alone hides archived bottles again.
+2. Choose **Import CSV** and **Preview** the same file with unchanged bytes. This is read-only and saves nothing. Use the record numbers to find existing IDs and other issues in your file. Preview reflects the collection at the time it runs, not the final outcome of a request that may still be running.
+3. Even if all bottle IDs are reported as existing, that is not proof the import succeeded: some or all may have existed beforehand. Existing IDs also do not prove that their field data match the file. Compare saved details independently; preview does not verify existing purchase fields. If the outcome or the data remain uncertain, do not confirm another import until you have resolved the discrepancy.
+
+The desktop request has a five-second deadline; the CSV limits remain 64 MiB per file, 128 KiB per encoded record and 10,000 data records. For a large file, the [local CLI](CLI_REFERENCE.md#preview-a-csv-import) offers another read-only preview. Only after resolving an uncertain outcome should you consider a [CLI confirmation](CLI_REFERENCE.md#confirm-a-csv-import) with an explicit duplicate policy. Skip leaves existing purchases untouched; it does not verify or repair their fields.
 
 ## Print a catalog
 
