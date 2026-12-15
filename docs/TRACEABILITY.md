@@ -327,8 +327,11 @@ F03, F15 and F17 (partial), N05, N07 — [#15](https://github.com/sandmhan/caskh
 - [Projection test](../src/storage/json_projections.rs) checks all non-photo tables, native columns and primary-key order against the migrated schema.
 - [Snapshot and failure tests](../tests/json_export.rs) exercise a concurrent write while export is stalled, destination failure and rejection of schema drift or invalid foreign keys before any output.
 - [Inventory tests](../tests/json_inventory.rs) exercise exact IDs, text and 64-bit integers, previous acquisitions, metadata replacements and clears, and exclusion of photos and unrelated files. [Relationship tests](../tests/json_relationships.rs) exercise tasting tags, wish references and conversion, unrevealed flight assignments, infinity ledger positions and collectible slots.
-
 - [CLI tests](../tests/json_export_cli.rs) cover active and archived purchases in the WAL, owner-only permissions, no-clobber publication, symlink and live-directory aliases, missing and old databases, redaction and rejection of CSV-only filters.
+
+On isolated Linux, `cargo test --locked --offline --test export_cli --test json_export --test json_export_cli --test json_inventory --test json_relationships` passed 16 tests. With the same flags, `--lib -- cli:: storage::json_projections` passed 33. `bash tests/output-alias-smoke.sh` with the debug binary verified CSV, JSON and ZIP publication outside the collection and refusal of bind-mounted live directory aliases and their descendants.
+
+In three races between two CLI processes targeting the same new file during an uncommitted release edit, each race produced one exit 0, one exit 1 and one owner-only snapshot with all 10,000 synthetic bottles linked to the committed release. Killing an export after 75,369 staged bytes left a private temporary file but no destination file. SQLite integrity and foreign keys checked clean; a fresh export contained all 6,000 releases.
 
 In an isolated Linux network namespace the debug CLI exported 5,000 synthetic releases at exactly 64 MiB. Parsing the file confirmed all 5,000 records and the aggregate note length. Adding one byte to one note produced exit 1 with no output or staging debris. SQLite integrity and foreign keys remained clean. In a separate empty-collection export, redirecting confirmation to `/dev/full` gave exit 1, a warning and a complete version 1 file. These are export checks, not JSON import or round-trip evidence.
 
