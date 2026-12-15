@@ -149,7 +149,7 @@ fn render(
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1>
-<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/new">Add a sealed bottle</a><button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
+<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/dashboard">View dashboard</a><a href="/owner/new">Add a sealed bottle</a><button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
 {controls}
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
