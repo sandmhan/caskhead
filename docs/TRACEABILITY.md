@@ -402,6 +402,12 @@ In isolated Linux WebKitGTK at 200% zoom (320 × 360 CSS px), the original deskt
 
 On `1157784`, native Enter started each action twice. All eight HTTP 200 responses were delayed before delivery to the scripts. Moving to a link during preparation kept it focused and visible, including native Tab to **Return to collection** during both import steps (final bounds approximately 309–353 CSS px). Without moving away, the result or preview heading was visible. Both raw downloads contained 26 records, both ZIPs passed entry CRC checks and both duplicate skips reported zero inserted and 26 skipped. This run predates the additional page blur and exit guards in the joined candidate. CRC checks do not establish restore integrity.
 
+The joined candidate `87f92c9` passed the delayed successes but twice clipped the focused CSV error outline during a busy transfer. At 200% zoom WebKitGTK moved the result by 52.5 CSS px for a 53 px scroll. Its bottom edge at 353.5 plus the 7 px outline and offset exceeded the 360 px viewport. On `7d1e713` the same check measured 352.5 after a 54 px request. The [filter simulations](../tests/owner-filters.test.cjs) also cover a result that fits only without the extra margin.
+
+On `7d1e713`, isolated Linux loopback, sandboxed WebKitGTK 2.52.6 at 200% (320 × 360 CSS px), repeated the eight delayed successes above and eight delayed HTTP 429 replies. A separate CSV preview held the transfer slot for each rejection. CSV, ZIP, preview and confirmation all kept the focused message or link visible, including the outline. The busy attempts downloaded nothing, cleared raw and ZIP consent, required a new preview after confirmation and left the bottle count at 26. Repeated the [offline restart observation](#owner-http-workflow-companion) with 249 completed loads and no observed faults; the same cache provenance limitation applies.
+
+`TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 737 checks on Node 24.20.0. `cargo test --locked --offline --test owner --test collection --test photos --test csv_import --test csv_preview --test restore -- --test-threads=2` passed 132 checks on Rust 1.98.1. All-target Clippy with warnings denied and the locked offline build passed.
+
 The [desktop keyboard and screen-reader procedure](design/ACCESSIBILITY.md#desktop-download-focus-regression) remains pending. Neither simulated controls nor these automated observations establish accessibility or platform qualification.
 
 ### CSV preparation timeout and size limit
