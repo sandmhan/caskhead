@@ -16,7 +16,7 @@ const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
-  const state = {focused: null, focusCalls: 0, formDataCalls: 0, requests: [], navigation: []};
+  const state = {focused: null, focusCalls: 0, scrolls: [], formDataCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -31,6 +31,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     focus() { state.focused = this; state.focusCalls++; }
+    scrollIntoView(options) { state.scrolls.push([this, {...options}]); }
     fire(type, target = this) {
       const event = new Event(type, {cancelable: true});
       if (target !== this) Object.defineProperty(event, 'target', {value: target});
@@ -97,17 +98,11 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
   const window = new Element();
-  nodes.result.isConnected = true;
-  nodes.result.scrollIntoView = ({block}) => { nodes.result.scrollBlock = block; };
-  if (mode !== 'shared') {
-    nodes.returnLink = nodes.result.nextElementSibling = new Element('return-link');
-    state.scrolls = [];
-    for (const node of [nodes.result, nodes.returnLink]) {
-      node.scrollIntoView = ({block}) => state.scrolls.push([node.id, block]);
-    }
-  }
+  const returnLink = new Element();
+  nodes.result.nextElementSibling = returnLink;
+  nodes.result.isConnected = returnLink.isConnected = true;
   // history.js clears the document on pagehide.
-  window.addEventListener('pagehide', () => { nodes.result.isConnected = false; });
+  window.addEventListener('pagehide', () => { nodes.result.isConnected = returnLink.isConnected = false; });
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
     window,
     document: {
@@ -146,7 +141,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     },
   }, {filename: script});
   if (mode !== 'new') buttons[cardIndex].fire('click');
-  return {state, nodes, form, fields, review, heading, title, error, values, csrf, draft, window};
+  return {state, nodes, form, fields, review, heading, title, error, values, csrf, draft, window, returnLink};
 }
 
 function exerciseError(ui, input, values, corrected, other) {
@@ -360,7 +355,7 @@ for (const mode of ['new', 'another']) {
       await settle();
       assert.equal(state.requests.length, 1, 'no delayed duplicate while the response is pending');
       assert.deepEqual(state.navigation, [], 'nothing navigates while the response is pending');
-      if (id === 'save-next') nodes.returnLink.focus();
+      if (id === 'save-next') ui.returnLink.focus();
       const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
 
       respond(saved);
@@ -371,7 +366,7 @@ for (const mode of ['new', 'another']) {
       assert.deepEqual(state.navigation, id === 'save-next' ? [['replace', '/owner/new']] : []);
       assert.equal(state.focused, focused);
       assert.equal(state.focusCalls, focusCalls, 'the response does not focus again');
-      assert.deepEqual(state.scrolls.slice(scrollCount), [[focused.id, 'nearest']]);
+      assert.deepEqual(state.scrolls.slice(scrollCount), [[focused, {block: 'nearest'}]]);
     });
   }
 
@@ -391,7 +386,7 @@ for (const mode of ['new', 'another']) {
         fillBottle(ui);
         form.fire('submit');
         nodes.save.fire('click');
-        if (destination === 'Return') nodes.returnLink.focus();
+        if (destination === 'Return') ui.returnLink.focus();
         if (destination === 'the page heading') title.focus();
         const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
         finish();
@@ -399,7 +394,7 @@ for (const mode of ['new', 'another']) {
         assert.match(nodes.result.textContent, message);
         assert.equal(state.focused, focused);
         assert.equal(state.focusCalls, focusCalls);
-        assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused.id, 'nearest']]);
+        assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused, {block: 'nearest'}]]);
         assert.equal(review.hidden, outcome === 'success');
         assert.deepEqual(state.navigation, []);
         if (outcome === '422 rejection') {
@@ -720,16 +715,16 @@ for (const [failure, response, message] of [
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
       const ui = setup('shared', undefined, original, 0, () => pending);
-      const {state, nodes, fields, form, review, title, window} = ui;
+      const {state, nodes, fields, form, review, title, window, returnLink} = ui;
       assert.equal(state.focused, title);
-      if (destination === 'return link') nodes.selected.focus(); // Stand-in for the link outside the editor form.
+      if (destination === 'return link') returnLink.focus();
       if (destination === 'pagehide') window.fire('pagehide');
       const focused = state.focused, calls = state.focusCalls, loading = nodes.result.textContent;
       finish();
       await settle();
       if (destination === 'pagehide') assert.equal(nodes.result.textContent, loading);
       else assert.match(nodes.result.textContent, message);
-      assert.equal(nodes.result.scrollBlock, destination === 'heading' ? 'nearest' : undefined);
+      assert.deepEqual(state.scrolls, destination === 'heading' ? [[nodes.result, {block: 'nearest'}]] : []);
       assert.equal(state.focused, destination === 'heading' ? nodes.result : focused);
       assert.equal(state.focusCalls, calls + (destination === 'heading' ? 1 : 0));
       assert.equal(fields.disabled, true);
@@ -752,6 +747,51 @@ test('Edit shared release: a successful delayed load retains heading focus', asy
   assert.equal(ui.nodes.result.textContent, '');
   assert.equal(ui.state.requests.length, 1);
 });
+
+for (const [outcome, response, message] of [
+  ['success', saved, /^Release saved\./],
+  ['stale response', {status: 409}, /^Release or purchase count changed\./],
+  ['network failure', new Error('network'), /^Save not confirmed\./],
+]) {
+  for (const destination of ['status', 'Return', 'elsewhere', 'pagehide']) {
+    test(`Edit shared release: delayed save ${outcome} preserves focus (${destination})`, async () => {
+      let finish;
+      const pending = new Promise((resolve, reject) => {
+        finish = () => response instanceof Error ? reject(response) : resolve(response);
+      });
+      const {state, nodes: {save, edit, result}, form, title, window, returnLink} = setup('shared', () => pending);
+      await settle();
+      assert.equal(form.fire('submit'), true);
+      assert.equal(state.requests.length, 1, 'review only reads');
+
+      save.focus();
+      const beforeSave = state.focusCalls;
+      save.fire('click');
+      assert.equal(result.textContent, 'Saving…');
+      assert.equal(state.focused, result, 'focus the pending status');
+      assert.equal(state.focusCalls, beforeSave + 1);
+      assert.equal(save.disabled && edit.disabled, true);
+      save.fire('click');
+      assert.deepEqual(state.requests.map(({options}) => options.method), [undefined, 'POST']);
+      assert.deepEqual(state.scrolls, []);
+
+      if (destination === 'Return' || destination === 'pagehide') returnLink.focus();
+      if (destination === 'elsewhere') title.focus();
+      if (destination === 'pagehide') window.fire('pagehide');
+      const {focused, focusCalls} = state;
+      finish();
+      await settle();
+
+      if (destination !== 'pagehide') assert.match(result.textContent, message);
+      assert.equal(state.focused, focused, 'a late reply must not move focus');
+      assert.equal(state.focusCalls, focusCalls, 'do not refocus even when focus stayed on status');
+      assert.deepEqual(state.scrolls, ['status', 'Return'].includes(destination) ? [[focused, {block: 'nearest'}]] : []);
+      save.fire('click');
+      assert.equal(state.requests.length, 2, 'do not resend the confirmed save');
+      assert.deepEqual(state.navigation, []);
+    });
+  }
+}
 
 const maxReleaseNotes = '🥃'.repeat(4095) + '  \n ';
 for (const [field, invalidValues, corrected] of [

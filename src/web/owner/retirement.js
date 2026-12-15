@@ -59,6 +59,7 @@ async function review(button) {
   confirm.addEventListener('click', async () => {
     confirm.disabled = true;
     result.textContent = 'Saving…';
+    result.focus();
     const uncertain = 'Save not confirmed. Return to the collection and check the release before trying again.';
     try {
       const response = await fetch(path, {...options, method: 'POST', redirect: 'manual',
@@ -73,6 +74,10 @@ async function review(button) {
     } catch {
       result.textContent = uncertain;
     }
-    result.focus();
+    // A longer message can push the focused return link below the viewport.
+    const active = document.activeElement;
+    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   }, {once: true});
 }
