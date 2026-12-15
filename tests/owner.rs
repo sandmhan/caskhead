@@ -26,6 +26,10 @@ mod infinity;
 mod phone_http;
 #[path = "owner/print.rs"]
 mod print;
+#[path = "owner/recovery_compare.rs"]
+mod recovery_compare;
+#[path = "owner/restart_filters.rs"]
+mod restart_filters;
 #[path = "owner/sets.rs"]
 mod sets;
 #[path = "owner/wish.rs"]
