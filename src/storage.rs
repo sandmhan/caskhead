@@ -8,6 +8,7 @@ pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod metadata;
 pub(crate) mod photos;
+pub(crate) mod tastings;
 
 use std::{io, path::Path, time::Duration};
 
@@ -25,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/004_metadata.sql"),
     include_str!("../migrations/005_photo.sql"),
     include_str!("../migrations/006_barcode.sql"),
+    include_str!("../migrations/007_tasting.sql"),
 ];
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.

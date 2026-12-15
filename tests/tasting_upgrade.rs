@@ -110,6 +110,13 @@ async fn schema_six_upgrade_preserves_inventory_and_private_rollback_point() {
         })
         .collect();
     assert_eq!(snapshots.len(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for path in [&snapshots[0], &snapshots[0].join("snapshot.sqlite3")] {
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+    }
     let recovery = tempdir().unwrap();
     fs::copy(
         snapshots[0].join("snapshot.sqlite3"),
@@ -192,7 +199,12 @@ async fn tasting_tables_enforce_relations_and_value_constraints() {
         "INSERT INTO tasting(id,bottle_id,date,rating) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','2024-01-01',-1)",
         "INSERT INTO tasting(id,bottle_id,date,rating) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','2024-01-01',101)",
         "INSERT INTO tasting(id,bottle_id,date) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','2024-2-01')",
+        "INSERT INTO tasting(id,bottle_id,date) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','2023-02-29')",
+        "INSERT INTO tasting(id,bottle_id,date) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','0000-01-01')",
+        "INSERT INTO tasting(id,bottle_id,date,nose) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','2024-02-29','oak' || char(0))",
+        "INSERT INTO tasting(id,bottle_id,date,palate) VALUES (x'06060606060606060606060606060606',x'02020202020202020202020202020202','2024-02-29',printf('%16385s','oak'))",
         "INSERT INTO tasting_tag(tasting_id,tag) VALUES (x'ffffffffffffffffffffffffffffffff','oak')",
+        "INSERT INTO tasting_tag(tasting_id,tag) VALUES (x'03030303030303030303030303030303',' Oak ')",
     ] {
         assert!(
             sqlx::query(statement).execute(&pool).await.is_err(),

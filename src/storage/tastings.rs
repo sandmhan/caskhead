@@ -1,17 +1,18 @@
 use crate::domain::{BottleId, Rating, TastingDraft, TastingId, TastingNote};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
-/// Insert a validated note and its flavor tags. The caller checks the bottle
-/// and owns the transaction, including rollback on any error.
+/// Insert a validated note and its flavor tags, or return false if its ID
+/// already exists. The caller checks the bottle and owns the transaction,
+/// including rollback on any error.
 pub(crate) async fn insert(
     db: &mut SqliteConnection,
     id: TastingId,
     note: &TastingNote,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     let draft = note.details();
-    sqlx::query(
+    let saved = sqlx::query(
         "INSERT INTO tasting (id, bottle_id, date, rating, nose, palate, finish, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
     )
     .bind(id.0)
     .bind(note.bottle_id().0)
@@ -23,6 +24,9 @@ pub(crate) async fn insert(
     .bind(draft.notes.as_deref())
     .execute(&mut *db)
     .await?;
+    if saved.rows_affected() == 0 {
+        return Ok(false);
+    }
 
     if !draft.tags.is_empty() {
         let mut sql = QueryBuilder::<Sqlite>::new("INSERT INTO tasting_tag (tasting_id, tag) ");
@@ -31,7 +35,7 @@ pub(crate) async fn insert(
         });
         sql.build().execute(db).await?;
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Load one note by ID. The caller supplies the same read transaction for
@@ -149,8 +153,9 @@ mod tests {
 
         let mut tx = db.begin().await.unwrap();
         assert!(get(&mut tx, first).await.unwrap().is_none());
-        insert(&mut tx, first, &unrated).await.unwrap();
-        insert(&mut tx, second, &zero).await.unwrap();
+        assert!(insert(&mut tx, first, &unrated).await.unwrap());
+        assert!(insert(&mut tx, second, &zero).await.unwrap());
+        assert!(!insert(&mut tx, first, &zero).await.unwrap());
         tx.commit().await.unwrap();
 
         assert_eq!(get(&mut db, first).await.unwrap(), Some(unrated));
@@ -223,7 +228,7 @@ mod tests {
         }
         .for_bottle(BottleId([2; 16]))
         .unwrap();
-        insert(&mut tx, id, &note).await.unwrap();
+        assert!(insert(&mut tx, id, &note).await.unwrap());
         assert_eq!(get(&mut tx, id).await.unwrap(), Some(note));
 
         sqlx::query("INSERT INTO tasting_tag (tasting_id, tag) VALUES (?, 'zz')")

@@ -189,6 +189,42 @@ async fn missing_duplicate_and_archived_inserts_do_not_change_the_journal() {
 }
 
 #[tokio::test]
+async fn failed_flavor_tag_insert_does_not_leave_a_note() {
+    let (_live, pool) = setup().await;
+    opened_bottle(&pool, FIRST, 540).await;
+    sqlx::query(
+        "CREATE TRIGGER reject_tasting_tag BEFORE INSERT ON tasting_tag
+         WHEN NEW.tag = 'vanilla' BEGIN SELECT RAISE(ABORT, 'test tag rejection'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let note = zero_draft().for_bottle(FIRST).unwrap();
+    assert!(matches!(
+        add_tasting(&pool, ZERO, note.clone()).await,
+        Err(InventoryError::Storage(_))
+    ));
+    assert!(matches!(
+        tasting(&pool, ZERO).await,
+        Err(InventoryError::Missing)
+    ));
+    let tags: i64 = sqlx::query_scalar("SELECT count(*) FROM tasting_tag")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tags, 0);
+
+    sqlx::query("DROP TRIGGER reject_tasting_tag")
+        .execute(&pool)
+        .await
+        .unwrap();
+    add_tasting(&pool, ZERO, note.clone()).await.unwrap();
+    assert_eq!(tasting(&pool, ZERO).await.unwrap(), note);
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn archived_bottles_notes_round_trip_through_backup_without_source() {
     let (live, pool) = setup().await;
     let first = opened_bottle(&pool, FIRST, 540).await;

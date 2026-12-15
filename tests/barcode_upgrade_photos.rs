@@ -1,5 +1,5 @@
-//! #10 (F06/F16): schema 6 must preserve both PNG versions and their bottle
-//! revisions through startup, independent v5 recovery, and a ZIP round trip.
+//! #10 (F06/F16): introducing barcode mappings must preserve both PNG versions
+//! and their bottle revisions through startup, independent v5 recovery, and a ZIP round trip.
 
 use std::{fs, path::Path};
 
@@ -55,7 +55,7 @@ async fn barcode_upgrade_preserves_photo_history_through_recovery_and_restore() 
     old.close().await;
 
     let upgraded = storage::open(live.path()).await.unwrap();
-    assert_schema(&upgraded, 6).await;
+    assert_schema(&upgraded, 7).await;
     assert_preserved(&upgraded, &history, &expected_pngs).await;
     upgraded.close().await;
 
@@ -101,7 +101,7 @@ async fn barcode_upgrade_preserves_photo_history_through_recovery_and_restore() 
     old.close().await;
 
     let upgraded = storage::open(recovery.path()).await.unwrap();
-    assert_schema(&upgraded, 6).await;
+    assert_schema(&upgraded, 7).await;
     assert_preserved(&upgraded, &history, &expected_pngs).await;
     let backup = tempdir().unwrap();
     let zip = backup.path().join("cellar.zip");
@@ -111,7 +111,7 @@ async fn barcode_upgrade_preserves_photo_history_through_recovery_and_restore() 
 
     let scratch = storage::restore_scratch(&zip, backup.path()).await.unwrap();
     let restored = storage::open(scratch.path()).await.unwrap();
-    assert_schema(&restored, 6).await;
+    assert_schema(&restored, 7).await;
     assert_preserved(&restored, &history, &expected_pngs).await;
     restored.close().await;
 }
@@ -170,7 +170,7 @@ async fn assert_schema(pool: &SqlitePool, expected: i64) {
     .unwrap();
     assert_eq!(
         has_barcode,
-        expected == 6,
+        expected >= 6,
         "schema {expected}: barcode table"
     );
 }
