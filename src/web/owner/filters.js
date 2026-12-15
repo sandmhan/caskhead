@@ -208,8 +208,11 @@ download.addEventListener('click', async () => {
     if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
     else if (response.status === 409) result.textContent = 'Filters changed. Reload the collection and check the filters.';
     else if ([408, 413].includes(response.status)) result.textContent = 'Export timed out or exceeded 64 MiB. Try narrower filters.';
-    else if (response.status === 429) result.textContent = 'Another download is in progress. Try again when it finishes.';
-    else if (response.status === 200) {
+    else if (response.status === 429) {
+      result.textContent = 'A CSV preview, CSV import, CSV download, or full backup is in progress. ' +
+        'Wait for it to finish, then choose Download CSV again.' +
+        (machine ? ' To retry in raw mode, select Raw text for machine import only again before downloading.' : '');
+    } else if (response.status === 200) {
       const filename = machine ? 'caskhead-raw.csv' : 'caskhead.csv';
       if (response.headers.get('Content-Type') !== 'text/csv; charset=utf-8' ||
           response.headers.get('Content-Disposition') !== `attachment; filename="${filename}"`) throw new Error();
