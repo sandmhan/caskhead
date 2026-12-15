@@ -161,6 +161,7 @@ async function submit(addNext) {
   if (pageLeft || save.disabled || review.hidden) return;
   edit.disabled = save.disabled = saveNext.disabled = true;
   result.textContent = 'Saving…';
+  result.focus();
   const uncertain = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
   let saved = false;
   try {
@@ -188,7 +189,12 @@ async function submit(addNext) {
     if (pageLeft) return;
     result.textContent = uncertain;
   }
-  result.focus();
+  // Review removal or a longer status can shift the focused status or Return
+  // link. Keep it visible without taking focus back from the owner.
+  const active = document.activeElement;
+  if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+    active.scrollIntoView({block: 'nearest'});
+  }
   if (saved && addNext) {
     // Load a fresh draft; a navigation failure cannot undo the confirmed save.
     try { location.replace('/owner/new'); } catch {}
