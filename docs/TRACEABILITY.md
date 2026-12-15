@@ -767,6 +767,18 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 
 On `5e0a452`, the drill, `restart_filters::` and `recovery_compare::` passed together on isolated Linux loopback. The drill now also checks the empty metadata after rejected edits, the CSV response headers, the missing-revision errors and removal of the source before restore. This is a synthetic HTTP and storage regression, not a process crash, human browser session or supported-platform qualification.
 
+### Recovering a finished purchase
+
+F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#8](https://github.com/sandmhan/caskhead/issues/8). The [owner lifecycle drill](../tests/owner/lifecycle_recovery.rs) starts with the two purchases from the sealed drill above. On isolated Linux loopback at `8e1e45f`:
+
+1. [Contents edits](../tests/owner/lifecycle_contents.rs) rejected inconsistent volumes, missing confirmation and stale revisions. The selected purchase stayed sealed until confirmation, then showed 350 of 750 mL opened and finally 0 of 750 mL finished. Archiving it advanced the revision to 6. Replaying the confirmation returned 409.
+2. With [Finished, gift and Shelf A](../tests/owner/lifecycle_filters.rs) applied, both the collection and CSV had zero matches unless archived bottles were included. With them included, the one-row CSV matched byte for byte before and after reopening SQLite and again after restoring the owner ZIP to scratch without the source or, at read time, the ZIP.
+3. Restoring the bottle in the recovered collection made it visible with archived bottles excluded. Its CSV row did not change: archive state controls membership but is not a CSV column. [History reads](../tests/owner/lifecycle_history.rs) and [SQLite rows](../tests/owner/drill_restored.rs) verified distinct prices, contents, typed fields, tags and canonical photo bytes through revision 7. The other purchase remained sealed at revision 1.
+
+`cargo test --locked --offline --test owner -- lifecycle_recovery:: inventory_drill:: recovery_compare:: snapshot:: contents_correction_ archive_and_restore_` passed six checks. `cargo test --locked --offline --test owner --test collection --test inventory --test photos --test restore --test restore_new_photos` passed 119 tests. All-target Clippy with warnings denied and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (602 tests) passed. These synthetic checks do not establish human accessibility, power-loss recovery or cross-platform qualification.
+
+A separate automated Linux WebKitGTK run on the test build at `8e1e45f` used 200% page zoom (320 CSS px) and 26 synthetic sealed purchases. The owner saved a 7 × 3 photo, confirmed opening and finishing that bottle, archived it, then filtered by status and location. Including archived bottles changed the result count from zero to one. The browser downloaded a filtered CSV and a full ZIP. After server shutdown and moving the source aside, `restore FILE --preview` and `restore FILE --to-new NEW --yes` succeeded. With the ZIP removed, the new server showed the photo read-only until **Restore bottle** re-enabled editing. The three 432-byte CSV downloads (original, recovered and reactivated) matched exactly. All 26 purchases were present and the reactivated bottle remained finished at 0 mL.
+
 ## Owner collection at scale
 
 [PR #169](https://github.com/sandmhan/caskhead/pull/169), reviewed `de908cf5755b87981747805e3845e80d77790d56` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49613721386)), integrated at `ae72a5a`.
