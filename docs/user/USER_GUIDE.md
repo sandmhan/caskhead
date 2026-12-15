@@ -178,7 +178,7 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 ## If an editor cannot open
 
-**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If it changed, the message gets focus unless you already moved away from the heading. Choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
+**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus if you are still on the heading; otherwise focus stays where you moved it. If the session expired, restart Caskhead to sign in. Otherwise, choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
 ## Edit a shared release
 
