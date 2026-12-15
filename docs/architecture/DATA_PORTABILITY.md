@@ -33,12 +33,28 @@ The [native owner API](API_CONTRACTS.md#import-raw-csv) uses the same parser and
 
 ## Logical JSON version 1
 
-[`application::export_json`](../../src/application/json_export.rs) streams a private snapshot for an authorized owner. Keep the destination private: even unrevealed flight assignments and prior purchases are included. Publish only after success; a failed write may leave a partial document. [ADR 0014](decisions/0014-logical-json.md) explains the scope. There is no JSON import, CLI command or browser download in this library slice.
+[`application::export_json`](../../src/application/json_export.rs) streams a private snapshot for an authorized owner. Use a separate, private destination outside the live data directory: even unrevealed flight assignments and prior purchases are included. Publish only after success; discard partial output after an error or cancellation. [ADR 0014](decisions/0014-logical-json.md) explains the scope. The [local CLI](../user/CLI_REFERENCE.md#export-the-collection-as-json) stages the complete document (up to 64 MiB) before publishing a new file. There is no JSON import or browser download yet.
 
 The UTF-8 object contains integer `schema_version` (1), `exported_at` (UTC `YYYY-MM-DDTHH:MM:SSZ`) and `entities`. The latter has one array per [projection](../../src/storage/json_projections.rs): `distillery`, `release`, `barcode`, `bottle`, `bottle_history`, `bottle_metadata`, `bottle_tag`, `bottle_field`, `tasting`, `tasting_tag`, `wishlist`, `wishlist_link`, `wishlist_conversion`, `flight`, `flight_item`, `infinity`, `infinity_entry`, `collectible_set` and `slot`. No photos, files or derived totals. Arrays are in ascending primary-key order. Object member order is not significant.
 
-Each record contains every named column of that entity in [schema 12](../../migrations/), with unknown values explicitly `null`. UUIDs are lowercase hyphenated strings. Text, including stored UTC timestamps, is preserved. `revision`, `cost_minor`, `target_minor`, `integer_value` and `infinity_entry.position` are decimal strings to avoid precision loss. Other integers are JSON numbers, including 0/1 flags. Retain the [stored units](DATA_MODEL.md). Import must validate relationships and reject unsupported versions.
+Each record contains every named column of that entity in [schema 12](../../migrations/), with unknown values explicitly `null`. UUIDs are lowercase hyphenated strings. Text, including stored UTC timestamps, is preserved. `revision`, `cost_minor`, `target_minor`, `integer_value` and `infinity_entry.position` are decimal strings to avoid precision loss. Other integers are JSON numbers, including 0/1 flags. Retain the [stored units](DATA_MODEL.md). The envelope of an empty collection has this shape:
 
-## JSON and backup
+```json
+{
+  "schema_version": 1,
+  "exported_at": "2024-02-29T12:34:56Z",
+  "entities": {
+    "distillery": [], "release": [], "barcode": [], "bottle": [],
+    "bottle_history": [], "bottle_metadata": [], "bottle_tag": [], "bottle_field": [],
+    "tasting": [], "tasting_tag": [], "wishlist": [], "wishlist_link": [],
+    "wishlist_conversion": [], "flight": [], "flight_item": [], "infinity": [],
+    "infinity_entry": [], "collectible_set": [], "slot": []
+  }
+}
+```
+
+A future import must validate relationships and reject unsupported versions.
+
+## Full backup
 
 Backup: SQLite online backup API or equivalent consistent snapshot (never copy live WAL DB blindly); coordinate photo writes with snapshot; ZIP manifest schema/app versions, hashes, relative paths, database and photos. Restore into staging, validate hashes, paths, integrity_check, foreign_key_check and supported schema; stop concurrent writers, preserve old directory, atomically switch where supported, rollback on failure. Document manual recovery if platform rename limitations. Test interrupted restore, corrupted archive, old schema, missing photo, concurrent write, cross-platform path handling. No backup/session secrets in exports. User controls backup destination and retention.

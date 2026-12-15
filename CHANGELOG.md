@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Use `export --format json --output FILE` for a private, versioned snapshot with IDs, relationships and history. The unencrypted file includes blind flight assignments but no photos. JSON import is not available yet; use a full ZIP for recovery.
 - Preview raw CSV from the desktop collection, review record errors and choose whether to reject or skip existing bottle IDs. Confirmation requires the same file and a fresh preview. No phone import.
 - Confirm a raw CSV import with `import FILE --yes --duplicates reject` or `--duplicates skip`. The CLI and library import atomically without overwriting existing records and report inserted and skipped counts after commit.
 - Preview a raw Caskhead CSV with `import FILE --preview`. Get record numbers for invalid rows and bottle or release conflicts, with optional JSON output. Preview does not import data or choose how to handle duplicates.
