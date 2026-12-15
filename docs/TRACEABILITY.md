@@ -166,7 +166,7 @@ F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 
 ### Optional purchase details at desktop entry
 
-F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [desktop entry guide](user/USER_GUIDE.md#add-a-sealed-bottle) and [owner API contract](architecture/API_CONTRACTS.md) cover optional purchase date and price on both creation paths.
+F01, F04, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). [PR #112](https://github.com/sandmhan/caskhead/pull/112), `9c80c397e19be41170e76c4357041c6a8439ba9b` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49454678467)). The [desktop entry guide](user/USER_GUIDE.md#add-a-sealed-bottle) and [owner API contract](architecture/API_CONTRACTS.md) cover optional purchase date and price on both creation paths.
 
 - `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 236 tests each on Node 22.23.2 and 24.20.0. The [markup](../tests/owner-entry-purchase-markup.test.cjs) and [simulated UI](../tests/owner-entry.test.cjs) tests cover labels and hints, linked errors and focus, editing and reviewing exact values, omitting unknowns and submitting only after confirmation. This does not verify native browser or assistive-technology behavior.
 - `cargo test --locked --offline --test owner` passed 37 [owner loopback tests](../tests/owner.rs), including currency choices on both forms, no writes on invalid input, zero versus unknown, independent purchases, restart, replay and privacy. The public script contains the i64 limit for validation; the test compares its exact bytes and checks for a separate stored amount above JavaScript’s safe integer range.
