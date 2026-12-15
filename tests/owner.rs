@@ -547,9 +547,15 @@ async fn collection_is_private_escaped_and_paged() {
         assert!(before_filters.contains(r##"href="#results">Skip to results</a>"##));
         assert!(before_filters.contains(r##"href="#pages">Skip to page controls</a>"##));
         let (before_cards, after_cards) = page.split_once("<ul>").unwrap();
-        assert!(before_cards.contains(&format!(
-            r#"id="results" tabindex="-1">Results · Page {number}"#
-        )));
+        let results = format!(r#"<p id="results" tabindex="-1">Results · Page {number}</p>"#);
+        let notice = r#"<p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"#;
+        assert!(before_cards.contains(&format!("{results}\n{notice}")));
+        assert_eq!(page.matches(r#"id="filter-reload""#).count(), 1);
+        let before_notice = page.split_once(notice).unwrap().0;
+        assert_eq!(
+            before_notice.matches("<fieldset").count(),
+            before_notice.matches("</fieldset>").count()
+        );
         assert!(
             after_cards.contains(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#)
         );

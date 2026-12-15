@@ -20,6 +20,11 @@ function setup({ defaultTag = appliedTag, restoredTag, normalizeFormDataNewlines
     children = [];
     textContent = '';
     disabled = false;
+    get hidden() { return this.hasAttribute('hidden'); }
+    set hidden(value) {
+      if (value) this.setAttribute('hidden', '');
+      else this.removeAttribute('hidden');
+    }
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
@@ -76,12 +81,26 @@ function setup({ defaultTag = appliedTag, restoredTag, normalizeFormDataNewlines
     dataset: {filterVersion: '17'},
     querySelector: (selector) => ({'#csv-raw': raw, '#csv-download': download, '#csv-result': result})[selector],
   });
+  const reload = element({id: 'filter-reload', hidden: true});
+  const main = element();
+  main.append(filters);
+  main.append(csv);
+  main.append(reload);
   document.body = element();
-  document.body.append(filters);
-  document.body.append(csv);
-  // history.js removes the fieldset from the document on pagehide.
-  Object.defineProperty(csv, 'isConnected', {get: () => document.body.children.includes(csv)});
-  document.querySelector = (selector) => ({form: filters, '#csv': csv})[selector];
+  document.body.append(main);
+  // Editors replace main's children; history.js clears body on pagehide.
+  for (const node of [filters, csv, reload]) {
+    Object.defineProperty(node, 'isConnected', {
+      get: () => document.body.children.includes(main) && main.children.includes(node),
+    });
+  }
+  document.querySelector = (selector) => {
+    if (selector === 'dialog' || selector === 'dialog[open]') {
+      return document.body.children.find((node) => node.localName === 'dialog' && (selector === 'dialog' || node.open)) ?? null;
+    }
+    const node = ({form: filters, '#csv': csv, '#filter-reload': reload})[selector];
+    return node?.isConnected ? node : null;
+  };
   const clicks = [];
   document.createElement = (name) => {
     const node = element({localName: name});
@@ -125,8 +144,23 @@ function setup({ defaultTag = appliedTag, restoredTag, normalizeFormDataNewlines
     filters.fire('input', {target: input});
   }
   return {
-    document, window, tag, status, archived, fields, alert, csv, raw, download, result,
+    document, window, filters, reload, tag, status, archived, fields, alert, csv, raw, download, result,
     requests, navigations, files, clicks, revoked,
+    openEditor() {
+      const input = element({localName: 'input'});
+      main.replaceChildren();
+      main.append(input);
+      input.focus();
+      return input;
+    },
+    openDialog() {
+      const dialog = element({localName: 'dialog', open: true});
+      const close = element({localName: 'button'});
+      dialog.append(close);
+      document.body.append(dialog);
+      close.focus();
+      return close;
+    },
     sortByName(on) { byName.checked = on; newest.checked = !on; },
     apply(name = '') {
       const event = filters.fire('submit', {submitter: {name}});
@@ -183,6 +217,7 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<label[^>]*><input[^>]*id="csv-raw"[^>]*>[^<]*Never open raw CSV in a spreadsheet[^<]*<\/label>/);
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
+  assert.match(collection, /<p id="filter-reload" role="status" hidden>[^<]*<a href="\/owner\/collection">Reload the collection<\/a>/);
 });
 
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {
@@ -282,11 +317,106 @@ test('Clear filters bypasses an invalid multiline draft and sends only the reset
   ui.requests[0].reply({type: 'opaqueredirect'});
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/collection']);
+  assert.equal(ui.reload.hidden, true);
 });
 
+test('Apply filters navigates once on success with the collection still active', async () => {
+  const ui = setup();
+  ui.editSearch('Rye');
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  assert.deepEqual(ui.navigations, [], 'wait for the POST response');
+  ui.requests[0].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+  assert.equal(ui.reload.hidden, true);
+});
+
+test('Apply filters navigates if the dialog was closed before the reply', async () => {
+  const ui = setup();
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  ui.openDialog();
+  // Native close clears open before the close handler removes the element.
+  ui.document.querySelector('dialog[open]').open = false;
+  ui.requests[0].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+  assert.equal(ui.reload.hidden, true);
+});
+
+for (const [action, submitter] of [['Apply', ''], ['Clear', 'clear']]) {
+  for (const transition of ['opening an editor', 'pagehide', 'opening a modal']) {
+    test(`late ${action} success after ${transition} does not navigate or steal focus`, async () => {
+      const ui = setup();
+      assert.equal(ui.document.querySelector('#filter-reload').hidden, true);
+      assert.equal(ui.document.querySelector('dialog[open]'), null);
+      ui.apply(submitter);
+      assert.equal(ui.requests.length, 1);
+      assert.deepEqual(ui.navigations, [], 'the POST is still pending');
+      assert.equal(ui.filters.isConnected, true);
+
+      let focused;
+      if (transition === 'opening an editor') {
+        focused = ui.openEditor();
+        assert.equal(ui.filters.isConnected, false);
+      } else if (transition === 'pagehide') {
+        ui.window.fire('pagehide', {persisted: true});
+        assert.deepEqual(ui.document.body.children, []);
+        assert.equal(ui.filters.isConnected, false);
+        // Simulate focus falling back to body when the page's controls are removed.
+        focused = ui.document.body;
+        focused.focus();
+      } else {
+        focused = ui.openDialog();
+        assert.ok(ui.document.querySelector('dialog[open]'));
+        assert.equal(ui.filters.isConnected, true);
+        assert.equal(ui.reload.hidden, true, 'opening a dialog alone does not show the notice');
+      }
+
+      ui.requests[0].reply({type: 'opaqueredirect'});
+      await settle();
+      assert.deepEqual(ui.navigations, []);
+      assert.equal(ui.requests.length, 1, 'do not retry an already successful POST');
+      assert.equal(ui.document.activeElement, focused);
+      assert.equal(ui.reload.hidden, transition !== 'opening a modal');
+    });
+  }
+}
+
+for (const [error, status, feedback] of [
+  ['validation rejection', 422, /cannot apply filters/i],
+  ['expired session', 401, /session expired/i],
+  ['network error', null, /cannot confirm filters/i],
+]) {
+  test(`filter ${error} gives feedback without navigating and restores the controls`, async () => {
+    const ui = setup();
+    ui.apply();
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.fields.disabled, true);
+    if (status === null) ui.requests[0].reject(new Error('Network error'));
+    else ui.requests[0].reply(new Response(null, {status}));
+    await settle();
+    assert.deepEqual(ui.navigations, []);
+    assert.equal(ui.reload.hidden, true);
+    assert.equal(ui.requests.length, 1, 'do not retry on failure');
+    assert.match(ui.alert.textContent, feedback);
+    assert.equal(ui.fields.disabled, false);
+
+    if (status === 422) {
+      ui.apply('clear');
+      assert.equal(ui.requests.length, 2);
+      assertPost(ui.requests[1], {csrf, clear: true});
+      assertCleared(ui);
+      ui.requests[1].reply({type: 'opaqueredirect'});
+      await settle();
+      assert.deepEqual(ui.navigations, ['/owner/collection']);
+    }
+  });
+}
+
 test('CSV blocks a restored Tag even when it differs from the applied Tag only by LF', () => {
-  const ui = setup({restoredTag: 'OakRye'});
-  assertCsvBlocked(ui);
+  for (const restoredTag of ['', 'OakRye']) assertCsvBlocked(setup({restoredTag}));
 });
 
 test('CSV blocks edited Tag, status, sort and archive values until they match the rendered defaults', () => {

@@ -150,7 +150,8 @@ fn render(
 <label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
 <button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
 <p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
-<p id="results" tabindex="-1">Results · Page {page}</p>"##
+<p id="results" tabindex="-1">Results · Page {page}</p>
+<p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"##
     );
     if results.items.is_empty() {
         html.push_str("<p role=\"status\">No bottles on this page.</p>");
