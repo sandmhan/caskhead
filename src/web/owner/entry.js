@@ -7,6 +7,7 @@ const fields = form.querySelector('fieldset');
 const review = root.querySelector('#review');
 const edit = root.querySelector('#edit');
 const save = root.querySelector('#save');
+const saveNext = root.querySelector('#save-next');
 const error = root.querySelector('#error');
 const result = root.querySelector('#result');
 let selected;
@@ -86,6 +87,7 @@ form.addEventListener('submit', event => {
 form.noValidate = true;
 
 edit.addEventListener('click', () => {
+  if (edit.disabled || review.hidden) return;
   review.hidden = true;
   fields.disabled = false;
   fields.hidden = false;
@@ -93,11 +95,12 @@ edit.addEventListener('click', () => {
   fields.querySelector('input').focus();
 });
 
-save.addEventListener('click', async () => {
+async function submit(addNext) {
   if (save.disabled || review.hidden) return;
-  edit.disabled = save.disabled = true;
+  edit.disabled = save.disabled = saveNext.disabled = true;
   result.textContent = 'Saving…';
   const uncertain = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
+  let saved = false;
   try {
     const response = await fetch(form.action, {
       method: 'POST', mode: 'same-origin', redirect: 'manual',
@@ -105,12 +108,13 @@ save.addEventListener('click', async () => {
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...draft, confirm: true}),
     });
     if (response.type === 'opaqueredirect') {
+      saved = true;
       review.hidden = true;
       result.textContent = 'Bottle saved. Return to the collection and clear filters if needed.';
     } else if (selected && [404, 409].includes(response.status)) {
       result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
     } else if (response.status === 422) {
-      edit.disabled = save.disabled = false;
+      edit.disabled = save.disabled = saveNext.disabled = false;
       result.textContent = 'Not saved. Edit the bottle and check each field.';
     } else if (response.status === 401) {
       result.textContent = 'Session expired. Restart Caskhead to sign in.';
@@ -121,4 +125,11 @@ save.addEventListener('click', async () => {
     result.textContent = uncertain;
   }
   result.focus();
-});
+  if (saved && addNext) {
+    // Load a fresh draft; a navigation failure cannot undo the confirmed save.
+    try { location.replace('/owner/new'); } catch {}
+  }
+}
+
+save.addEventListener('click', () => submit(false));
+saveNext.addEventListener('click', () => submit(true));
