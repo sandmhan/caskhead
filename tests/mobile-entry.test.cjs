@@ -19,7 +19,7 @@ const controls = [
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, labelMarkup = false, labelEnabled = false} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -119,11 +119,14 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   pair.querySelector = selector => ({'#pairing-pin': pin, button: pairButton})[selector];
   pin.setAttribute('aria-describedby', 'pairing-hint');
   const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus};
-  const pairScript = fetch ? asset('mobile-pair.js') : '';
-  const mount = runInNewContext(`${asset('mobile-entry.js')}\n${pairScript}\nmountPhoneEntry`, {
+  const scripts = jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [];
+  scripts.push('mobile-entry.js');
+  if (fetch) scripts.push('mobile-pair.js');
+  const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
     document: {
       get activeElement() { return state.focused; },
       createElement(tag) {
+        if (tag === 'canvas' && jpegBrowser) return jpegBrowser.canvas;
         assert.ok(['option', 'li', 'button'].includes(tag), `Unexpected element: ${tag}`);
         return new Element('', tag);
       },
@@ -134,7 +137,10 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     window: Object.assign(new EventTarget(), {location: {origin: 'http://192.168.1.10:8080'}, fetch}),
     TextEncoder,
     AbortController,
-    phoneJpegPng: convert,
+    ArrayBuffer,
+    Blob,
+    createImageBitmap: jpegBrowser?.decode,
+    ...(jpegBrowser ? {} : {phoneJpegPng: convert}),
     crypto: {
       getRandomValues(bytes) {
         assert.ok([16, 32].includes(bytes.length));
@@ -819,7 +825,9 @@ test('ambiguous sizes require selection (including manual) and code edits restor
   cleanup();
 });
 
-const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024});
+const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024,
+  slice: (start, end) => new Blob([pngSignature.slice(start, end)])});
 const decoded = {status: 200, ...originalCode, gtin14: GTIN};
 
 function scanner(nodes) {
@@ -894,6 +902,7 @@ test('label OCR shows exact text and every sourced proposal; Use edits just one 
   nodes['label-read'].focus();
   photo.read();
   photo.read();
+  await turn();
   assert.equal(uploads.length, 1);
   assert.equal(uploads[0].file, png);
   assert.equal(uploads[0].signal.aborted, false);
@@ -1008,7 +1017,7 @@ test('label OCR validates the selected PNG and leaves a usable manual draft on d
   const {nodes} = state.mounted;
   const photo = label(nodes);
   fill(nodes, {name: 'Keep draft'});
-  for (const invalid of [undefined, {...png, size: 0}, {...png, size: png.size + 1}, {...png, type: 'image/jpeg'}]) {
+  for (const invalid of [undefined, {...png, size: 0}, {...png, size: png.size + 1}, {...png, type: 'image/heic'}]) {
     photo.choose(invalid);
     photo.read();
     assert.match(photo.status.textContent, /PNG.*10 MiB/i);
@@ -1049,6 +1058,65 @@ test('label OCR validates the selected PNG and leaves a usable manual draft on d
   cleanup();
 });
 
+test('label OCR never uploads disguised JPEGs, incomplete PNG signatures or unreadable files', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const uploads = [];
+  const cleanup = mount(noAction, noAction, noAction, undefined, async file => uploads.push(file));
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {name: 'Keep draft'});
+  for (const file of [
+    new File([Uint8Array.of(255, 216, 255, 225), 'Exif metadata', Uint8Array.of(255, 217)], 'label.png', {type: 'image/png'}),
+    new File([pngSignature.slice(0, 7)], 'short.png', {type: 'image/png'}),
+    new File([pngSignature.slice(0, 7), 'X'], 'wrong.png', {type: 'image/png'}),
+    {...png, slice() { throw Error('private details'); }},
+  ]) {
+    photo.choose(file);
+    photo.read();
+    await turn();
+    assert.deepEqual(uploads, []);
+    assert.match(photo.status.textContent, /PNG.*manual/i);
+    assert.doesNotMatch(photo.status.textContent, /private/);
+    assert.equal(nodes.name.value, 'Keep draft');
+  }
+  review(nodes);
+  cleanup();
+});
+
+test('a pending PNG header check cannot upload a replaced file or overwrite a newer read', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const uploads = [];
+  const cleanup = mount(noAction, noAction, noAction, undefined, async file => {
+    uploads.push(file);
+    return labelReply;
+  });
+  const photo = label(state.mounted.nodes);
+  let finish;
+  const slices = [];
+  const held = {...png, slice(start, end) {
+    slices.push([start, end]);
+    return {arrayBuffer: () => new Promise(resolve => { finish = resolve; })};
+  }};
+  photo.choose(held);
+  photo.read();
+  assert.deepEqual(slices, [[0, 8]]);
+  photo.file.files = [png];
+  finish(pngSignature.buffer);
+  await turn();
+  assert.deepEqual(uploads, []);
+  photo.choose(held);
+  photo.read();
+  photo.choose(png);
+  photo.read();
+  await turn();
+  finish(new ArrayBuffer(0));
+  await turn();
+  assert.deepEqual(uploads, [png]);
+  assert.equal(photo.text.textContent, labelReply.text);
+  assert.doesNotMatch(photo.status.textContent, /manual/i);
+  cleanup();
+});
+
 test('label OCR drops superseded results across file, draft, barcode, review and cleanup transitions', async () => {
   const {mount, state} = setup({labelMarkup: true});
   const reads = [];
@@ -1060,9 +1128,10 @@ test('label OCR drops superseded results across file, draft, barcode, review and
   const photo = label(nodes);
   fill(nodes, {name: 'Draft'});
   photo.choose(png);
-  const start = () => {
+  const start = async () => {
     const before = reads.length;
     photo.read();
+    await turn();
     assert.equal(reads.length, before + 1);
     return reads.at(-1);
   };
@@ -1076,22 +1145,22 @@ test('label OCR drops superseded results across file, draft, barcode, review and
     assert.match(photo.status.textContent, feedback);
   }
 
-  const first = start();
+  const first = await start();
   photo.choose({...png});
-  const second = start();
+  const second = await start();
   await late(first, false, /reading/i);
   nodes.location.value = 'Edited shelf';
   nodes.form.fire('input', nodes.location);
   await late(second, false, /^$/);
 
-  let pending = start();
+  let pending = await start();
   code.choose(originalCode.format);
   code.type(originalCode.digits);
   await late(pending);
-  pending = start();
+  pending = await start();
   code.check();
   await late(pending);
-  pending = start();
+  pending = await start();
   nodes['label-read'].focus();
   finishCheck(matches(single));
   await turn();
@@ -1106,26 +1175,26 @@ test('label OCR drops superseded results across file, draft, barcode, review and
   assert.equal(nodes.name.value, 'Draft');
 
   code.check();
-  pending = start();
+  pending = await start();
   finishCheck(matches(single, {...single, package_ml: 700}));
   await turn();
   await late(pending, true);
   assert.equal(nodes.choice.selectedIndex, -1);
   pick(nodes, '');
   assert.equal(photo.panel.hidden, false);
-  pending = start();
+  pending = await start();
   scanner(nodes).choose(png);
   await late(pending);
-  pending = start();
+  pending = await start();
   scanner(nodes).scan();
   await late(pending);
-  pending = start();
+  pending = await start();
   review(nodes);
   photo.read();
   assert.equal(pending, reads.at(-1), 'review cannot start a label read');
   nodes.edit.fire('click');
   await late(pending);
-  pending = start();
+  pending = await start();
   cleanup();
   const nextCleanup = mount(noAction, noAction, noAction, undefined, noAction);
   await late(pending);
@@ -1136,7 +1205,7 @@ test('label OCR drops superseded results across file, draft, barcode, review and
 });
 
 test('paired scripts enable label reading only for the advertised reader and never save on a read', async () => {
-  const file = new File(['synthetic PNG'], 'label.png', {type: 'image/png'});
+  const file = new File([pngSignature], 'label.png', {type: 'image/png'});
   const csrf = 'ca'.repeat(32);
   for (const labelEnabled of [false, true]) {
     const requests = [];
@@ -1171,6 +1240,187 @@ test('paired scripts enable label reading only for the advertised reader and nev
     assert.ok(requests.every(path => !path.startsWith('/bottles')));
   }
 });
+
+test('explicit Read label uses the shipped JPEG converter and sends only its PNG to /ocr', async () => {
+  // Synthetic 4096×2048 JPEG framing. Pixel decoding and PNG encoding are browser doubles.
+  const source = Uint8Array.of(
+    0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 8, 0, 16, 0, 1, 1, 0x11, 0,
+    0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x3f, 0xff, 0xd9,
+  );
+  const jpeg = new File([source], 'private-label.jpg', {type: 'image/jpeg'});
+  const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+  const converted = new Blob([bytes], {type: 'image/png'});
+  const csrf = 'ca'.repeat(32);
+  const requests = [], decodes = [], draws = [], encodes = [];
+  let finish, closed = false;
+  const bitmap = {width: 4096, height: 2048, close() { closed = true; }};
+  const canvas = {
+    getContext: () => ({drawImage: (...args) => draws.push(args)}),
+    toBlob(done, type) { encodes.push(type); finish = done; },
+  };
+  const {state, pairPhone} = setup({
+    labelMarkup: true,
+    labelEnabled: true,
+    jpegBrowser: {canvas, async decode(blob) { decodes.push(blob); return bitmap; }},
+    async fetch(path, options) {
+      requests.push({path, options});
+      if (path === '/pair/redeem') return new Response(csrf);
+      const {status, ...body} = labelReply;
+      return Response.json(body, {status});
+    },
+  });
+  pairPhone();
+  await turn();
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {name: 'Unchanged draft', capacity: '375'});
+  photo.choose(jpeg);
+  await turn();
+  assert.deepEqual(decodes, [], 'selection alone never decodes');
+  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem'], 'selection alone never uploads');
+  photo.read();
+  photo.read();
+  await turn();
+  assert.equal(decodes.length, 1, 'double Read cannot start a second conversion');
+  assert.equal(decodes[0].type, 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await decodes[0].arrayBuffer()), source);
+  assert.deepEqual(draws, [[bitmap, 0, 0, 2048, 1024]]);
+  assert.equal(closed, true);
+  assert.deepEqual(encodes, ['image/png']);
+  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem'], 'no upload during conversion');
+  finish(converted);
+  await turn();
+  assert.equal(canvas.width, 0);
+  assert.equal(canvas.height, 0);
+
+  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem', '/ocr']);
+  const {options} = requests[1];
+  assert.equal(options.method, 'POST');
+  assert.equal(options.credentials, 'same-origin');
+  assert.equal(options.headers['Content-Type'], 'image/png');
+  assert.equal(options.headers['X-Caskhead-Csrf'], csrf);
+  assert.equal(options.body, converted);
+  assert.notEqual(options.body, jpeg);
+  assert.deepEqual(new Uint8Array(await options.body.arrayBuffer()), bytes);
+  assert.equal(photo.results.hidden, false);
+  assert.equal(photo.text.textContent, labelReply.text);
+  assert.equal(nodes.name.value, 'Unchanged draft');
+  assert.equal(nodes.capacity.value, '375');
+  photo.buttons().find(button => button.textContent.startsWith('Use Capacity: 700 mL')).fire('click');
+  assert.equal(nodes.capacity.value, '700');
+  assert.equal(nodes.capacity.readOnly, false);
+
+  photo.choose(new File([source.subarray(0, -2)], 'truncated.jpg', {type: 'image/jpeg'}));
+  photo.read();
+  await turn();
+  assert.match(photo.status.textContent, /could not prepare.*manual/i);
+  assert.equal(decodes.length, 1, 'invalid framing never reaches the browser decoder');
+  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem', '/ocr'], 'invalid framing never uploads');
+  review(nodes);
+  assert.equal(requests.length, 2, 'reading, applying and reviewing never save');
+});
+
+test('label OCR rejects invalid JPEG sizes and invalid or failed local conversions without uploading', async () => {
+  const conversions = [], uploads = [], saves = [];
+  let result;
+  const {mount, state} = setup({labelMarkup: true, async convert(file) {
+    conversions.push(file);
+    if (result instanceof Error) throw result;
+    return result;
+  }});
+  const cleanup = mount(async draft => { saves.push(draft); return 201; }, noAction, noAction, undefined,
+    async body => { uploads.push(body); return {status: 204}; });
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {name: 'Keep draft'});
+  for (const size of [0, 1.5, png.size + 1]) {
+    photo.choose({...jpegFile, size});
+    photo.read();
+    assert.match(photo.status.textContent, /JPEG.*10 MiB.*manual/i);
+  }
+  assert.deepEqual(conversions, []);
+
+  const jpeg = new File(['original JPEG'], 'label.jpg', {type: 'image/jpeg'});
+  photo.choose(jpeg);
+  const rejected = [new Error('private decode details'), null, jpeg,
+    new Blob([], {type: 'image/png'}),
+    new Blob([new Uint8Array(png.size + 1)], {type: 'image/png'}),
+    {type: 'image/png', size: 8}];
+  for (result of rejected) {
+    photo.read();
+    await turn();
+    assert.match(photo.status.textContent, /JPEG.*manual/i);
+    assert.doesNotMatch(photo.status.textContent, /private/);
+    assert.equal(photo.results.hidden, true);
+    assert.equal(photo.text.textContent, '');
+    assert.equal(nodes.name.value, 'Keep draft');
+  }
+  assert.deepEqual(conversions, rejected.map(() => jpeg), 'no automatic retries');
+  assert.deepEqual(uploads, []);
+  review(nodes);
+  assert.deepEqual(saves, []);
+  nodes.save.fire('click');
+  await turn();
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].name, 'Keep draft');
+  cleanup();
+});
+
+for (const transition of ['file change', 'file replacement without change event', 'draft edit', 'review', 'cleanup']) {
+  test(`label OCR discards unfinished JPEG conversion on ${transition}`, async () => {
+    let finish;
+    const uploads = [];
+    const {mount, state} = setup({labelMarkup: true, convert: () => new Promise(resolve => { finish = resolve; })});
+    const cleanup = mount(noAction, noAction, noAction, undefined, async body => {
+      uploads.push(body);
+      return labelReply;
+    });
+    const {nodes} = state.mounted;
+    const photo = label(nodes);
+    fill(nodes, {name: 'Draft'});
+    photo.choose(jpegFile);
+    photo.read();
+    assert.equal(typeof finish, 'function', 'local conversion has started');
+    assert.deepEqual(uploads, []);
+    let nextCleanup;
+    if (transition === 'file change') photo.choose(png);
+    if (transition === 'file replacement without change event') photo.file.files = [png];
+    if (transition === 'draft edit') {
+      nodes.name.value = 'Edited draft';
+      nodes.form.fire('input', nodes.name);
+    }
+    if (transition === 'review') {
+      review(nodes);
+      photo.read();
+      nodes.edit.fire('click');
+    }
+    if (transition === 'cleanup') {
+      cleanup();
+      nextCleanup = mount(noAction, noAction, noAction, undefined, noAction);
+    }
+
+    finish(new Blob(['converted PNG'], {type: 'image/png'}));
+    await turn();
+    assert.deepEqual(uploads, []);
+    assert.equal(photo.status.textContent, '');
+    assert.equal(photo.results.hidden, true);
+    assert.equal(photo.text.textContent, '');
+    assert.equal(photo.options.children.length, 0);
+    assert.equal(nodes.name.value, transition === 'draft edit' ? 'Edited draft' : 'Draft');
+    if (nextCleanup) {
+      const next = label(state.mounted.nodes);
+      assert.equal(next.status.textContent, '');
+      assert.equal(next.results.hidden, true);
+      nextCleanup();
+    } else {
+      photo.choose(png);
+      photo.read();
+      await turn();
+      assert.deepEqual(uploads, [png], 'another explicit Read still works');
+      cleanup();
+    }
+  });
+}
 
 test('paired scripts wire Scan to the phone API and leave typed Check available when the route is missing', async () => {
   const requests = [];
