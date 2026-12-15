@@ -685,18 +685,20 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
     let cookie = server.login().await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
 
-    for (name, brand, location, release_id) in [
+    for (name, brand, location, release_id, bottle_id) in [
         (
             "Rye  &lt;Reserve&gt;\nLine &amp; two",
             "Brand  &amp; &lt;Co&gt;\nSecond line",
             "Shelf  &lt;A&gt;\nUpper &amp; lower",
             "00000000000000010000000000000001",
+            "000000000000000b000000000000000b",
         ),
         (
             "Other  &lt;Release&gt;\nLine",
             "Other &amp; brand",
             "Shelf B",
             "00000000000000020000000000000002",
+            "000000000000000c000000000000000c",
         ),
     ] {
         let heading = format!("<h2>{name}</h2><p>{brand}</p></div>");
@@ -709,7 +711,7 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
             .expect("release wrapper ends at heading");
         let card = after.split_once("</li>").expect("card end").0;
         assert!(card.contains(&format!(
-            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining</p><p>Location: {location}</p></div>"#
+            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining</p><p>Bottle ID: {bottle_id}</p><p>Location: {location}</p></div>"#
         )));
         let button = format!(
             r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release_id}" data-revision="1">Add another of this release</button>"#
@@ -3615,10 +3617,10 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     assert!(!empty.contains("/owner/photo.js") && !empty.contains("<dialog"));
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
-        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+        "INSERT INTO release(id,name,brand) VALUES(x'11111111111111111111111111111111','Sample <Rye>','A  & B');
          INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision) VALUES
-         (zeroblob(16),zeroblob(16),700,700,'sealed','<Shelf>',1),
-         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),500,500,'sealed','Other',9007199254740993);",
+         (zeroblob(16),x'11111111111111111111111111111111',700,700,'sealed','<Shelf>  A' || char(10) || 'Upper & lower',1),
+         (x'ffffffffffffffffffffffffffffffff',x'11111111111111111111111111111111',700,700,'sealed','<Shelf>  A' || char(10) || 'Upper & lower',9007199254740993);",
     ).execute(&pool).await.unwrap();
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains(r#"<script type="module" src="/owner/photo.js"></script>"#));
@@ -3628,27 +3630,72 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     assert!(page.contains(r#"id="photo-save" disabled"#));
     assert!(page.contains(r#"<canvas role="img""#));
     assert!(!page.contains("<img") && !page.contains("/owner/photo?"));
+    assert_twin_card_actions(&page, 9007199254740993, false);
+    let csrf = csrf_value(&page);
+    let script = server.send("GET /owner/photo.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+
+    let headers = format!("{}{cookie}", server.origin());
+    let archive = serde_json::json!({
+        "csrf":csrf, "confirm":true, "bottle":"f".repeat(32),
+        "revision":"9007199254740993", "action":"archive"
+    });
+    server
+        .request(
+            "POST /owner/archive",
+            &headers,
+            "application/json",
+            archive.to_string(),
+            303,
+        )
+        .await;
+    let filters = serde_json::json!({
+        "csrf":csrf, "search":"", "kind":"", "location":"", "tag":"", "status":"", "sort":"name", "archived":true
+    });
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_twin_card_actions(&page, 9007199254740994, true);
+    pool.close().await;
+}
+
+fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool) {
     let cards: Vec<_> = page.split("<li>").skip(1).collect();
     assert_eq!(cards.len(), 2);
-    for (index, card) in cards.into_iter().enumerate() {
+    for (index, (card, (id, revision, archived))) in cards
+        .into_iter()
+        .zip([(0, 1, false), (u128::MAX, twin_revision, twin_archived)])
+        .enumerate()
+    {
         let card = card.split_once("</li>").unwrap().0;
-        let (id, revision) = if card.contains("&lt;Shelf&gt;") {
-            (0, 1)
+        let prefix = if archived { "Archived · " } else { "" };
+        let location = "&lt;Shelf&gt;  A\nUpper &amp; lower";
+        assert!(card.starts_with(&format!(
+            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining</p><p>Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
+        )), "card {index} should show its own bottle ID before Location");
+        assert!(card.contains(&format!(
+            r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#
+        )));
+        assert!(card.contains(&format!(
+            r#"id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{id:032x}" data-revision="{revision}">Tasting history</button>"#
+        )));
+        for target in ["photo", "tasting-history", "release", "details"] {
+            assert_eq!(
+                page.matches(&format!(r#"id="{target}-{index}""#)).count(),
+                1
+            );
+        }
+        let (action, label) = if archived {
+            ("restore", "Restore bottle")
         } else {
-            assert!(card.contains("Other"));
-            (u128::MAX, 9007199254740993_i64)
+            ("archive", "Archive bottle")
         };
         assert!(card.contains(&format!(
-            r#"data-bottle="{id:032x}" data-revision="{revision}""#
+            r#"id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{id:032x}" data-revision="{revision}" data-action="{action}">{label}</button>"#
         )));
         assert!(card.contains(&format!(
-            r#"aria-labelledby="photo-{index} release-{index} details-{index}""#
+            r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="11111111111111111111111111111111" data-revision="1">Add another of this release</button>"#
         )));
-        assert!(card.contains(&format!(r#"id="details-{index}""#)));
     }
-    let script = server.send("GET /owner/photo.js", "", "", 200).await;
-    assert!(script.contains("text/javascript") && !script.contains(csrf_value(&page)));
-    pool.close().await;
 }
 
 #[tokio::test]

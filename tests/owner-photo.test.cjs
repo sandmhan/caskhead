@@ -83,7 +83,10 @@ function setup() {
   }
   const cards = purchases.map((dataset, i) => Object.assign(new Control(), {
     dataset,
-    closest: () => ({querySelectorAll: () => [{textContent: 'Same release'}, {textContent: `Shelf ${i + 1}`}]}),
+    closest: () => ({querySelectorAll: () => [
+      {textContent: 'Same release'}, {textContent: `Bottle ID: ${dataset.bottle}`},
+      {textContent: `Location: Shelf ${i + 1}`},
+    ]}),
   }));
   const document = {
     querySelector: selector => ({
@@ -141,9 +144,13 @@ test('a GET completing after native close does not start reading or decoding the
 test('switching purchases during a photo body read preserves the new preview and exact save revision', async () => {
   const ui = setup();
   const first = ui.open(0);
+  const [firstRead] = ui.requests;
+  assert.equal(first.querySelector('#photo-details').textContent,
+    `Same release · Bottle ID: ${purchases[0].bottle} · Location: Shelf 1`);
+  assert.equal(firstRead.options.headers['X-Caskhead-Bottle'], purchases[0].bottle);
   const body = deferred();
   let reading = false;
-  ui.requests[0].respond(photo(purchases[0].revision, () => { reading = true; return body.promise; }));
+  firstRead.respond(photo(purchases[0].revision, () => { reading = true; return body.promise; }));
   await settle();
   assert.equal(reading, true);
   first.querySelector('#photo-close').click();
@@ -165,7 +172,8 @@ test('switching purchases during a photo body read preserves the new preview and
   assert.deepEqual(ui.decodes, ['second purchase']);
   assert.deepEqual(ui.draws, ['second purchase']);
   assert.equal(second.querySelector('canvas').hidden, false);
-  assert.match(second.querySelector('#photo-details').textContent, /Shelf 2/);
+  assert.equal(second.querySelector('#photo-details').textContent,
+    `Same release · Bottle ID: ${purchases[1].bottle} · Location: Shelf 2`);
   assert.equal(ui.requests.length, 2, 'opening and picking a draft only read photos');
 
   second.querySelector('#photo-save').click();
