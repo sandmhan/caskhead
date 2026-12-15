@@ -2,7 +2,14 @@
 
 use std::{fs, path::Path};
 
-use caskhead::storage;
+use caskhead::{
+    application::{
+        bottle, bottle_revision,
+        infinity::{self, Change},
+    },
+    domain::{BottleId, infinity::InfinityId},
+    storage,
+};
 use sqlx::{
     SqlitePool,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
@@ -10,6 +17,8 @@ use sqlx::{
 use tempfile::tempdir;
 
 const DATABASE: &str = "caskhead.sqlite3";
+const BLEND: InfinityId = InfinityId([5; 16]);
+const SOURCE: BottleId = BottleId([2; 16]);
 
 async fn version(pool: &SqlitePool) -> i64 {
     sqlx::query_scalar("PRAGMA user_version")
@@ -45,7 +54,7 @@ async fn create_v10(dir: &Path) -> SqlitePool {
     ] {
         sqlx::raw_sql(migration).execute(&mut *tx).await.unwrap();
     }
-    sqlx::raw_sql("INSERT INTO release(id,name) VALUES (x'01010101010101010101010101010101','Original source');
+    sqlx::raw_sql("INSERT INTO release(id,name,abv_bp) VALUES (x'01010101010101010101010101010101','Original source',4000);
         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status) VALUES
         (x'02020202020202020202020202020202',x'01010101010101010101010101010101',750,500,'opened');
         INSERT INTO flight(id,slot_count) VALUES (x'03030303030303030303030303030303',2);
@@ -83,6 +92,14 @@ async fn assert_ledger(pool: &SqlitePool) {
             .await
             .unwrap();
     assert_eq!(container, ("House blend".into(), 1000, 3));
+    let replay = infinity::load(pool, BLEND).await.unwrap();
+    assert_eq!(replay.blend.remaining_ml(), 75);
+    assert_eq!(replay.blend.abv_bp().unwrap().numerator_decimal(), "4000");
+    let source = bottle(pool, SOURCE).await.unwrap();
+    assert_eq!(source.revision, 2);
+    assert_eq!(source.contents.remaining_ml(), 400);
+    let original = bottle_revision(pool, SOURCE, 1).await.unwrap();
+    assert_eq!(original.contents.remaining_ml(), 500);
     type Entry = (i64, i64, Option<Vec<u8>>, Option<String>, Option<i64>, bool);
     let entries: Vec<Entry> = sqlx::query_as(
         "SELECT position,volume_ml,bottle_id,source_name,abv_bp,julianday(created_at) IS NOT NULL
@@ -118,12 +135,26 @@ async fn schema_ten_upgrade_snapshot_and_zip_preserve_flight_and_ledger() {
     let pool = storage::open(live.path()).await.unwrap();
     assert_eq!(version(&pool).await, 11);
     assert_flight(&pool).await;
-    sqlx::raw_sql("INSERT INTO infinity(id,name,capacity_ml) VALUES (x'05050505050505050505050505050505','House blend',1000);
-        INSERT INTO infinity_entry(infinity_id,position,volume_ml,bottle_id,source_name,abv_bp) VALUES
-        (x'05050505050505050505050505050505',1,100,x'02020202020202020202020202020202','Original source',4000),
-        (x'05050505050505050505050505050505',2,25,NULL,NULL,NULL);
-        UPDATE infinity SET revision=3 WHERE id=x'05050505050505050505050505050505';
-        UPDATE release SET name='Renamed source' WHERE id=x'01010101010101010101010101010101';")
+    infinity::create(&pool, BLEND, "House blend", 1000)
+        .await
+        .unwrap();
+    infinity::change(
+        &pool,
+        BLEND,
+        1,
+        Change::Add {
+            source: SOURCE,
+            bottle_revision: 1,
+            release_revision: 1,
+            volume_ml: 100,
+        },
+    )
+    .await
+    .unwrap();
+    infinity::change(&pool, BLEND, 2, Change::Withdraw { volume_ml: 25 })
+        .await
+        .unwrap();
+    sqlx::query("UPDATE release SET name='Renamed source', revision=revision+1 WHERE id=x'01010101010101010101010101010101'")
         .execute(&pool).await.unwrap();
     assert_ledger(&pool).await;
     pool.close().await;

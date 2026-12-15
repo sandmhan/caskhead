@@ -20,7 +20,21 @@
 //! # Ok::<(), caskhead::domain::infinity::InfinityError>(())
 //! ```
 
+use super::BottleId;
 use std::fmt;
+
+/// Stable UUID of a private infinity bottle, distinct from a physical source bottle ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InfinityId(pub [u8; 16]);
+
+/// Source identity and label captured at addition time. The ledger entry separately records ABV.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    /// Individual physical bottle debited for the addition.
+    pub bottle: BottleId,
+    /// Exact release name at the reviewed revision, not a live lookup.
+    pub name: String,
+}
 
 /// Maximum contributions between complete drains. Bounds composition storage
 /// and the size of exact fractions.

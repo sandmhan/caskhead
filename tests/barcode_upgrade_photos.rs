@@ -55,7 +55,7 @@ async fn barcode_upgrade_preserves_photo_history_through_recovery_and_restore() 
     old.close().await;
 
     let upgraded = storage::open(live.path()).await.unwrap();
-    assert_schema(&upgraded, 10).await;
+    assert_schema(&upgraded, 11).await;
     assert_preserved(&upgraded, &history, &expected_pngs).await;
     upgraded.close().await;
 
@@ -101,7 +101,7 @@ async fn barcode_upgrade_preserves_photo_history_through_recovery_and_restore() 
     old.close().await;
 
     let upgraded = storage::open(recovery.path()).await.unwrap();
-    assert_schema(&upgraded, 10).await;
+    assert_schema(&upgraded, 11).await;
     assert_preserved(&upgraded, &history, &expected_pngs).await;
     let backup = tempdir().unwrap();
     let zip = backup.path().join("cellar.zip");
@@ -111,7 +111,7 @@ async fn barcode_upgrade_preserves_photo_history_through_recovery_and_restore() 
 
     let scratch = storage::restore_scratch(&zip, backup.path()).await.unwrap();
     let restored = storage::open(scratch.path()).await.unwrap();
-    assert_schema(&restored, 10).await;
+    assert_schema(&restored, 11).await;
     assert_preserved(&restored, &history, &expected_pngs).await;
     restored.close().await;
 }
