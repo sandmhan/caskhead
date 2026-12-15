@@ -825,6 +825,8 @@ On `1873b3e` (same tree as `512e7ad`), `TZ=Pacific/Honolulu node --test tests/*.
 
 Repeating the zoom drill with both the test and debug builds, all seven errors focused the control and linked back to it. Correcting each value cleared the error. No POST occurred during the invalid attempts or metadata review. After one confirmed metadata save, applying the corrected tag filter selected one of 26 purchases. Reopening the editor showed the exact supplementary character followed by literal U+FFFD in the tag, custom field name and text value.
 
+After integrating [#181](https://github.com/sandmhan/caskhead/pull/181), `1385339` passed the same focused command with `entry_text_` added (three tests), all 109 owner, collection and inventory tests, all-target Clippy with warnings denied and 527 Node tests. Separate isolated WebKitGTK runs at 200% zoom and 320 CSS px on the debug build repeated the seven linked corrections and exact metadata readback above, plus the eight [entry errors](#invalid-text-at-desktop-entry), computed names and two confirmed 512-byte saves.
+
 ### Applied collection filters
 
 Applied filters and CSV confirmation: [PR #78](https://github.com/sandmhan/caskhead/pull/78), reviewed `128b3e0e22a78407c32e8f8b274c918e78c2ef00` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49385818829)).
