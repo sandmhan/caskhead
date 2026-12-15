@@ -51,7 +51,7 @@ Run `caskhead restore "/private/backups/caskhead.zip" --preview` with the path t
 
 Preview accepts format 1 ZIPs with database schemas 5 through 12 and PNGs that match the current encoder. The manifest must match the database's schema and version header. Schema 6 added saved barcode mappings, schema 7 added private tasting notes and flavor tags, schema 8 added private wishes and manual references, and schema 9 added links from converted wishes to their owned bottles. Schema 10 adds private flight storage. Backups containing flight data include the bottle identities even before reveal; do not share them as participant sheets. Schema 11 adds private infinity ledgers, including snapshots of source names and strengths. Schema 12 adds private collectible sets, including their slot labels and bottle links. Use only your own protected backups: checksums detect damage but do not prove who created an archive.
 
-Preview does not upgrade the temporary copy, open the configured live collection, start the server, compare your current inventory or replace any files. If verification fails, keep both the archive and the original collection. Check the [exit code](CLI_REFERENCE.md#verify-a-backup) and try another protected copy if needed.
+Preview does not upgrade the temporary copy, open the configured live collection, start the server, compare your current inventory or replace any files. If verification fails, keep both the archive and the original collection. Check the [exit code](CLI_REFERENCE.md#verify-a-backup). If temporary storage filled up (exit 1), retry the same ZIP with enough space for the full copy. For an invalid archive, try another protected copy.
 
 ### Compare a temporary copy in the library
 

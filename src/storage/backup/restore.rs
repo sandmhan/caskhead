@@ -20,7 +20,7 @@ use std::{
 use zip::{
     CompressionMethod,
     read::{ZipFile, ZipFileEntry},
-    result::ZipResult,
+    result::{ZipError, ZipResult},
     unstable::stream::{ZipStreamReader, ZipStreamVisitor},
 };
 
@@ -229,12 +229,26 @@ fn unpack(
     })
     .enforce_header_consistency(true)
     .visit(&mut restore)
-    .map_err(|_| Error::InvalidBackup)?;
+    .map_err(extraction_error)?;
     let schema_version = restore.schema_version.ok_or(Error::InvalidBackup)?;
     if restore.central != restore.files.len() + 1 {
         return Err(Error::InvalidBackup);
     }
     Ok((schema_version, restore.files))
+}
+
+fn extraction_error(error: ZipError) -> Error {
+    // The visitor carries staging writes and syncs through the ZIP reader.
+    // An OS failure is not evidence of a bad backup. Exclusive creation can
+    // also fail on duplicate member names, which are invalid archive data.
+    match error {
+        ZipError::Io(e)
+            if e.raw_os_error().is_some() && e.kind() != io::ErrorKind::AlreadyExists =>
+        {
+            Error::Filesystem(e)
+        }
+        _ => Error::InvalidBackup,
+    }
 }
 
 fn require(condition: bool) -> io::Result<()> {
@@ -391,6 +405,25 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(target.read_dir().unwrap().count(), 0);
         assert!(!staged_path.exists());
+    }
+
+    #[test]
+    fn staging_disk_full_is_not_archive_corruption() {
+        let full = ZipError::Io(rustix::io::Errno::NOSPC.into());
+        assert!(matches!(
+            extraction_error(full),
+            Error::Filesystem(e) if e.kind() == io::ErrorKind::StorageFull
+        ));
+        for invalid in [
+            io::Error::from(rustix::io::Errno::EXIST),
+            io::ErrorKind::InvalidData.into(),
+            io::ErrorKind::UnexpectedEof.into(),
+        ] {
+            assert!(matches!(
+                extraction_error(ZipError::Io(invalid)),
+                Error::InvalidBackup
+            ));
+        }
     }
 
     #[test]
