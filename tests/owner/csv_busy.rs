@@ -17,6 +17,17 @@ fn report(response: &str) -> Value {
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
 
+async fn begin_upload(server: &Server, route: &str, headers: &str) -> TcpStream {
+    let mut connection = TcpStream::connect(server.addr).await.unwrap();
+    let request = format!(
+        "{route} HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: text/csv\r\nContent-Length: {}\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n",
+        server.addr,
+        CSV.len()
+    );
+    connection.write_all(request.as_bytes()).await.unwrap();
+    connection
+}
+
 #[tokio::test]
 async fn csv_busy_rejects_transfers_without_mutation_then_allows_explicit_retry() {
     let server = Server::start().await;
@@ -46,13 +57,7 @@ async fn csv_busy_rejects_transfers_without_mutation_then_allows_explicit_retry(
         .await
         .unwrap();
 
-    let mut held = TcpStream::connect(server.addr).await.unwrap();
-    let request = format!(
-        "{PREVIEW} HTTP/1.1\r\nHost: {}\r\n{upload}Content-Type: text/csv\r\nContent-Length: {}\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n",
-        server.addr,
-        CSV.len()
-    );
-    held.write_all(request.as_bytes()).await.unwrap();
+    let mut held = begin_upload(&server, PREVIEW, &upload).await;
     wait_for_continue(&mut held).await;
     let split = CSV.len() / 2;
     held.write_all(&CSV.as_bytes()[..split]).await.unwrap();
@@ -62,10 +67,11 @@ async fn csv_busy_rejects_transfers_without_mutation_then_allows_explicit_retry(
             .send("GET /owner/export.csv", &format!("{export}{mode}"), "", 429)
             .await;
     }
-    server.request(PREVIEW, &upload, "text/csv", CSV, 429).await;
-    server
-        .request(COMMIT, &confirmed, "text/csv", CSV, 429)
-        .await;
+    // The first reply must be final 429, not 100 Continue: the rejected
+    // preview and confirmation never get to send any CSV bytes.
+    for (route, headers) in [(PREVIEW, upload.as_str()), (COMMIT, confirmed.as_str())] {
+        upload_response(begin_upload(&server, route, headers).await, 429).await;
+    }
     let after: i64 = sqlx::query_scalar("PRAGMA data_version")
         .fetch_one(&mut *observer)
         .await
