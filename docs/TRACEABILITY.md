@@ -636,6 +636,16 @@ After merging `06aaea3`, the same eight confirmations passed on `32a6173` in iso
 
 [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending.
 
+#### Sealed bottle, photo and barcode confirmation follow-up
+
+F01, F03, F06, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7); F06 covers only the [desktop mapping form](#desktop-barcode-confirmation). `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 661 tests on Node 24.20.0 in the integration worktree.
+
+- [Sealed bottle simulations](../tests/owner-entry.test.cjs) cover a new or existing release, delayed success, a rejected or lost reply, retaining the status or return-link focus, no duplicate submit, and ignoring a late result after page exit. **Save and add next** still navigates only after confirmation.
+- [Photo simulations](../tests/owner-photo.test.cjs) cover retaining **Close** across the upload reply and preview decoding, keeping a busy upload's selection, linked picker correction, and ignoring a preview after closing. [Barcode simulations](../tests/owner-barcode.test.cjs) cover retaining the status or return-link focus across delayed outcomes and the explicit return to the digits on validation failure. Selected simulated regressions for all three scripts failed when run against base `8e26595`.
+- The [markup and stylesheet checks](../tests/owner-save-focus-markup.test.cjs) verify the status and return link markup and outline spacing rules, not rendered placement. The barcode and photo checks failed before adding their rules.
+
+[Native browser checks at narrow width and 200% zoom and human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) for this follow-up remain pending. These simulations do not qualify a phone, browser layout or assistive technology.
+
 ### Unicode text in purchase and release edits
 
 [PR #180](https://github.com/sandmhan/caskhead/pull/180), reviewed `25c4679d0c0d803e7f32481cf82c705159243f48` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49639861731)), integrated at `beb807c`.

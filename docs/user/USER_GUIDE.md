@@ -129,6 +129,8 @@ This option appears in the paired manual draft only if the owner [enabled local 
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. In either form, follow any warning link to correct the field. For an invalid name, brand or location containing a pasted invisible null character or broken character, clear and retype the affected value instead of pasting it again. Leave an optional field empty if you do not need it. Choose **Review bottle** again.
 5. Choose **Edit** to correct the draft or **Return to collection** to discard it. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
 
+Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
+
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
@@ -193,6 +195,8 @@ If the release or purchase count changed, reopen it for a fresh review. If a sav
 1. On a bottle card for an active release, choose **Save barcode**. Check that the release is the one on the package. This adds a mapping for the shared release, not for that individual purchase.
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
 3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
+
+Confirmation focuses **Saving…**. You can Tab to **Return to collection** without the save status pulling focus back. If the server rejects the barcode, focus returns to **Barcode digits** for correction.
 
 Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The desktop form does not list or remove saved mappings. The paired phone can [look them up by code](#check-a-barcode).
 
@@ -297,6 +301,8 @@ The desktop request has a five-second deadline; the CSV limits remain 64 MiB per
 1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
 2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
 3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
+
+Saving focuses **Saving…**. If you move focus to **Close** while the upload or photo check is pending, the result leaves focus there. If the file is rejected while you are still on the status, focus returns to the picker.
 
 - If the photo service is **busy while checking**, wait for the other transfer to finish, then close and reopen **Bottle photo** to check again. A failed check does not mean the photo is missing. After a confirmed save, do not resend the photo because the follow-up check is busy.
 - If the upload reports **busy** (429), that attempt did **not** save the photo. The dialog keeps your selection and shows the previously loaded image, if any. Wait for the other transfer to finish, check the bottle and filename, then choose **Save photo** or **Replace photo** again. Nothing retries automatically.
