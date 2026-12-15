@@ -179,8 +179,10 @@ fn render(
                 BottleStatus::Opened => "Opened",
                 BottleStatus::Finished => "Finished",
             };
+            let bottle = u128::from_be_bytes(item.bottle.id.0);
+            // Keep Location last so the card's whitespace-preserving style still applies.
             html.push_str(&format!(
-                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Location: {}</p></div>"#,
+                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
@@ -208,7 +210,6 @@ fn render(
                 r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} release-{index} details-{index}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
                 item.release_revision
             ));
-            let bottle = u128::from_be_bytes(item.bottle.id.0);
             if !item.bottle.archived {
                 html.push_str(&format!(
                     r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} release-{index} details-{index}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
