@@ -2,7 +2,7 @@
 
 mod backup;
 pub(crate) use backup::backup_download;
-pub use backup::{backup_zip, restore_scratch};
+pub use backup::{backup_zip, restore_new, restore_scratch};
 pub mod barcodes;
 pub(crate) mod bottles;
 pub(crate) mod catalog;

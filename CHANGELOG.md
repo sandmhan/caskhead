@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Recover a verified ZIP to a new directory with the library’s `storage::restore_new`. It preserves the backed-up schema and photo history without replacing any existing folder. The CLI still offers preview only.
 - Use `export --format json --output FILE` for a private, versioned snapshot with IDs, relationships and history. The unencrypted file includes blind flight assignments but no photos. Import version 1 into an existing empty collection with `import FILE --format json --yes`. Add `--json` for a machine-readable confirmation. Use a full ZIP for recovery.
 - Preview raw CSV from the desktop collection, review record errors and choose whether to reject or skip existing bottle IDs. Confirmation requires the same file and a fresh preview. No phone import.
 - Confirm a raw CSV import with `import FILE --yes --duplicates reject` or `--duplicates skip`. The CLI and library import atomically without overwriting existing records and report inserted and skipped counts after commit.
@@ -78,6 +79,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Running out of space while extracting a backup now reports a storage failure rather than suggesting the ZIP is corrupt.
 - Bring clipped desktop collection filter fields and their focus outlines into view when tabbing or returning to an invalid field.
 - Preserve line breaks in a barcode match’s release name and brand on the paired phone form, before and during review.
 - Keep line breaks and repeated spaces visible in desktop release names, brands and bottle locations on collection cards and in action summaries. Long values wrap instead of running off the page.
