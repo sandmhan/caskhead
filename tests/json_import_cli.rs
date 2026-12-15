@@ -225,6 +225,21 @@ async fn cli_import_rejects_nonempty_and_invalid_documents_without_persisting_ch
     }
 }
 
+#[test]
+fn import_help_distinguishes_input_format_from_report_format() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    let live = root.join("private-destination");
+    let help = run(root, &live, &["import", "--help"]);
+    assert!(help.status.success());
+    assert!(help.stderr.is_empty());
+    let text = String::from_utf8(help.stdout).unwrap();
+    for option in ["--format", "csv", "json", "--yes", "--json", "empty"] {
+        assert!(text.contains(option), "missing {option}: {text}");
+    }
+    assert!(!live.exists());
+}
+
 #[tokio::test]
 async fn cli_import_usage_errors_are_fixed_and_do_not_import() {
     let temp = tempdir().unwrap();

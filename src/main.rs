@@ -2,8 +2,8 @@ use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
     cli::{
-        Cli, Command, ExportFormat, confirm_import_csv, export_collection_csv,
-        export_collection_json, preview_import_csv,
+        Cli, Command, ExportFormat, ImportFormat, confirm_import_csv, confirm_import_json,
+        export_collection_csv, export_collection_json, preview_import_csv,
     },
     config, storage, web,
 };
@@ -63,15 +63,19 @@ async fn main() -> ExitCode {
     }
     if let Command::Import {
         file,
+        format,
         preview,
         yes,
         duplicates,
         json,
     } = cli.command
     {
-        return match (preview, yes, duplicates) {
-            (true, false, None) => preview_import_csv(&dir, file, json).await,
-            (false, true, Some(policy)) => confirm_import_csv(&dir, file, policy, json).await,
+        return match (format, preview, yes, duplicates) {
+            (ImportFormat::Csv, true, false, None) => preview_import_csv(&dir, file, json).await,
+            (ImportFormat::Csv, false, true, Some(policy)) => {
+                confirm_import_csv(&dir, file, policy, json).await
+            }
+            (ImportFormat::Json, false, true, None) => confirm_import_json(&dir, file, json).await,
             _ => {
                 eprintln!("caskhead: invalid import arguments; use import --help");
                 ExitCode::from(2)

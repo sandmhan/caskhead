@@ -1,4 +1,4 @@
-//! Read bounded local CSV for preview or confirmation; interpretation belongs to the parser.
+//! Read bounded local CSV or JSON; interpretation belongs to the parser.
 
 use std::{
     fs::{self, File},
@@ -8,6 +8,7 @@ use std::{
 
 use rustix::fs::{Mode, OFlags, open};
 
+// Both local import formats accept at most 64 MiB.
 use crate::application::MAX_CSV_INPUT_BYTES as LIMIT;
 
 /// Read up to 64 MiB from a regular file in a trusted local directory.
