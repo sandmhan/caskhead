@@ -328,15 +328,36 @@ test('Tab and Shift+Tab reveal the clipped filter and its outline after native f
 test('WebKitGTK reports Shift+Tab as Unidentified with physical code Tab', () => {
   const ui = setup();
   const search = ui.field('search');
-  search.top = -7;
+  search.top = 93;
   ui.field('kind').focus();
   ui.document.dispatchEvent(Object.assign(new Event('keydown'), {
     key: 'Unidentified', code: 'Tab', shiftKey: true,
   }));
   search.focus();
+  ui.nativeScrollTo(100);
   ui.paint();
   assert.deepEqual(ui.scrolls, [{top: -14, behavior: 'instant'}]);
   assert.equal(search.getBoundingClientRect().top, 7);
+  assert.equal(ui.document.activeElement, search);
+});
+
+test('modified or canceled Tab does not correct programmatic filter focus', () => {
+  const ui = setup();
+  ui.tag.top = 649;
+  for (const modifier of ['ctrlKey', 'altKey', 'metaKey', null]) {
+    ui.status.focus();
+    const keydown = Object.assign(new Event('keydown', {cancelable: true}), {key: 'Tab'});
+    if (modifier) keydown[modifier] = true;
+    // A later key handler can move focus itself and prevent the native Tab.
+    ui.document.addEventListener('keydown', event => {
+      if (!modifier) event.preventDefault();
+      ui.tag.focus();
+    }, {once: true});
+    ui.document.dispatchEvent(keydown);
+    ui.paint();
+    assert.equal(ui.document.activeElement, ui.tag);
+    assert.deepEqual(ui.scrolls, [], modifier ?? 'canceled Tab');
+  }
 });
 
 test('invalid submission and following the error link reveal Tag without moving focus again', () => {
