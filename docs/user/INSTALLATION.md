@@ -18,7 +18,7 @@ Linux x86_64 has been exercised locally. The flake also defines Linux ARM64 and 
 
 ### Optional Nix OCR build
 
-The default package remains unchanged and needs no OCR engine. To build the optional native OCR-enabled package, start in the checkout while online:
+The default package still builds without OCR support and needs no OCR engine. To build the optional native OCR-enabled package, start in the checkout while online:
 
 ```sh
 nix build .#ocr --out-link result-ocr

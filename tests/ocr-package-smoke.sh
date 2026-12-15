@@ -20,17 +20,17 @@ models="$tmp/synthetic-private-model path"
 serve() {
     local binary=$1
     shift
-    # Never request a LAN listener. Bound a regressed loopback startup as well.
-    timeout -k 1s 5s "$binary" serve --data-dir "$data" --port 0 "$@"
+    # Bound a regressed startup.
+    timeout -k 1s 5s "$binary" serve --port 0 "$@"
 }
 
 assert_no_store() {
     [[ ! -e $data && ! -L $data ]] || fail "$1 initialized the data directory"
 }
 
-serve "$default" --help >"$tmp/default-help" 2>&1 || fail 'default serve --help failed'
+serve "$default" --data-dir "$data" --help >"$tmp/default-help" 2>&1 || fail 'default serve --help failed'
 assert_no_store 'default serve --help'
-serve "$ocr" --help >"$tmp/ocr-help" 2>&1 || fail 'OCR serve --help failed'
+serve "$ocr" --data-dir "$data" --help >"$tmp/ocr-help" 2>&1 || fail 'OCR serve --help failed'
 assert_no_store 'OCR serve --help'
 for flag in --tesseract --tessdata; do
     if grep -Fq -- "$flag" "$tmp/default-help"; then
@@ -53,11 +53,17 @@ reject() {
     grep -Fq -- 'serve --help' "$tmp/stderr" || fail "$scenario missing usage diagnostic"
 }
 
-reject "$default" 'default with --tesseract' --tesseract "$engine"
-reject "$default" 'default with --tessdata' "--tessdata=$models"
-reject "$ocr" 'OCR with only --tesseract' --tesseract "$engine"
-reject "$ocr" 'OCR with only --tessdata' "--tessdata=$models"
-reject "$ocr" 'OCR without LAN opt-in' --tesseract "$engine" "--tessdata=$models"
-reject "$ocr" 'OCR with relative engine path' --tesseract 'synthetic-private-relative/engine' "--tessdata=$models"
+reject "$default" 'default with --tesseract' --data-dir "$data" --tesseract "$engine"
+reject "$default" 'default with --tessdata' --data-dir "$data" "--tessdata=$models"
+reject "$ocr" 'OCR without LAN opt-in' --data-dir "$data" --tesseract "$engine" "--tessdata=$models"
+
+# Isolate missing and relative paths from missing LAN flags. An empty data
+# directory override stops an unexpectedly valid parse before storage or bind;
+# reject still requires the OCR usage diagnostic, not a data directory error.
+lan=(--data-dir '' --owner --lan 192.168.1.10:8081 --accept-plaintext)
+reject "$ocr" 'OCR with only --tesseract' "${lan[@]}" --tesseract "$engine"
+reject "$ocr" 'OCR with only --tessdata' "${lan[@]}" "--tessdata=$models"
+reject "$ocr" 'OCR with relative engine path' "${lan[@]}" --tesseract 'synthetic-private-relative/engine' "--tessdata=$models"
+reject "$ocr" 'OCR with relative model path' "${lan[@]}" --tesseract "$engine" '--tessdata=synthetic-private-relative/models'
 
 echo 'Offline package OCR help, opt-in rejection and path redaction passed'
