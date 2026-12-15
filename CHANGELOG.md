@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Enter and review optional age and ABV when adding a new release on a paired phone. Adding a bottle to a barcode match still leaves the existing release unchanged.
 - Export spreadsheet-safe CSV to a new private file with `caskhead export --format csv --output FILE`. Optionally filter by a current tag or include archived bottles.
 - Create an unencrypted ZIP with `caskhead backup --output FILE` without upgrading the collection or overwriting an existing backup.
 - Verify a backup ZIP with `caskhead restore FILE --preview` without replacing the live collection.
@@ -46,7 +47,7 @@
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
-- Extract tentative name, age, alcohol percentage and package size from label text in the library. An explicitly configured native OCR build also offers a paired PNG label API using a locally installed Tesseract and English model. The API returns conflicting readings with their sources and saves nothing. On a paired phone, compare the suggestions and choose a name or capacity to copy into the editable draft. Reading a label never saves a bottle.
+- Extract tentative name, age, alcohol percentage and package size from label text in the library. An explicitly configured native OCR build also offers a paired PNG label API using a locally installed Tesseract and English model. The API returns conflicting readings with their sources and saves nothing. On a paired phone, compare the suggestions and choose a name, age, ABV or capacity to copy into the editable draft. Reading a label never saves a bottle.
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
