@@ -24,25 +24,27 @@ use zip::{
     unstable::stream::{ZipStreamReader, ZipStreamVisitor},
 };
 
-/// Verify an owner's unencrypted [`super::backup_zip`] in a fresh temporary
-/// directory inside an existing, private, stable scratch parent. Requires the
-/// current schema and canonical PNG encoding. Hashes do not authenticate origin.
-/// Close any scratch pool before dropping the guard. Never replaces live files.
+/// Verify an owner's unencrypted format 1 [`super::backup_zip`] in a fresh
+/// temporary directory inside an existing, private, stable scratch parent.
+/// Accepts schema 5 through the current schema and requires canonical PNGs.
+/// The manifest version must match both the SQLite schema and header. Hashes do
+/// not authenticate origin. Verification never upgrades the copy or replaces
+/// live files. Close any scratch pool before dropping the guard.
 ///
 /// ```no_run
 /// # async fn example(zip: &std::path::Path, parent: &std::path::Path) -> Result<(), caskhead::storage::Error> {
 /// let copy = caskhead::storage::restore_scratch(zip, parent).await?;
-/// let pool = caskhead::storage::open(copy.path()).await?;
-/// pool.close().await;
+/// assert!(copy.path().join("caskhead.sqlite3").is_file());
+/// drop(copy);
 /// # Ok(()) }
 /// ```
 pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::TempDir, Error> {
     let archive = archive.to_owned();
     let parent = tokio::fs::canonicalize(parent).await?;
-    let (stage, files) = tokio::task::spawn_blocking(move || {
+    let (stage, (schema_version, files)) = tokio::task::spawn_blocking(move || {
         let stage = private_directory(&parent, "restore-")?;
-        let files = unpack(&archive, stage.path())?;
-        Ok::<_, Error>((stage, files))
+        let inventory = unpack(&archive, stage.path())?;
+        Ok::<_, Error>((stage, inventory))
     })
     .await
     .map_err(io::Error::from)??;
@@ -52,10 +54,18 @@ pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::
         .read_only(true)
         .pragma("trusted_schema", "OFF");
     let mut db = SqliteConnection::connect_with(&options).await?;
-    // Unlike a live upgrade, reject foreign DDL before integrity_check can
-    // evaluate expressions or foreign_key_check can follow its references.
-    check_schema(&mut db, MIGRATIONS).await?;
-    check_integrity(&mut db, MIGRATIONS).await?;
+    // Use the validated manifest, not the unverified database header. Reject
+    // foreign DDL before reading the header or running integrity and FK checks.
+    let applied = &MIGRATIONS[..schema_version];
+    check_schema(&mut db, applied)
+        .await
+        .map_err(|error| match error {
+            // Older manifests were previously rejected as invalid backups.
+            // Preserve that diagnostic for older claims with mismatched DDL.
+            Error::Invalid if schema_version < MIGRATIONS.len() => Error::InvalidBackup,
+            error => error,
+        })?;
+    check_integrity(&mut db, applied).await?;
     photos::check_revisions(&mut db).await?;
     let photos = sqlx::query_as::<_, ([u8; 16], [u8; 32], u32, u32)>(
         "SELECT id, sha256, width, height FROM photo ORDER BY id LIMIT ?",
@@ -106,16 +116,19 @@ impl Read for Budget<'_> {
     }
 }
 
+// Schema 5 introduced photos and the revision checks shared by this preview.
+const MIN_SCHEMA: usize = 5;
+
 struct Restore<'a> {
     stage: &'a Path,
     left: &'a Cell<u64>,
     remaining: u64,
     files: Vec<Entry>,
-    manifest: bool,
+    schema_version: Option<usize>,
     central: usize,
 }
 
-fn unpack(archive: &Path, stage: &Path) -> Result<Vec<Entry>, Error> {
+fn unpack(archive: &Path, stage: &Path) -> Result<(usize, Vec<Entry>), Error> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let input = File::from(open(archive, flags, Mode::empty()).map_err(io::Error::from)?);
     let meta = input.metadata()?;
@@ -129,7 +142,7 @@ fn unpack(archive: &Path, stage: &Path) -> Result<Vec<Entry>, Error> {
         left: &left,
         remaining: MAX_PAYLOAD,
         files: Vec::new(),
-        manifest: false,
+        schema_version: None,
         central: 0,
     };
     ZipStreamReader::new(Budget {
@@ -139,10 +152,11 @@ fn unpack(archive: &Path, stage: &Path) -> Result<Vec<Entry>, Error> {
     .enforce_header_consistency(true)
     .visit(&mut restore)
     .map_err(|_| Error::InvalidBackup)?;
-    if !restore.manifest || restore.central != restore.files.len() + 1 {
+    let schema_version = restore.schema_version.ok_or(Error::InvalidBackup)?;
+    if restore.central != restore.files.len() + 1 {
         return Err(Error::InvalidBackup);
     }
-    Ok(restore.files)
+    Ok((schema_version, restore.files))
 }
 
 fn require(condition: bool) -> io::Result<()> {
@@ -168,7 +182,7 @@ impl ZipStreamVisitor for Restore<'_> {
     fn visit_file<R: Read>(&mut self, file: &mut ZipFile<'_, R>) -> ZipResult<()> {
         let size = file.size();
         require(
-            !self.manifest
+            self.schema_version.is_none()
                 && !file.encrypted()
                 && file.compression() == CompressionMethod::Stored
                 && size != 0
@@ -187,11 +201,11 @@ impl ZipStreamVisitor for Restore<'_> {
             let manifest: Manifest = serde_json::from_slice(&bytes).map_err(io::Error::from)?;
             require(
                 manifest.format_version == 1
-                    && manifest.schema_version == MIGRATIONS.len()
+                    && (MIN_SCHEMA..=MIGRATIONS.len()).contains(&manifest.schema_version)
                     && !manifest.app_version.is_empty()
                     && manifest.files == self.files,
             )?;
-            self.manifest = true;
+            self.schema_version = Some(manifest.schema_version);
             return Ok(());
         }
         if self.files.is_empty() {
@@ -248,5 +262,102 @@ impl ZipStreamVisitor for Restore<'_> {
         )?;
         self.central += 1;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::backup::stored;
+
+    fn format_one(db: &[u8], schema_version: usize) -> tempfile::NamedTempFile {
+        let mut archive = tempfile::NamedTempFile::new().unwrap();
+        let mut zip = zip::ZipWriter::new(archive.as_file_mut());
+        zip.start_file(DATABASE, stored()).unwrap();
+        zip.write_all(db).unwrap();
+        zip.start_file("manifest.json", stored()).unwrap();
+        serde_json::to_writer(
+            &mut zip,
+            &Manifest {
+                format_version: 1,
+                schema_version,
+                app_version: "0.1.0".into(),
+                files: vec![Entry {
+                    path: DATABASE.into(),
+                    size: db.len() as u64,
+                    sha256: hex(Sha256::digest(db).into()).unwrap(),
+                }],
+            },
+        )
+        .unwrap();
+        zip.finish().unwrap();
+        archive
+    }
+
+    #[test]
+    fn unpack_accepts_only_supported_schema_versions() {
+        let current = MIGRATIONS.len();
+        for version in [0, 4, current + 1, usize::MAX] {
+            let archive = format_one(b"payload", version);
+            let stage = tempfile::tempdir().unwrap();
+            assert!(matches!(
+                unpack(archive.path(), stage.path()),
+                Err(Error::InvalidBackup)
+            ));
+        }
+        for version in 5..=current {
+            let archive = format_one(b"payload", version);
+            let stage = tempfile::tempdir().unwrap();
+            let (accepted, _) = unpack(archive.path(), stage.path()).unwrap();
+            assert_eq!(accepted, version);
+        }
+    }
+
+    #[tokio::test]
+    async fn scratch_verifies_schema_five_without_upgrading_or_trusting_its_header() {
+        let source = tempfile::tempdir().unwrap();
+        let file = source.path().join(DATABASE);
+        let mut db = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&file)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        for &sql in &MIGRATIONS[..5] {
+            sqlx::raw_sql(sql).execute(&mut db).await.unwrap();
+        }
+        let v5 = std::fs::read(&file).unwrap();
+        // Give v6 DDL a v5 header and a dangling reference. With a v5
+        // manifest, the DDL mismatch must be reached before the FK violation.
+        sqlx::raw_sql(MIGRATIONS[5]).execute(&mut db).await.unwrap();
+        sqlx::raw_sql(
+            "PRAGMA user_version=5; PRAGMA foreign_keys=OFF;
+             INSERT INTO barcode VALUES('00000000000000', zeroblob(16), 750)",
+        )
+        .execute(&mut db)
+        .await
+        .unwrap();
+        db.close().await.unwrap();
+        let v6_with_v5_header = std::fs::read(&file).unwrap();
+
+        let parent = tempfile::tempdir().unwrap();
+        let archive = format_one(&v5, 5);
+        let verified = restore_scratch(archive.path(), parent.path())
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(verified.path().join(DATABASE)).unwrap(), v5);
+        drop(verified);
+
+        for (version, error) in [(5, Error::InvalidBackup), (6, Error::Invalid)] {
+            let archive = format_one(&v6_with_v5_header, version);
+            let result = restore_scratch(archive.path(), parent.path()).await;
+            assert!(matches!(
+                (result, error),
+                (Err(Error::InvalidBackup), Error::InvalidBackup)
+                    | (Err(Error::Invalid), Error::Invalid)
+            ));
+            assert_eq!(parent.path().read_dir().unwrap().count(), 0);
+        }
     }
 }
