@@ -65,6 +65,39 @@ pub async fn change_link(
     position: usize,
     link: Option<(BottleId, i64)>,
 ) -> Result<CollectibleSet, InventoryError> {
+    update(pool, id, revision, position, link, None).await
+}
+
+/// The desktop displays the release label as well as the physical purchase.
+/// Guard both revisions under the same writer lock as the set change.
+pub(crate) async fn link_reviewed(
+    pool: &SqlitePool,
+    id: SetId,
+    revision: i64,
+    position: usize,
+    bottle: BottleId,
+    bottle_revision: i64,
+    release_revision: i64,
+) -> Result<CollectibleSet, InventoryError> {
+    update(
+        pool,
+        id,
+        revision,
+        position,
+        Some((bottle, bottle_revision)),
+        Some(release_revision),
+    )
+    .await
+}
+
+async fn update(
+    pool: &SqlitePool,
+    id: SetId,
+    revision: i64,
+    position: usize,
+    link: Option<(BottleId, i64)>,
+    release_revision: Option<i64>,
+) -> Result<CollectibleSet, InventoryError> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let current = read(&mut tx, id).await?;
     if current.revision != revision {
@@ -72,6 +105,17 @@ pub async fn change_link(
     }
     if !(1..=current.slot_count).contains(&position) {
         return Err(InventoryError::Invalid("slot position"));
+    }
+    if let (Some((bottle, _)), Some(expected)) = (link, release_revision) {
+        let actual: Option<i64> = sqlx::query_scalar(
+            "SELECT r.revision FROM bottle b JOIN release r ON r.id=b.release_id WHERE b.id=?",
+        )
+        .bind(bottle.0)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if actual != Some(expected) {
+            return Err(InventoryError::Conflict);
+        }
     }
     if set_write::apply(&mut tx, id.0, revision, position, link)
         .await?
