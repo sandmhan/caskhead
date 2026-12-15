@@ -50,7 +50,7 @@ async fn gift_csv(server: &Server, cookie: &str, second: &str) -> String {
     body.to_owned()
 }
 
-async fn stop(mut server: Server, pool: sqlx::SqlitePool) -> tempfile::TempDir {
+pub(super) async fn stop(mut server: Server, pool: sqlx::SqlitePool) -> tempfile::TempDir {
     server.task.abort();
     assert!((&mut server.task).await.unwrap_err().is_cancelled());
     let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
