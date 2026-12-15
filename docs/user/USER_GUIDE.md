@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-The library can [save and read wishes](#wishlist-in-the-library) and [convert a wish to an owned bottle](#convert-a-wish-in-the-library). These operations are not available in the browser or CLI yet.
+On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Only the library can [read a saved wish](#wishlist-in-the-library) or [convert it to an owned bottle](#convert-a-wish-in-the-library). No CLI or phone wishlist is available yet.
 
 ## Desktop sign-in (native only)
 
@@ -82,6 +82,15 @@ This option appears in the paired manual draft only if the owner [enabled local 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
+
+## Add a wish
+
+1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name and brand. The wish refers to the shared release, not the individual bottle.
+2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price. For an unknown price, leave the amount blank and the currency **Unknown**. Changing currency does not convert the amount.
+3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
+4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
+
+Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. The collection does not show saved wishes; the [library](#wishlist-in-the-library) can check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
 
 ## Add a tasting
 
