@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Linux Nix sandbox: bash tests/ocr-package-smoke.sh DEFAULT_BIN OCR_BIN
+# Linux Nix sandbox: bash tests/ocr-package-smoke.sh default|ocr BINARY
 set -euo pipefail
 umask 077
 
 fail() { printf 'OCR package smoke: %s\n' "$1" >&2; exit 1; }
 
-[[ $# -eq 2 ]] || fail 'expected paths to the default and OCR executables'
-default=$1
-ocr=$2
+[[ $# -eq 2 && ( $1 == default || $1 == ocr ) ]] || fail 'expected variant and executable'
+variant=$1
+app=$2
 [[ $(awk -F: 'NR > 2 {gsub(/ /, "", $1); print $1}' /proc/net/dev) == lo ]] ||
     fail 'offline check requires only loopback'
 
@@ -28,16 +28,15 @@ assert_no_store() {
     [[ ! -e $data && ! -L $data ]] || fail "$1 initialized the data directory"
 }
 
-serve "$default" --data-dir "$data" --help >"$tmp/default-help" 2>&1 || fail 'default serve --help failed'
-assert_no_store 'default serve --help'
-serve "$ocr" --data-dir "$data" --help >"$tmp/ocr-help" 2>&1 || fail 'OCR serve --help failed'
-assert_no_store 'OCR serve --help'
+serve "$app" --data-dir "$data" --help >"$tmp/help" 2>&1 || fail "$variant serve --help failed"
+assert_no_store "$variant serve --help"
 for flag in --tesseract --tessdata; do
-    if grep -Fq -- "$flag" "$tmp/default-help"; then
-        fail "default help advertises $flag"
+    if [[ $variant == default ]]; then
+        if grep -Fq -- "$flag" "$tmp/help"; then fail "default help advertises $flag"; fi
+    else
+        grep -Eq -- "^[[:blank:]]+$flag([[:blank:]]|$)" "$tmp/help" ||
+            fail "OCR help is missing the $flag option"
     fi
-    grep -Eq -- "^[[:blank:]]+$flag([[:blank:]]|$)" "$tmp/ocr-help" ||
-        fail "OCR help is missing the $flag option"
 done
 
 reject() {
@@ -53,8 +52,13 @@ reject() {
     grep -Fq -- 'serve --help' "$tmp/stderr" || fail "$scenario missing usage diagnostic"
 }
 
-reject "$default" 'default with --tesseract' --data-dir "$data" --tesseract "$engine"
-reject "$default" 'default with --tessdata' --data-dir "$data" "--tessdata=$models"
+if [[ $variant == default ]]; then
+    reject "$app" 'default with --tesseract' --data-dir "$data" --tesseract "$engine"
+    reject "$app" 'default with --tessdata' --data-dir "$data" "--tessdata=$models"
+    echo 'Offline default package OCR exclusion and path redaction passed'
+    exit 0
+fi
+ocr=$app
 reject "$ocr" 'OCR without LAN opt-in' --data-dir "$data" --tesseract "$engine" "--tessdata=$models"
 
 # Isolate missing and relative paths from missing LAN flags. An empty data
