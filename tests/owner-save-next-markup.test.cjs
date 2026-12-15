@@ -9,7 +9,7 @@ const {join} = require('node:path');
 for (const file of ['entry.html', 'another.html']) {
   test(`${file}: confirmation offers an explained save-and-add-next after ordinary save`, () => {
     const html = readFileSync(join(__dirname, '../src/web/owner', file), 'utf8');
-    const review = html.match(/<section\b(?=[^>]*\bid="review")(?=[^>]*\bhidden\b)[^>]*>([\s\S]*?)<\/section>/)?.[1];
+    const review = html.match(/<section\b(?=[^>]*\sid="review")(?=[^>]*\shidden(?:[\s=>]))[^>]*>([\s\S]*?)<\/section>/)?.[1];
     assert.ok(review, 'actions belong in the initially hidden confirmation');
     assert.equal((html.match(/\bid="save-next"/g) ?? []).length, 1);
     assert.equal((html.match(/\bid="save-next-hint"/g) ?? []).length, 1);

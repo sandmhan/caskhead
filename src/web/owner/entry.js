@@ -29,6 +29,9 @@ if (template) {
 }
 
 let draft;
+let pageLeft = false;
+// A save may still commit after the owner leaves. Ignore its late UI result.
+window.addEventListener('pagehide', () => { pageLeft = true; });
 
 function clearError() {
   const invalid = fields.querySelector('[aria-invalid]');
@@ -96,7 +99,7 @@ edit.addEventListener('click', () => {
 });
 
 async function submit(addNext) {
-  if (save.disabled || review.hidden) return;
+  if (pageLeft || save.disabled || review.hidden) return;
   edit.disabled = save.disabled = saveNext.disabled = true;
   result.textContent = 'Saving…';
   const uncertain = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
@@ -107,6 +110,7 @@ async function submit(addNext) {
       referrer: location.origin + '/', referrerPolicy: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...draft, confirm: true}),
     });
+    if (pageLeft) return;
     if (response.type === 'opaqueredirect') {
       saved = true;
       review.hidden = true;
@@ -122,6 +126,7 @@ async function submit(addNext) {
       result.textContent = uncertain;
     }
   } catch {
+    if (pageLeft) return;
     result.textContent = uncertain;
   }
   result.focus();

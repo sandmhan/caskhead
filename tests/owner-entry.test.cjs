@@ -86,7 +86,9 @@ function setup(mode, post = () => saved) {
   });
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
+  const window = new Element();
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
+    window,
     document: {
       querySelector: selector => ({
         '#another': mode === 'another' ? {content} : null,
@@ -114,7 +116,7 @@ function setup(mode, post = () => saved) {
     },
   }, {filename: script});
   if (mode !== 'new') button.fire('click');
-  return {state, nodes, form, fields, review, heading, error, values, csrf, draft};
+  return {state, nodes, form, fields, review, heading, error, values, csrf, draft, window};
 }
 
 function exerciseError(ui, input, values, corrected, other) {
@@ -228,13 +230,6 @@ function assertSaveLocked({state, nodes, form, fields, review}, requestCount) {
 }
 
 for (const mode of ['new', 'another']) {
-  test(`Add ${mode}: the hidden review has a native Save and add next button`, () => {
-    const html = readFileSync(join(__dirname, '../src/web/owner', mode === 'new' ? 'entry.html' : 'another.html'), 'utf8');
-    const review = html.match(/<section\b(?=[^>]*\sid="review")(?=[^>]*\shidden(?:[\s=>]))[^>]*>([\s\S]*?)<\/section>/);
-    assert.ok(review, 'review is initially hidden');
-    assert.match(review[1], /<button\b[^>]*\sid="save-next"[^>]*>\s*Save and add next\s*<\/button>/);
-  });
-
   for (const [action, id] of [['Save and add next', 'save-next'], ['Save bottle', 'save']]) {
     test(`Add ${mode}: ${action} sends one reviewed POST and locks all actions`, async () => {
       let respond;
@@ -271,6 +266,24 @@ for (const mode of ['new', 'another']) {
     });
   }
 
+  test(`Add ${mode}: leaving during Save and add next suppresses late navigation and focus`, async () => {
+    let respond;
+    const pending = new Promise(resolve => { respond = resolve; });
+    const ui = setup(mode, () => pending);
+    const {state, nodes, form, window} = ui;
+    fillBottle(ui);
+    form.fire('submit');
+    nodes['save-next'].fire('click');
+    assert.equal(state.requests.length, 1);
+    window.fire('pagehide');
+    const focusCalls = state.focusCalls;
+    respond(saved);
+    await settle();
+    assert.deepEqual(state.navigation, []);
+    assert.equal(state.focusCalls, focusCalls);
+    assert.equal(state.requests.length, 1);
+  });
+
   test(`Add ${mode}: 422 does not navigate and an edited review can be confirmed again`, async () => {
     const responses = [{type: 'basic', status: 422}, saved];
     const ui = setup(mode, () => responses.shift());
@@ -305,6 +318,8 @@ for (const mode of ['new', 'another']) {
 
   for (const [failure, post] of [
     ['a readable 200', () => ({type: 'basic', status: 200, ok: true, redirected: true})],
+    ['session expiry', () => ({type: 'basic', status: 401})],
+    ['a missing release', () => ({type: 'basic', status: 404})],
     ['a conflict', () => ({type: 'basic', status: 409})],
     ['a server error', () => ({type: 'basic', status: 500})],
     ['a lost response', () => { throw new Error('network failed'); }],
