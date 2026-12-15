@@ -117,6 +117,8 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     assert!(!page.contains("/owner"));
     for path in [
         "/owner/dashboard",
+        "/owner/print/0",
+        "/owner/print.css",
         "/owner/flights",
         "/owner/flights.js",
         "/owner/infinity",

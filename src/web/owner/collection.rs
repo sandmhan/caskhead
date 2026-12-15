@@ -151,6 +151,7 @@ fn render(
 <main><h1>Collection</h1>
 <nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/dashboard">View dashboard</a><a href="/owner/flights">Set up a blind flight</a><a href="/owner/infinity">Infinity bottles</a><a href="/owner/new">Add a sealed bottle</a><button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
 {controls}
+<p><a href="/owner/print/{filter_version}">Print catalog</a> (all matches for the applied filters)</p>
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
 <label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>

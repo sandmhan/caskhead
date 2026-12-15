@@ -327,7 +327,7 @@ async fn interrupted_set_upgrade_preserves_schema_eleven_and_can_retry() {
     assert_eq!(version(&pool).await, 11);
     assert_prior_data(&pool).await;
     let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM sqlite_schema WHERE name IN ('collectible_set','slot','slot_bottle')",
+        "SELECT count(*) FROM sqlite_schema WHERE name IN ('collectible_set','set_creation','slot','slot_bottle')",
     )
     .fetch_one(&pool)
     .await

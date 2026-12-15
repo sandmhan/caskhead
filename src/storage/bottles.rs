@@ -12,7 +12,7 @@ fn status_text(status: BottleStatus) -> &'static str {
     }
 }
 
-// The paged list, export and flight draw use the same filter and order rules.
+// The paged list, CSV, flights and print use the same filter and order rules.
 pub(super) fn filter_and_order(sql: &mut QueryBuilder<Sqlite>, query: &CollectionQuery) {
     sql.push(" WHERE 1=1");
     if !query.include_archived {

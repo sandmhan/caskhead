@@ -1,0 +1,98 @@
+:root {
+  color-scheme: light dark;
+  --paper: #fffaf2;
+  --ink: #211b14;
+  --accent: #6b4209;
+  --rule: #a8957c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17191c;
+    --ink: #f2eee8;
+    --accent: #d6a65c;
+    --rule: #716858;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-inline-size: 48rem;
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--accent);
+}
+
+a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.catalog {
+  padding-inline-start: 1.5rem;
+}
+
+.catalog > li {
+  padding-block: 0.5rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.catalog h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+}
+
+.label-text {
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
+.catalog dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+}
+
+.catalog dt {
+  font-weight: 600;
+}
+
+.catalog dd {
+  margin: 0;
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    --paper: #fff;
+    --ink: #000;
+    --rule: #aaa;
+  }
+
+  main {
+    max-inline-size: none;
+    padding: 0;
+  }
+
+  .screen-only {
+    display: none;
+  }
+
+  .catalog > li {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}

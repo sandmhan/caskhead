@@ -16,6 +16,8 @@ mod flights;
 mod infinity;
 #[path = "support/phone_http.rs"]
 mod phone_http;
+#[path = "owner/print.rs"]
+mod print;
 #[path = "owner/wish.rs"]
 mod wish;
 
@@ -474,6 +476,7 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             "GET /owner",
             "GET /owner/collection",
             "GET /owner/dashboard",
+            "GET /owner/print/0",
             "GET /owner/infinity",
             "GET /owner/infinity/page/2",
             "GET /owner/infinity/00112233445546778899aabbccddeeff",

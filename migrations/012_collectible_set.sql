@@ -8,6 +8,8 @@ CREATE TABLE collectible_set (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) STRICT;
 
+CREATE INDEX set_creation ON collectible_set (created_at DESC, id DESC);
+
 CREATE TABLE slot (
     set_id BLOB NOT NULL REFERENCES collectible_set(id) CHECK(length(set_id) = 16),
     position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 128),
