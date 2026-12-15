@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Preview a raw Caskhead CSV with `import FILE --preview`. Get record numbers for invalid rows and bottle or release conflicts, with optional JSON output. Preview does not import data or choose how to handle duplicates.
 - Choose **Collectible sets** on native desktop to create ordered slots, review bottle links and track completion. The same sets are available in the library. Archiving a bottle keeps the link but excludes it from completion. Schema 12 keeps a pre-upgrade snapshot, and full ZIP backups include the sets. No phone or CLI set editor yet.
 - Choose **Print catalog** on native desktop to print all bottles matching the applied collection filters, in collection order. Only release name, brand, type and alcohol by volume are shown; costs, notes and filter text are omitted.
 - Save private infinity bottles in the library. Transfer liquid from an opened bottle and record its source label and strength in the same transaction; withdraw from the blend without changing its sources. Full ZIP backups include the ledger, and the schema 11 upgrade keeps a rollback snapshot. No phone entry or CLI ledger commands yet.

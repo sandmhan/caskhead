@@ -61,6 +61,22 @@ The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) 
 
 Errors go to stderr without echoing paths or collection values. Use `caskhead export --help` for syntax.
 
+### Preview a CSV import
+
+```sh
+caskhead --data-dir PATH import FILE --preview [--json]
+```
+
+Use the [raw Caskhead CSV format](../architecture/DATA_PORTABILITY.md#read-only-preview), for example by selecting **Raw text for machine import only** and then **Download raw CSV** in the native owner collection. **Never open raw CSV in a spreadsheet.** Keep the unencrypted file in a trusted local folder, keep it stable while preview runs, and pass a regular file, not a symlink. Limits are 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.
+
+Preview requires an existing, valid database on the current schema. It never creates or upgrades the database, imports rows, or changes the input. SQLite may still use `-wal` and `-shm` coordination files. `--preview` is required; there is no `--yes` or duplicate-policy option.
+
+- **0**: preview finished with no issues.
+- **1**: operational failure, such as an unreadable file, unusable database or output error.
+- **2**: preview found row issues, or input or arguments were invalid.
+
+A completed preview (including one with row issues) writes its report to stdout. With `--json` it is one JSON object, for example `{"data_records":1,"issues":[{"record":2,"kind":"invalid_field","field":"remaining_ml"}]}`. Only `invalid_field` has a `field` key. Record numbers count the header as 1 and each multiline record once. Errors go to stderr. Invalid CSV structure or an unreadable collection produces no report. Neither stream echoes file paths, IDs or cell values.
+
 ### Verify a backup
 
 `caskhead restore FILE --preview` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
@@ -72,4 +88,4 @@ Errors go to stderr without echoing paths or collection values. Use `caskhead ex
 Errors go to stderr. A failed check is not a usable restore.
 
 ## Target contract (not yet implemented in full)
-`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; `import FILE`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Import/restore preview and confirmation; noninteractive explicit `--yes` only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.
+`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; confirmed CSV import; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Import/restore preview and confirmation; noninteractive explicit `--yes` only after validation. Diagnostics stderr; machine data stdout. Phase 05 must reconcile with actual Clap help and examples.

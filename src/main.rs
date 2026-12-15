@@ -1,7 +1,7 @@
 use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
-    cli::{Cli, Command, ExportFormat, export_collection_csv},
+    cli::{Cli, Command, ExportFormat, export_collection_csv, preview_import_csv},
     config, storage, web,
 };
 use clap::Parser;
@@ -49,6 +49,9 @@ async fn main() -> ExitCode {
     } = cli.command
     {
         return export_collection_csv(&dir, &output, tag, include_archived).await;
+    }
+    if let Command::Import { file, json, .. } = cli.command {
+        return preview_import_csv(&dir, file, json).await;
     }
     let pool = match storage::open(&dir).await {
         Ok(pool) => pool,
@@ -99,6 +102,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     match arg.as_encoded_bytes() {
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
         b"export" => Some("invalid export arguments; use export --help"),
+        b"import" => Some("invalid import arguments; use import --help"),
         b"restore" => Some("invalid restore arguments; use restore FILE --preview"),
         _ => general,
     }
@@ -207,7 +211,10 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             }
             (web::bind(port).await?, owner, lan)
         }
-        Command::Backup { .. } | Command::Export { .. } | Command::Restore { .. } => {
+        Command::Backup { .. }
+        | Command::Export { .. }
+        | Command::Import { .. }
+        | Command::Restore { .. } => {
             unreachable!("file commands do not use the serving opener")
         }
         #[cfg(feature = "container")]
