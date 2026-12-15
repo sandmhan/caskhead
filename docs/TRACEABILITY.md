@@ -237,6 +237,12 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 ### Bottle photo dialog
 
+#### Busy photo transfers
+
+F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the fix, the dialog treated HTTP 429 on upload like a lost response. In an isolated Linux WebKitGTK session at 200% zoom (320 CSS px), a second synthetic transfer held the media slot after HTTP 100 Continue. Replacing a saved 7 × 3 PNG with an 11 × 3 PNG showed **Save not confirmed** and hid both the picker and the existing image. The [upload handler](../src/web/owner/photo.rs) rejects busy requests before writing. A busy confirmation read after a successful upload is a different case; see [Bottle photos](user/USER_GUIDE.md#bottle-photos).
+
+#### Dialog and picker checks
+
 Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
 
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.

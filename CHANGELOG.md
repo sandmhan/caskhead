@@ -92,6 +92,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
 - Include the row number in each tag and custom field label so you can distinguish controls when editing a bottle.
 - Reset raw CSV selection when filters are edited, applied or cleared, and after any download attempt. A blocked download no longer leaves raw mode selected for the next export.
 - Distinguish releases with the same name and brand by Release ID on collection cards and when adding another bottle or a catalog wish.
