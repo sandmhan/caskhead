@@ -85,6 +85,22 @@ Keep the ZIP and the original collection. Stop the old instance before starting 
 
 If recovery fails, check the [exit code](CLI_REFERENCE.md#recover-to-a-new-directory) and the destination before retrying. A lost confirmation does not mean the copy failed. Never use an incomplete `restore-*` staging folder.
 
+### Practice: desktop ZIP recovery
+
+Try this with a separate private synthetic collection, not your real cellar. Use a private browser download folder and keep the unencrypted CSV, ZIP and recovered data private. This is a manual comparison, not a substitute for preview or a guarantee against future data loss.
+
+1. Start the synthetic collection with `caskhead serve --data-dir "/private/practice" --owner` and [sign in](USER_GUIDE.md#desktop-sign-in-native-only). [Add two purchases of the same release](USER_GUIDE.md#add-a-sealed-bottle), with different prices or locations. Give only the first a distinctive tag and custom field and a synthetic PNG [photo](USER_GUIDE.md#bottle-photos); archive the second. Note both full Bottle IDs and their details privately.
+2. Apply the first bottle's tag filter in **View collection**, leaving archived bottles excluded. Check **Applied filters**, then **Download CSV**. It should contain the first purchase, not its archived sibling. Use the default spreadsheet-safe mode; [CSV](USER_GUIDE.md#exporting-a-collection) omits photos, custom fields and archive state. Without editing the collection between downloads, return to **Owner session** and [download the full backup](#download-a-full-backup-native-desktop). Keep both files and identify the completed ZIP by its actual download path.
+3. Substitute that ZIP path below. Choose a nonexistent recovery directory in an existing private parent outside the original collection. Preview first, then recover; stop and retain everything if either command fails. See [verification](#verify-a-backup) and [recovery](#recover-to-a-new-directory) for space and failure guidance.
+
+   ```sh
+   caskhead restore "/private/backups/practice.zip" --preview
+   caskhead restore "/private/backups/practice.zip" --to-new "/private/practice-recovered" --yes
+   ```
+
+4. Sign out, stop the original server, then start `caskhead serve --data-dir "/private/practice-recovered" --owner` and sign in with the new code. Apply the same tag filter and download a second spreadsheet-safe CSV. Compare its rows and Bottle IDs with the first CSV, ignoring hyphens when comparing CSV IDs with desktop cards. Then clear filters, select **Include archived bottles** and apply: both sibling purchases should be present with their distinct IDs, prices and locations; the second should still be archived. Check the first bottle's photo, tag and custom fields separately. A filtered CSV is only a subset; the ZIP is the full collection.
+5. Edit a purchase detail **only in the recovered copy**, save it, stop the server and restart it with the same recovered path and `--owner`. Sign in again and check that the edit, sibling, photo and metadata persist. Keep the original collection and ZIP unchanged. To return to the original, stop the recovered server and start the matching build with the original path; changes to the copy do not transfer back.
+
 ### Recover to a new directory in the library
 
 Use [`storage::restore_new`](../../src/storage/backup/restore.rs) with a trusted ZIP and a **new** directory name in an existing private local folder outside any collection. Keep the folder stable and allow space for the entire database and photo history. The library verifies the same contents as preview, then publishes the complete folder without replacing even an empty directory. The filesystem must support exclusive rename. No running instance changes its data directory.
