@@ -119,6 +119,11 @@ mod tests {
         time::Duration,
     };
 
+    // A concurrent spawn can inherit another test's open script writer until
+    // exec, causing ETXTBSY when that test launches its freshly written file.
+    // Serialize just these fixtures, including setup and the reaping probe.
+    static FIXTURE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     struct Fixture {
         dir: tempfile::TempDir,
         shell: PathBuf,
@@ -175,6 +180,7 @@ mod tests {
 
     #[tokio::test]
     async fn passes_literal_arguments_minimal_environment_and_stdin_then_returns_exact_text() {
+        let _guard = FIXTURE_LOCK.lock().await;
         let child = Fixture::new(
             r#"
 [ "$#" -eq 6 ] && [ "$1" = stdin ] && [ "$2" = stdout ] &&
@@ -196,6 +202,7 @@ printf 'Cask \303\251\n'
 
     #[tokio::test]
     async fn distinguishes_failed_spawn_exit_and_invalid_output() {
+        let _guard = FIXTURE_LOCK.lock().await;
         let child = Fixture::new("printf 'discard me'; printf 'private diagnostic' >&2; exit 7");
         assert!(matches!(child.run(b"").await, Err(OcrError::Failed)));
         assert!(matches!(
@@ -213,6 +220,7 @@ printf 'Cask \303\251\n'
 
     #[tokio::test]
     async fn enforces_the_output_cap_while_stdin_is_blocked_and_reaps_the_child() {
+        let _guard = FIXTURE_LOCK.lock().await;
         let exact = Fixture::new(&format!("printf '%{}s' ''", MAX_OCR_BYTES));
         assert_eq!(
             exact.run(b"").await.ok().map(|text| text.len()),
@@ -231,6 +239,7 @@ printf 'Cask \303\251\n'
 
     #[tokio::test]
     async fn times_out_and_reaps_a_stalled_child() {
+        let _guard = FIXTURE_LOCK.lock().await;
         let child = Fixture::new(
             r#"
 printf '%s\n' "$$" > "${0%/*}/pid"
