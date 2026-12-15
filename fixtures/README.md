@@ -9,6 +9,25 @@ These fixtures are original Caskhead test material under the [repository license
 
 For the retail vectors, compute the check digit by weighting the body from the right by 3, 1 alternately and rounding the sum up to a multiple of ten. For UPC-E use the expanded body. The four compact codes exercise final payload digits 0, 3, 4 and 6, including number systems 0 and 1. The negative cases increment the check digit by one, changing the rightmost symbol or UPC-E parity, not the payload. These numbers test syntax only, not actual product assignments. See [ADR 0004](../docs/architecture/decisions/0004-retail-decoder.md) for results.
 
+## Phone barcode print target
+
+From the repository root, with Node.js installed:
+
+```sh
+scratch=$(mktemp -d)
+node fixtures/print-barcode.cjs EAN_8 01234565 > "$scratch/ean8.svg"
+```
+
+Select one exact format and digits pair from [retail-codes.txt](retail-codes.txt), including leading zeros. The generator runs offline and uses those modules unchanged. Print the EAN-8 card at actual size (91 × 64 mm, 100% scale); keep the white margins and photograph only one card at a time. `EAN_8 01234566` generates a card marked as an invalid checksum, not a valid code. Use the typed invalid code for a predictable checksum control.
+
+The SVG is a print source, not an accepted upload. For a separate saved-file control with `rsvg-convert` already installed, render a non-interlaced PNG locally at an integer scale (here 16 pixels per SVG unit):
+
+```sh
+rsvg-convert --width 1456 --output "$scratch/ean8.png" "$scratch/ean8.svg"
+```
+
+See the [phone capture runbook](../docs/development/PHONE_CAPTURE.md) to distinguish physical camera capture from a saved-file control.
+
 ## Phone label OCR target
 
 [phone-label.svg](phone-label.svg) is an original, hand-authored Caskhead test card. It contains only invented label text, no brand, product code, private data, scripts, embedded fonts or external assets.

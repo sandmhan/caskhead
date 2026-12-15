@@ -14,7 +14,7 @@ function card(format, digits, expected, modules) {
     `    <rect x="${quiet + run.index}" y="8" width="${run[0].length}" height="32"/>`).join('\n');
   const caption = expected === 'reject' ? 'Synthetic: invalid checksum' : 'Synthetic test fixture';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title">
-  <title>${format} ${digits} (${caption})</title>
+  <title id="title">${format} ${digits} (${caption})</title>
   <rect width="${width}" height="${height}" fill="white"/>
   <g fill="black" shape-rendering="crispEdges">
 ${bars}

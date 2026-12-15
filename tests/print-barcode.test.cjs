@@ -56,6 +56,16 @@ for (const vector of vectors) {
   });
 }
 
+test('names the SVG image using its title element', () => {
+  const {status, stderr, stdout} = print('EAN_8', '01234565');
+  assert.equal(status, 0, stderr);
+  const labelledBy = stdout.match(/<svg\b[^>]*\brole="img"[^>]*\baria-labelledby="([\w-]+)"/);
+  const title = stdout.match(/<title\b[^>]*\bid="([\w-]+)"[^>]*>([^<]*)<\/title>/);
+  assert.ok(labelledBy && title, 'SVG image names a title element');
+  assert.equal(labelledBy[1], title[1]);
+  assert.equal(title[2], 'EAN_8 01234565 (Synthetic test fixture)');
+});
+
 test('rejects malformed, unknown, and multiple selections without emitting SVG', () => {
   for (const args of [[], ['EAN_8'], ['ean_8', '01234565'], ['EAN_8', '01234558'],
     ['EAN_8', '1234565'], ['UPC_E', '01234565'], ['EAN_8', '01234565\n'],
