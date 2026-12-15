@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Only the library can [read a saved wish](#wishlist-in-the-library) or [convert it to an owned bottle](#convert-a-wish-in-the-library). No CLI or phone wishlist is available yet.
+On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. Only the library can [convert a wish to an owned bottle](#convert-a-wish-in-the-library). No CLI or phone wishlist is available yet.
 
 ## Desktop sign-in (native only)
 
@@ -90,7 +90,7 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
 4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
 
-Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. The collection does not show saved wishes; the [library](#wishlist-in-the-library) can check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
+Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. Choose **Return to collection**, then [View wishlist](#view-wishlist) to check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
 
 ## Add a tasting
 
@@ -107,6 +107,14 @@ Choose **Tasting history** on the desktop card for the purchase you want. Check 
 The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. To check for newly saved notes or refresh a changed bottle, choose **Return to collection** and reopen its history.
 
 A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
+
+## View wishlist
+
+From the signed-in desktop collection, choose **View wishlist**. It works even when the collection has no bottles or its filters match none. The wishlist is read-only and independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
+
+A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
+
+If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
 
 ## Edit a shared release
 

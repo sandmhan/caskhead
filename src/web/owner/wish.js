@@ -202,7 +202,7 @@ function openEditor(button) {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     edit.disabled = save.disabled = true;
     result.textContent = `Saving… Wish ID: ${draft}`;
-    const keepId = `Do not resubmit. Keep this wish ID: ${draft}`;
+    const keepId = `Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${draft}`;
     let message = `Save not confirmed. ${keepId}`;
     try {
       const response = await fetch(form.action, {

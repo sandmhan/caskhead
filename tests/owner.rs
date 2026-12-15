@@ -462,7 +462,12 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
             server.origin()
         );
-        for route in ["GET /owner", "GET /owner/collection", "GET /owner/tastings"] {
+        for route in [
+            "GET /owner",
+            "GET /owner/collection",
+            "GET /owner/tastings",
+            "GET /owner/wishlist",
+        ] {
             let denied = server.send(route, &headers, "", 401).await;
             assert!(!denied.contains("Synthetic private sample"));
             assert!(!denied.contains(csrf));
@@ -2188,7 +2193,7 @@ async fn wishlist_entry_saves_only_the_confirmed_draft_at_the_reviewed_release_r
     let named_id = draft_id(&empty, "", None);
     let script = server.send("GET /owner/wish.js", "", "", 200).await;
     assert!(script.contains("content-type: text/javascript") && !script.contains(csrf));
-    server.send("GET /owner/wishlist", &cookie, "", 405).await;
+    server.send("GET /owner/wishlist", &cookie, "", 403).await;
 
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -2456,6 +2461,178 @@ async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase(
 #[tokio::test]
 async fn tasting_history_rechecks_logout_after_database_wait() {
     logout_during_bottle_read("GET /owner/tastings", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+#[tokio::test]
+async fn wishlist_read_is_private_and_pages_wishes_with_current_state() {
+    use caskhead::{
+        application::add_wish,
+        domain::{Price, ReleaseId, WishId, WishPriority, WishTarget, WishlistDraft},
+    };
+    use serde_json::{Value, json};
+
+    const GET: &str = "GET /owner/wishlist";
+    const NOTE: &str = "  <private> rye\n& tea  ";
+    const REFERENCES: [&str; 3] = [
+        "https://example.test/z",
+        "https://example.test/a",
+        "https://example.test/z",
+    ];
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let html = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(html.contains("No bottles"));
+    assert!(
+        html.contains(r#"<button type="button" id="show-wishlist" hidden>View wishlist</button>"#)
+    );
+    assert!(html.contains(r#"<template id="wishlist-view">"#));
+    assert!(html.contains(r#"<script type="module" src="/owner/wishlist.js"></script>"#));
+    let csrf = csrf_value(&html);
+    let csrf_header = format!("X-Caskhead-Csrf: {csrf}\r\n");
+    let auth = format!("{cookie}{csrf_header}");
+    let script = server.send("GET /owner/wishlist.js", "", "", 200).await;
+    assert!(script.contains("content-type: text/javascript") && !script.contains(csrf));
+    let read = async |headers: &str| {
+        let reply = server.send(GET, headers, "", 200).await;
+        let (headers, body) = reply.split_once("\r\n\r\n").unwrap();
+        assert!(headers.contains("content-type: application/json"));
+        serde_json::from_str::<Value>(body).unwrap()
+    };
+    assert_eq!(read(&auth).await, json!({"wishes": [], "more": false}));
+
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::query(
+        "INSERT INTO release(id,name,revision) VALUES(zeroblob(16),'Original',9007199254740992)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for n in 1..=12_u8 {
+        let draft = WishlistDraft {
+            target: if n == 1 {
+                WishTarget::Release(ReleaseId([0; 16]))
+            } else {
+                WishTarget::DraftName("Draft rye".into())
+            },
+            priority: if n == 1 {
+                WishPriority::High
+            } else {
+                WishPriority::Low
+            },
+            target_price: match n {
+                1 => Some(Price {
+                    minor: 0,
+                    currency: "JPY".into(),
+                }),
+                12 => Some(Price {
+                    minor: i64::MAX,
+                    currency: "USD".into(),
+                }),
+                _ => None,
+            },
+            rarity: (n == 1).then(|| "Limited".into()),
+            date: (n == 1).then(|| "2024-02-29".into()),
+            notes: (n == 1).then(|| NOTE.into()),
+            links: if n == 1 {
+                REFERENCES.map(str::to_owned).into()
+            } else {
+                vec![]
+            },
+        };
+        add_wish(&pool, WishId([n; 16]), draft).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "UPDATE wishlist SET created_at = CASE WHEN id = x'01010101010101010101010101010101'
+             THEN '2025-05-03 00:00:00' ELSE '2025-05-02 00:00:00' END;
+         UPDATE release SET name = 'Renamed', brand = 'Current brand',
+             revision = revision + 1, archive_at = CURRENT_TIMESTAMP;
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,archive_at)
+             VALUES(zeroblob(16),zeroblob(16),750,750,'sealed',CURRENT_TIMESTAMP);
+         INSERT INTO wishlist_conversion(wish_id,bottle_id)
+             VALUES(x'01010101010101010101010101010101',zeroblob(16));",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let html = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(
+        !html.contains("Draft rye")
+            && !html.contains("&lt;private&gt;")
+            && !html.contains("<private>")
+    );
+
+    let id = |n: u8| format!("{n:02x}").repeat(16);
+    let before = |n| format!("X-Caskhead-Before: {}\r\n", id(n));
+    for (headers, status) in [
+        (csrf_header.clone(), 401),
+        (cookie.clone(), 403),
+        (format!("{cookie}X-Caskhead-Csrf: invalid\r\n"), 403),
+        (format!("{auth}{csrf_header}"), 403),
+        (format!("{auth}X-Caskhead-Before: bad\r\n"), 422),
+        (format!("{auth}{0}{0}", before(4)), 400),
+        (format!("{auth}{}", before(99)), 404),
+    ] {
+        let denied = server.send(GET, &headers, "", status).await;
+        assert!(!denied.contains("<private>") && !denied.contains("\"wishes\""));
+    }
+    server
+        .send("GET /owner/wishlist?before=4", &auth, "", 400)
+        .await;
+
+    let first = read(&auth).await;
+    let ids = |page: &Value| {
+        page["wishes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|wish| wish["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(first["more"], true);
+    assert_eq!(
+        ids(&first),
+        std::iter::once(1)
+            .chain((4..=12).rev())
+            .map(id)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        first["wishes"][0],
+        json!({
+            "id": id(1), "name": "Renamed", "release": id(0), "brand": "Current brand",
+            "revision": "9007199254740993", "retired": true, "bottle": id(0), "priority": "high",
+            "target_minor": "0", "currency": "JPY", "rarity": "Limited", "date": "2024-02-29",
+            "notes": NOTE, "links": REFERENCES,
+        })
+    );
+    assert_eq!(first["wishes"][1]["target_minor"], "9223372036854775807");
+    assert_eq!(
+        first["wishes"][2],
+        json!({
+            "id": id(11), "name": "Draft rye", "release": null, "brand": null, "revision": null,
+            "retired": false, "bottle": null, "priority": "low", "target_minor": null,
+            "currency": null, "rarity": null, "date": null, "notes": null, "links": [],
+        })
+    );
+    // Newer saves between requests must not shift the page boundary.
+    sqlx::query("INSERT INTO wishlist(id,draft_name,priority,created_at) VALUES(?, 'New', 'normal', '2025-05-04 00:00:00')")
+        .bind([13_u8; 16])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let second = read(&format!("{auth}{}", before(4))).await;
+    assert_eq!(ids(&second), [id(3), id(2)]);
+    assert_eq!(second["more"], false);
+    assert_eq!(
+        read(&format!("{auth}{}", before(2))).await,
+        json!({"wishes": [], "more": false})
+    );
+}
+
+#[tokio::test]
+async fn wishlist_read_rechecks_logout_after_database_wait() {
+    let reply = logout_during_owner_read("GET /owner/wishlist", "").await;
+    assert!(!reply.contains("\"wishes\""));
 }
 
 #[tokio::test]
@@ -3598,15 +3775,19 @@ async fn shared_release_rechecks_logout_after_database_wait() {
 }
 
 async fn logout_during_bottle_read(route: &str, extra: &str) {
+    let reply =
+        logout_during_owner_read(route, &format!("X-Caskhead-Bottle: {:032x}\r\n{extra}", 0)).await;
+    assert!(!reply.contains("x-caskhead-revision"));
+    assert!(!reply.contains("purchase_date"));
+    assert!(!reply.contains("\"notes\""));
+}
+
+async fn logout_during_owner_read(route: &str, extra: &str) -> String {
     let (server, started, resume) = paused_collection().await;
     let cookie = server.login().await;
     let page = server.send("GET /owner", &cookie, "", 200).await;
     let csrf = csrf_value(&page);
-    let headers = format!(
-        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {:032x}\r\n",
-        0
-    );
-    let headers = format!("{headers}{extra}");
+    let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n{extra}");
     let read = server.send(route, &headers, "", 401);
     let logout = async {
         timeout(Duration::from_secs(3), started.notified())
@@ -3623,9 +3804,8 @@ async fn logout_during_bottle_read(route: &str, extra: &str) {
         resume.notify_one();
     };
     let (reply, ()) = tokio::join!(read, logout);
-    assert!(!reply.contains("x-caskhead-revision") && !reply.contains(csrf));
-    assert!(!reply.contains("purchase_date"));
-    assert!(!reply.contains("\"notes\""));
+    assert!(!reply.contains(csrf));
+    reply
 }
 
 #[tokio::test]

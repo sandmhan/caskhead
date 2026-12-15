@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Saved wishes are not listed in the collection.
+- From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Choose **View wishlist** to check saved wishes by ID, including retired releases and wishes already converted to bottles. Manual references appear as text only.
 - Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.
 - From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags.
 - Save and read private wishes in the library. A wish can refer to an active catalog release or a draft name, with optional target price, rarity, date, notes and manual references. Full ZIP backups include saved wishes. Caskhead does not open references.

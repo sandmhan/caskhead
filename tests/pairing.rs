@@ -138,6 +138,7 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         "/owner/tasting-history.js",
         "/owner/wishlist",
         "/owner/wish.js",
+        "/owner/wishlist.js",
     ] {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
