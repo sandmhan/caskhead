@@ -199,7 +199,9 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 </fieldset>
 <label class="archive"><input type="checkbox" name="archived"{}> Include archived bottles</label>
 <button type="submit">Apply filters</button> <button type="submit" name="clear" formnovalidate>Clear filters</button>
-<p id="filter-error" role="alert"></p></fieldset></form>"#,
+</fieldset>
+<p id="filter-progress" role="status" tabindex="-1"></p>
+<p id="filter-error" role="alert" tabindex="-1"></p></form>"#,
         input(&query.search),
         input(query.kind.as_deref().unwrap_or_default()),
         input(query.location.as_deref().unwrap_or_default()),
@@ -217,6 +219,26 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filter_feedback_is_focusable_and_outside_disabled_controls() {
+        let html = controls(&CollectionQuery::default(), "test");
+        let (_, form) = html.split_once("<form ").unwrap();
+        let (inside_form, _) = form.split_once("</form>").unwrap();
+        let (controls, feedback) = inside_form.rsplit_once("</fieldset>").unwrap();
+        assert!(controls.contains(r#"<label for="filter-tag">Tag</label>"#));
+        assert!(controls.contains(r#"id="filter-tag" name="tag""#));
+        assert_eq!(
+            feedback.trim(),
+            concat!(
+                r#"<p id="filter-progress" role="status" tabindex="-1"></p>"#,
+                "\n",
+                r#"<p id="filter-error" role="alert" tabindex="-1"></p>"#,
+            )
+        );
+        assert_eq!(inside_form.matches("id=\"filter-progress\"").count(), 1);
+        assert_eq!(inside_form.matches("id=\"filter-error\"").count(), 1);
+    }
 
     #[test]
     fn multiline_filters_render_labelled_textareas_with_exact_escaped_values() {

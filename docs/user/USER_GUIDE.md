@@ -235,6 +235,8 @@ Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates l
 
 **Clear filters** removes the summary and returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
+While the request is pending, **Apply filters** moves focus to **Applying filters…** and **Clear filters** moves it to **Clearing filters…**. You can still tab to other collection actions. If the request fails, the form keeps what you typed. Focus moves to the error only if you’re still on the progress message in the active tab. If Caskhead can’t confirm the change, reload the collection and check **Applied filters** before trying again.
+
 If an **Apply filters** or **Clear filters** request succeeds after you open an editor or the **Bottle photo** dialog, it won’t reload the page and discard your work. When you return from an editor, the collection uses the updated filters. If you see a notice by **Results** after closing the photo dialog, choose **Reload the collection** there to see the updated results.
 
 ## Tags and custom fields
