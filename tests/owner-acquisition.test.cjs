@@ -224,6 +224,68 @@ test('reported date and location errors stay linked through still-invalid edits'
   stillEditing(ui);
 });
 
+for (const [name, invalid, message] of [
+  ['U+0085 alone', '\u0085', /512 UTF-8 bytes/],
+  ['a lone high surrogate', 'Shelf \uD800', /invalid characters/],
+  ['a lone low surrogate', '\uDFFF Shelf', /invalid characters/],
+  ['a null character', 'Shelf\0A', /invalid characters/],
+  ['513 UTF-8 bytes', '🪵'.repeat(128) + ' ', /512 UTF-8 bytes/],
+]) {
+  test(`Location rejects ${name} before review and keeps its error linked until correction`, async () => {
+    const ui = await open();
+    update(ui.shelf, invalid);
+    ui.form.fire('submit');
+    stillEditing(ui);
+    assert.equal(ui.active(), ui.shelf);
+    const link = linkedError(ui, ui.shelf, message);
+
+    ui.date.focus();
+    update(ui.date, '2024-02-29');
+    assert.equal(linkedError(ui, ui.shelf, message), link);
+    assert.equal(ui.active(), ui.date);
+    assert.equal(link.fire('click').defaultPrevented, true);
+    assert.equal(ui.active(), ui.shelf);
+    const beforeCorrection = ui.focusCount();
+    update(ui.shelf, ' \t\u0085\n\u2003');
+    assert.equal(linkedError(ui, ui.shelf, /512 UTF-8 bytes/), link);
+    update(ui.shelf, '\uFEFF');
+    assert.equal(ui.error.children.length, 0);
+    unmarked(ui, ui.shelf);
+    assert.equal(ui.focusCount(), beforeCorrection);
+    ui.get('save').fire('click');
+    stillEditing(ui);
+  });
+}
+
+for (const [name, location] of [
+  ['U+FEFF alone', '\uFEFF'],
+  ['edited multiline text at 512 UTF-8 bytes', ' \u0085\uFEFF\n' + '🪵'.repeat(126) + ' '],
+  ['an empty location clearing the saved value', ''],
+]) {
+  test(`Location reviews and explicitly saves ${name} without rewriting it`, async () => {
+    const original = {purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY', location: 'Old shelf'};
+    const ui = await open(original);
+    update(ui.shelf, location);
+    ui.get('save').fire('click');
+    stillEditing(ui);
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.active(), ui.review.querySelector('h2'));
+    assert.equal(ui.get('after').children.at(-1).textContent, location || 'Unknown');
+    assert.equal(ui.requests.length, 1);
+    ui.get('save').fire('click');
+    await settle();
+    assert.equal(ui.requests.length, 2);
+    const {url, options} = ui.requests[1];
+    assert.equal(url, '/owner/acquisition');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      ...original, location, csrf: 'csrf-token', bottle: 'bottle-id',
+      revision: '9007199254740993', confirm: true,
+    });
+  });
+}
+
 test('review and explicit save preserve exact minor units and untouched location bytes', async () => {
   const original = {purchase_date: '2000-02-29', cost_minor: '9007199254740993', currency: 'JPY', location: ' Shelf A\r\nShelf B\rShelf C '};
   const ui = await open(original);
