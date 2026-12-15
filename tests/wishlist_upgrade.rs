@@ -99,7 +99,7 @@ async fn schema_seven_upgrade_snapshot_rollback_and_reopen_preserve_data() {
     old.close().await;
 
     let upgraded = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&upgraded).await, 10);
+    assert_eq!(version(&upgraded).await, 11);
     assert_existing_data(&upgraded).await;
     sqlx::query("INSERT INTO wishlist(id,draft_name,priority) VALUES (x'04040404040404040404040404040404','Synthetic wish','normal')")
         .execute(&upgraded).await.unwrap();
@@ -147,7 +147,7 @@ async fn schema_seven_upgrade_snapshot_rollback_and_reopen_preserve_data() {
 
     for _ in 0..2 {
         let recovered = storage::open(recovery.path()).await.unwrap();
-        assert_eq!(version(&recovered).await, 10);
+        assert_eq!(version(&recovered).await, 11);
         assert_existing_data(&recovered).await;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM wishlist")
             .fetch_one(&recovered)
@@ -157,7 +157,7 @@ async fn schema_seven_upgrade_snapshot_rollback_and_reopen_preserve_data() {
         recovered.close().await;
     }
     let restarted = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&restarted).await, 10);
+    assert_eq!(version(&restarted).await, 11);
     assert_existing_data(&restarted).await;
     let name: String = sqlx::query_scalar("SELECT draft_name FROM wishlist")
         .fetch_one(&restarted)
@@ -172,7 +172,7 @@ async fn upgraded_schema_enforces_wishlist_constraints_and_ordered_links() {
     let dir = tempdir().unwrap();
     create_v7(dir.path()).await.close().await;
     let pool = storage::open(dir.path()).await.unwrap();
-    assert_eq!(version(&pool).await, 10);
+    assert_eq!(version(&pool).await, 11);
     let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
         .fetch_one(&pool)
         .await

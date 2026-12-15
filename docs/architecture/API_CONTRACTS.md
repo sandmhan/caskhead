@@ -17,7 +17,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
-| GET/POST /infinity, /sets | owner (planned) |
+| GET/POST /sets | owner (planned) |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
@@ -30,6 +30,9 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/flights/change | Same native owner checks as creation, JSON up to 4096 bytes. Require `csrf`, `confirm: true`, `flight` (32 lowercase hex), `revision` (canonical positive i64 decimal string) and `action`. `score` also requires integer `slot` (one-based) and decimal string `rating` (0–10, at most one decimal place). `clear` adds only `slot`. `reveal` takes no extra fields, permanently closing scoring. Empty 204 on success. Malformed shape 400, missing session 401, Origin/CSRF 403, missing draw 404, stale revision or already revealed 409, invalid value 422. Reload to resolve uncertainty; no automatic retries. |
 | GET /owner/flights/:id/results | Native owner only. Returns 404 until reveal. Separate display with slot, current release name and score, no controls, IDs, tokens or locations. Reads labels and revealed state in one transaction; rechecks owner after I/O. |
 | GET /owner/flights/:id/sheet | Same native owner access, separate host-operated display. Only anonymous numbered slots and optional scores. No bottle labels, IDs, controls or session tokens, even after reveal. Both reads reject queries and bad IDs (400), recheck session after I/O (401 on sign-out), and return 404 for missing draws or 500 on storage failure. No paired phone access. |
+| GET /owner/infinity, /owner/infinity/page/:page | [Native owner only](#browse-or-change-an-infinity-bottle). Private paged list of saved blends. |
+| GET /owner/infinity/:id, /owner/infinity/:id/:composition/:ledger/:sources | [Native owner only](#browse-or-change-an-infinity-bottle). Private summary, composition, ledger and eligible sources from one snapshot. |
+| POST /owner/infinity | [Native owner only](#browse-or-change-an-infinity-bottle). Create an empty blend, add from a reviewed bottle or withdraw from the blend. |
 | GET /owner/dashboard | Native loopback owner session only. Read-only HTML from one collection-wide analytics snapshot, without session filters. Requires the owner cookie and matching Host; no query parameters or CSRF header for this navigation. Returns 401 on missing/expired session or sign-out during the read, 500 with a generic error if the snapshot fails, or 408 at the owner request deadline. No partial report. No-store and the owner CSP apply. No phone or Compose route. |
 | GET /owner/new | Native owner only. New sealed bottle form with CSRF and two fresh UUIDv4 identifiers. Public static script `/owner/new.js`. |
 | POST /owner/new | Native owner only. Confirm a sealed bottle for a new or existing release. JSON as below. Success: 303 `/owner/collection`; existing ID: 409 without replacement. |
@@ -219,6 +222,18 @@ Success is `200 application/json` with `Cache-Control: no-store`. Each page cont
 A catalog wish returns the release ID and the current name, optional brand, positive `revision` as a decimal string, and `retired` state. A draft name has `release`, `brand` and `revision` set to `null` and `retired: false`. `bottle` is the converted bottle ID even if archived, or `null` if not converted. Returned IDs are lowercase hex. `priority` is `low`, `normal` or `high`. A known target price returns `target_minor` as a decimal string (including `"0"`) and a currency code. Unknown price has both fields `null`. Missing rarity, date and notes are `null`. `links` is an ordered array of inert references, preserving duplicates.
 
 Invalid request target or duplicate/malformed cursor header: 400. Missing or expired owner session, including logout while the read is pending: 401. Missing, duplicate or invalid CSRF: 403. Unknown cursor: 404. Invalid cursor ID text: 422. Timeout: 408. Storage or stored data error: 500. Errors do not return wish details or reflect submitted headers. There is no phone or Compose route. [Conversion](#convert-a-wish) requires a separate confirmed POST.
+
+### Browse or change an infinity bottle
+
+The native loopback owner cookie and matching Host are required for all infinity routes. No query parameters, paired phone or Compose routes. GET returns private no-store HTML and checks the owner before and after storage access. The index shows up to 20 blends per page, newest creation first with ID descending as a tie-breaker. Detail shows current and maximum volume, weighted ABV, revision, up to 20 remaining contributions in addition order and up to 20 ledger entries newest first. The editor offers up to 20 eligible source bottles per page, with current labels, location, strength, volume and reviewed revisions. Replay, ledger and source selection share one database snapshot; the three detail page numbers advance independently. Page numbers are canonical positive decimal u32 values and default to 1; detail IDs are 32 lowercase hex digits. Bad selectors return 400, missing blends or pages past the end return 404, and storage failures return a generic 500. Each navigation reads a fresh snapshot; pagination can shift after writes.
+
+`POST /owner/infinity` also requires matching Origin, exactly `application/json`, a body up to 8 KiB and the current `csrf` value. Send one object with `csrf`, `confirm: true`, `infinity` (32 lowercase hex digits) and exactly one action:
+
+- `action: "create"`: `infinity` must be a fresh UUIDv4. Send `name` (nonblank, no NUL, up to 512 UTF-8 bytes) and `capacity_ml` (positive u32 integer). Returns empty 201; reusing an ID returns 409 without replacement.
+- `action: "add"`: send `revision` (reviewed blend revision), `source` (reviewed physical bottle ID, 32 lowercase hex digits), `bottle_revision` and `release_revision` (reviewed source revisions), and `volume_ml` (positive u32 integer). An opened, unarchived source with known ABV is debited atomically with the addition. Returns empty 204.
+- `action: "withdraw"`: send `revision` and `volume_ml` (positive u32 integer). No source bottle is credited. Returns empty 204.
+
+All revisions are canonical positive i64 decimal **strings** without leading zeros. Bad JSON shape (including extra, missing, duplicated or mistyped fields) returns 400; no session 401; denied Origin or CSRF 403; missing blend or source 404; stale revisions or archived source 409; oversized body 413; wrong media type 415; invalid values (including insufficient volume, capacity exceeded or false confirmation) 422. An interrupted write may still commit: check the saved ledger and source before deciding what to do next. The desktop uses `/owner/infinity.js` for review, confirmation and a link to check saved state; it does not retry automatically.
 
 ### Apply collection filters
 

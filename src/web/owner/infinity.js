@@ -1,0 +1,129 @@
+const form = document.querySelector('#blend');
+if (form) setup(form);
+
+function setup(form) {
+  const {csrf, infinity, revision} = form.dataset;
+  const get = id => document.getElementById(id);
+  const problem = get('problem');
+  const progress = get('progress');
+  const review = get('review');
+  const edit = get('edit');
+  const confirm = get('confirm');
+  const check = get('check');
+  const heading = review.querySelector('h2');
+  let draft, trigger, invalid;
+  let locked = false;
+  window.addEventListener('pagehide', () => { locked = true; });
+  const live = () => form.isConnected && !locked;
+  function focus(el) {
+    el.focus();
+    el.scrollIntoView({block: 'nearest'});
+  }
+  function clear() {
+    if (invalid) {
+      invalid.removeAttribute('aria-invalid');
+      invalid.removeAttribute('aria-describedby');
+      invalid = undefined;
+    }
+    problem.textContent = '';
+  }
+  function report(input, message) {
+    invalid = input;
+    invalid.setAttribute('aria-invalid', 'true');
+    invalid.setAttribute('aria-describedby', 'problem');
+    problem.textContent = message;
+    focus(input);
+  }
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('input', clear);
+  for (const button of form.querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      if (!live() || !review.hidden) return;
+      clear();
+      const action = button.id;
+      const creating = action === 'create';
+      const input = form.elements.namedItem(creating ? 'capacity_ml' : 'volume_ml');
+      const ml = Number(input.value);
+      if (!/^[0-9]+$/.test(input.value) || ml < 1 || ml > 4294967295) {
+        return report(input, 'Enter a whole number of milliliters between 1 and 4294967295.');
+      }
+      let summary;
+      if (creating) {
+        const field = form.elements.namedItem('name');
+        const name = field.value;
+        if (!name.trim() || new TextEncoder().encode(name).length > 512) {
+          return report(field, 'Enter a name of up to 512 UTF-8 bytes.');
+        }
+        draft = {action, name, capacity_ml: ml};
+        summary = `Create an empty infinity bottle named ${name} with capacity ${ml} mL.`;
+      } else if (action === 'add') {
+        const source = form.querySelector('input[name=source]:checked');
+        if (!source) return report(form.querySelector('input[name=source]'), 'Choose an opened bottle.');
+        const {bottleRevision, releaseRevision, remaining} = source.dataset;
+        if (ml > Number(remaining) || ml > Number(form.dataset.space)) {
+          return report(input, 'Check the liquid left in the source and the space in the blend.');
+        }
+        draft = {action, revision, volume_ml: ml, source: source.value,
+          bottle_revision: bottleRevision, release_revision: releaseRevision};
+        summary = `Deduct ${ml} mL from this bottle and add it to the blend: ${source.labels[0].textContent.trim()}`;
+      } else if (action === 'withdraw') {
+        if (ml > Number(form.dataset.volume)) return report(input, 'Withdrawal exceeds the volume in the blend.');
+        draft = {action, revision, volume_ml: ml};
+        summary = `Withdraw ${ml} mL from this blend. No source bottle will be credited.`;
+      } else return;
+      trigger = button;
+      review.querySelector('p').textContent = summary;
+      form.hidden = true;
+      review.hidden = false;
+      focus(heading);
+    });
+  }
+  function reset() {
+    draft = undefined;
+    review.hidden = true;
+    form.hidden = false;
+  }
+  edit.addEventListener('click', () => {
+    if (!live() || !draft) return;
+    reset();
+    focus(trigger);
+  });
+  confirm.addEventListener('click', async () => {
+    if (!live() || !draft) return;
+    locked = edit.disabled = confirm.disabled = true;
+    progress.textContent = 'Saving…';
+    focus(heading);
+    let status;
+    try {
+      const response = await fetch('/owner/infinity', {
+        method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
+        referrer: location.origin + '/', referrerPolicy: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({csrf, confirm: true, infinity, ...draft}),
+      });
+      status = response.status;
+    } catch {
+      // A lost response does not imply a rolled-back transfer.
+    }
+    if (!form.isConnected) return;
+    progress.textContent = '';
+    if (status === (draft.action === 'create' ? 201 : 204)) {
+      location.replace(check.querySelector('a').href);
+      return;
+    }
+    if (status === 422) {
+      reset();
+      locked = edit.disabled = confirm.disabled = false;
+      problem.textContent = 'Change rejected. Check the draft and blend limits before reviewing again.';
+    } else {
+      let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
+      if (status === 409) message = 'The blend or source changed, or the bottle was already created.';
+      else if (status === 404) message = 'The blend or source was not found.';
+      else if (status === 401 || status === 403) message = 'Check your owner session.';
+      problem.textContent = message + ' Check the saved ledger first.';
+      check.hidden = false;
+    }
+    focus(problem);
+  });
+  form.hidden = false;
+}

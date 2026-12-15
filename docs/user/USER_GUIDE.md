@@ -27,6 +27,21 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. There is no flight access by paired phone or CLI.
 
+## Manage infinity bottles
+
+After signing in on native desktop, choose **Infinity bottles** from the owner session or collection. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
+
+Open a saved blend to see its remaining volume, capacity, weighted ABV and revision. Composition shows what remains from each addition, in addition order. The ledger shows the newest additions and withdrawals first. Their page links work independently.
+
+Source names and strengths are recorded at addition time. Renaming a release or changing its ABV does not rewrite the ledger. An empty blend has no weighted ABV; a nonempty blend can have 0% ABV. The display rounds strength and component volumes to two decimal places but the calculation does not. Independently rounded volumes may not sum to the displayed total.
+
+- **Review addition**: select an opened, unarchived bottle with a known strength and enter whole mL. Check the location, ID and amount. Saving deducts this amount from that bottle and adds it to the blend.
+- **Review withdrawal**: enter whole mL. Saving removes a proportional share of each contribution without crediting a source bottle.
+
+Saved pours cannot be edited. If the blend or source changed, or you lose the response, do not submit again. Choose **Check saved ledger**, then check the source bottle in the collection before deciding whether another pour is needed.
+
+The blend and ledger are private and not available on the paired phone. Do not share your signed-in browser or full collection backups.
+
 ## View the collection dashboard
 
 After [signing in on native desktop](#desktop-sign-in-native-only), choose **View dashboard** on the owner session or collection page. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
@@ -251,13 +266,19 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
-The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 10](../architecture/decisions/0002-sqlite-upgrades.md#schema-10-private-flight-storage) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 11](../architecture/decisions/0002-sqlite-upgrades.md#schema-11-infinity-ledgers) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
+
+## Infinity bottles in the library
+
+Use [`application::infinity`](../../src/application/infinity.rs) to create a named container with a fresh ID and capacity in whole mL. To transfer from an opened, unarchived bottle, supply the reviewed revisions of the container, source bottle and its release. The release must have a known ABV. The transfer debits the source and saves its historical label and strength in one transaction. A withdrawal only reduces the blend; it does not credit a source bottle. On conflict or an uncertain save, reload and check both amounts before retrying.
+
+`load` replays the exact remaining volume, strength and composition from saved entries. Later catalog edits do not change the blend, and an empty blend has no strength rather than 0%. [Full ZIP backups](BACKUP_RESTORE.md) include the private ledger; collection CSV does not. See [Manage infinity bottles](#manage-infinity-bottles) for desktop use. The ledger is not available on the phone or CLI.
 
 ## Collection analytics in the library
 
