@@ -163,16 +163,34 @@ async fn cli_add_reopens_two_full_sealed_purchases_with_independent_history() {
         .await
         .unwrap();
     pool.close().await;
-    let revision = reviewed.revision.to_string();
+
+    // Review through the same JSON search a CLI user relies on, then pass
+    // those exact strings back to add. The bottle is still at revision one.
+    let search = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .current_dir(root)
+        .env("CASKHEAD_DATA_DIR", &live)
+        .args(["collection", "search", &edited.name, "--json"])
+        .output()
+        .unwrap();
+    assert_success(&search);
+    let page: Value = serde_json::from_slice(&search.stdout).unwrap();
+    let [selection] = page["items"].as_array().unwrap().as_slice() else {
+        panic!("expected exactly one matching purchase: {page}");
+    };
+    assert_eq!(selection["bottle_id"], ids.bottle_id);
+    assert_eq!(selection["release_id"], ids.release_id);
+    assert_eq!(selection["release_archived"], false);
+    assert_eq!(selection["release_revision"], reviewed.revision.to_string());
+
     let ignored = root.join("private-ignored-data-dir");
     let second_output = command(root, &ignored)
         .arg("--data-dir")
         .arg(&live)
         .args([
             "--release-id",
-            &ids.release_id,
+            selection["release_id"].as_str().unwrap(),
             "--release-revision",
-            &revision,
+            selection["release_revision"].as_str().unwrap(),
             "--capacity-ml",
             "700",
             "--location",

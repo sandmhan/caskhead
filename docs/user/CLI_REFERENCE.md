@@ -50,7 +50,7 @@ Success, including an empty page, exits 0. Invalid arguments or data directory c
 
 ### Add a bottle
 
-Use an existing, current collection. The command never creates or upgrades a database. Check the data directory first. Arguments, including prices and locations, can appear in shell history and process listings.
+Use an existing, current collection. The command uses the same data directory precedence as `serve` but never creates or upgrades a database. Check the data directory first. Arguments, including prices and locations, can appear in shell history and process listings. Run `caskhead collection add --help` for syntax.
 
 ```sh
 caskhead collection add --name 'Example rye' --brand 'Example' --capacity-ml 750 --yes --json
@@ -65,10 +65,10 @@ caskhead collection add --release-id 01234567-89ab-4def-8123-456789abcdef --rele
   --cost-minor 4250 --currency USD --yes
 ```
 
-Each confirmed purchase starts sealed and full. Supply a positive whole number of milliliters. Location and calendar date (`YYYY-MM-DD`) are optional. Give both cost and uppercase currency code or neither; `4250` USD minor units means $42.50. Omitting a price records an unknown cost, not zero.
+Each confirmed purchase starts sealed and full. Supply a positive whole number of milliliters. Name, optional brand and optional location must be nonblank and at most 512 UTF-8 bytes each. The purchase date is optional (`YYYY-MM-DD`). Give both a nonnegative cost and a supported uppercase currency code or neither; `4250` USD minor units means $42.50. Omitting a price records an unknown cost, not zero.
 
 - **0**: committed. Text reports both IDs; `--json` prints one object containing only `bottle_id` and `release_id` as lowercase hyphenated UUIDs.
-- **2**: missing `--yes`, invalid arguments or an unavailable, archived or changed release. Check the selection again.
+- **2**: missing `--yes`, invalid arguments or data directory configuration, or a missing, archived or changed release. Check the selection again.
 - **1**: storage or reporting failure. If the error says **committed**, the purchase is already saved. If the response is lost, check the collection before retrying: each successful invocation creates a distinct bottle.
 
 ### Create a backup
