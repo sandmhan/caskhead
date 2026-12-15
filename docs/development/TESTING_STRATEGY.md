@@ -3,7 +3,7 @@ Unit: domain invariants, GTIN normalization, money/volume, infinity math, filter
 
 ## N01 private offline desktop qualification
 
-Run the companion `cargo test --locked --test owner offline_` checks for direct script and stylesheet declarations and their HTTP responses. That suite uses loopback but does not deny external networking or observe browser requests.
+Run `cargo test --locked --test owner offline_` for the loopback companion checks: local script and stylesheet delivery, two confirmed purchases, photo upload and readback, filtered CSV and duplicate skip, and the filtered print and whole-collection dashboard views before and after reopening the store. See [coverage and limits](../TRACEABILITY.md#owner-http-workflow-companion). The suite does not deny external networking, run browser JavaScript or observe browser requests; run the browser drill below separately.
 
 The following native Linux drill is a procedure, not a test result. It uses a network namespace and an installed browser with Network developer tools. Qualify each supported platform/package separately on the final candidate; see [installation](../user/INSTALLATION.md). This drill does not qualify Compose, macOS, Windows, physical phones or their browsers. Use a trusted isolated test machine, synthetic data only, and no real collection, personal browser profile or extensions.
 

@@ -48,6 +48,16 @@ After [PR #171](https://github.com/sandmhan/caskhead/pull/171), `9faf001` also r
 
 This sample did not verify cache provenance for every response, perform every write or run the [full offline desktop procedure](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification). It does not qualify other packages, platforms or phones.
 
+### Owner HTTP workflow companion
+
+[#7](https://github.com/sandmhan/caskhead/issues/7) — partial coverage for N01, F03, F14 and F18. These links describe test coverage, not a test result for the integrated candidate:
+
+- [Confirmed purchases](../tests/owner/offline_purchases.rs): create two distinct sealed purchases through owner HTTP requests and verify separate acquisition details and release notes.
+- [Filtered duplicate skip](../tests/owner/offline_skip.rs): check that safe and raw CSV contain just the selected purchase, preview the exact raw bytes as one existing bottle, explicitly confirm skip, and check that the applied filter and both downloads are unchanged.
+- [Photo and restart](../tests/owner/offline_restart.rs) and [print and dashboard](../tests/owner/offline_views.rs): check the canonical PNG before and after reopening the same store, old-session denial, fresh sign-in with no location filter, and no photo on the other purchase. With the location filter applied, check print membership and omission of private values, whole-collection dashboard count, and direct assets on both sides of the restart.
+
+The loopback tests do not establish network denial, browser request or cache behavior, or platform qualification. Run the [offline desktop procedure](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification) separately and record the actual results.
+
 ## Desktop collectible sets
 
 [PR #140](https://github.com/sandmhan/caskhead/pull/140), reviewed `a77b6cef2be5c3cacb15dc0f22c438a4579cd40a` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49521290898)).
