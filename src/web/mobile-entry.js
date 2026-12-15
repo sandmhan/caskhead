@@ -262,6 +262,18 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   };
 }
 
+async function hasPngSignature(file) {
+  // File.type can follow the extension. This only checks the signature;
+  // the server still validates the complete image.
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  try {
+    const header = new Uint8Array(await file.slice(0, signature.length).arrayBuffer());
+    return signature.every((byte, i) => header[i] === byte);
+  } catch {
+    return false;
+  }
+}
+
 function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
   const panel = get('label-panel');
   const input = get('label-file');
@@ -358,22 +370,15 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
         return;
       }
     } else {
-      // File.type can follow the extension. Never send a renamed JPEG as an
-      // original PNG; the server still validates the complete image.
-      const signature = [137, 80, 78, 71, 13, 10, 26, 10];
       status.textContent = 'Checking PNG on this phone…';
-      try {
-        const header = new Uint8Array(await file.slice(0, signature.length).arrayBuffer());
-        if (signature.every((byte, i) => header[i] === byte)) upload = file;
-      } catch {
-        // An unreadable header is not permission to upload the file.
-      }
+      const validSignature = await hasPngSignature(file);
       if (!current(request)) return;
-      if (!upload) {
+      if (!validSignature) {
         pending = undefined;
         feedback('Could not verify the PNG signature. Choose a PNG or JPEG.');
         return;
       }
+      upload = file;
     }
     status.textContent = 'Reading label…';
     let response;
@@ -682,6 +687,15 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
         }
         // Browser decode can finish after cancellation. Never send stale pixels.
         if (!current(request)) return;
+      } else {
+        feedback.textContent = 'Checking PNG on this phone…';
+        const validSignature = await hasPngSignature(file);
+        if (!current(request)) return;
+        if (!validSignature) {
+          pending = undefined;
+          failScan('Could not verify the PNG signature. Choose a PNG image.');
+          return;
+        }
       }
       feedback.textContent = `Scanning ${kind}…`;
       let response;
