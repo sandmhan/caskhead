@@ -18,7 +18,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
 | GET/POST /sets | owner (planned) |
-| GET /export.csv, /export.json, /print | owner |
+| GET /export.csv, /export.json | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
 | POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). Success sets HttpOnly cookie, 303 `/owner`. |
@@ -55,6 +55,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /owner/tastings | [Native owner only](#read-tasting-history). Read one page of private notes for the selected active or archived bottle. Public static script `/owner/tasting-history.js`. |
 | GET /owner/wishlist | [Native owner only](#read-wishlist). Read one page of private saved wishes. Public static script `/owner/wishlist.js`. |
 | GET /owner/export.csv | Native owner only. Download all matches for the applied filters in collection order, not only the visible page. |
+| GET /owner/print/:version | [Native owner only](#print-the-filtered-catalog). Release-only HTML for every match under the checked session filters. Public static stylesheet `/owner/print.css`. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
 | POST /owner/backup.zip | Native owner only. Confirm a full unencrypted backup independent of filters. No server destination or restore option. |
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, 303 `/owner/login`. |
@@ -237,7 +238,13 @@ All revisions are canonical positive i64 decimal **strings** without leading zer
 
 ### Apply collection filters
 
-The filter form sends one object with `csrf` (current token), `search`, `kind`, `location`, `tag`, `status` (empty, `sealed`, `opened`, `finished`), `sort` (`name`, `newest`, `remaining`) and boolean `archived` (include archived). Empty strings disable individual filters. `search`, `kind` and `location` accept up to 512 UTF-8 bytes each, and `tag` up to 64. All four preserve LF (JSON `\n`), which counts toward the byte limit. CR (`\r`), including CRLF, is rejected. Tag matching uses the entire current tag after trimming outer whitespace and folding ASCII case; internal LF is significant. NUL and nonempty whitespace-only text are invalid in all four fields. Alternatively send only `csrf` and `clear: true`. Missing, duplicate or extra fields return 400. Invalid filters return 422 without replacing the selection or changing its CSV filter version. See [finding bottles](../user/USER_GUIDE.md#finding-bottles).
+The filter form sends one object with `csrf` (current token), `search`, `kind`, `location`, `tag`, `status` (empty, `sealed`, `opened`, `finished`), `sort` (`name`, `newest`, `remaining`) and boolean `archived` (include archived). Empty strings disable individual filters. `search`, `kind` and `location` accept up to 512 UTF-8 bytes each, and `tag` up to 64. All four preserve LF (JSON `\n`), which counts toward the byte limit. CR (`\r`), including CRLF, is rejected. Tag matching uses the entire current tag after trimming outer whitespace and folding ASCII case; internal LF is significant. NUL and nonempty whitespace-only text are invalid in all four fields. Alternatively send only `csrf` and `clear: true`. Missing, duplicate or extra fields return 400. Invalid filters return 422 without replacing the selection or changing its CSV and print filter version. See [finding bottles](../user/USER_GUIDE.md#finding-bottles).
+
+### Print the filtered catalog
+
+Open the link from the collection. The only URL selector is the applied filter version (canonical decimal `u64`, starting at `0`); do not pass query parameters. It is not a credential. One matching Host and a native owner cookie are required; this GET does not need a CSRF header. The server checks the version and session before and after preparing the response. No phone or Compose route. No-store, no-referrer, `nosniff`, and the owner CSP apply.
+
+A 200 response contains one entry per matching physical bottle from one read snapshot, in collection order, without pagination. Only escaped release name, brand, type and alcohol by volume are rendered, with missing values marked unknown. No matching bottles returns an empty-state page. Invalid target or version syntax: 400. Missing, expired or signed-out session: 401. Stale version: 409. More than 10,000 matches: 413, with no partial catalog. Timeout: 408. Storage or invalid stored label: 500 without storage details. No filter text, IDs, costs, notes or credentials are echoed in the print page or its errors.
 
 [Listener limits](decisions/0011-desktop-owner.md#listener-limits-7-follow-up) apply before routing. One HTTP/1 request per connection. Excess headers can return 431; saturation or timeouts can close a connection without a response. Check current state before retrying a write.
 
