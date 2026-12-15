@@ -253,6 +253,12 @@ The added [owner loopback assertions](../tests/owner.rs) cover escaped filter te
 
 In Linux WebKitGTK 2.52.6 at 200% page zoom (320 CSS px), light and dark modes confirmed via `matchMedia`, the applied search, status and sort stayed visible on both pages of a 26-bottle synthetic collection. Editing Location left the summary unchanged and **Download CSV** focused the instruction to apply filters. Applying `Shelf <26>` produced one match. The raw download and the next default CSV each contained just that purchase. A 512-byte search starting with `<b>` appeared literally without horizontal overflow, with zero matches. **Clear filters** removed the summary and restored the first 25 results. Screen-reader announcements for this list remain unverified.
 
+#### Delayed filter replies
+
+F02, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `node --test tests/owner-filters.test.cjs` passed 25 tests on Node 24.20.0. The [simulations](../tests/owner-filters.test.cjs) verify that delayed **Apply filters** and **Clear filters** successes do not navigate, retry the request or move focus after an editor opens, the page exits or a photo modal opens. An open modal leaves a reload notice on the collection; a dialog closed before the reply does not prevent normal navigation. The suite also checks the initially hidden status and reload link in the renderer source.
+
+The added [loopback assertions](../tests/owner.rs) in `collection_is_private_escaped_and_paged` check that the rendered results have one initially hidden reload notice outside the fieldsets on both pages. The loopback test and native browser keyboard and screen-reader behavior for this change were not run during candidate preparation.
+
 ## Desktop sign-in
 
 N04 (partial) — Linux, WebKitGTK 2.52.6, Orca 50.2, synthetic loopback server and private X display with the GTK accessibility bridge enabled. Open the empty [owner form](../src/web/login.html) and press Tab twice without reading or entering the code. In two runs, Orca’s generated speech after the first Tab included **One-time code**, **password text required** and the five-minute instructions. It also reported **invalid entry** on the empty required field before submission. The next Tab produced **Sign in**, **button**. Checked the ordered speech output, not just focus events or accessible names. Audio playback, error recovery, authenticated pages and phone access remain unverified with a screen reader.

@@ -120,6 +120,8 @@ Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates l
 
 **Clear filters** removes the summary and returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
+If an **Apply filters** or **Clear filters** request succeeds after you open an editor or the **Bottle photo** dialog, it won’t reload the page and discard your work. When you return from an editor, the collection uses the updated filters. If you see a notice by **Results** after closing the photo dialog, choose **Reload the collection** there to see the updated results.
+
 ## Tags and custom fields
 
 1. Choose **Edit tags and fields** on an active bottle. Check its size and location. Only that purchase will change.

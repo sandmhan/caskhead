@@ -81,8 +81,8 @@ function setup({ restoredTag } = {}) {
   const reload = element({id: 'filter-reload', hidden: true});
   const main = element();
   main.append(filters);
-  main.append(reload);
   main.append(csv);
+  main.append(reload);
   document.body = element();
   document.body.append(main);
   // Editors replace main's children; history.js clears body on pagehide.
@@ -92,8 +92,8 @@ function setup({ restoredTag } = {}) {
     });
   }
   document.querySelector = (selector) => {
-    if (selector === 'dialog[open]') {
-      return document.body.children.find((node) => node.localName === 'dialog' && node.open) ?? null;
+    if (selector === 'dialog' || selector === 'dialog[open]') {
+      return document.body.children.find((node) => node.localName === 'dialog' && (selector === 'dialog' || node.open)) ?? null;
     }
     const node = ({form: filters, '#csv': csv, '#filter-reload': reload})[selector];
     return node?.isConnected ? node : null;
@@ -203,6 +203,7 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<label[^>]*><input[^>]*id="csv-raw"[^>]*>[^<]*Never open raw CSV in a spreadsheet[^<]*<\/label>/);
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
+  assert.match(collection, /<p id="filter-reload" role="status" hidden>[^<]*<a href="\/owner\/collection">Reload the collection<\/a>/);
 });
 
 for (const [name, value] of [
@@ -294,6 +295,19 @@ test('Apply filters navigates once on success with the collection still active',
   ui.apply();
   assert.equal(ui.requests.length, 1);
   assert.deepEqual(ui.navigations, [], 'wait for the POST response');
+  ui.requests[0].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+  assert.equal(ui.reload.hidden, true);
+});
+
+test('Apply filters navigates if the dialog was closed before the reply', async () => {
+  const ui = setup();
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  ui.openDialog();
+  // Native close clears open before the close handler removes the element.
+  ui.document.querySelector('dialog[open]').open = false;
   ui.requests[0].reply({type: 'opaqueredirect'});
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/collection']);
