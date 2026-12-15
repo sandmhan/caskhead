@@ -199,6 +199,57 @@ async fn invalid_later_bottle_leaves_destination_empty() {
 }
 
 #[tokio::test]
+async fn domain_failures_after_insertion_roll_back_every_table() {
+    let original = fixture().await;
+    let mut bad = original.clone();
+    bad["entities"]["bottle"][0]["currency"] = json!("ZZZ");
+    bad["entities"]["bottle"][0]["cost_minor"] = json!("10");
+    reject_unchanged(
+        &serde_json::to_vec(&bad).unwrap(),
+        false,
+        "unknown currency",
+    )
+    .await;
+
+    let mut bad = original.clone();
+    bad["entities"]["flight"] = json!([{
+        "id":OTHER_ID, "slot_count":2, "revealed":0, "revision":"1",
+        "created_at":"2024-02-29 12:34:56"
+    }]);
+    reject_unchanged(
+        &serde_json::to_vec(&bad).unwrap(),
+        false,
+        "missing flight slots",
+    )
+    .await;
+
+    let mut bad = original;
+    bad["entities"]["wishlist"] = json!([{
+        "id":OTHER_ID, "release_id":null, "draft_name":"Sample", "priority":"normal",
+        "target_minor":null, "currency":null, "rarity":null, "date":null, "notes":null,
+        "created_at":"2024-02-29 12:34:56", "updated_at":"2024-02-29 12:34:56", "revision":"1"
+    }]);
+    bad["entities"]["wishlist_link"] =
+        json!([{"wish_id":OTHER_ID,"position":1,"link":"Reference"}]);
+    reject_unchanged(&serde_json::to_vec(&bad).unwrap(), false, "wish link gap").await;
+}
+
+#[tokio::test]
+async fn competing_imports_cannot_both_observe_an_empty_destination() {
+    let value = fixture().await;
+    let bytes = serde_json::to_vec_pretty(&value).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let (first, second) = tokio::join!(import_json(&pool, &bytes), import_json(&pool, &bytes));
+    assert!(matches!(
+        (first, second),
+        (Ok(()), Err(JsonImportError::NotEmpty)) | (Err(JsonImportError::NotEmpty), Ok(()))
+    ));
+    pool.close().await;
+    assert_eq!(reopen_entities(dir.path()).await, value["entities"]);
+}
+
+#[tokio::test]
 async fn valid_document_does_not_replace_a_nonempty_destination() {
     let value = fixture().await;
     reject_unchanged(

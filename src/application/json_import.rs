@@ -99,6 +99,15 @@ pub async fn import_json(
     {
         return Err(Invalid);
     }
+    crate::storage::json_catalog_check::validate(&mut tx)
+        .await
+        .map_err(|_| Invalid)?;
+    crate::storage::json_journal_check::validate(&mut tx)
+        .await
+        .map_err(|_| Invalid)?;
+    crate::storage::json_tools_check::validate(&mut tx)
+        .await
+        .map_err(|_| Invalid)?;
     tx.commit().await?;
     Ok(())
 }

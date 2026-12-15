@@ -228,7 +228,7 @@ A duplicate starts without tags or fields. Archiving and restoring keeps them. C
 
 ## Exporting a collection
 
-To keep IDs, links, custom fields and history, use the [local JSON export](CLI_REFERENCE.md#export-the-collection-as-json). It includes archived purchases and **reveals blind flight assignments**, regardless of current filters. Keep the unencrypted file private. Photos are excluded and JSON import is not available yet.
+To keep IDs, links, custom fields and history, use the [local JSON export](CLI_REFERENCE.md#export-the-collection-as-json). It includes archived purchases and **reveals blind flight assignments**, regardless of current filters. Keep the unencrypted file private. Photos are excluded. [JSON import](../architecture/DATA_PORTABILITY.md#logical-json-version-1) is currently library-only and requires an empty collection.
 
 For recovery, use **Full backup** on the native **Owner session** page. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
 
