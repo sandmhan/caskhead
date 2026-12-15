@@ -128,6 +128,13 @@ async fn absent_invalid_old_and_newer_stores_are_not_created_or_migrated() {
     let mut db = SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(&database))
         .await
         .unwrap();
+    // Exercise a single-file database here: even read-only opens of WAL
+    // databases can create coordination files. Test live WAL separately.
+    let mode: String = sqlx::query_scalar("PRAGMA journal_mode = DELETE")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(mode, "delete");
     sqlx::query("PRAGMA user_version = 2147483647")
         .execute(&mut db)
         .await
@@ -150,6 +157,35 @@ async fn absent_invalid_old_and_newer_stores_are_not_created_or_migrated() {
         failure(root, &b, 1);
         assert_eq!(a.stderr, b.stderr);
     }
+}
+
+#[tokio::test]
+async fn stats_refuse_a_newer_schema_in_the_active_wal() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let pool = storage::open(root).await.unwrap();
+    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let db = root.join(DB);
+    let before = fs::read(&db).unwrap();
+    sqlx::query("PRAGMA user_version = 2147483647")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let wal = root.join(format!("{DB}-wal"));
+    let wal_before = fs::read(&wal).unwrap();
+    assert!(!wal_before.is_empty());
+    for args in [
+        &["collection", "stats"][..],
+        &["collection", "stats", "--json"],
+    ] {
+        failure(root, &run(root, root, args), 1);
+        assert_eq!(fs::read(&db).unwrap(), before);
+        assert_eq!(fs::read(&wal).unwrap(), wal_before);
+    }
+    pool.close().await;
 }
 
 #[tokio::test]
