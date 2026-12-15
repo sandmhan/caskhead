@@ -38,6 +38,12 @@ mod print;
 mod recovery_compare;
 #[path = "owner/restart_filters.rs"]
 mod restart_filters;
+#[path = "owner/scale_fixture.rs"]
+mod scale_fixture;
+#[path = "owner/scale_paging.rs"]
+mod scale_paging;
+#[path = "owner/scale_timing.rs"]
+mod scale_timing;
 #[path = "owner/sets.rs"]
 mod sets;
 #[path = "owner/wish.rs"]
