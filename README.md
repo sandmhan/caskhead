@@ -42,7 +42,8 @@ For the same health check without Docker, run `nix run . -- serve` or, with curr
 - **Browse and find bottles:** search by release name or brand, combine filters for type, location, status, and tag, and sort by name, newest purchase, or least volume remaining.
 - **Manage purchases:** add a sealed bottle under a new or existing release, correct capacity and remaining volume, edit purchase date, price, currency, and location, or archive and restore individual bottles. Shared release edits show how many purchases they affect before you save.
 - **Add your own details:** edit tags and custom fields, and view, attach, or replace a still PNG photo on a bottle.
-- **Browse saved wishes:** choose **View wishlist** to read private wishes and see which are linked to owned bottles. Saving and converting wishes are still library-only.
+- **Browse saved wishes:** choose [View wishlist](docs/user/USER_GUIDE.md#view-wishlist) to check wish IDs and see which are linked to owned bottles.
+- **Save a private wish:** [review and save](docs/user/USER_GUIDE.md#add-a-wish) a draft name or a wish for an active release on native desktop. This does not add an owned bottle.
 - **Export a selection:** apply filters, then choose **Download CSV** to save all matching bottles across pages. Or [export spreadsheet-safe CSV from the command line](docs/user/CLI_REFERENCE.md#export-bottles-as-csv), with an optional tag filter. The file can include private costs, locations and release notes. Keep it private and never open the desktop’s optional raw CSV in a spreadsheet.
 - **Back up the whole collection:** on the **Owner session** page, confirm **I will keep this backup private**, then choose **Download full backup**. Save the unencrypted ZIP in a private folder. It includes archived bottles and photo history regardless of collection filters. [Verify the downloaded ZIP](docs/user/BACKUP_RESTORE.md#verify-a-backup) with `caskhead restore caskhead.zip --preview`. This checks a temporary copy without replacing your collection.
 
@@ -61,7 +62,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Roadmap
 
-Planned work includes real phone capture qualification, tasting notes, desktop wishlist saves and conversion, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
+Planned work includes real phone capture qualification, converting saved wishes on desktop, analytics, blind flights, infinity bottles, collectible sets, and a printable catalog. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
 
 ## Contributing and license
 

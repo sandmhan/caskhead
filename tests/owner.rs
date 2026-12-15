@@ -8,6 +8,8 @@ use tokio::{
 
 #[path = "support/phone_http.rs"]
 mod phone_http;
+#[path = "owner/wish.rs"]
+mod wish;
 
 struct Server {
     addr: SocketAddr,
@@ -452,6 +454,9 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
     let tasting = serde_json::json!({"csrf":csrf, "confirm":true, "bottle":"0".repeat(32),
         "draft":"00112233445546778899aabbccddeeff", "revision":"1", "date":"2024-02-29", "tags":[]})
     .to_string();
+    let wish = serde_json::json!({"csrf":csrf, "confirm":true, "name":"Synthetic wish",
+        "draft":"00112233445546778899aabbccddeeff", "priority":"normal", "links":[]})
+    .to_string();
     for name in ["caskhead_phone", "caskhead_owner"] {
         let headers = format!(
             "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
@@ -483,6 +488,15 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
                 &headers,
                 "application/json",
                 &tasting,
+                401,
+            )
+            .await;
+        server
+            .request(
+                "POST /owner/wishlist",
+                &headers,
+                "application/json",
+                &wish,
                 401,
             )
             .await;
@@ -2140,6 +2154,151 @@ async fn tasting_uses_reviewed_bottle_and_draft_once() {
 }
 
 #[tokio::test]
+async fn wishlist_entry_saves_only_the_confirmed_draft_at_the_reviewed_release_revision() {
+    use caskhead::{
+        application::wish,
+        domain::{Price, ReleaseId, WishId, WishPriority, WishTarget},
+    };
+    use serde_json::{Value, json};
+
+    const POST: &str = "POST /owner/wishlist";
+    const MIME: &str = "application/json";
+    const REVISION: &str = "9007199254740993";
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&empty);
+    let draft_id = |page: &str, release: &str, revision: Option<&str>| {
+        let mut prefix = format!(r#"data-wish="{release}""#);
+        if let Some(revision) = revision {
+            prefix.push_str(&format!(r#" data-revision="{revision}""#));
+        }
+        prefix.push_str(" data-draft=\"");
+        let (_, rest) = page.split_once(&prefix).unwrap();
+        let (id, _) = rest.split_once('"').unwrap();
+        assert_eq!(id.len(), 32);
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        assert_eq!(&id[12..13], "4");
+        assert!(matches!(&id[16..17], "8" | "9" | "a" | "b"));
+        id.to_owned()
+    };
+    assert!(empty.contains(r#"<script type="module" src="/owner/wish.js"></script>"#));
+    assert!(empty.contains(r#"<template id="wish-editor">"#));
+    assert!(empty.contains("<option>USD</option>") && !empty.contains("{currencies}"));
+    assert_eq!(empty.matches("data-wish=").count(), 1);
+    let named_id = draft_id(&empty, "", None);
+    let script = server.send("GET /owner/wish.js", "", "", 200).await;
+    assert!(script.contains("content-type: text/javascript") && !script.contains(csrf));
+    server.send("GET /owner/wishlist", &cookie, "", 403).await;
+
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,revision,archive_at) VALUES
+         (zeroblob(16),'Sample active',9007199254740993,NULL),
+         (x'ffffffffffffffffffffffffffffffff','Sample retired',1,CURRENT_TIMESTAMP);
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+         SELECT id,id,700,700,'sealed' FROM release;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let release = "0".repeat(32);
+    let linked_id = draft_id(&page, &release, Some(REVISION));
+    assert_ne!(named_id, linked_id);
+    assert_ne!(draft_id(&page, "", None), linked_id);
+    assert!(page.contains("Sample retired"));
+    assert!(page.contains(r#"aria-labelledby="wish-0 release-0""#));
+    assert_eq!(page.matches("data-wish=").count(), 2);
+
+    let notes = "Private <wish>\n";
+    let reference = "https://example.test/a";
+    let named = json!({"csrf":csrf,"confirm":true,"draft":named_id,"name":"Sample wish",
+        "priority":"high","notes":notes,"links":[reference,reference]});
+    let mut linked = json!({"csrf":csrf,"confirm":true,"draft":linked_id,"release":release,
+        "revision":REVISION,"priority":"normal","target_minor":"0","currency":"USD","links":[]});
+    let body = named.to_string();
+    server
+        .request(POST, &server.origin(), MIME, &body, 401)
+        .await;
+    server.request(POST, &cookie, MIME, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, MIME, " ".repeat(320 * 1024 + 1), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", json!("wrong"), 403),
+        ("confirm", json!(false), 422),
+        ("release", json!(release), 422),
+        ("target_minor", json!(0), 400),
+        ("links", json!(["javascript:void(0)"]), 422),
+    ] {
+        let mut bad = named.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, MIME, bad.to_string(), status)
+            .await;
+    }
+    for (target, revision, status) in [
+        (release.clone(), "9007199254740992", 409),
+        ("f".repeat(32), "1", 409),
+        ("a".repeat(32), "1", 404),
+    ] {
+        let mut bad = linked.clone();
+        bad["release"] = json!(target);
+        bad["revision"] = json!(revision);
+        server
+            .request(POST, &headers, MIME, bad.to_string(), status)
+            .await;
+    }
+    let count = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM wishlist").fetch_one(&pool);
+    assert_eq!(count().await.unwrap(), 0);
+    for body in [body, linked.to_string()] {
+        let saved = server.request(POST, &headers, MIME, &body, 303).await;
+        assert!(saved.contains("location: /owner/collection\r\n"));
+        assert!(!saved.contains("Private <wish>") && !saved.contains(reference));
+        server.request(POST, &headers, MIME, &body, 409).await;
+    }
+    // Replay with different data must not overwrite the confirmed wish.
+    linked["target_minor"] = Value::Null;
+    linked["currency"] = Value::Null;
+    server
+        .request(POST, &headers, MIME, linked.to_string(), 409)
+        .await;
+
+    let id = |hex: &str| WishId(u128::from_str_radix(hex, 16).unwrap().to_be_bytes());
+    let named = wish(&pool, id(&named_id)).await.unwrap();
+    assert_eq!(named.target, WishTarget::DraftName("Sample wish".into()));
+    assert_eq!(named.priority, WishPriority::High);
+    assert_eq!(named.target_price, None);
+    assert_eq!(named.notes.as_deref(), Some(notes));
+    assert_eq!(named.links, [reference, reference]);
+    let linked = wish(&pool, id(&linked_id)).await.unwrap();
+    assert_eq!(linked.target, WishTarget::Release(ReleaseId([0; 16])));
+    assert_eq!(
+        linked.target_price,
+        Some(Price {
+            minor: 0,
+            currency: "USD".into()
+        })
+    );
+    assert_eq!(count().await.unwrap(), 2);
+    assert_eq!(entry_counts(&pool).await, (2, 2, 0));
+    let release_revision: i64 =
+        sqlx::query_scalar("SELECT revision FROM release WHERE id=zeroblob(16)")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(release_revision.to_string(), REVISION);
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("Sample wish") && !page.contains(reference));
+}
+
+#[tokio::test]
 async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase() {
     use caskhead::{
         application::add_tasting,
@@ -2342,10 +2501,12 @@ async fn wishlist_read_is_private_and_pages_wishes_with_current_state() {
     assert_eq!(read(&auth).await, json!({"wishes": [], "more": false}));
 
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
-    sqlx::query("INSERT INTO release(id,name) VALUES(zeroblob(16),'Original')")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO release(id,name,revision) VALUES(zeroblob(16),'Original',9007199254740992)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     for n in 1..=12_u8 {
         let draft = WishlistDraft {
             target: if n == 1 {
@@ -2384,7 +2545,7 @@ async fn wishlist_read_is_private_and_pages_wishes_with_current_state() {
         "UPDATE wishlist SET created_at = CASE WHEN id = x'01010101010101010101010101010101'
              THEN '2025-05-03 00:00:00' ELSE '2025-05-02 00:00:00' END;
          UPDATE release SET name = 'Renamed', brand = 'Current brand',
-             revision = 9007199254740993, archive_at = CURRENT_TIMESTAMP;
+             revision = revision + 1, archive_at = CURRENT_TIMESTAMP;
          INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,archive_at)
              VALUES(zeroblob(16),zeroblob(16),750,750,'sealed',CURRENT_TIMESTAMP);
          INSERT INTO wishlist_conversion(wish_id,bottle_id)
@@ -2453,6 +2614,12 @@ async fn wishlist_read_is_private_and_pages_wishes_with_current_state() {
             "currency": null, "rarity": null, "date": null, "notes": null, "links": [],
         })
     );
+    // Newer saves between requests must not shift the page boundary.
+    sqlx::query("INSERT INTO wishlist(id,draft_name,priority,created_at) VALUES(?, 'New', 'normal', '2025-05-04 00:00:00')")
+        .bind([13_u8; 16])
+        .execute(&pool)
+        .await
+        .unwrap();
     let second = read(&format!("{auth}{}", before(4))).await;
     assert_eq!(ids(&second), [id(3), id(2)]);
     assert_eq!(second["more"], false);

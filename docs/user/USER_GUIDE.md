@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-On desktop, you can [browse saved wishes](#view-wishlist). Saving wishes and converting them to owned bottles are [library operations](#wishlist-in-the-library), not browser or CLI actions.
+On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. Only the library can [convert a wish to an owned bottle](#convert-a-wish-in-the-library). No CLI or phone wishlist is available yet.
 
 ## Desktop sign-in (native only)
 
@@ -83,6 +83,15 @@ Each bottle starts sealed and full. Your previous filters still apply when you r
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
 
+## Add a wish
+
+1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name and brand. The wish refers to the shared release, not the individual bottle.
+2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price. For an unknown price, leave the amount blank and the currency **Unknown**. Changing currency does not convert the amount.
+3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
+4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
+
+Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. Choose **Return to collection**, then [View wishlist](#view-wishlist) to check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
+
 ## Add a tasting
 
 1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the release, contents and location so you record it against the right purchase. Archived bottles do not offer this action.
@@ -105,7 +114,7 @@ From the signed-in desktop collection, choose **View wishlist**. It works even w
 
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
-If a library save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
+If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
 
 ## Edit a shared release
 

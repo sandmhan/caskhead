@@ -15,8 +15,8 @@ pub use conversions::{ConversionTarget, convert_wish, converted_bottle};
 pub use export::{CsvError, CsvMode, export_csv};
 pub use tastings::{add_tasting, tasting};
 pub(crate) use tastings::{add_tasting_at_revision, tasting_history};
-pub(crate) use wishlist::wish_page;
 pub use wishlist::{add_wish, wish};
+pub(crate) use wishlist::{add_wish_at_revision, wish_page};
 
 use crate::{
     domain::{CollectionPage, CollectionQuery, ContentsError, Release, ReleaseDetails, ReleaseId},

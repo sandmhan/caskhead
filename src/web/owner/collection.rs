@@ -1,5 +1,5 @@
 //! Bounded, read-only collection pages. Only page numbers go into URLs.
-use super::{Reply, Shared, authenticate, entry, filters};
+use super::{Reply, Shared, authenticate, entry, filters, wish};
 use crate::{
     application,
     domain::{BottleStatus, CollectionPage, CollectionQuery},
@@ -135,6 +135,7 @@ fn render(
 <script type="module" src="/owner/retirement.js"></script>
 <script type="module" src="/owner/tasting-history.js"></script>"#
     };
+    let named_wish = entry::draft::<16>()?;
     let mut html = format!(
         r##"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -143,10 +144,11 @@ fn render(
 <script src="/owner/history.js"></script>
 <script type="module" src="/owner/wishlist.js"></script>
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
+<script type="module" src="/owner/wish.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1>
-<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/new">Add a sealed bottle</a><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
+<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/new">Add a sealed bottle</a><button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
 {controls}
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
@@ -192,6 +194,11 @@ fn render(
                 html.push_str(&format!(
                     r#"<button type="button" id="barcode-{index}" aria-labelledby="barcode-{index} release-{index}" data-barcode="{release}" data-revision="{}">Save barcode</button>"#,
                     item.release_revision,
+                ));
+                html.push_str(&format!(
+                    r#"<button type="button" hidden id="wish-{index}" aria-labelledby="wish-{index} release-{index}" data-wish="{release}" data-revision="{}" data-draft="{}">Add wish for this release</button>"#,
+                    item.release_revision,
+                    entry::draft::<16>()?,
                 ));
                 ("retire", "Retire shared release")
             };
@@ -258,6 +265,7 @@ fn render(
             ));
         }
     }
+    html.push_str(&wish::form());
     if paged {
         html.push_str(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#);
         if page > 1 {

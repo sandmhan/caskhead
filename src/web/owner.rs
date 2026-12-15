@@ -13,6 +13,7 @@ mod photo;
 mod release;
 mod tasting;
 mod tasting_history;
+mod wish;
 mod wishlist;
 use crate::application::phone_credentials::PhoneSessions;
 use std::{
@@ -221,10 +222,16 @@ pub(super) fn build_owner(
                 .layer(DefaultBodyLimit::max(tasting::BODY_LIMIT))
                 .get(tasting_history::page),
         )
+        .route("/owner/wish.js", get(wish::script))
+        .route(
+            wish::PATH,
+            post(wish::save)
+                .layer(DefaultBodyLimit::max(wish::BODY_LIMIT))
+                .get(wishlist::page),
+        )
         .route("/owner/photo.js", get(photo::script))
         .route("/owner/tasting-history.js", get(tasting_history::script))
         .route("/owner/wishlist.js", get(wishlist::script))
-        .route("/owner/wishlist", get(wishlist::page))
         .route(
             entry::PATH,
             get(entry::form)
@@ -327,7 +334,8 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | release::PATH
         | release::RETIREMENT
         | metadata::PATH
-        | tasting::PATH => "application/json",
+        | tasting::PATH
+        | wish::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };

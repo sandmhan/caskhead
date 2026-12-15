@@ -17,7 +17,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
-| GET/POST /wishlist, /flights, /infinity, /sets | owner (planned) |
+| GET/POST /flights, /infinity, /sets | owner (planned) |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
@@ -38,6 +38,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/contents | Native owner only. Confirm a correction to one active bottle. Success: 303 `/owner/collection`. Public static script `/owner/contents.js`. |
 | POST /owner/barcode | Native owner only. Confirm a barcode mapping for the reviewed active release and package size. Success: 303 `/owner/collection`. Public static script `/owner/barcode.js`. |
 | POST /owner/tastings | Native owner only. Confirm one dated note for the selected bottle. Success: 303 `/owner/collection`. Static script `/owner/tasting.js`. |
+| POST /owner/wishlist | [Native owner only](#save-a-wish). Confirm one new private wish. Success: 303 `/owner/collection`. Static script `/owner/wish.js`. |
 | POST /owner/photo | Native owner only. Attach or replace the selected bottle’s photo with a raw `image/png` body. Success: 303 `/owner/collection`. |
 | GET /owner/photo | Native owner only. Current verified `image/png` (200) or no photo (204). Both include `X-Caskhead-Revision`. |
 | GET /owner/tastings | [Native owner only](#read-tasting-history). Read one page of private notes for the selected active or archived bottle. Public static script `/owner/tasting-history.js`. |
@@ -160,6 +161,18 @@ To check a photo, GET with one `X-Caskhead-Csrf` and one `X-Caskhead-Bottle` as 
 
 To upload a photo, send one each of `X-Caskhead-Csrf` (current form token), `X-Caskhead-Bottle` (32 hex digits, no separators) and `X-Caskhead-Revision` (current positive decimal i64, no leading zeros). Example target: bottle `4216a803f80e46b18b70f45356a22103`, revision `1`. No multipart, filename or Content-Encoding. Missing or repeated target headers: 400. Missing bottle: 404. Stale or archived: 409. [Raster limits](decisions/0007-photo-validation.md) or body over 10 MiB: 413. Wrong media type or encoding: 415. Invalid PNG, ID or revision: 422. Busy: 429. A timeout or lost response does not establish rollback; verify the current revision and photo before retrying.
 
+### Save a wish
+
+`POST /owner/wishlist` accepts one `application/json` object up to 320 KiB with the native owner cookie and matching Host and Origin. No query, extra fields or duplicate fields. The collection page supplies the inert form and one UUIDv4 per action. Send:
+
+- `csrf`: the current owner token; `confirm`: `true` after review; `draft`: the action’s UUIDv4 as 32 lowercase hex digits without hyphens; `priority`: `low`, `normal` or `high`.
+- Exactly one target: `name` (nonblank NUL-free text up to 512 UTF-8 bytes), or `release` (32 lowercase hex digits) **and** `revision` (the card’s positive decimal i64 as a string without leading zeros). Leave the fields for the other target absent or `null`.
+- `target_minor` and `currency`: both absent or `null` for unknown, or both strings as in the [purchase price contract](#paired-purchase-price). Zero is known; no currency conversion.
+- Optional `rarity` and `notes`: nonblank NUL-free text up to 512 and 16,384 UTF-8 bytes respectively. Optional `date`: Gregorian `YYYY-MM-DD`, years `0001`–`9999`. Omit these fields or send `null` for unknown.
+- `links`: required array of up to 16 inert text references, or `[]` for none. Each is at most 2048 UTF-8 bytes with a lowercase `http://` or `https://` prefix and a nonempty authority, no whitespace or control characters, and no `@` or backslash in the authority. No fetching, normalization, sorting or deduplication.
+
+Success redirects to `/owner/collection` with 303, without returning the wish. A catalog target must still be active at the reviewed release revision in the same transaction that saves the wish. This write never creates or edits a release or bottle. Invalid request URI or JSON shape: 400. Missing or expired owner session: 401. Invalid Origin or CSRF: 403. Missing catalog release: 404. Stale or retired release, or a reused draft ID: 409. Oversized body: 413. Wrong media type: 415. Invalid values, ambiguous wish target or unconfirmed draft: 422. Responses are no-store. There is no phone route. If the response is lost, keep the draft ID and [check the wishlist](#read-wishlist). Do not resubmit.
+
 ### Read tasting history
 
 `GET /owner/tastings` requires the native owner cookie and one each of `X-Caskhead-Csrf`, `X-Caskhead-Bottle` and `X-Caskhead-Revision` as for photo upload. Omit `X-Caskhead-Before` for the newest page. For older notes, send it exactly once with the last displayed tasting ID (32 hex digits, no separators). No body or query is needed. The current bottle revision, cursor and notes are checked in one snapshot. Archived bottles are readable at their current revision.
@@ -184,7 +197,7 @@ Success is `200 application/json` with `Cache-Control: no-store`. Each page cont
 
 A catalog wish returns the release ID and the current name, optional brand, positive `revision` as a decimal string, and `retired` state. A draft name has `release`, `brand` and `revision` set to `null` and `retired: false`. `bottle` is the converted bottle ID even if archived, or `null` if not converted. Returned IDs are lowercase hex. `priority` is `low`, `normal` or `high`. A known target price returns `target_minor` as a decimal string (including `"0"`) and a currency code. Unknown price has both fields `null`. Missing rarity, date and notes are `null`. `links` is an ordered array of inert references, preserving duplicates.
 
-Invalid request target or duplicate/malformed cursor header: 400. Missing or expired owner session, including logout while the read is pending: 401. Missing, duplicate or invalid CSRF: 403. Unknown cursor: 404. Invalid cursor ID text: 422. Timeout: 408. Storage or stored data error: 500. Errors do not return wish details or reflect submitted headers. There is no phone or Compose route and no browser write or conversion endpoint in this slice.
+Invalid request target or duplicate/malformed cursor header: 400. Missing or expired owner session, including logout while the read is pending: 401. Missing, duplicate or invalid CSRF: 403. Unknown cursor: 404. Invalid cursor ID text: 422. Timeout: 408. Storage or stored data error: 500. Errors do not return wish details or reflect submitted headers. There is no phone or Compose route and no browser conversion endpoint.
 
 ### Apply collection filters
 
