@@ -81,6 +81,13 @@ fn assert_collection(
         assert!(page.contains(&format!(
             "<p>{prefix}Finished · 0 of 750 mL remaining</p><p>Bottle ID: {second}</p><p>Location: Shelf A</p>"
         )));
+        if archived {
+            assert!(!page.contains(&format!(r#" data-contents="{second}""#)));
+        } else {
+            assert!(page.contains(&format!(
+                r#" data-contents="{second}" data-revision="{revision}" data-status="finished" data-capacity="750" data-remaining="0""#
+            )));
+        }
     }
 }
 

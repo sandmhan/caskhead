@@ -763,9 +763,19 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 
 1. Starting empty, [owner HTTP requests](../tests/owner/drill_purchases.rs) used the issued drafts to create a release and two sealed 750 mL bottles on the same shelf, costing 3,400 and 5,100 USD minor units.
 2. The [second purchase](../tests/owner/drill_edits.rs) rejected `001` as an integer and a truncated PNG (422), accepted `gift`, text `Mark=001` and a valid photo, then rejected a stale clear (409). Only this purchase matched the tag, location and status filters.
-3. The owner downloaded the same one-row CSV before shutdown, after reopening SQLite with a new server and login, and from the restored server. The full ZIP was downloaded while filtered. The source directory was removed before scratch restore and the ZIP before reopening the copy. Both purchases, distinct histories, typed metadata and canonical PNG were [checked independently](../tests/owner/drill_restored.rs); all three CSV bodies matched byte for byte.
+3. The owner downloaded the same one-row CSV before shutdown, after reopening SQLite with a new server and login, and from the restored server. The full ZIP was downloaded while filtered. The source directory was removed before scratch restore and the ZIP before reopening the copy. Both purchases, distinct histories, typed metadata and canonical PNG were [checked independently](https://github.com/sandmhan/caskhead/blob/abcba0da87e4e4a969347614d39d1e580b167e64/tests/owner/drill_restored.rs); all three CSV bodies matched byte for byte.
 
 On `5e0a452`, the drill, `restart_filters::` and `recovery_compare::` passed together on isolated Linux loopback. The drill now also checks the empty metadata after rejected edits, the CSV response headers, the missing-revision errors and removal of the source before restore. This is a synthetic HTTP and storage regression, not a process crash, human browser session or supported-platform qualification.
+
+#### Finished purchase recovery
+
+F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [finished purchase drill](../tests/owner/lifecycle_recovery.rs) adds coverage alongside the sealed drill above; the historical results above do not cover this workflow.
+
+- [Contents](../tests/owner/lifecycle_contents.rs): reject invalid volumes, missing confirmation and stale revisions; confirm sealed → opened (350 mL) → finished (0 mL) on only the second purchase.
+- [Filters and CSV](../tests/owner/lifecycle_filters.rs): shelf, tag and Finished filters hide the archived purchase by default and show it when requested. The archived result has no contents edit action. After reactivation, the purchase is still Finished and editable, and is included with or without archived bottles. CSV row membership changes, but its header and the included row do not encode archive state.
+- [Recovered history](../tests/owner/lifecycle_history.rs): restart the source, then recover the full ZIP after deleting the source. Check both purchases, distinct prices, exact revisions, metadata and canonical PNG after recovery and again after reactivation. Archive and restore replays must not add versions.
+
+Pending execution on the exact candidate: `cargo test --locked --test owner -- inventory_drill:: lifecycle_recovery::`. This is loopback HTTP and scratch ZIP recovery, not browser, human accessibility, live replacement or cross-platform qualification. No issue or phase sign-off.
 
 ## Owner collection at scale
 

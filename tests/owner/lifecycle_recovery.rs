@@ -19,18 +19,12 @@ async fn change_archive(server: &Server, cookie: &str, id: &str, revision: &str,
         "revision": revision, "action": action,
     })
     .to_string();
+    const POST: &str = "POST /owner/archive";
+    const JSON: &str = "application/json";
+    let saved = server.request(POST, &headers, JSON, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
     // Replaying the same confirmation must not add a revision.
-    for status in [303, 409] {
-        server
-            .request(
-                "POST /owner/archive",
-                &headers,
-                "application/json",
-                &body,
-                status,
-            )
-            .await;
-    }
+    server.request(POST, &headers, JSON, &body, 409).await;
 }
 
 #[tokio::test]

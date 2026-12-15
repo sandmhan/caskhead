@@ -316,7 +316,7 @@ Keep the entire data directory private, including `photos/`. A missing or change
 2. To find it again, select **Include archived bottles** and choose **Apply filters**. If other filters hide it, clear them first, then include archived bottles again.
 3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again. A finished bottle stays **Finished** with 0 mL remaining.
 
-**Include archived bottles** also affects which purchases appear in a filtered CSV. The CSV has no archive column, so you cannot tell from a row whether a finished bottle was archived. Use a full ZIP backup to keep that distinction, the purchase history and photos.
+**Include archived bottles** also affects which purchases appear in a filtered CSV. The CSV has no archive column, so you cannot tell from a row whether a finished bottle was archived. Use a [full ZIP backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) to keep that distinction, the purchase history and photos. The ZIP includes the whole collection regardless of the applied filters.
 
 If the bottle changed or you see **Save not confirmed**, return to the collection and include archived bottles. Check the current state before making another change. A lost response does not mean the change failed.
 
