@@ -8,6 +8,13 @@ const {join} = require('node:path');
 
 const html = () => readFileSync(join(__dirname, '../src/web/owner/wishlist.html'), 'utf8');
 
+test('the collection includes the wishlist control and local module in its common shell', () => {
+  const collection = readFileSync(join(__dirname, '../src/web/owner/collection.rs'), 'utf8');
+  assert.match(collection, /<script type="module" src="\/owner\/wishlist\.js"><\/script>/);
+  assert.match(collection, /<button type="button" id="show-wishlist" hidden>View wishlist<\/button>/);
+  assert.match(collection, /include_str!\("wishlist\.html"\)/);
+});
+
 test('wishlist is an inert, uniquely identified owner template', () => {
   const markup = html();
   assert.match(markup, /^\s*<template\s+id="wishlist-view">[\s\S]*<\/template>\s*$/);

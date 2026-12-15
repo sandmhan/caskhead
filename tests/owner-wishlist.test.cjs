@@ -192,7 +192,7 @@ test('opens on activation only; renders exact catalog and draft details and iner
 test('next page sends the last displayed ID once, replaces results, and focuses visible status', async () => {
   const ui = fixture();
   ui.opener.click();
-  const first = Array.from({length: 12}, (_, index) => sample(42 - index));
+  const first = Array.from({length: 10}, (_, index) => sample(42 - index));
   ui.requests[0].resolve(page(first, true));
   await settle();
   const list = ui.get('#wishes');
@@ -211,7 +211,7 @@ test('next page sends the last displayed ID once, replaces results, and focuses 
   assert.match(status.textContent, /loading/i);
   assert.deepEqual(shownIds(), first.map(wish => wish.id));
 
-  const next = [sample(30), sample(29)];
+  const next = Array.from({length: 10}, (_, index) => sample(32 - index));
   ui.requests[1].resolve(page(next, true));
   await settle();
   assert.deepEqual(shownIds(), next.map(wish => wish.id));
@@ -220,9 +220,9 @@ test('next page sends the last displayed ID once, replaces results, and focuses 
   assert.equal(older.attributes.has('aria-disabled'), false);
   older.click();
   assertGet(ui.requests[2], next.at(-1).id);
-  ui.requests[2].resolve(page([sample(28)]));
+  ui.requests[2].resolve(page([sample(22)]));
   await settle();
-  assert.deepEqual(shownIds(), [id(28)]);
+  assert.deepEqual(shownIds(), [id(22)]);
   assert.match(status.textContent, /1 wish\b/i);
   assert.equal(ui.active(), status);
   assert.equal(older.hidden, true);

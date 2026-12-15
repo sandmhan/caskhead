@@ -141,11 +141,12 @@ fn render(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
+<script type="module" src="/owner/wishlist.js"></script>
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1>
-<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/new">Add a sealed bottle</a></nav>
+<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/new">Add a sealed bottle</a><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
 {controls}
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
@@ -274,6 +275,7 @@ fn render(
         }
         html.push_str("</nav>");
     }
+    html.push_str(include_str!("wishlist.html"));
     html.push_str("</main></body></html>");
     Ok(html)
 }

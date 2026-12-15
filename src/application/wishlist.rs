@@ -59,3 +59,24 @@ pub async fn wish(pool: &SqlitePool, id: WishId) -> Result<WishlistDraft, Invent
     tx.commit().await?;
     Ok(draft)
 }
+
+pub(crate) struct WishPage {
+    pub(crate) wishes: Vec<wishlist::WishRow>,
+    pub(crate) more: bool,
+}
+
+/// Read one owner-only page. The cursor, wishes, references and current
+/// release and conversion state all come from the same SQLite snapshot.
+pub(crate) async fn wish_page(
+    pool: &SqlitePool,
+    before: Option<WishId>,
+) -> Result<WishPage, InventoryError> {
+    let mut tx = pool.begin().await?;
+    let mut wishes = wishlist::page(&mut tx, before)
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    tx.commit().await?;
+    let more = wishes.len() > wishlist::PAGE_SIZE;
+    wishes.truncate(wishlist::PAGE_SIZE);
+    Ok(WishPage { wishes, more })
+}
