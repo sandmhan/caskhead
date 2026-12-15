@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+#[cfg(feature = "ocr")]
+use clap::builder::{PathBufValueParser, TypedValueParser};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::web::lan_address::LanAddress;
@@ -44,6 +46,25 @@ pub enum Command {
         /// Accept unencrypted HTTP for LAN access (trusted private Wi-Fi only).
         #[arg(long, requires = "lan")]
         accept_plaintext: bool,
+        /// Absolute path to the trusted Tesseract binary (not a wrapper). Requires --tessdata and --lan.
+        #[cfg(feature = "ocr")]
+        #[arg(
+            long,
+            value_name = "PATH",
+            requires_all = ["tessdata", "lan"],
+            value_parser = absolute_path_parser()
+        )]
+        tesseract: Option<PathBuf>,
+        /// Absolute path to the trusted directory with the installed English model (eng.traineddata).
+        /// Requires --tesseract and --lan.
+        #[cfg(feature = "ocr")]
+        #[arg(
+            long,
+            value_name = "PATH",
+            requires_all = ["tesseract", "lan"],
+            value_parser = absolute_path_parser()
+        )]
+        tessdata: Option<PathBuf>,
     },
     /// Back up an existing, current collection without initializing or upgrading it.
     Backup {
@@ -96,6 +117,17 @@ fn parse_lan_address(value: &str) -> Result<LanAddress, String> {
     LanAddress::parse(ip, port).map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "ocr")]
+fn absolute_path_parser() -> impl TypedValueParser<Value = PathBuf> {
+    PathBufValueParser::new().try_map(|path| {
+        if path.is_absolute() {
+            Ok(path)
+        } else {
+            Err("expected an absolute path")
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +142,7 @@ mod tests {
                 owner: false,
                 lan: None,
                 accept_plaintext: false,
+                ..
             }
         ));
         let custom = Cli::try_parse_from(["caskhead", "serve", "--port", "18080"]).unwrap();
@@ -120,6 +153,7 @@ mod tests {
                 owner: false,
                 lan: None,
                 accept_plaintext: false,
+                ..
             }
         ));
         assert!(Cli::try_parse_from(["caskhead", "serve", "--port", "65536"]).is_err());
@@ -135,6 +169,7 @@ mod tests {
                 owner: true,
                 lan: None,
                 accept_plaintext: false,
+                ..
             }
         ));
     }
@@ -157,6 +192,10 @@ mod tests {
             owner: true,
             lan: Some(address),
             accept_plaintext: true,
+            #[cfg(feature = "ocr")]
+                tesseract: None,
+            #[cfg(feature = "ocr")]
+                tessdata: None,
         } = cli.command
         else {
             panic!("expected an explicit LAN address and an ephemeral loopback port");
@@ -266,6 +305,141 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "ocr")]
+    const LAN_FLAGS: [&str; 4] = ["--owner", "--lan", "192.168.1.2:8080", "--accept-plaintext"];
+    #[cfg(feature = "ocr")]
+    const OCR_FLAGS: [&str; 4] = [
+        "--tesseract",
+        "/nonexistent/caskhead test/bin/tesseract",
+        "--tessdata",
+        "/nonexistent/caskhead test/tessdata",
+    ];
+
+    #[cfg(feature = "ocr")]
+    #[test]
+    fn serve_accepts_explicit_ocr_paths_with_lan_without_probing() {
+        let cli = Cli::try_parse_from(
+            ["caskhead", "serve"]
+                .into_iter()
+                .chain(OCR_FLAGS)
+                .chain(LAN_FLAGS),
+        )
+        .unwrap();
+        let Command::Serve {
+            tesseract: Some(tesseract),
+            tessdata: Some(tessdata),
+            ..
+        } = cli.command
+        else {
+            panic!("expected both explicit OCR paths");
+        };
+        assert_eq!(tesseract, PathBuf::from(OCR_FLAGS[1]));
+        assert_eq!(tessdata, PathBuf::from(OCR_FLAGS[3]));
+    }
+
+    #[cfg(feature = "ocr")]
+    #[test]
+    fn serve_ocr_requires_both_paths_and_every_lan_opt_in() {
+        for (ocr, lan) in [
+            (&OCR_FLAGS[..2], &LAN_FLAGS[..]),
+            (&OCR_FLAGS[2..], &LAN_FLAGS[..]),
+            (&OCR_FLAGS[..], &[][..]),
+            (&OCR_FLAGS[..], &LAN_FLAGS[..1]),
+            (&OCR_FLAGS[..], &LAN_FLAGS[1..]),
+            (&OCR_FLAGS[..], &LAN_FLAGS[..3]),
+        ] {
+            let error = Cli::try_parse_from(
+                ["caskhead", "serve"]
+                    .into_iter()
+                    .chain(lan.iter().copied())
+                    .chain(ocr.iter().copied()),
+            )
+            .err()
+            .expect("incomplete OCR opt-in must be rejected");
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "{ocr:?}, {lan:?}"
+            );
+        }
+    }
+
+    #[cfg(feature = "ocr")]
+    #[test]
+    fn serve_ocr_rejects_relative_missing_and_duplicate_path_values() {
+        use clap::error::ErrorKind;
+
+        for index in [0, 2] {
+            let mut relative = OCR_FLAGS;
+            relative[index + 1] = "relative/path";
+            let flag = OCR_FLAGS[index];
+            let other = if index == 0 { 2 } else { 0 };
+            let missing = [OCR_FLAGS[other], OCR_FLAGS[other + 1], flag];
+            let duplicate = [flag, "/nonexistent/another/path"];
+            let repeated = [OCR_FLAGS.as_slice(), duplicate.as_slice()].concat();
+            for (ocr, kind) in [
+                (relative.as_slice(), ErrorKind::ValueValidation),
+                (missing.as_slice(), ErrorKind::InvalidValue),
+                (repeated.as_slice(), ErrorKind::ArgumentConflict),
+            ] {
+                let error = Cli::try_parse_from(
+                    ["caskhead", "serve"]
+                        .into_iter()
+                        .chain(LAN_FLAGS)
+                        .chain(ocr.iter().copied()),
+                )
+                .err()
+                .expect("invalid OCR paths must be rejected");
+                assert_eq!(error.kind(), kind, "{ocr:?}");
+            }
+        }
+    }
+
+    #[cfg(feature = "ocr")]
+    #[test]
+    fn serve_ocr_help_describes_local_installation_and_explicit_opt_in() {
+        let error = Cli::try_parse_from(["caskhead", "serve", "--help"])
+            .err()
+            .expect("help must be displayed");
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+        let help = error.to_string();
+        for text in [
+            "--tesseract <PATH>",
+            "--tessdata <PATH>",
+            "trusted Tesseract binary",
+            "installed English model (eng.traineddata)",
+            "Requires --tessdata and --lan",
+            "Requires --tesseract and --lan",
+        ] {
+            assert!(help.contains(text), "missing {text:?}: {help}");
+        }
+    }
+
+    #[cfg(not(feature = "ocr"))]
+    #[test]
+    fn serve_ocr_flags_and_help_are_absent_without_feature() {
+        for flag in ["--tesseract", "--tessdata"] {
+            let error = Cli::try_parse_from([
+                "caskhead",
+                "serve",
+                "--owner",
+                "--lan",
+                "192.168.1.2:8080",
+                "--accept-plaintext",
+                flag,
+                "/nonexistent/caskhead-ocr",
+            ])
+            .err()
+            .expect("OCR flag must not be registered");
+            assert_eq!(error.kind(), clap::error::ErrorKind::UnknownArgument);
+
+            let help = Cli::try_parse_from(["caskhead", "serve", "--help"])
+                .err()
+                .expect("help must be displayed");
+            assert!(!help.to_string().contains(flag));
+        }
+    }
+
     #[cfg(feature = "container")]
     #[test]
     fn container_serve_remains_separate_from_lan_opt_in() {
@@ -275,6 +449,8 @@ mod tests {
             &["--lan", "192.168.1.2:8080"][..],
             &["--accept-plaintext"],
             &["--owner"],
+            &["--tesseract", "/nonexistent/caskhead-ocr"],
+            &["--tessdata", "/nonexistent/caskhead-ocr"],
         ] {
             assert!(
                 Cli::try_parse_from(
