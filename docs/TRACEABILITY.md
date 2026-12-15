@@ -644,7 +644,14 @@ F01, F03, F06, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issue
 - [Photo simulations](../tests/owner-photo.test.cjs) cover retaining **Close** across the upload reply and preview decoding, keeping a busy upload's selection, linked picker correction, and ignoring a preview after closing. [Barcode simulations](../tests/owner-barcode.test.cjs) cover retaining the status or return-link focus across delayed outcomes and the explicit return to the digits on validation failure. Selected simulated regressions for all three scripts failed when run against base `8e26595`.
 - The [markup and stylesheet checks](../tests/owner-save-focus-markup.test.cjs) verify the status and return link markup and outline spacing rules, not rendered placement. The barcode and photo checks failed before adding their rules.
 
-[Native browser checks at narrow width and 200% zoom and human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) for this follow-up remain pending. These simulations do not qualify a phone, browser layout or assistive technology.
+Automated Linux WebKitGTK at 200% zoom (320 × 360 CSS px) reproduced focus moving away from **Close** and **Return to collection** on delayed replies. With the script changes alone (`e216a3a`), the photo status and the barcode return link could still clip their focus outlines. With the [stylesheet](../src/web/owner/collection.css) changes at `b203bf0`:
+
+- Native Enter confirmed **Add another of this release** and desktop barcode mapping. Each ran twice with delayed delivery and twice with the reply withheld from the page after the server committed (eight 303 responses total). Focus stayed on **Saving…** as the text changed or on the return link after Tab. On a lost barcode reply the link occupied y=316–360 with its 3 px outline inset.
+- Two replacement runs used Enter to confirm a new 11 px wide photo over a 7 px image. After the delayed 303 and preview, focus stayed on the visible status (y=302–350 inside the dialog at y=1–359) or on **Close** after Shift+Tab. Separate checks passed for picker correction (303, 422, 413, 303) and deliberate retry after a busy upload (303, 429, 303).
+
+The assembled `e71d566` has the same application sources. On isolated Linux loopback, `cargo test --locked --offline --test owner --test collection --test inventory --test photos --test barcodes` passed 125 tests. Formatting and all-target Clippy with warnings denied passed. On this build at the same zoom, **Add a sealed bottle** repeated the keyboard check with **Save bottle** and **Save and add next** (eight more 303s). Only a delivered success with **Save and add next** opened a fresh blank draft. Withheld replies showed **Save not confirmed** without navigating or repeating the POST.
+
+[Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending. These automated checks do not qualify a phone or assistive technology.
 
 ### Unicode text in purchase and release edits
 
