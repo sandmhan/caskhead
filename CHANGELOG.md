@@ -97,6 +97,7 @@
 - Editing a purchase location or shared release now flags pasted Unicode whitespace alone before review, instead of letting the save fail. Clear an optional field completely to remove it.
 - If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
 - Applying a collection filter with an invisible null character now identifies the field and explains how to correct it instead of showing a generic error.
+- Point to incomplete characters in collection filters, tags, field names and text values so you can retype them before applying filters or reviewing changes.
 - Include the row number in each tag and custom field label so you can distinguish controls when editing a bottle.
 - Reset raw CSV selection when filters are edited, applied or cleared, and after any download attempt. A blocked download no longer leaves raw mode selected for the next export.
 - Distinguish releases with the same name and brand by Release ID on collection cards and when adding another bottle or a catalog wish.

@@ -801,6 +801,12 @@ On `b1b018d`, `cargo test --locked --offline --test owner --test collection` pas
 
 After integrating #176, `fe61a3e` passed `cargo test --locked --offline --test owner -- multiline_filters_roundtrip multiline_tag_filter private_filters_combine csv_download_` (nine tests), the owner and collection suites plus `--test csv_import --test csv_preview --test export_cli` (125 tests), all-target Clippy with warnings denied, the offline debug build and 485 Node checks. In isolated WebKitGTK at 200% zoom, each error link returned focus without changing the URL fragment. No filter POST was observed for the four invalid drafts; applying the corrected location produced exactly one. A separate [download check](#csv-download-record-count) again saved all 10,001 raw and 10,000 protected records and warned only above the limit.
 
+### Invalid Unicode in filters and metadata
+
+F02, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In isolated Linux WebKitGTK at 200% zoom (320 CSS px), the `d5f4340` debug build sent a POST for an unpaired high surrogate in each of Search, Type, Location and Tag. The tag, custom field name and text value editors also failed to link the problem to the affected control. The drill assigned text programmatically, not via the clipboard, and did not save invalid metadata. See [finding bottles](user/USER_GUIDE.md#finding-bottles) and [tags and custom fields](user/USER_GUIDE.md#tags-and-custom-fields).
+
+On Node 24.20.0, `node --test tests/owner-filters.test.cjs` passed 79 tests at `379af1b` and `node --test tests/owner-metadata.test.cjs` passed 16 at `2428c13`. These simulations cover focus and linked correction, clearing filters and raw consent, valid surrogate pairs, a literal replacement character and the exact submitted payload. They do not establish human accessibility or platform qualification.
+
 ### Applied collection filters
 
 Applied filters and CSV confirmation: [PR #78](https://github.com/sandmhan/caskhead/pull/78), reviewed `128b3e0e22a78407c32e8f8b274c918e78c2ef00` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49385818829)).
