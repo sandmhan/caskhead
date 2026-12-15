@@ -225,6 +225,7 @@ async function openEditor(button) {
     if (save.disabled || review.hidden) return;
     save.disabled = edit.disabled = true;
     result.textContent = 'Saving…';
+    result.focus();
     const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the bottle before editing again.';
     try {
       const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
@@ -239,7 +240,11 @@ async function openEditor(button) {
     } catch {
       result.textContent = uncertain;
     }
-    result.focus();
+    // A longer message can push the focused return link below the viewport.
+    const active = document.activeElement;
+    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
   result.textContent = '';
   editor.disabled = editor.hidden = false;

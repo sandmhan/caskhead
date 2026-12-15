@@ -180,6 +180,10 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 **Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus if you are still on the heading; otherwise focus stays where you moved it. If the session expired, restart Caskhead to sign in. Otherwise, choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
+## While a desktop catalog save is pending
+
+When you confirm tags and fields, shared release changes, retirement or restoration, keyboard focus moves to **Saving…**. Press Tab to reach the return link while you wait. When the result arrives, it does not move your focus. A save already sent may still finish after you return to the collection. If you don’t see confirmation, check the current bottle or release before trying again.
+
 ## Edit a shared release
 
 1. Choose **Edit shared release** on a bottle. Check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
