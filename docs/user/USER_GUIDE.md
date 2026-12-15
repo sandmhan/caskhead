@@ -15,7 +15,7 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 ## View the collection dashboard
 
-After [signing in on native desktop](#desktop-sign-in-native-only), choose **View dashboard** on the owner session page. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
+After [signing in on native desktop](#desktop-sign-in-native-only), choose **View dashboard** on the owner session or collection page. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
 
 - **Inventory:** Counts each physical bottle once. Acquisition costs are totals in each currency’s own minor units, with no conversion. A free bottle counts as a known zero; missing costs are counted separately. Mean US proof uses only bottles with a known strength, using the current shared release, and is rounded to two decimal places. With no known strengths, the mean is unavailable.
 - **Recent bottles:** Up to five entries, newest added first, not by purchase date. Bottle IDs distinguish purchases of the same release. Editing a bottle does not make it a new entry.
@@ -244,6 +244,12 @@ For a new release, use [`create_release_with_bottle`](../../src/application/bott
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
+
+## Collection analytics in the library
+
+Owner adapters can call [`application::analytics::analytics_snapshot`](../../src/application/analytics.rs) on an open pool. This reads the whole collection regardless of page filters. It counts finished bottles and bottles on retired releases, but not archived bottles, their tasting notes, wish prices or historical revisions. The five most recent entries use creation time, not purchase date.
+
+Read each currency total in its own minor units. A zero cost or rating is known; missing values are counted separately. Proof samples count bottles, while ratings and flavor counts count tasting notes. One note can contribute to several flavors. See the [ranking and calculation rules](../architecture/DATA_MODEL.md#data-model). The [desktop dashboard](#view-the-collection-dashboard) uses this snapshot. CLI access is pending.
 
 ## Convert a wish in the library
 

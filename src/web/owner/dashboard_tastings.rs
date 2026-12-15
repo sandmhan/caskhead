@@ -10,13 +10,32 @@ fn render_totals(tastings: &TastingTotals) -> String {
     if tastings.note_count == 0 {
         html.push_str("<p>No tasting notes.</p>");
     }
-    html.push_str(&format!("<table><caption>Tasting note totals</caption><thead><tr><th scope=\"col\">Measure</th><th scope=\"col\">Notes</th></tr></thead><tbody><tr><th scope=\"row\">Total</th><td>{}</td></tr><tr><th scope=\"row\">Unrated</th><td>{}</td></tr><tr><th scope=\"row\">Untagged</th><td>{}</td></tr></tbody></table><p>Unrated and untagged notes have an unknown rating or no flavor tags, respectively.</p>", tastings.note_count, tastings.unrated_count, tastings.untagged_count));
+    html.push_str(&format!(
+        r#"<table><caption>Tasting note totals</caption>
+<thead><tr><th scope="col">Measure</th><th scope="col">Notes</th></tr></thead>
+<tbody><tr><th scope="row">Total</th><td>{}</td></tr>
+<tr><th scope="row">Unrated</th><td>{}</td></tr>
+<tr><th scope="row">Untagged</th><td>{}</td></tr></tbody></table>
+<p>Unrated notes have no rating. Untagged notes have no flavor tags.</p>"#,
+        tastings.note_count, tastings.unrated_count, tastings.untagged_count
+    ));
+    ratings(&mut html, tastings);
+    flavors(&mut html, tastings);
+    html.push_str("</section>");
+    html
+}
 
-    html.push_str("<table><caption>Rating distribution (tasting notes)</caption><thead><tr><th scope=\"col\">Rating out of 10</th><th scope=\"col\">Notes</th></tr></thead><tbody>");
-    let mut rated = false;
+fn ratings(html: &mut String, tastings: &TastingTotals) {
+    if !tastings.rating_histogram.iter().any(|&count| count > 0) {
+        html.push_str("<p>No rated tasting notes.</p>");
+        return;
+    }
+    html.push_str(
+        r#"<table><caption>Rating distribution (tasting notes)</caption>
+<thead><tr><th scope="col">Rating out of 10</th><th scope="col">Notes</th></tr></thead><tbody>"#,
+    );
     for (tenths, count) in tastings.rating_histogram.iter().enumerate() {
         if *count > 0 {
-            rated = true;
             html.push_str(&format!(
                 "<tr><th scope=\"row\">{}.{}</th><td>{count}</td></tr>",
                 tenths / 10,
@@ -25,31 +44,30 @@ fn render_totals(tastings: &TastingTotals) -> String {
         }
     }
     html.push_str("</tbody></table>");
-    if !rated {
-        html.push_str("<p>No rated tasting notes.</p>");
-    }
+}
 
-    html.push_str("<table><caption>Top flavor tags (tasting notes)</caption><thead><tr><th scope=\"col\">Flavor tag</th><th scope=\"col\">Notes</th></tr></thead><tbody>");
-    let max = tastings
-        .top_flavors
-        .iter()
-        .map(|flavor| flavor.note_count)
-        .max()
-        .unwrap_or(0)
-        .max(1);
+fn flavors(html: &mut String, tastings: &TastingTotals) {
+    let Some(first) = tastings.top_flavors.first() else {
+        html.push_str("<p>No flavor tags to show.</p>");
+        return;
+    };
+    html.push_str(
+        r#"<table><caption>Top flavor tags (tasting notes)</caption>
+<thead><tr><th scope="col">Flavor tag</th><th scope="col">Notes</th></tr></thead><tbody>"#,
+    );
+    // The snapshot ranks tags by descending note count.
+    let max = first.note_count;
     for flavor in &tastings.top_flavors {
         let tag = super::collection::text(&flavor.tag);
-        html.push_str(&format!("<tr><th scope=\"row\" class=\"purchase-values\">{tag}</th><td>{} <meter aria-hidden=\"true\" min=\"0\" max=\"{max}\" value=\"{}\"></meter></td></tr>", flavor.note_count, flavor.note_count));
-    }
-    html.push_str("</tbody></table>");
-    if tastings.top_flavors.is_empty() {
-        html.push_str("<p>No flavor tags to show.</p>");
+        let count = flavor.note_count;
+        html.push_str(&format!(
+            r#"<tr><th scope="row" class="purchase-values">{tag}</th><td>{count} <meter aria-hidden="true" min="0" max="{max}" value="{count}"></meter></td></tr>"#
+        ));
     }
     html.push_str(&format!(
-        "<p>{} omitted flavor tag occurrences (not tasting note counts).</p></section>",
+        "</tbody></table><p>{} omitted flavor tag occurrences (not tasting note counts).</p>",
         tastings.remaining_flavor_occurrences
     ));
-    html
 }
 
 #[cfg(test)]
@@ -76,6 +94,8 @@ mod tests {
         assert!(html.contains("No rated tasting notes"));
         assert!(html.contains("No flavor tags"));
         assert!(html.contains("<caption>"));
+        assert_eq!(html.matches("<table>").count(), 1);
+        assert!(!html.contains("<tbody></tbody>"));
         assert!(html.contains("scope=\"col\""));
         assert!(html.contains("scope=\"row\""));
     }
