@@ -1,0 +1,193 @@
+(() => {
+  'use strict';
+
+  const get = id => document.getElementById(`import-${id}`);
+  const csrf = document.getElementById('csv-import').dataset.csrf;
+  const picker = get('file'), preview = get('preview'), confirm = get('confirm');
+  const review = get('review'), policy = get('policy'), issues = get('issues');
+  const reject = get('reject'), skip = get('skip');
+  const status = get('status'), error = get('error');
+  const pickerHelp = picker.getAttribute('aria-describedby');
+  const maxSize = 64 * 1024 * 1024;
+  const maxRecords = 10000;
+  const fields = new Set([
+    'bottle_id', 'release_id', 'brand', 'name', 'type', 'distillery', 'country', 'region',
+    'age_years', 'abv_percent', 'batch', 'capacity_ml', 'remaining_ml', 'status',
+    'purchase_date', 'cost_minor', 'currency', 'location', 'tags', 'notes',
+  ]);
+  const reasons = new Map([
+    ['repeated_bottle_id', 'repeated bottle ID in CSV'],
+    ['conflicting_release_rows', 'conflicting CSV rows for the same release'],
+    ['existing_bottle', 'bottle ID already exists'],
+    ['retired_release', 'release is retired'],
+    ['changed_release', 'release details differ from the current collection'],
+  ]);
+
+  let active = true, busy, selection = 0, reviewed, choice;
+  const selectedFile = () => picker.files[0];
+  const chosenPolicy = () => reject.checked === skip.checked ? undefined : reject.checked ? 'reject' : 'skip';
+  const count = n => Number.isSafeInteger(n) && n >= 0 && n <= maxRecords;
+
+  function controls() {
+    const file = selectedFile();
+    picker.disabled = !active || Boolean(busy);
+    preview.disabled = picker.disabled || !file || file.size > maxSize;
+    policy.hidden = !reviewed?.token;
+    policy.disabled = picker.disabled || policy.hidden || reviewed?.file !== file;
+    confirm.disabled = policy.disabled || !choice || choice !== chosenPolicy();
+  }
+
+  function clearReview() {
+    reviewed = choice = undefined;
+    reject.checked = skip.checked = false;
+    review.hidden = get('issue-details').hidden = true;
+    for (const id of ['total', 'eligible', 'issue-count']) get(id).textContent = '';
+    issues.replaceChildren();
+  }
+
+  function feedback(message, failure = false) {
+    status.textContent = failure ? '' : message;
+    error.textContent = failure ? message : '';
+    return failure ? error : status;
+  }
+
+  function changeFile() {
+    selection++;
+    clearReview();
+    const tooLarge = selectedFile()?.size > maxSize;
+    const messages = [];
+    if (busy === 'commit') messages.push('An import was submitted for the previous file. Check the collection before importing again.');
+    if (tooLarge) {
+      messages.push('Choose a CSV file no larger than 64 MiB.');
+      picker.setAttribute('aria-invalid', 'true');
+      picker.setAttribute('aria-describedby', `${pickerHelp} ${error.id}`);
+    } else {
+      picker.removeAttribute('aria-invalid');
+      picker.setAttribute('aria-describedby', pickerHelp);
+    }
+    feedback(messages.join(' '), messages.length > 0);
+    controls();
+  }
+
+  function showPreview(body, file) {
+    if (!body || !count(body.data_records) || !Array.isArray(body.issues) || body.issues.length > body.data_records) {
+      throw new Error();
+    }
+    let previousRecord = 1, blocking = false;
+    const entries = body.issues.map(issue => {
+      if (!issue || !Number.isSafeInteger(issue.record) || issue.record <= previousRecord ||
+          issue.record > body.data_records + 1) throw new Error();
+      previousRecord = issue.record;
+      const reason = issue.kind === 'invalid_field' && fields.has(issue.field)
+        ? `invalid field: ${issue.field}`
+        : issue.field === undefined ? reasons.get(issue.kind) : undefined;
+      if (!reason) throw new Error();
+      blocking ||= issue.kind !== 'existing_bottle';
+      const item = document.createElement('li');
+      item.textContent = `Record ${issue.record}: ${reason}`;
+      return item;
+    });
+    const canImport = body.data_records > 0 && !blocking;
+    const token = body.token;
+    if (canImport ? typeof token !== 'string' || token.length !== 64 || !/^[0-9a-f]+$/.test(token) : token !== null) {
+      throw new Error();
+    }
+    reviewed = {file, token, total: body.data_records};
+    get('total').textContent = String(body.data_records);
+    get('eligible').textContent = String(body.data_records - entries.length);
+    get('issue-count').textContent = String(entries.length);
+    issues.replaceChildren(...entries);
+    get('issue-details').hidden = entries.length === 0;
+    review.hidden = false;
+    feedback(!body.data_records ? 'No data records to import.' : blocking
+      ? 'Correct the listed issues in the CSV file before importing.' : 'Preview ready. Choose a duplicate policy to continue.');
+    return get('review-title');
+  }
+
+  function post(action, file, extra) {
+    return fetch(`/owner/import/${action}`, {
+      method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      referrer: location.origin + '/', referrerPolicy: 'same-origin',
+      headers: {'Content-Type': 'text/csv', 'X-Caskhead-Csrf': csrf, ...extra},
+      body: file,
+    });
+  }
+
+  async function submit(action) {
+    if (!active || busy) return;
+    const file = selectedFile();
+    if (!file || file.size > maxSize) return;
+    const committing = action === 'commit';
+    const duplicates = choice;
+    let headers, total;
+    if (committing) {
+      if (reviewed?.file !== file) {
+        if (reviewed) changeFile();
+        return;
+      }
+      if (confirm.disabled || !reviewed.token || !duplicates || duplicates !== chosenPolicy()) return;
+      total = reviewed.total;
+      headers = {'X-Caskhead-Preview': reviewed.token, 'X-Caskhead-Duplicates': duplicates, 'X-Caskhead-Confirm': 'import'};
+    }
+
+    const startingSelection = selection;
+    const current = () => active && selection === startingSelection && file === selectedFile();
+    busy = action;
+    clearReview(); // Confirmation consumes this review, even if the reply is lost.
+    controls();
+    feedback(committing ? 'Importing…' : 'Preparing preview…');
+    let focus;
+    try {
+      const response = await post(action, file, headers);
+      if (!current()) return;
+      if (response.status === 401) {
+        focus = feedback('Session expired. Restart Caskhead to sign in.', true);
+      } else if (response.status === 409) {
+        focus = feedback('CSV import conflict. Preview again and review the duplicate policy.', true);
+      } else if (!committing && [400, 413, 422].includes(response.status)) {
+        focus = feedback('Cannot preview this CSV. Check the raw Caskhead CSV format and file limits.', true);
+      } else {
+        if (response.status !== 200 ||
+            response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') throw new Error();
+        const body = await response.json();
+        if (!current()) return;
+        if (committing) {
+          if (!body || !count(body.inserted) || !count(body.skipped) || body.inserted + body.skipped !== total ||
+              (duplicates === 'reject' && body.skipped !== 0)) throw new Error();
+          focus = feedback(`Import complete. Inserted ${body.inserted}. Skipped ${body.skipped}.`);
+        } else {
+          focus = showPreview(body, file);
+        }
+      }
+    } catch {
+      if (current()) focus = feedback(committing
+        ? 'Import not confirmed. Check the collection before trying again.'
+        : 'Cannot preview this CSV. Check the file and server, then choose Preview again.', true);
+    } finally {
+      // A delayed reply cannot unlock a newer review or focus an old result.
+      if (active && selection === startingSelection && file !== selectedFile()) changeFile();
+      busy = undefined;
+      if (active) controls();
+      if (current()) focus?.focus();
+    }
+  }
+
+  window.addEventListener('pagehide', () => {
+    active = false;
+    reviewed = choice = undefined;
+  });
+  picker.addEventListener('change', () => { if (active) changeFile(); });
+  preview.addEventListener('click', () => submit('preview'));
+  confirm.addEventListener('click', () => submit('commit'));
+  for (const radio of [reject, skip]) {
+    radio.addEventListener('change', () => {
+      if (!active || busy || policy.disabled) {
+        reject.checked = skip.checked = false;
+      } else {
+        choice = chosenPolicy();
+      }
+      controls();
+    });
+  }
+  changeFile();
+})();
