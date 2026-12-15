@@ -56,12 +56,15 @@ download.addEventListener('click', async () => {
     });
     if (!active) return;
     if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
-    else if (response.status === 408) result.textContent = `Preparing the backup timed out. ${localBackupGuidance}`;
-    else if (response.status === 413) {
+    else if (response.status === 408) {
+      result.textContent = 'Preparing the backup timed out. Preparation may still be running. ' +
+        `Wait before trying again in the browser. ${localBackupGuidance}`;
+    } else if (response.status === 413) {
       result.textContent = 'A size limit blocked the backup. This could be the 64 MiB browser download limit ' +
         `or another request or archive limit. ${localBackupGuidance}`;
-    } else if (response.status === 429) result.textContent = 'Another download is in progress. Wait for it to finish.';
-    else if (response.status === 200 && response.headers.get('Content-Type') === 'application/zip') {
+    } else if (response.status === 429) {
+      result.textContent = 'A CSV import, CSV download or backup is still in progress. Wait for it to finish.';
+    } else if (response.status === 200 && response.headers.get('Content-Type') === 'application/zip') {
       const file = await response.blob();
       if (!active) return;
       if (!file.size || file.size !== Number(response.headers.get('Content-Length')) || !await hasZipFraming(file)) throw new Error();

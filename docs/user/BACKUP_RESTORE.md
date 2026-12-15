@@ -8,7 +8,7 @@
 
 Each attempt needs a fresh confirmation. The browser checks the received byte count and basic ZIP structure before offering a download up to 64 MiB. This is not verification of the contents; use [restore preview](#verify-a-backup) for that.
 
-If the browser reports a size error (413), the full backup may exceed the 64 MiB browser limit; filters cannot shrink it. A timeout (408) means preparation exceeded the five-second deadline; a busy response (429) means another CSV or ZIP transfer is using the slot. A timed-out task can keep the slot busy until staging finishes. Wait for it or the other transfer to finish before retrying, and confirm again.
+A size error (413) can mean the full backup exceeds the 64 MiB browser limit or that another request or archive limit was reached. Filters cannot shrink a full backup. A timeout (408) means the five-second preparation deadline expired, but staging may still be running. A busy response (429) means a CSV import, CSV download or backup is still using the shared slot. Wait before trying again in the browser, and confirm each new attempt.
 
 For a larger or persistently slow backup, use the [command-line backup and `--preview` workflow](#create-a-backup-from-the-command-line). The CLI and [library writer](#zip-backup-library) avoid the browser limit and deadline, but the backup [format limits](../architecture/decisions/0010-backup-zip.md#format-1) still apply. Neither omits data to fit. Keep the data folder and previous verified copies, check free space and original photos, and never rely on an incomplete download. CSV is not a substitute for a full backup.
 

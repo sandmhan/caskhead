@@ -118,6 +118,7 @@ for (const [status, reason] of [[413, 'size limit'], [408, 'timeout']]) {
       assert.doesNotMatch(message, /timed out/i);
     } else {
       assert.match(message, /timed out/i);
+      assert.match(message, /preparation may still be running.*wait before trying again/i);
       assert.doesNotMatch(message, /64 MiB/i);
     }
     assert.match(message, /no (?:partial )?backup was downloaded/i);
@@ -133,7 +134,7 @@ for (const [status, reason] of [[413, 'size limit'], [408, 'timeout']]) {
 
 test('429 tells the owner to wait, not to switch to the CLI or sign in', async () => {
   const message = await receiveBackupError(setup(), 429);
-  assert.match(message, /another download is in progress.*wait/i);
+  assert.match(message, /CSV import, CSV download or backup is still in progress.*wait/i);
   assert.doesNotMatch(message, /timed out|64 MiB|caskhead backup|session expired/i);
 });
 
