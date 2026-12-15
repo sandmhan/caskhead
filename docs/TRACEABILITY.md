@@ -799,6 +799,8 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 
 A separate automated Linux WebKitGTK run on the test build at `8e1e45f` used 200% page zoom (320 CSS px) and 26 synthetic sealed purchases. The owner saved a 7 × 3 photo, confirmed opening and finishing that bottle, archived it, then filtered by status and location. Including archived bottles changed the result count from zero to one. The browser downloaded a filtered CSV and a full ZIP. After server shutdown and moving the source aside, `restore FILE --preview` and `restore FILE --to-new NEW --yes` succeeded. With the ZIP removed, the new server showed the photo read-only until **Restore bottle** re-enabled editing. The three 432-byte CSV downloads (original, recovered and reactivated) matched exactly. All 26 purchases were present and the reactivated bottle remained finished at 0 mL.
 
+After integrating #187, `06103c6` passed the same isolated WebKitGTK drill and the focused owner checks above plus `photo_rejection::` (seven tests). The HTTP drill also checked both archive and restore redirects and the contents editor: absent while archived, available at 0 mL after restoration. All six suites (120 tests), all-target Clippy with warnings denied, formatting, the locked offline build and 606 Honolulu Node tests passed.
+
 ## Owner collection at scale
 
 [PR #169](https://github.com/sandmhan/caskhead/pull/169), reviewed `de908cf5755b87981747805e3845e80d77790d56` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49613721386)), integrated at `ae72a5a`.
