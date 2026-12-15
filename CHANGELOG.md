@@ -57,6 +57,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Verify a format 1 backup from schema 5 or 6 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
 - Choose a JPEG or PNG for **Read label** on paired phones when local OCR is enabled. The phone converts JPEGs locally and sends only a scaled PNG. Label reading still saves nothing.
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 

@@ -124,6 +124,7 @@ fn preview(bytes: &[u8], live_db: &[u8], expected_exit: i32) {
             "private-live-collection",
             "private-archive.zip",
             "synthetic fixture",
+            "synthetic live collection",
         ] {
             assert!(!text.contains(secret), "private information disclosed");
         }
@@ -132,7 +133,12 @@ fn preview(bytes: &[u8], live_db: &[u8], expected_exit: i32) {
 
 #[tokio::test]
 async fn preview_accepts_schema_5_and_6_archives() {
-    let live_db = database(6, "").await;
+    // A separate old collection would upgrade if preview opened it for serving.
+    let live_db = database(
+        5,
+        "UPDATE release SET name = 'synthetic live collection', revision = revision + 1",
+    )
+    .await;
     for version in [5, 6] {
         let db = database(version, "").await;
         let zip = fixture::archive(&db, None, |m| m["schema_version"] = json!(version));
@@ -155,7 +161,8 @@ async fn preview_rejects_inconsistent_or_unsupported_versions_and_ddl() {
         (&v6, 5),
         (&v5_claiming_v6, 6), // header and manifest agree, DDL does not
         (&v6_claiming_v5, 5),
-        (&v4, 4), // a real, but unsupported historical schema
+        (&v5_claiming_v6, 5), // DDL and manifest agree, header does not
+        (&v4, 4),             // a real, but unsupported historical schema
         (&unsupported, 7),
         (&extra_ddl, 5),
         (&wrong_app, 5),

@@ -308,7 +308,8 @@ mod tests {
         for version in 5..=current {
             let archive = format_one(b"payload", version);
             let stage = tempfile::tempdir().unwrap();
-            assert!(unpack(archive.path(), stage.path()).is_ok(), "v{version}");
+            let (accepted, _) = unpack(archive.path(), stage.path()).unwrap();
+            assert_eq!(accepted, version);
         }
     }
 
