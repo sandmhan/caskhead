@@ -1,4 +1,4 @@
-use super::{Acquisition, Price, ReleaseId, acquisition::valid_date, valid_text, wishlist_links};
+use super::{Price, ReleaseId, acquisition::valid_date, valid_text, wishlist_links};
 
 /// The catalog release or free-text name a wish refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,17 +73,8 @@ impl WishlistDraft {
         if self.date.as_deref().is_some_and(|date| !valid_date(date)) {
             return Err("date");
         }
-        if self.target_price.as_ref().is_some_and(|price| {
-            // Bound the clone before passing an owned price to Acquisition.
-            price.currency.len() != 3
-                || Acquisition {
-                    cost: Some(price.clone()),
-                    ..Default::default()
-                }
-                .validate()
-                .is_err()
-        }) {
-            return Err("target_price");
+        if let Some(price) = &self.target_price {
+            price.validate().map_err(|_| "target_price")?;
         }
         wishlist_links::validate(&self.links)
     }

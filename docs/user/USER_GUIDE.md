@@ -47,7 +47,7 @@ Under **Check a barcode (optional)**, verify the scanned code or choose the form
 - **Multiple matches:** Choose the right release and size, or choose **Enter manually (new release)**, before reviewing. If labels look alike, compare the release ID on the review screen with the ID shown when you open **Save barcode** on the desktop card. Use **Edit bottle** to change your choice. If unsure, don’t save.
 - **No match or lookup unavailable:** You can continue with manual entry. If the code is invalid, use the linked error to return to the field and correct it before checking again. If access is denied, reload and ask the owner for a fresh PIN before saving.
 
-Editing the format or digits clears the selection and restores any manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size, the purchase date, the price and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
+A selected match shows the catalog’s release name and brand as read-only text, with their line breaks intact. The package size is also read-only. Choose **Enter manually (new release)** or edit the barcode format or digits to clear the selection and restore your manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size, the purchase date, the price and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
 
 ### Check a saved PNG
 
