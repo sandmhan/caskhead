@@ -50,13 +50,13 @@ This sample did not verify cache provenance for every response, perform every wr
 
 ### Owner HTTP workflow companion
 
-[#7](https://github.com/sandmhan/caskhead/issues/7) — partial coverage for N01, F03, F14 and F18. These links describe test coverage, not a test result for the integrated candidate:
+[#7](https://github.com/sandmhan/caskhead/issues/7) — partial coverage for N01, F03, F14 and F18. On `d1f4f64` in a Linux network namespace with only loopback, `cargo test --locked --offline --test owner offline_ -- --test-threads=1` passed seven checks. The additions cover:
 
 - [Confirmed purchases](../tests/owner/offline_purchases.rs): create two distinct sealed purchases through owner HTTP requests and verify separate acquisition details and release notes.
 - [Filtered duplicate skip](../tests/owner/offline_skip.rs): check that safe and raw CSV contain just the selected purchase, preview the exact raw bytes as one existing bottle, explicitly confirm skip, and check that the applied filter and both downloads are unchanged.
 - [Photo and restart](../tests/owner/offline_restart.rs) and [print and dashboard](../tests/owner/offline_views.rs): check the canonical PNG before and after reopening the same store, old-session denial, fresh sign-in with no location filter, and no photo on the other purchase. With the location filter applied, check print membership and omission of private values, whole-collection dashboard count, and direct assets on both sides of the restart.
 
-The loopback tests do not establish network denial, browser request or cache behavior, or platform qualification. Run the [offline desktop procedure](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification) separately and record the actual results.
+On the same revision, `cargo test --locked --offline --test owner --test collection --test photos --test csv_import --test csv_preview` passed 129 tests. Formatting, all-target Clippy with warnings denied and `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` (706 tests on Node 24.20.0) passed. The HTTP suite does not itself enforce network denial or observe browser behavior.
 
 ## Desktop collectible sets
 
