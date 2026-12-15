@@ -62,6 +62,7 @@
 
 ### Fixed
 - Preserve line breaks in a barcode match’s release name and brand on the paired phone form, before and during review.
+- Keep line breaks and repeated spaces visible in desktop release names, brands and bottle locations on collection cards and in action summaries. Long values wrap instead of running off the page.
 - Preserve line breaks in desktop search, type and location filters so they can match multiline collection data. Apply the filters before downloading CSV.
 - Filter the desktop collection by an entire current tag with line breaks. CSV downloads still wait until tag edits are applied.
 - Keep an open desktop editor or photo selection when a filter update finishes late. After closing the photo dialog, use **Reload the collection** to see the new results.

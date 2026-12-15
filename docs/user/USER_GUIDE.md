@@ -110,6 +110,8 @@ If the release or count changes, return to the collection for a fresh review. If
 
 ## Finding bottles
 
+Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
+
 At the top of **Collection**, choose **Skip to results** to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
 
 Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. In **Search name or brand**, **Type**, **Location** and **Tag**, press Enter to add a line break. Choose **Apply filters** to run the search. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.

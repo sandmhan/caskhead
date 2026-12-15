@@ -49,6 +49,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
     focus() { state.focused = this; }
+    scrollIntoView({block}) { assert.equal(block, 'nearest'); }
     set innerHTML(_) { assert.fail('Use textContent for catalog and review labels'); }
     fire(type, target = this) {
       const event = new Event(type, {cancelable: true});
@@ -746,7 +747,8 @@ test('single match fills locked fields, edits location, and saves only the exact
 test('a late single match moves focus only if it hides the focused manual release input', async () => {
   for (const [active, expected] of [
     ['name', 'choice'], ['brand', 'choice'], ['age', 'choice'], ['abv', 'choice'],
-    ['capacity', 'capacity'], ['location', 'location'],
+    ['capacity', 'capacity'], ['purchased', 'purchased'], ['location', 'location'],
+    ['amount', 'amount'], ['currency', 'currency'],
   ]) {
     let finish;
     const {mount, state} = setup();
@@ -754,11 +756,14 @@ test('a late single match moves focus only if it hides the focused manual releas
       () => assert.fail('not saving'));
     const {nodes} = state.mounted;
     await lookup(nodes);
+    const scrolls = [];
+    nodes[active].scrollIntoView = ({block}) => scrolls.push(block);
     nodes[active].focus();
-    finish(matches(single));
+    finish(matches({...single, name: 'Long\n' + 'X'.repeat(450)}));
     await turn();
     assert.equal(nodes['matched-identity'].hidden, false);
     assert.equal(state.focused?.id, nodes[expected].id, `focus after matching while on ${active}`);
+    assert.deepEqual(scrolls, active === expected ? ['nearest'] : [], `keep ${active} in view after reflow`);
     cleanup();
   }
 });
