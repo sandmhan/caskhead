@@ -137,11 +137,13 @@
               }
               ''
                 timeout 45s bash ${./tests/package-smoke.sh} ${lib.getExe self.packages.${system}.default}
+                timeout 45s bash ${./tests/ocr-package-smoke.sh} default ${
+                  lib.getExe self.packages.${system}.default
+                }
                 touch "$out"
               '';
           ocr-offline = pkgs.runCommand "caskhead-ocr-offline" { } ''
-            timeout 45s bash ${./tests/ocr-package-smoke.sh} \
-              ${lib.getExe self.packages.${system}.default} ${lib.getExe self.packages.${system}.ocr}
+            timeout 45s bash ${./tests/ocr-package-smoke.sh} ocr ${lib.getExe self.packages.${system}.ocr}
             touch "$out"
           '';
         }

@@ -1,4 +1,7 @@
 # Roadmap
+
+[Acceptance dashboard](ACCEPTANCE.md) — evidence, outstanding work and qualification gaps for all 25 requirements.
+
 Gate sign-off stays sequential. Independent implementation may proceed ahead of a blocked gate when its actual technical prerequisites are met. Record missing evidence and keep downstream sign-off pending. See [queue and execution rules](development/AGENT_WORKFLOW.md).
 
 - [00_FOUNDATION](phases/00_FOUNDATION.md): Initialize Cargo, module skeleton, config, health endpoint, migrations harness, flake/lock, Docker/Compose, CI, test fixtures and asset provenance. Prototype decoder on target platforms; ADR selection.
