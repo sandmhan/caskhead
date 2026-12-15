@@ -212,10 +212,8 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
         // Bind both sockets before creating a one-time owner file. Never fall
         // back to another interface if the configured private address fails.
         let socket = tokio::net::TcpListener::bind(endpoint.socket_addr()).await?;
-        let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
-        let desktop = web::owner_router_with_pairing(port, pool, sessions.clone())?;
         let url = format!("{}/mobile", endpoint.origin());
-        let mobile = web::phone_router_with_entry(endpoint, sessions, pool);
+        let (desktop, mobile) = web::paired_routers(port, endpoint, pool)?;
         eprintln!("Open {url} on the phone. Generate a PIN on the desktop account page.");
         (desktop, Some((socket, mobile)))
     } else if owner {

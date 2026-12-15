@@ -1,4 +1,4 @@
-//! Loopback HTTP transport and phone request policies. No LAN listener.
+//! Native HTTP transport with separate desktop and opt-in phone routers.
 
 pub mod lan_address;
 mod listener;
@@ -19,6 +19,36 @@ use axum::{
 };
 use std::{io, net::Ipv4Addr};
 use tokio::net::TcpListener;
+
+type MediaTransfers = std::sync::Arc<tokio::sync::Mutex<crate::media::PhotoProcessor>>;
+
+/// Construct the native desktop and phone entry routers as a pair, sharing
+/// pairing state and a single media transfer/processing slot. Serve the first
+/// on IPv4 loopback only and the second only on the opted-in private address.
+///
+/// ```no_run
+/// # fn example(pool: &sqlx::SqlitePool) -> std::io::Result<()> {
+/// use caskhead::web::{lan_address::LanAddress, paired_routers};
+/// let address = LanAddress::parse("192.168.1.10", 8081).unwrap();
+/// let (desktop, mobile) = paired_routers(8080, address, pool)?;
+/// # Ok(()) }
+/// ```
+pub fn paired_routers(
+    desktop_port: u16,
+    address: lan_address::LanAddress,
+    pool: &sqlx::SqlitePool,
+) -> io::Result<(Router, Router)> {
+    let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
+    let transfers = MediaTransfers::default();
+    let desktop = owner::build_owner(
+        desktop_port,
+        pool,
+        Some(sessions.clone()),
+        transfers.clone(),
+    )?;
+    let mobile = phone::build_entry(address, sessions, pool, transfers);
+    Ok((desktop, mobile))
+}
 
 /// Bind IPv4 loopback only. Port zero requests a free port for tests.
 pub async fn bind(port: u16) -> io::Result<TcpListener> {
