@@ -1496,6 +1496,7 @@ async fn csv_download_rejects_stale_raw_after_filters_return_to_original() {
     let current = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert_eq!(rendered_filter(&current, "location"), "Private shelf");
     let version = csv_filter_version(&current);
+    assert_ne!(version, stale_version);
     let active = format!("{auth}X-Caskhead-Filters: {version}\r\n");
     let safe_reply = server.send(GET, &active, "", 200).await;
     let raw_reply = server.send(GET, &format!("{active}{RAW}"), "", 200).await;

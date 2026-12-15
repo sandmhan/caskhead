@@ -895,19 +895,28 @@ for (const success of [true, false]) {
   });
 }
 
-test('stale CSV filters (409) focus reload guidance without saving a file', async () => {
-  const ui = setup();
-  ui.download.focus();
-  ui.download.fire('click');
-  assert.equal(ui.requests[0].options.headers['X-Caskhead-Filters'], '17');
-  ui.requests[0].reply(new Response(null, {status: 409}));
-  await settle();
-  assert.match(ui.result.textContent, /filters changed.*reload the collection/i);
-  assert.equal(ui.document.activeElement, ui.result);
-  assert.deepEqual(ui.navigations, []);
-  assert.deepEqual(ui.files, []);
-  assert.deepEqual(ui.clicks, []);
-});
+for (const raw of [false, true]) {
+  test(`stale ${raw ? 'raw' : 'safe'} CSV filters (409) require reload without saving or retrying`, async () => {
+    const ui = setup();
+    if (raw) selectRaw(ui);
+    ui.download.focus();
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    const {headers} = ui.requests[0].options;
+    assert.equal(headers['X-Caskhead-Filters'], '17');
+    assert.equal(headers['X-Caskhead-Csv'], raw ? 'raw-confirmed' : undefined);
+    assertRawReset(ui);
+    ui.requests[0].reply(new Response(null, {status: 409}));
+    await settle();
+    assertRawReset(ui);
+    assert.match(ui.result.textContent, /filters changed.*reload the collection/i);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.requests.length, 1, 'do not retry against the changed scope');
+    assert.deepEqual(ui.navigations, []);
+    assert.deepEqual(ui.files, []);
+    assert.deepEqual(ui.clicks, []);
+  });
+}
 
 test('CSV refuses a body shorter than Content-Length', async () => {
   const ui = setup();
