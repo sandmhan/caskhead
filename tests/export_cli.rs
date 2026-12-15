@@ -369,32 +369,77 @@ async fn export_csv_overflow_does_not_publish_or_leave_staging() {
     let root = root.path();
     let live = root.join("private-live");
     let pool = storage::open(&live).await.unwrap();
-    // Reuse one synthetic large cell across 65 bottles. The database is small
-    // relative to the >64 MiB CSV; overflow occurs only after writing rows.
-    sqlx::query("INSERT INTO release(id, name, notes) VALUES(zeroblob(16), 'Synthetic', ?)")
-        .bind(format!("private-{}", "x".repeat(1024 * 1024)))
-        .execute(&pool)
+    let release = ReleaseId([7; 16]);
+    let prefix = "=1+1, \"private-note\"\r\n";
+    let notes = format!("{prefix}{}", "x".repeat(16 * 1024 - prefix.len()));
+    create_release(
+        &pool,
+        release,
+        &ReleaseDetails {
+            name: "=Synthetic".into(),
+            notes: Some(notes.clone()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // 4,097 copies of a valid 16 KiB note exceed 64 MiB even before CSV
+    // framing. Share one release and insert the bottles in a single statement.
+    sqlx::query(
+        "WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<4097)
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status)
+         SELECT unhex(printf('%032x',n)),?,750,750,'sealed' FROM nums",
+    )
+    .bind(release.0)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let labels = BottleMetadata::new(vec!["small".into()], vec![]).unwrap();
+    for n in [2u128, 4097] {
+        change_bottle(
+            &pool,
+            BottleId(n.to_be_bytes()),
+            1,
+            BottleChange::Metadata(labels.clone()),
+        )
         .await
         .unwrap();
-    for n in 1..=65u128 {
-        sqlx::query("INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status) VALUES(?, zeroblob(16), 750, 750, 'sealed')")
-            .bind(n.to_be_bytes())
-            .execute(&pool)
-            .await
-            .unwrap();
     }
     pool.close().await;
     let database = live.join(DATABASE);
     let before = fs::read(&database).unwrap();
-    let output = run(
-        root,
-        &live,
-        &["export", "--format=csv", "--output=private-large.csv"],
-    );
+    let path = root.join("private-large.csv");
+    let mut args = vec!["export", "--format=csv", "--output=private-large.csv"];
+    let output = run(root, &live, &args);
     assert_failed(root, &output, 1);
     assert!(String::from_utf8_lossy(&output.stderr).contains("64 MiB"));
-    assert!(!root.join("private-large.csv").exists());
+    assert!(!path.exists());
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    assert_eq!(fs::read(&database).unwrap(), before);
+
+    args.extend(["--tag", "small", "--json"]);
+    let output = run(root, &live, &args);
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty());
+    assert_redacted(root, &output);
+    assert_eq!(output.stdout, b"{\"exported\":true}\n");
+    let bytes = fs::read(path).unwrap();
+    assert!(bytes.starts_with(HEADER.as_bytes()));
+    let mut csv = csv::Reader::from_reader(&bytes[..]);
+    let mut rows = csv.records();
+    let protected_notes = format!("'{notes}");
+    for id in [
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000001001",
+    ] {
+        let row = rows.next().unwrap().unwrap();
+        assert_eq!(&row[0], id);
+        assert_eq!(&row[3], "'=Synthetic");
+        assert_eq!(&row[18], r#"["small"]"#);
+        assert_eq!(&row[19], protected_notes.as_str());
+    }
+    assert!(rows.next().is_none());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 2);
     assert_eq!(fs::read(&database).unwrap(), before);
 }
 
