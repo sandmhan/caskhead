@@ -16,6 +16,23 @@ For repeat offline use, run `nix build .` while online, keep the resulting `resu
 
 Linux x86_64 has been exercised locally. The flake also defines Linux ARM64 and macOS ARM64 and Intel outputs. Evaluation alone is not a platform test. Intel Mac uses the last supported Nixpkgs series (26.05); security maintenance is due to end in 2026. Platform qualification remains open.
 
+### Optional Nix OCR build
+
+The default package still builds without OCR support and needs no OCR engine. To build the optional native OCR-enabled package, start in the checkout while online:
+
+```sh
+nix build .#ocr --out-link result-ocr
+```
+
+Use an unused out-link name if `result-ocr` already exists. The separate `result-ocr` symlink preserves the default `result` link and keeps this output rooted for offline use. Install a trusted Tesseract executable and English model separately before going offline; neither is bundled or downloaded at runtime. With both available locally, launch directly without internet access:
+
+```sh
+./result-ocr/bin/caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext \
+  --tesseract /absolute/path/to/tesseract --tessdata /absolute/path/to/tessdata
+```
+
+Replace the example address with your computer's own private IPv4 address. Provide trusted absolute paths to the executable itself (not a wrapper) and to a directory containing `eng.traineddata`. This explicitly enables a separate plaintext HTTP listener: use only trusted private Wi-Fi and never forward the port to the internet. See the [CLI reference](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api) for opt-in and failure behavior and the [label reader guide](USER_GUIDE.md#read-a-label-optional) for review. Use the same private data directory on every launch; add `--data-dir /absolute/private/path` if overriding the default.
+
 ## Development
 
 `nix develop` provides Cargo, Rust, a C compiler, rustfmt, Clippy, SQLite CLI, curl and nixfmt. See [CI checks](../development/CI_CD.md) and the [Cargo alternative](../../README.md#try-the-health-check).
