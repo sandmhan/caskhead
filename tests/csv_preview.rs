@@ -52,7 +52,7 @@ fn csv(rows: impl IntoIterator<Item = [String; 20]>) -> Vec<u8> {
 
 #[tokio::test]
 async fn commit_rechecks_releases_and_never_creates_catalog_rows_for_skips() {
-    use caskhead::application::{CsvDuplicatePolicy::*, import_csv};
+    use caskhead::application::{CsvDuplicatePolicy::*, CsvImportError::Rejected, import_csv};
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let first = csv([row(1, 10, "Rye")]);
@@ -61,7 +61,16 @@ async fn commit_rechecks_releases_and_never_creates_catalog_rows_for_skips() {
         import_csv(&pool, &first, Reject),
         import_csv(&pool, &first, Reject)
     );
-    assert_ne!(a.is_ok(), b.is_ok());
+    let (saved, conflict) = match (a, b) {
+        (Ok(saved), Err(Rejected(report))) | (Err(Rejected(report)), Ok(saved)) => (saved, report),
+        outcomes => panic!("expected one commit and one duplicate rejection: {outcomes:?}"),
+    };
+    assert_eq!((saved.inserted, saved.skipped), (1, 0));
+    assert_eq!(conflict.data_records, 1);
+    assert_eq!(
+        conflict.issues,
+        [issue(2, CsvPreviewIssueKind::ExistingBottle)]
+    );
     assert!(preview_csv(&pool, &stale).await.unwrap().issues.is_empty());
     change_release(
         &pool,
