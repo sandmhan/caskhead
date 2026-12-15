@@ -23,7 +23,11 @@ pub use rating::{Rating, RatingError};
 pub use tasting::{TastingDraft, TastingNote};
 pub use wishlist::{WishPriority, WishTarget, WishlistDraft};
 
-const FLIGHT_SLOTS: std::ops::RangeInclusive<usize> = 2..=24;
+pub(crate) const FLIGHT_SLOTS: std::ops::RangeInclusive<usize> = 2..=24;
+
+/// Stable UUID of a host's private flight, in network byte order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct FlightId(pub [u8; 16]);
 
 /// Stable catalog UUID in network byte order, distinct from a bottle ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

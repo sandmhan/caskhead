@@ -4,7 +4,7 @@ Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). No CLI or phone wishlist is available yet.
 
-Blind flights are [library-only](../architecture/DATA_MODEL.md#data-model). Keep the bottle order private while pouring. Share only the anonymous scoring sheet until you choose to reveal the assignments and scores. Flights are not saved, and there is no desktop, phone or CLI flight interface yet.
+Blind flights are [library-only](../architecture/DATA_MODEL.md#data-model). Keep the bottle order private while pouring. Share only the anonymous scoring sheet until you choose to reveal the assignments and scores. The host can save a draw and resume scoring after a restart. Revealing a saved flight closes scoring permanently. Neither drawing nor scoring changes the amount left in a bottle. Full backups contain the private order even before reveal. There is no desktop, phone or CLI flight interface yet.
 
 ## Desktop sign-in (native only)
 
@@ -239,7 +239,7 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
-The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 9](../architecture/decisions/0002-sqlite-upgrades.md#schema-9-wishlist-conversion) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 10](../architecture/decisions/0002-sqlite-upgrades.md#schema-10-private-flight-storage) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 
