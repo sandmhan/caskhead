@@ -8,14 +8,17 @@ const {runInNewContext} = require('node:vm');
 const scriptPath = resolve(__dirname, '../src/web/owner/tasting-history.js');
 const settle = () => new Promise(setImmediate);
 const bottle = '0000000000000000000000000000002a';
+const secondBottle = '0000000000000000000000000000002b';
 const revision = '9007199254740993';
+const cardName = 'Sample <Rye>\nReserve';
+const cardBrand = 'Sample & Co.';
 const sample = (n, fields = {}) => ({
   id: n.toString(16).padStart(32, '0'), date: '2026-01-04', rating: null,
   nose: null, palate: null, finish: null, notes: null, tags: [], ...fields,
 });
 const page = (notes, more = false) => ({status: 200, json: async () => ({notes, more})});
 
-function fixture({withHistoryGuard = false} = {}) {
+function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 'Shelf  A'} = {}) {
   let active;
   let reloads = 0;
   let tree;
@@ -67,17 +70,27 @@ function fixture({withHistoryGuard = false} = {}) {
   tree = new Element('body');
   const main = new Element('main');
   const title = new Element('h1', '', 'Collection');
-  const card = new Element('li');
-  const cardName = 'Sample <Rye>\nReserve';
-  const button = Object.assign(new Element('button'), {dataset: {tastingHistory: bottle, revision}});
+  const cards = new Element('ul');
+  function addCard(index, tastingHistory, revision) {
+    const card = new Element('li');
+    const release = new Element('div', `release-${index}`);
+    release.append(new Element('h2', '', cardName), new Element('p', '', brand));
+    const details = new Element('div', `details-${index}`);
+    details.append(new Element('p', '', 'Sealed · 700 of 700 mL remaining'),
+      new Element('p', '', `Bottle ID: ${tastingHistory}`),
+      new Element('p', '', `Location: ${index === 0 ? 'Shelf  A' : secondLocation}`));
+    const button = Object.assign(new Element('button', `tasting-history-${index}`), {
+      dataset: {tastingHistory, revision},
+    });
+    card.append(release, details, button);
+    cards.append(card);
+    return button;
+  }
+  const button = addCard(0, bottle, revision);
+  const second = addCard(1, secondBottle, '2');
   const unowned = new Element('button');
-  card.append(new Element('h2', '', cardName), new Element('p', '', 'Location: Shelf  A'), button, unowned);
-  const secondCard = new Element('li');
-  const second = Object.assign(new Element('button'), {
-    dataset: {tastingHistory: '0000000000000000000000000000002b', revision: '2'},
-  });
-  secondCard.append(new Element('h2', '', cardName), new Element('p', '', 'Location: Shelf B'), second);
-  main.append(title, card, secondCard);
+  button.parent.append(unowned);
+  main.append(title, cards);
   tree.append(main);
   const content = new Element('fragment');
   content.append(new Element('h1', '', 'Tasting history'), new Element('strong', 'selected'),
@@ -100,7 +113,7 @@ function fixture({withHistoryGuard = false} = {}) {
   }
   runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController});
   const get = id => main.querySelector('#' + id);
-  return {main, title, cardName, button, second, unowned, requests, get, active: () => active,
+  return {main, title, button, second, unowned, requests, get, active: () => active,
     leave: () => window.dispatchEvent(new Event('pagehide')),
     restore: persisted => window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted})),
     reloads: () => reloads};
@@ -145,9 +158,8 @@ test('opens just the chosen bottle and renders exact note values, including ID a
   assert.equal(ui.title.isConnected, false);
   assert.equal(ui.active(), ui.main.querySelector('h1'));
   assert.equal(ui.active().scrollBlock, 'nearest');
-  assert.ok(ui.get('selected').textContent.includes(ui.cardName));
-  assert.ok(ui.get('selected').textContent.includes('Shelf  A'));
-  assert.ok(ui.get('selected').textContent.includes(bottle));
+  assert.equal(ui.get('selected').textContent,
+    `${cardName} · ${cardBrand} · Sealed · 700 of 700 mL remaining · Bottle ID: ${bottle} · Location: Shelf  A`);
   assert.match(ui.get('history-status').textContent, /loading/i);
   assert.equal(ui.get('older').hidden, true);
   assert.equal(ui.requests.length, 1);
@@ -176,19 +188,37 @@ test('opens just the chosen bottle and renders exact note values, including ID a
   assert.equal(ui.active(), ui.main.querySelector('h1'));
 });
 
-test('two purchases of one release use the exact selection and a detached action cannot replace it', async () => {
+test('otherwise identical purchases use the exact selection and a detached action cannot replace it', async () => {
   const ui = fixture();
   ui.second.click();
   ui.button.click();
   assert.equal(ui.requests.length, 1);
   const {headers} = ui.requests[0].options;
-  assert.equal(headers['X-Caskhead-Bottle'], ui.second.dataset.tastingHistory);
+  assert.equal(headers['X-Caskhead-Bottle'], secondBottle);
   assert.equal(headers['X-Caskhead-Revision'], '2');
-  assert.match(ui.get('selected').textContent, /Location: Shelf B/);
-  assert.doesNotMatch(ui.get('selected').textContent, /Shelf  A/);
+  assert.equal(ui.get('selected').textContent,
+    `${cardName} · ${cardBrand} · Sealed · 700 of 700 mL remaining · Bottle ID: ${secondBottle} · Location: Shelf  A`);
   ui.requests[0].resolve(page([]));
   await settle();
 });
+
+test('the selected summary uses the second purchase’s own location', () => {
+  const ui = fixture({secondLocation: 'Shelf B'});
+  ui.second.click();
+  assert.match(ui.get('selected').textContent, /Location: Shelf B/);
+  assert.doesNotMatch(ui.get('selected').textContent, /Shelf  A/);
+});
+
+for (const [action, selected] of [['button', bottle], ['second', secondBottle]]) {
+  test(`preserves an ID-shaped brand as text when selecting ${action === 'button' ? 'its matching' : 'a different'} bottle`, () => {
+    const brand = `Bottle ID: ${bottle}`;
+    const ui = fixture({brand});
+    ui[action].click();
+    assert.equal(ui.get('selected').textContent,
+      `${cardName} · ${brand} · Sealed · 700 of 700 mL remaining · Bottle ID: ${selected} · Location: Shelf  A`);
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Bottle'], selected);
+  });
+}
 
 test('older sends the last displayed ID once, replaces the page, and puts focus before the results', async () => {
   const ui = fixture();
