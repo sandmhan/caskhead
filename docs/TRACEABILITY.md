@@ -251,6 +251,8 @@ With padding and an inset outline on `3dc3995`, the [keyboard check](design/ACCE
 
 Before refreshing with #186, `73b93e0` passed `cargo test --locked --offline` with `--test photos` (four tests), `--lib media::tests::` (five), and `--test owner -- photo_rejection:: photo_busy::` (two) on isolated Linux loopback.
 
+After integrating `16a18f6`, `4d7d57a` passed `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (606 tests) and, on isolated Linux loopback, `cargo test --locked --offline --test owner -- photo_ retirement_` (11), `cargo test --locked --offline --test owner --test collection --test inventory --test photos` (115), all-target Clippy with warnings denied and the locked offline build. Four separate WebKitGTK checks at 200% zoom (320 CSS px) reproduced the link bounds above, confirmed the corrected upload and busy retry, and checked the shared outline on return links after stale retirement, restoration and editor loads. Tab kept each return link’s inset outline visible at 316–360 CSS px. Human accessibility review remains pending.
+
 #### Busy photo transfers
 
 [PR #178](https://github.com/sandmhan/caskhead/pull/178), reviewed `c5e994232b4dd78c07bf953b544dfc8bbd1e3838` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49634954055)), integrated at `8fe77d3`.
