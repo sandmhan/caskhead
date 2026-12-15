@@ -226,6 +226,39 @@ fn incomplete_phone_opt_in_is_rejected_before_opening_storage() {
 }
 
 #[test]
+fn malformed_server_arguments_do_not_disclose_values_or_open_storage() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("private-store");
+    for args in [
+        &["serve", "--port", "private-port"][..],
+        &["serve", "--port=private-port"],
+        &[
+            "serve",
+            "--owner",
+            "--lan=private-lan",
+            "--accept-plaintext",
+        ],
+        &["serve", "private-path"],
+        &["serve", "--private-option"],
+        #[cfg(feature = "container")]
+        &["container-serve", "private-path"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+            .arg("--data-dir")
+            .arg(&live)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        assert!(!diagnostic.contains("private-"), "{diagnostic}");
+        assert!(diagnostic.contains(&format!("{} --help", args[0])));
+        assert!(!live.exists());
+    }
+}
+
+#[test]
 fn invalid_ocr_flags_do_not_echo_private_paths() {
     let secret = "private-ocr-path";
     let relative = format!("--tessdata={secret}/eng");
