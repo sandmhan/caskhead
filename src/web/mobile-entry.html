@@ -34,6 +34,20 @@
         <select id="phone-entry-choice"></select>
       </div>
     </fieldset>
+    <fieldset id="phone-entry-label-panel" hidden>
+      <legend>Read a label (optional)</legend>
+      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG up to 10 MiB. Reading sends the whole file, including metadata, to your computer over unencrypted HTTP. Age and ABV suggestions are for reference only. Explicitly choose any suggestion you want to use, then review the editable draft before saving. Manual entry remains available.</p>
+      <p><label for="phone-entry-label-file">PNG label image</label>
+        <input id="phone-entry-label-file" type="file" accept="image/png" aria-describedby="phone-entry-label-hint"></p>
+      <button id="phone-entry-label-read" type="button">Read label</button>
+      <p id="phone-entry-label-status" role="status"></p>
+      <div id="phone-entry-label-results" hidden>
+        <h3>Label text</h3>
+        <pre id="phone-entry-label-text"></pre>
+        <h3>Suggestions</h3>
+        <div id="phone-entry-label-options"></div>
+      </div>
+    </fieldset>
     <form id="phone-entry-form" method="post" autocomplete="off" novalidate>
       <fieldset id="phone-entry-fields">
         <legend id="phone-entry-legend">New release and sealed bottle</legend>
