@@ -61,6 +61,20 @@ The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) 
 
 Errors go to stderr without echoing paths or collection values. Use `caskhead export --help` for syntax.
 
+### Export the collection as JSON
+
+```sh
+caskhead export --data-dir PATH --format json --output FILE
+```
+
+This is a **private, unencrypted** [version 1 snapshot](../architecture/DATA_PORTABILITY.md#logical-json-version-1). It preserves IDs, links, custom fields, archived purchases, historical values, costs, notes and even unrevealed blind flight assignments. Never share it with participants. It excludes photos and is not a backup. There is no JSON import yet. The CSV options `--tag` and `--include-archived` are rejected rather than silently ignored.
+
+Use an existing current collection and a new filename in a stable private folder outside the data directory, as for [CSV](#export-bottles-as-csv). The command stages up to 64 MiB, never replaces an existing file or symlink and never writes JSON to the terminal. For a larger collection or to keep photos, use a [backup](BACKUP_RESTORE.md).
+
+- **0**: file created, with confirmation on stdout.
+- **1**: read, write, size or confirmation failure. Check the destination before retrying: a complete file may exist if directory sync or stdout failed.
+- **2**: invalid arguments (including CSV filters) or data directory configuration.
+
 ### Preview a CSV import
 
 ```sh
