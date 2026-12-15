@@ -15,6 +15,12 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   let active, focusCount = 0;
   class Element extends EventTarget {
     constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.value = ''; }
+    #value;
+    get value() { return this.#value; }
+    set value(value) {
+      // A textarea exposes LF even when assigned CR or CRLF by the editor.
+      this.#value = this.tagName === 'textarea' ? value.replace(/\r\n?/g, '\n') : value;
+    }
     append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
     replaceChildren(...children) { for (const c of this.children) c.parent = null; this.children = []; this.append(...children); }
     remove() { const siblings = this.parent.children; siblings.splice(siblings.indexOf(this), 1); this.parent = null; }
@@ -386,6 +392,69 @@ test('invalid rows expose a focusable error link, clear on correction, and requi
   assert.deepEqual(JSON.parse(req.options.body), {tags: ['existing'], fields: [['Batch', 'integer', '2']], csrf: 'csrf-token', bottle: 'bottle-id', revision: '9007199254740993', confirm: true});
   assert.equal(ui.active(), ui.get('result'));
 });
+
+// The owner GET after logical JSON transfer returns raw text and string-encoded typed values.
+const transferredMetadata = {tags: ['oak'], fields: [
+  ['Batch\r雪\r\nCode', 'text', ' 001\r\n雪\rLabel '],
+  ['Offset', 'integer', '-9223372036854775808'],
+  ['Signed', 'flag', 'false'],
+]};
+const describedFields = fields => fields.flatMap(([name, type, value]) => [`${name} (${type})`, value]);
+
+for (const changeFields of [false, true]) {
+  test(`metadata after JSON transfer ${changeFields ? 'submits deliberate field changes' : 'preserves untouched fields when editing a tag'}`, async () => {
+    const original = transferredMetadata;
+    const ui = await open(structuredClone(original));
+    const [tag] = inputs(ui.tags.children[0]);
+    const [[name, , text], [, , integer], [, , flag]] = ui.fields.children.map(inputs);
+    assert.equal(name.value, 'Batch\n雪\nCode');
+    assert.equal(text.value, ' 001\n雪\nLabel ');
+    assert.equal(integer.value, '-9223372036854775808');
+    assert.equal(flag.value, 'false');
+    const edit = (control, value) => { control.value = value; control.fire('input'); };
+    const summary = id => ui.get(id).children.map(el => el.textContent);
+
+    edit(tag, ' GIFT ');
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    assert.deepEqual(summary('before'), ['Tag', 'oak', ...describedFields(original.fields)]);
+    assert.deepEqual(summary('after'), ['Tag', 'gift', ...describedFields(original.fields)]);
+    assertOnlyLoad(ui);
+
+    ui.get('edit').fire('click');
+    assert.equal(ui.review.hidden, true);
+    assert.equal(ui.active(), tag);
+    ui.get('save').fire('click');
+    assertOnlyLoad(ui);
+    edit(tag, ' SAMPLE ');
+    let fields = original.fields;
+    if (changeFields) {
+      edit(name, 'New\nBatch');
+      edit(text, ' 002\nSnow ');
+      edit(integer, '9223372036854775807');
+      edit(flag, 'true');
+      fields = [
+        ['New\nBatch', 'text', ' 002\nSnow '],
+        ['Offset', 'integer', '9223372036854775807'],
+        ['Signed', 'flag', 'true'],
+      ];
+    }
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    assert.deepEqual(summary('before'), ['Tag', 'oak', ...describedFields(original.fields)]);
+    assert.deepEqual(summary('after'), ['Tag', 'sample', ...describedFields(fields)]);
+    assertOnlyLoad(ui);
+
+    ui.get('save').fire('click'); await settle();
+    assert.equal(ui.requests.length, 2);
+    const {url, options} = ui.requests[1];
+    assert.equal(url, '/owner/metadata');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      tags: ['sample'], fields, csrf: 'csrf-token', bottle: 'bottle-id', revision: '9007199254740993', confirm: true,
+    });
+  });
+}
 
 const metadataTextInputs = [
   ['tag', ui => inputs(ui.tags.children[0])[0]],

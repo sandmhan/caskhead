@@ -493,6 +493,19 @@ On `4e18b38`, `cargo test --locked --offline --test owner json_roundtrip::` pass
 
 On `772096d`, after integrating the CSV scanner, the same Linux isolation check passed with `cargo test --locked --offline --test owner json_roundtrip::owner_metadata_survives_independent_cli_json_transfer -- --exact`, including the purchase IDs and revisions on both metadata controls. `cargo test --locked --offline --test owner --test json_inventory --test json_export_cli --test json_import_cli --test csv_preview --test csv_import` passed 119 tests. The 12 `--lib csv_records` tests, `cargo clippy --locked --offline --all-targets -- -D warnings` and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (467 tests) also passed.
 
+#### Editing transferred metadata
+
+F03, F15 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#15](https://github.com/sandmhan/caskhead/issues/15). On `747abbb`, the exact [owner transfer test](../tests/owner/json_roundtrip.rs) above passed again on isolated Linux loopback. A fresh owner session reopened the imported store for writing, loaded the first purchase and changed only its tags. A read-only reopen found all four revisions, including `gift, oak` before the edit and `oak, sherry` afterward with unchanged typed fields. The sibling still had no metadata at revision 1. On `a26fcbd`, Node 24.20.0 passed 37 focused metadata checks and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 679 tests, including [simulated textarea normalization](../tests/owner-metadata.test.cjs) with both untouched and deliberately changed values. On isolated Linux loopback, `cargo test --locked --offline --test owner --test collection --test json_inventory --test json_export --test json_export_cli --test json_import_cli` passed 124 tests, including the extended transfer case. Formatting and all-target Clippy with warnings denied passed.
+
+Two automated Linux WebKitGTK sessions at 200% zoom (320 × 360 CSS px) used the debug executable from the `747abbb` test build, isolated loopback and separate temporary stores:
+
+- The desktop created two purchases of one release and saved `transfercheck` on the first with text `001`, integer `0`, flag `false`, the minimum signed 64-bit integer and multiline Unicode text. With only the first card visible under that tag, CLI JSON export still included both. After stopping the source and importing into an empty destination, the snapshot file was removed. Both purchase IDs, the shared release ID, types, values, sibling isolation and tag filter survived restart.
+- The first run imported the original snapshot. For the second, the synthetic input was deliberately varied **before import** to include both CR and CRLF in a field name and text value. The browser showed LF. In both runs, the owner changed only the tag to `changed`, reviewed, returned to editing, reviewed again and saved. After restart the new tag matched only the first purchase and the old tag matched neither. CLI re-export retained the five original field records and five matching records at the new revision, including the exact line endings of the imported values.
+
+After integrating `2eaf1af`, `31659be` passed the exact transfer test and all 124 tests across the same six targets on isolated Linux loopback. Both automated WebKitGTK runs passed again with the rebuilt debug executable, including the exact CLI re-export comparisons after the tag-only edit. Formatting, all-target Clippy with warnings denied and 708 Node 24.20.0 tests in Pacific/Honolulu passed.
+
+These runs do not qualify the [manual transfer procedure](development/INVENTORY_EVIDENCE.md#manual-desktop-to-cli-json-transfer), other platforms or photo recovery.
+
 ## Confirmed CLI JSON import
 
 [PR #150](https://github.com/sandmhan/caskhead/pull/150), reviewed `21d72347d2eb0b29825f9c09831380efdc72638f` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49560982645)), merged into develop as `57b86c9` with the same tree.
@@ -637,6 +650,8 @@ After merging `06aaea3`, the same eight confirmations passed on `32a6173` in iso
 [PR #189](https://github.com/sandmhan/caskhead/pull/189), reviewed `af4b348ce08aa114a58a1e54c56e16de64948ad8` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49662550223)), integrated at `8e26595`. [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending.
 
 #### Sealed bottle, photo and barcode confirmation follow-up
+
+[PR #191](https://github.com/sandmhan/caskhead/pull/191), reviewed `b6b4bebf3d6857b8ad43b3e13c20dece5eeb12e1` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49667735695)), integrated at `2eaf1af`.
 
 F01, F03, F06, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7); F06 covers only the [desktop mapping form](#desktop-barcode-confirmation). `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 661 tests on Node 24.20.0 in the integration worktree.
 
