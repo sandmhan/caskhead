@@ -84,7 +84,7 @@ async fn assert_flight(pool: &SqlitePool) {
 }
 
 async fn assert_ledger(pool: &SqlitePool) {
-    assert_eq!(version(pool).await, 11);
+    assert_eq!(version(pool).await, 12);
     assert_flight(pool).await;
     let container: (String, i64, i64) =
         sqlx::query_as("SELECT name,capacity_ml,revision FROM infinity")
@@ -133,7 +133,7 @@ async fn schema_ten_upgrade_snapshot_and_zip_preserve_flight_and_ledger() {
     old.close().await;
 
     let pool = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&pool).await, 11);
+    assert_eq!(version(&pool).await, 12);
     assert_flight(&pool).await;
     infinity::create(&pool, BLEND, "House blend", 1000)
         .await
@@ -199,7 +199,7 @@ async fn schema_ten_upgrade_snapshot_and_zip_preserve_flight_and_ledger() {
     assert_eq!(count, 0);
     restored.close().await;
     let rolled_forward = storage::open(recovery.path()).await.unwrap();
-    assert_eq!(version(&rolled_forward).await, 11);
+    assert_eq!(version(&rolled_forward).await, 12);
     assert_flight(&rolled_forward).await;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM infinity")
         .fetch_one(&rolled_forward)
@@ -250,7 +250,7 @@ async fn failed_migration_transaction_rolls_back_schema_and_data() {
     assert_eq!(count, 0);
     pool.close().await;
     let upgraded = storage::open(dir.path()).await.unwrap();
-    assert_eq!(version(&upgraded).await, 11);
+    assert_eq!(version(&upgraded).await, 12);
     assert_flight(&upgraded).await;
     upgraded.close().await;
 }
@@ -260,7 +260,7 @@ async fn infinity_tables_enforce_value_shape_and_references() {
     let dir = tempdir().unwrap();
     create_v10(dir.path()).await.close().await;
     let pool = storage::open(dir.path()).await.unwrap();
-    assert_eq!(version(&pool).await, 11);
+    assert_eq!(version(&pool).await, 12);
     let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
         .fetch_one(&pool)
         .await

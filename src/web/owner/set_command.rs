@@ -53,7 +53,7 @@ pub(super) enum Command {
     },
 }
 
-fn lower_id(value: &str) -> Result<[u8; 16], StatusCode> {
+pub(super) fn lower_id(value: &str) -> Result<[u8; 16], StatusCode> {
     if value.bytes().any(|b| b.is_ascii_uppercase()) {
         return Err(INVALID);
     }

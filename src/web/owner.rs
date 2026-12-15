@@ -26,6 +26,8 @@ mod photo;
 mod print;
 mod print_layout;
 mod release;
+mod set_command;
+mod sets;
 mod tasting;
 mod tasting_history;
 mod wish;
@@ -193,6 +195,16 @@ pub(super) fn build_owner(
                 .layer(DefaultBodyLimit::max(infinity_command::BODY_LIMIT))
                 .get(infinity::index),
         )
+        .route(
+            sets::PATH,
+            post(sets::save)
+                .layer(DefaultBodyLimit::max(400 * 1024))
+                .get(sets::index),
+        )
+        .route("/owner/sets.js", get(sets::script))
+        .route("/owner/sets/page/{page}", get(sets::index))
+        .route("/owner/sets/{id}", get(sets::detail))
+        .route("/owner/sets/{id}/page/{page}", get(sets::detail))
         .route("/owner/infinity.js", get(infinity::script))
         .route("/owner/infinity/page/{page}", get(infinity::index))
         .route("/owner/infinity/{id}", get(infinity::detail))
@@ -388,6 +400,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | tasting::PATH
         | wish::PATH
         | infinity_command::PATH
+        | sets::PATH
         | flight_change::PATH
         | flights::PATH
         | convert::PATH => "application/json",

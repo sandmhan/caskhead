@@ -27,6 +27,16 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. There is no flight access by paired phone or CLI.
 
+## Manage collectible sets
+
+Sign in on native desktop and choose **Collectible sets** from the owner session or collection. Use JavaScript to review and save changes.
+
+1. Enter a set name and one slot label per line, in order. Use 1–128 lines without blank lines. Names and individual labels can each use up to 512 UTF-8 bytes. Labels can repeat. Select **Review new set**, check the numbered list and choose **Confirm and save** or **Edit**.
+2. Open a saved set to check its completion count. Choose a slot and a bottle, then **Review link or replacement**. Check the location and bottle ID to distinguish purchases of the same release. Confirming replaces any previous link in that slot. Choose the bottle page first; switching pages clears the selection.
+3. To remove a link, select an occupied slot and choose **Review clearing the link**, then confirm. This does not remove or change the bottle.
+
+Each purchase can fill one slot per set, including finished bottles and bottles from retired releases. Archiving a bottle keeps the link but stops it counting until restored. If a save conflicts or is uncertain, choose **Check saved set** and inspect the slots before making another change. No automatic retry. Paired phones and the CLI cannot edit sets.
+
 ## Manage infinity bottles
 
 After signing in on native desktop, choose **Infinity bottles** from the owner session or collection. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
@@ -272,7 +282,7 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
-The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 11](../architecture/decisions/0002-sqlite-upgrades.md#schema-11-infinity-ledgers) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 12](../architecture/decisions/0002-sqlite-upgrades.md#schema-12-private-collectible-sets) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 
@@ -285,6 +295,12 @@ The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle l
 Use [`application::infinity`](../../src/application/infinity.rs) to create a named container with a fresh ID and capacity in whole mL. To transfer from an opened, unarchived bottle, supply the reviewed revisions of the container, source bottle and its release. The release must have a known ABV. The transfer debits the source and saves its historical label and strength in one transaction. A withdrawal only reduces the blend; it does not credit a source bottle. On conflict or an uncertain save, reload and check both amounts before retrying.
 
 `load` replays the exact remaining volume, strength and composition from saved entries. Later catalog edits do not change the blend, and an empty blend has no strength rather than 0%. [Full ZIP backups](BACKUP_RESTORE.md) include the private ledger; collection CSV does not. See [Manage infinity bottles](#manage-infinity-bottles) for desktop use. The ledger is not available on the phone or CLI.
+
+## Collectible sets in the library
+
+Use [`application::sets`](../../src/application/sets.rs) from an owner-authorized library caller. Create a named set with a fresh ID and 1–128 slot labels in the desired order. Labels can repeat. Each slot starts empty. Load the set by ID to see the slots and the completion count. To link or replace a bottle, supply the reviewed set revision, the one-based slot, and the physical bottle ID and revision. Pass no bottle to clear the slot. If a change conflicts or the response is lost, reload and check before trying again.
+
+A bottle can fill only one slot in a set. Any unarchived physical bottle counts, even when finished or when its release is retired. Archiving keeps its link visible but reduces completion; restoring it counts the link again. You can replace or clear an archived link without restoring the bottle. Editing a set does not change bottle contents or history. [Full ZIP backups](BACKUP_RESTORE.md) include the private set data; collection CSV does not. See [Manage collectible sets](#manage-collectible-sets) for desktop controls.
 
 ## Collection analytics in the library
 

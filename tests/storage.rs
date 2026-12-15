@@ -54,7 +54,7 @@ async fn pool_enforces_foreign_keys_and_survives_restart() {
     let mut held = Vec::new();
     for _ in 0..4 {
         let mut db = pool.acquire().await.unwrap();
-        assert_eq!(version(&mut db).await, 11);
+        assert_eq!(version(&mut db).await, 12);
         let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
             .fetch_one(&mut *db)
             .await
@@ -121,7 +121,7 @@ async fn upgrade_preserves_wal_data_and_recoverable_snapshot() {
             .await
             .unwrap();
     assert_eq!(row, ("Fixture".into(), 7, None));
-    assert_eq!(version(&mut old).await, 11);
+    assert_eq!(version(&mut old).await, 12);
     pool.close().await;
     old.close().await.unwrap();
     let snapshots: Vec<_> = std::fs::read_dir(dir.path())
@@ -425,7 +425,7 @@ async fn serve_migrates_before_listening_and_refuses_downgrade() {
             "{message}"
         );
         let mut db = connect(&dir.path().join("caskhead.sqlite3")).await;
-        assert_eq!(version(&mut db).await, 11);
+        assert_eq!(version(&mut db).await, 12);
         let name: String = sqlx::query_scalar("SELECT name FROM distillery")
             .fetch_one(&mut db)
             .await
@@ -594,7 +594,7 @@ async fn rejects_newer_schema_without_checkpointing_wal() {
     let wal = dir.path().join("caskhead.sqlite3-wal");
     let main_bytes = std::fs::read(source.path().join("caskhead.sqlite3")).unwrap();
     let wal_bytes = std::fs::read(source.path().join("caskhead.sqlite3-wal")).unwrap();
-    assert_eq!(&main_bytes[60..64], &11_i32.to_be_bytes());
+    assert_eq!(&main_bytes[60..64], &12_i32.to_be_bytes());
     assert!(!wal_bytes.is_empty());
     std::fs::write(&file, &main_bytes).unwrap();
     std::fs::write(&wal, &wal_bytes).unwrap();
