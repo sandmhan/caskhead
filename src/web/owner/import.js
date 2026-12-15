@@ -155,6 +155,10 @@
           : 'Session expired. Restart Caskhead to sign in.', true);
       } else if (response.status === 409) {
         focus = feedback('CSV import conflict. Preview again and review the duplicate policy.', true);
+      } else if (response.status === 429) {
+        focus = feedback('Caskhead is busy with another CSV preview, import, export, or backup. ' +
+          'Caskhead did not read the CSV or change the collection for this request. ' +
+          'Wait for the transfer to finish, then choose Preview again.', true);
       } else if (!committing && [400, 413, 422].includes(response.status)) {
         focus = feedback('Cannot preview this CSV. Check the raw Caskhead CSV format and file limits.', true);
       } else {
