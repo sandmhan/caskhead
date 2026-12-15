@@ -165,7 +165,7 @@ test('collection renders the filter script and accessible targets used by its ha
   const collection = source('collection.rs');
   assert.match(collection, /<script src="\/owner\/history\.js"><\/script>[\s\S]*<script defer src="\/owner\/filters\.js"><\/script>/);
   assert.ok(form, 'collection has a private filter form');
-  const tag = form.match(/<label>\s*Tag\s*(<textarea\b[^>]*>)[^<]*<\/textarea>\s*<\/label>/);
+  const tag = form.match(/<label for="filter-tag">Tag<\/label>\s*(<textarea\b[^>]*>)[^<]*<\/textarea>/);
   assert.ok(tag, 'Tag labels a textarea');
   assert.match(tag[1], /\sid="filter-tag"(?=[\s>])/);
   assert.match(tag[1], /\sname="tag"(?=[\s>])/);
