@@ -22,14 +22,14 @@ The [Compose image](INSTALLATION.md#docker-compose) also includes `container-ser
 
 ### Enable the optional paired OCR API
 
-Normal barcode scanning and manual entry do not require OCR. A native binary built with the off-by-default `ocr` Cargo feature can expose the [paired label OCR API](../architecture/API_CONTRACTS.md#read-a-paired-label). Add **both** flags to the full native LAN opt-in:
+Normal barcode scanning and manual entry do not require OCR. A native binary built with the off-by-default `ocr` Cargo feature can expose the [paired label OCR API](../architecture/API_CONTRACTS.md#read-a-paired-label). See the [optional Nix OCR build](INSTALLATION.md#optional-nix-ocr-build) for a separate output and offline launch. Add **both** flags to the full native LAN opt-in:
 
 ```sh
 caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext \
   --tesseract /absolute/path/to/tesseract --tessdata /absolute/path/to/tessdata
 ```
 
-Use your computer’s own private IPv4 address. Supply trusted absolute paths to the Tesseract executable itself (not a wrapper) and a local directory containing `eng.traineddata`. Nothing is bundled, looked up on `PATH`, downloaded or run at startup. An unavailable engine or missing model produces an OCR error when called; barcode scanning and manual entry remain available. Without both flags the API is off. The desktop and Compose listeners do not expose it. When enabled, paired phones offer [Read label](USER_GUIDE.md#read-a-label-optional) for manual drafts. **Scan PNG** and **Scan JPEG** still read barcodes only.
+Use your computer’s own private IPv4 address. Supply trusted absolute paths to the Tesseract executable itself (not a wrapper) and a local directory containing `eng.traineddata`. Nothing is bundled, looked up on `PATH`, downloaded or run at startup. An unavailable engine or missing model produces an OCR error when called; barcode scanning and manual entry remain available. Omit both flags to leave the API off. Providing just one, providing a relative path, or missing the full LAN opt-in is a usage error (exit 2). The desktop and Compose listeners do not expose it. When enabled, paired phones offer [Read label](USER_GUIDE.md#read-a-label-optional) for manual drafts. **Scan PNG** and **Scan JPEG** still read barcodes only.
 
 ### Create a backup
 
