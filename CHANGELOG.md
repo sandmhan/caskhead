@@ -93,6 +93,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Desktop CSV downloads, previews and imports now explain when another CSV transfer or backup is busy. Wait for it to finish, then request a new download or preview the file again. Nothing retries automatically.
 
 - Editing a purchase location or shared release now flags pasted Unicode whitespace alone before review, instead of letting the save fail. Clear an optional field completely to remove it.
 - If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
