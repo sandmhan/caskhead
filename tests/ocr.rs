@@ -1,5 +1,5 @@
 //! Offline OCR contract using synthetic pixels and a temporary executable double.
-#![cfg(unix)]
+#![cfg(all(feature = "ocr", unix))]
 
 use caskhead::{
     domain::label_suggestions::{MAX_OCR_BYTES, suggest_label},
@@ -8,7 +8,12 @@ use caskhead::{
         ocr::{OcrError, Tesseract},
     },
 };
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, time::Duration};
+use std::{
+    env, fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tempfile::TempDir;
 
 const TEXT: &str = "Name: First\nName: Second\n12 years 15 years\n46% 50%\n750 ml 1 l\n";
@@ -18,26 +23,40 @@ async fn photo() -> Photo {
     {
         let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
         encoder.set_color(png::ColorType::Rgb);
+        encoder
+            .add_text_chunk("Comment".into(), "synthetic upload metadata".into())
+            .unwrap();
         let mut writer = encoder.write_header().unwrap();
         writer.write_image_data(&[17, 42, 91]).unwrap();
         writer.finish().unwrap();
     }
+    assert!(bytes.windows(4).any(|chunk| chunk == b"tEXt"));
     PhotoProcessor::default().prepare(bytes).await.unwrap()
 }
 
 // The only process launched by the adapter is this local script, never an
 // installed OCR engine. Its input and arguments are recorded under tessdata.
-fn double(dir: &Path, body: &str) -> std::path::PathBuf {
-    // The adapter clears PATH, and Nix does not provide /bin/cat. Resolve
-    // the test utility before launch without interpolating a path into sh.
-    let cat = std::env::split_paths(&std::env::var_os("PATH").unwrap())
-        .map(|dir| dir.join("cat"))
+fn test_command(name: &str) -> PathBuf {
+    env::split_paths(&env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(name))
         .find(|path| path.is_file())
-        .unwrap();
-    std::os::unix::fs::symlink(cat.canonicalize().unwrap(), dir.join("cat")).unwrap();
+        .unwrap_or_else(|| panic!("the OCR fixture needs {name}"))
+}
+
+fn double(dir: &Path, body: &str) -> PathBuf {
+    // The adapter clears PATH. Resolve fixture commands before launch.
+    let shell = Path::new("/bin/sh");
+    let shell = if shell.is_file() {
+        shell.to_path_buf()
+    } else {
+        test_command("sh")
+    };
+    std::os::unix::fs::symlink(test_command("cat"), dir.join("cat")).unwrap();
     let executable = dir.join("ocr double");
     let script = format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$4/args\"\n\"$4/cat\" > \"$4/input.png\" || exit 1\n{body}\n"
+        "#!{}\nprintf '%s\\n' \"$@\" > \"$4/args\"\n\"$4/cat\" > \"$4/input.png\" || exit 1\n{body}\n",
+        shell.display()
     );
     fs::write(&executable, script).unwrap();
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
@@ -47,7 +66,7 @@ fn double(dir: &Path, body: &str) -> std::path::PathBuf {
 fn temp() -> TempDir {
     tempfile::Builder::new()
         .prefix("caskhead ocr ")
-        .tempdir()
+        .tempdir_in(env::temp_dir().canonicalize().unwrap())
         .unwrap()
 }
 
@@ -65,7 +84,9 @@ async fn sends_prepared_png_and_exact_arguments_and_retains_conflicts() {
         .unwrap()
         .unwrap();
 
-    assert_eq!(fs::read(dir.path().join("input.png")).unwrap(), photo.png());
+    let input = fs::read(dir.path().join("input.png")).unwrap();
+    assert_eq!(input, photo.png());
+    assert!(!input.windows(4).any(|chunk| chunk == b"tEXt"));
     let args = fs::read_to_string(dir.path().join("args")).unwrap();
     assert_eq!(
         args.lines().collect::<Vec<_>>(),
@@ -113,21 +134,22 @@ async fn sends_prepared_png_and_exact_arguments_and_retains_conflicts() {
 #[test]
 fn rejects_relative_executable_or_tessdata_paths() {
     let dir = temp();
-    let executable = double(dir.path(), "exit 0");
-    assert!(Tesseract::new("relative-ocr".into(), dir.path().to_path_buf()).is_err());
-    assert!(Tesseract::new(executable, "relative-tessdata".into()).is_err());
+    let root = dir.path();
+    assert!(matches!(
+        Tesseract::new("relative-ocr".into(), root.to_path_buf()),
+        Err(OcrError::Unavailable)
+    ));
+    assert!(matches!(
+        Tesseract::new(root.join("ocr double"), "relative-tessdata".into()),
+        Err(OcrError::Unavailable)
+    ));
 }
 
 #[tokio::test]
-async fn missing_executable_is_unavailable() {
+async fn missing_executable_is_unavailable_without_holding_the_worker_slot() {
     let dir = temp();
-    let adapter = match Tesseract::new(dir.path().join("missing"), dir.path().to_path_buf()) {
-        Ok(adapter) => adapter,
-        Err(error) => {
-            assert_eq!(error, OcrError::Unavailable);
-            return;
-        }
-    };
+    let root = dir.path();
+    let adapter = Tesseract::new(root.join("ocr double"), root.to_path_buf()).unwrap();
     let photo = photo().await;
     assert!(matches!(
         tokio::time::timeout(Duration::from_secs(15), adapter.read(&photo))
@@ -135,20 +157,33 @@ async fn missing_executable_is_unavailable() {
             .unwrap(),
         Err(OcrError::Unavailable)
     ));
+
+    double(root, "exit 0");
+    let review = tokio::time::timeout(Duration::from_secs(15), adapter.read(&photo))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(review.text.is_empty());
+    assert_eq!(review.suggestions, Default::default());
 }
 
 #[tokio::test]
-async fn nonzero_exit_is_failed() {
+async fn nonzero_exit_discards_partial_text_and_redacts_diagnostics() {
     let dir = temp();
-    let executable = double(dir.path(), "printf 'untrusted diagnostic' >&2\nexit 7");
+    let executable = double(
+        dir.path(),
+        "printf 'Name: Incomplete\\n'; printf 'untrusted diagnostic' >&2; exit 7",
+    );
     let adapter = Tesseract::new(executable, dir.path().to_path_buf()).unwrap();
     let photo = photo().await;
-    assert!(matches!(
-        tokio::time::timeout(Duration::from_secs(15), adapter.read(&photo))
-            .await
-            .unwrap(),
-        Err(OcrError::Failed)
-    ));
+    let result = tokio::time::timeout(Duration::from_secs(15), adapter.read(&photo))
+        .await
+        .unwrap();
+    let Err(error) = result else {
+        panic!("a failing engine must not return a review");
+    };
+    assert_eq!(error, OcrError::Failed);
+    assert_eq!(error.to_string(), "could not read label");
 }
 
 #[tokio::test]

@@ -1,4 +1,5 @@
-//! Optional local label OCR for validated, re-encoded PNGs.
+//! Optional local label OCR for validated, re-encoded PNGs (`ocr` feature).
+//! This library adapter does not configure or expose a server endpoint.
 
 use super::Photo;
 use crate::domain::label_suggestions::{LabelSuggestions, suggest_label};
@@ -35,7 +36,7 @@ pub struct LabelReview {
     pub suggestions: LabelSuggestions,
 }
 
-/// Opt-in adapter for a locally installed Tesseract executable and language data.
+/// Opt-in adapter for a local Tesseract executable and English (`eng`) language data.
 /// Create one instance per service and share its single worker slot by cloning it.
 #[derive(Clone)]
 pub struct Tesseract {
@@ -46,8 +47,10 @@ pub struct Tesseract {
 
 impl Tesseract {
     /// Configure OCR with trusted absolute paths to the executable and tessdata
-    /// directory. Never accept either path from a request or uploaded photo.
-    /// This does not probe the installation, run the executable or download data.
+    /// directory containing `eng.traineddata`. Never accept either path from a
+    /// request or uploaded photo. Use the trusted engine itself, not a wrapper:
+    /// timeout cleanup covers only the direct child. This does not probe the
+    /// installation, run the executable or download data.
     ///
     /// # Errors
     ///
