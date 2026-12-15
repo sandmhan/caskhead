@@ -8,6 +8,7 @@ const asset = name => readFileSync(join(__dirname, '../src/web', name), 'utf8');
 const prefix = 'phone-entry-';
 const fieldIds = ['name', 'brand', 'capacity', 'location'];
 const strengthIds = ['age', 'abv'];
+const priceIds = ['amount', 'currency'];
 const strengthControls = strengthIds.flatMap(id => [id, `${id}-field`, `${id}-hint`, `${id}-review`, `${id}-value`]);
 const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits', 'barcode-check',
   'barcode-error', 'barcode-error-link', 'barcode-result'];
@@ -76,8 +77,11 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
-        const nodes = Object.fromEntries([...controls, ...scanIds, ...strengthControls]
+        const nodes = Object.fromEntries([...controls, ...scanIds, ...strengthControls, 'amount', 'amount-hint', 'price-value']
           .map(id => [id, new Element(prefix + id)]));
+        nodes.currency = new Select(prefix + 'currency');
+        nodes.currency.replaceChildren(...['', 'JPY', 'USD'].map(value => ({value})));
+        nodes.amount.setAttribute('aria-describedby', nodes['amount-hint'].id);
         nodes['scan-file'].files = [];
         nodes['camera-file'].files = [];
         if (labelMarkup) {
@@ -95,7 +99,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
           nodes[id].setAttribute('aria-describedby', nodes['barcode-hint'].id);
         }
         for (const id of strengthIds) nodes[id].setAttribute('aria-describedby', nodes[`${id}-hint`].id);
-        nodes.form.reset = () => [...fieldIds, ...strengthIds].forEach(id => { nodes[id].value = ''; });
+        nodes.form.reset = () => [...fieldIds, ...strengthIds, ...priceIds].forEach(id => { nodes[id].value = ''; });
         return {
           firstElementChild: {
             nodes,
@@ -1867,6 +1871,8 @@ for (const [outcome, respond, message] of [
       () => { writes++; return respond(); });
     const {nodes} = state.mounted;
     await lookup(nodes);
+    editPrice(nodes, 'amount', '1250');
+    editPrice(nodes, 'currency', 'USD');
     review(nodes);
     nodes.save.fire('click');
     await turn();
@@ -1874,6 +1880,8 @@ for (const [outcome, respond, message] of [
     assert.equal(state.focused, nodes.result);
     assert.equal(nodes.review.hidden, false);
     assert.equal(nodes['reviewed-code'].hidden, false);
+    assert.equal(nodes['price-value'].textContent, '1250 USD (minor units)');
+    assert.deepEqual(priceIds.map(id => nodes[id].value), ['1250', 'USD']);
     assert.equal(nodes.save.disabled, true);
     assert.equal(nodes.edit.disabled, true);
     nodes.edit.fire('click');
@@ -2021,6 +2029,182 @@ test('manual age and ABV are editable, saved as exact JSON integers, and cleared
       assert.equal(nodes[`${id}-value`].textContent, '');
     }
   }
+});
+
+function editPrice(nodes, id, value) {
+  nodes[id].value = value;
+  nodes.form.fire(id === 'currency' ? 'change' : 'input', nodes[id]);
+}
+
+function assertPriceError(nodes, id, message) {
+  assert.equal(nodes[id].getAttribute('aria-invalid'), 'true');
+  assert.equal(nodes[id].getAttribute('aria-describedby'),
+    id === 'amount' ? `${nodes['amount-hint'].id} ${nodes.error.id}` : nodes.error.id);
+  assert.equal(nodes['error-link'].getAttribute('href'), `#${nodes[id].id}`);
+  assert.match(nodes['error-link'].textContent, message);
+}
+
+function assertPriceUnmarked(nodes, id) {
+  assert.equal(nodes[id].getAttribute('aria-invalid'), null);
+  assert.equal(nodes[id].getAttribute('aria-describedby'), id === 'amount' ? nodes['amount-hint'].id : null);
+}
+
+const maxPrice = '9223372036854775807';
+const amountWarning = /whole minor units without leading zeros/i;
+
+test('phone price rejects noncanonical amounts or i64 overflow before review', () => {
+  const {mount, state} = setup();
+  const cleanup = mount(noAction);
+  const {nodes} = state.mounted;
+  fill(nodes);
+  editPrice(nodes, 'currency', 'USD');
+  for (const value of ['00', '01', '-0', '-1', '+1', '1.0', '1e3', '1,000', '１', ' ', '1 ', '1\n',
+    '9223372036854775808', '10000000000000000000']) {
+    editPrice(nodes, 'amount', value);
+    assert.equal(nodes.form.fire('submit'), true);
+    assert.equal(nodes.review.hidden, true, JSON.stringify(value));
+    assert.equal(state.focused, nodes.amount);
+    assertPriceError(nodes, 'amount', amountWarning);
+  }
+  assert.equal(state.randomCalls, 0);
+  cleanup();
+});
+
+test('phone price correction retargets or clears the linked error without moving focus or saving', () => {
+  const {mount, state} = setup();
+  const cleanup = mount(noAction);
+  const {nodes} = state.mounted;
+  const link = nodes['error-link'];
+  fill(nodes);
+  editPrice(nodes, 'amount', '00');
+  assert.equal(link.getAttribute('href'), null, 'feedback starts only after attempting review');
+  nodes.form.fire('submit');
+  assert.equal(state.focused, nodes.amount);
+  assertPriceError(nodes, 'amount', amountWarning);
+
+  nodes.location.focus();
+  nodes.form.fire('input', nodes.location);
+  assertPriceError(nodes, 'amount', amountWarning);
+  assert.equal(state.focused, nodes.location);
+  nodes.amount.focus();
+  editPrice(nodes, 'amount', '0');
+  assertPriceError(nodes, 'currency', /choose a currency/i);
+  assertPriceUnmarked(nodes, 'amount');
+  assert.equal(state.focused, nodes.amount);
+  assert.equal(link.fire('click'), true);
+  assert.equal(state.focused, nodes.currency);
+  editPrice(nodes, 'amount', '');
+  assertPriceUnmarked(nodes, 'currency');
+  assert.equal(link.getAttribute('href'), null);
+  assert.equal(link.textContent, '');
+  assert.equal(state.focused, nodes.currency);
+
+  editPrice(nodes, 'currency', 'JPY');
+  nodes.form.fire('submit');
+  assert.equal(state.focused, nodes.amount);
+  assertPriceError(nodes, 'amount', /enter a price or choose unknown/i);
+  nodes.currency.focus();
+  editPrice(nodes, 'currency', '');
+  assertPriceUnmarked(nodes, 'amount');
+  assert.equal(link.getAttribute('href'), null);
+  assert.equal(link.textContent, '');
+  assert.equal(state.focused, nodes.currency);
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(state.randomCalls, 0);
+  cleanup();
+});
+
+test('manual phone price is reviewed exactly and sent as strings only on Save, or omitted when unknown', async () => {
+  const requests = [];
+  const csrf = 'ca'.repeat(32);
+  const {state, pairPhone} = setup({async fetch(path, options) {
+    if (path === '/pair/redeem') return new Response(csrf);
+    requests.push({path, body: JSON.parse(options.body)});
+    return new Response(null, {status: 201});
+  }});
+  pairPhone();
+  await turn();
+  const {nodes} = state.mounted;
+  fill(nodes);
+  editPrice(nodes, 'amount', '0');
+  editPrice(nodes, 'currency', 'JPY');
+  review(nodes);
+  assert.equal(nodes['price-value'].textContent, '0 JPY (minor units)');
+  nodes.edit.fire('click');
+  assert.deepEqual(priceIds.map(id => nodes[id].value), ['0', 'JPY']);
+  assert.equal(nodes['price-value'].textContent, '');
+  editPrice(nodes, 'amount', maxPrice);
+  editPrice(nodes, 'currency', 'USD');
+  review(nodes);
+  assert.equal(nodes['price-value'].textContent, `${maxPrice} USD (minor units)`);
+  assert.deepEqual(requests, []);
+  nodes.amount.value = '1';
+  nodes.currency.value = 'JPY';
+  nodes.save.fire('click');
+  await turn();
+  assert.deepEqual(priceIds.map(id => nodes[id].value), ['', '']);
+  assert.equal(nodes['price-value'].textContent, '');
+
+  fill(nodes);
+  review(nodes);
+  assert.equal(nodes['price-value'].textContent, 'Unknown');
+  assert.equal(requests.length, 1);
+  nodes.save.fire('click');
+  await turn();
+  const manual = {draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
+    confirm: true, name: 'Cask sample', brand: '', capacity_ml: 750, location: ''};
+  assert.deepEqual(requests, [
+    {path: '/bottles', body: {...manual, cost_minor: maxPrice, currency: 'USD'}},
+    {path: '/bottles', body: manual},
+  ]);
+});
+
+test('matched phone price survives barcode choices and Edit, validates the pair, and clears only on success', async () => {
+  const checks = [], saves = [];
+  let finish;
+  const {mount, state} = setup();
+  const cleanup = mount(noAction, code => {
+    checks.push(structuredClone(code));
+    return matches(single, {...single, package_ml: 700});
+  }, draft => {
+    saves.push(structuredClone(draft));
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const {nodes} = state.mounted;
+  fill(nodes);
+  editPrice(nodes, 'amount', '0');
+  await lookup(nodes);
+  for (const choice of ['0', '1', '', '0']) {
+    pick(nodes, choice);
+    assert.equal(nodes.amount.value, '0');
+    assert.equal(nodes.amount.readOnly, false);
+    assert.equal(nodes.currency.disabled, false);
+  }
+  nodes.form.fire('submit');
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(state.focused, nodes.currency);
+  assertPriceError(nodes, 'currency', /choose a currency/i);
+  editPrice(nodes, 'currency', 'USD');
+  assertPriceUnmarked(nodes, 'currency');
+  assert.equal(nodes['error-link'].getAttribute('href'), null);
+  review(nodes);
+  assert.equal(nodes['price-value'].textContent, '0 USD (minor units)');
+  nodes.edit.fire('click');
+  assert.deepEqual(priceIds.map(id => nodes[id].value), ['0', 'USD']);
+  pick(nodes, '1');
+  review(nodes);
+  assert.deepEqual(checks, [originalCode]);
+  assert.deepEqual(saves, []);
+  nodes.save.fire('click');
+  assert.deepEqual(saves, [{draft: 'c0c1c2c3c4c546c788c9cacbcccdcecf', confirm: true,
+    release: single.release, revision: single.revision, ...originalCode, package_ml: 700, location: '',
+    cost_minor: '0', currency: 'USD'}]);
+  assert.deepEqual(priceIds.map(id => nodes[id].value), ['0', 'USD']);
+  finish(201);
+  await turn();
+  assert.deepEqual(priceIds.map(id => nodes[id].value), ['', '']);
+  assert.equal(nodes['price-value'].textContent, '');
+  cleanup();
 });
 
 test('a second bottle after success requires a new review and a fresh draft', async () => {
