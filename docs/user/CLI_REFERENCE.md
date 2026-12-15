@@ -58,6 +58,21 @@ Run `caskhead collection stats` for a text summary or `caskhead collection stats
 
 The command uses the same data directory precedence as `serve`, but never creates or upgrades the database. Success (including an empty collection) exits 0. Bad arguments or data directory configuration exit 2. Storage or output errors exit 1. Diagnostics go to stderr; discard partial output on failure.
 
+### List saved wishes
+
+Run `caskhead wishlist list` to read up to ten wishes, newest first. It uses the [desktop wishlist](USER_GUIDE.md#view-wishlist) order, including converted wishes and retired releases. Names and identifiers are private. The command omits prices, dates, rarity, notes, links and bottle IDs. Text output escapes control characters in names.
+
+```sh
+caskhead wishlist list --json
+caskhead wishlist list --before 01234567-89ab-4def-8123-456789abcdef --json
+```
+
+Replace the example UUID with the continuation ID from the preceding page. `--json` prints one object with `items` and `next_before`. The latter is the last wish ID if older wishes remain, otherwise `null`. Each page is a fresh snapshot. Omit `--before` to return to the newest wishes.
+
+Each item includes `wish_id`, `name`, `priority` (`low`, `normal` or `high`), `converted` (boolean), `release_id` and `release_archived`. Catalog wishes show the current release name and retirement state. Draft wishes use the saved name and `null` for both release fields. IDs are lowercase hyphenated UUIDs.
+
+Like `collection stats`, the command reads an existing, current database and never initializes or upgrades it. Success, including an empty page, exits 0. Invalid arguments, bad data directory configuration or a cursor that does not identify a saved wish exit 2. Storage or output failures exit 1. Errors go to stderr; discard partial output on failure.
+
 ### Add a bottle
 
 Use an existing, current collection. The command uses the same data directory precedence as `serve` but never creates or upgrades a database. Check the data directory first. Arguments, including prices and locations, can appear in shell history and process listings. Run `caskhead collection add --help` for syntax.
@@ -199,4 +214,4 @@ Errors go to stderr. A failed check is not a usable restore.
 Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
 ## Target contract (not yet implemented in full)
-`wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
+`tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
