@@ -38,6 +38,10 @@ For both otherwise identical purchases, verify each card visibly shows its full,
 
 Repeat with two different active releases with the exact same name and brand. Compare the full **Release ID** on each card with the accessible names of **Add another of this release**, **Save barcode** and **Add wish for this release**. For each release, open the bottle and wish forms in turn. Verify the same ID at selection and review, then return without saving. Two bottles of a single release should instead share a Release ID but have distinct Bottle IDs.
 
+## Desktop editor load regression
+
+Use a long release name that wraps onto many lines at 200% (320 CSS px wide). Open the same collection in two tabs. In the second tab, change and save the purchase location. In the first, choose **Edit purchase** on that stale card. Check the change notice receives focus with its entire outline visible, editing stays disabled, and the next Tab reaches **Return to collection**. Return and reopen the purchase: check the saved location. Repeat for **Edit tags and fields** after another location change, then **Edit shared release** after a change to release notes. Only the second tab should write. With a delayed response, move focus to **Return to collection** while loading and verify a failure does not pull it back. Record human keyboard and screen-reader results separately from automated checks.
+
 ## Collection filter focus regression
 
 With a synthetic native collection in WebKitGTK, start at a 320 × 682 CSS px viewport and check both themes. Tab forward through the text filters and Shift+Tab back from **Status**. At each step, check that the focused textarea and its entire outline are in view when they fit, including at the top and bottom viewport edges. Repeat at 200% page zoom and record the effective viewport. Check focus and outline visibility separately; a visible caret is not enough.
