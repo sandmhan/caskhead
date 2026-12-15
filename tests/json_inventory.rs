@@ -1,11 +1,12 @@
-//! F15 inventory export against a migrated, synthetic SQLite collection.
+//! F15 inventory JSON round trip between migrated, synthetic SQLite collections.
 
 use std::num::NonZeroU32;
 
 use caskhead::{
     application::{
-        BottleChange, JsonExportError, ReleaseChange, change_bottle, change_release, create_bottle,
-        create_release, export_json, set_bottle_photo,
+        BottleChange, JsonExportError, JsonImportError, ReleaseChange, bottle_metadata,
+        bottle_photo, bottle_revision, change_bottle, change_release, create_bottle,
+        create_release, export_json, import_json, set_bottle_photo,
     },
     domain::{
         Acquisition, Barcode, BottleContents, BottleId, BottleMetadata, BottleStatus, FieldValue,
@@ -30,7 +31,7 @@ const FIELD_TEXT: &str = " 001\n終 ";
 const SESSION_SENTINEL: &str = "synth-session-secret-not-for-export";
 
 #[tokio::test]
-async fn exports_inventory_history_and_metadata_without_photos_or_secrets() {
+async fn round_trips_inventory_history_and_metadata_without_photos_or_secrets() {
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     sqlx::query(
@@ -70,6 +71,14 @@ async fn exports_inventory_history_and_metadata_without_photos_or_secrets() {
         .await
         .unwrap();
     }
+    let original_purchase = Acquisition {
+        purchase_date: Some("2024-02-29".into()),
+        cost: Some(Price {
+            minor: i64::MAX,
+            currency: "USD".into(),
+        }),
+        location: Some("Shelf A".into()),
+    };
     // Insert the larger primary key first to distinguish PK from insertion order.
     for (id, ml, acquisition) in [
         (
@@ -83,18 +92,7 @@ async fn exports_inventory_history_and_metadata_without_photos_or_secrets() {
                 ..Default::default()
             },
         ),
-        (
-            FIRST,
-            700,
-            Acquisition {
-                purchase_date: Some("2024-02-29".into()),
-                cost: Some(Price {
-                    minor: i64::MAX,
-                    currency: "USD".into(),
-                }),
-                location: Some("Shelf A".into()),
-            },
-        ),
+        (FIRST, 700, original_purchase.clone()),
     ] {
         create_bottle(
             &pool,
@@ -130,7 +128,7 @@ async fn exports_inventory_history_and_metadata_without_photos_or_secrets() {
     )
     .unwrap();
     for (revision, change) in [
-        (1, BottleChange::Metadata(metadata)),
+        (1, BottleChange::Metadata(metadata.clone())),
         (2, BottleChange::Acquisition(Acquisition::default())),
         (3, BottleChange::Metadata(BottleMetadata::default())),
         (4, BottleChange::Archive),
@@ -312,5 +310,61 @@ async fn exports_inventory_history_and_metadata_without_photos_or_secrets() {
              "text_value": null, "integer_value": "-9223372036854775808", "flag_value": null},
         ])
     );
+    pool.close().await;
+    dir.close().unwrap();
+
+    let restored_dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(restored_dir.path()).await.unwrap();
+    let result: Result<(), JsonImportError> = import_json(&pool, &bytes).await;
+    result.unwrap();
+    pool.close().await;
+
+    let pool = storage::open_current_read_only(restored_dir.path())
+        .await
+        .unwrap();
+    let mut restored_bytes = Vec::new();
+    export_json(&pool, &mut restored_bytes).await.unwrap();
+    let restored: Value = serde_json::from_slice(&restored_bytes).unwrap();
+    // The export time describes the snapshot, not the stored collection.
+    assert_eq!(restored["entities"], document["entities"]);
+
+    for revision in [2, 3] {
+        assert_eq!(
+            bottle_metadata(&pool, FIRST, revision).await.unwrap(),
+            metadata,
+            "revision {revision} must retain the last metadata replacement"
+        );
+    }
+    for revision in [1, 4, 7] {
+        assert_eq!(
+            bottle_metadata(&pool, FIRST, revision).await.unwrap(),
+            BottleMetadata::default(),
+            "revision {revision} must have no tags or fields"
+        );
+    }
+    for (revision, expected) in [
+        (2, original_purchase),
+        (3, Acquisition::default()),
+        (7, Acquisition::default()),
+    ] {
+        assert_eq!(
+            bottle_revision(&pool, FIRST, revision)
+                .await
+                .unwrap()
+                .acquisition,
+            expected,
+            "acquisition at revision {revision}"
+        );
+    }
+
+    // The photo edit still has revision 2 but restores neither a row nor a file.
+    assert!(bottle_photo(&pool, SECOND, 2).await.unwrap().is_none());
+    let photos: i64 = sqlx::query_scalar("SELECT count(*) FROM photo")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(photos, 0);
+    let photo_dir = restored_dir.path().join("photos");
+    assert!(!photo_dir.exists() || photo_dir.read_dir().unwrap().next().is_none());
     pool.close().await;
 }
