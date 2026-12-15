@@ -197,16 +197,34 @@ test('named wish opens locally, reviews literal text and sends the reviewed snap
   assert.equal(ui.save.disabled, true);
 });
 
+test('matching catalog names and brands show the validated release ID in selection and review', () => {
+  const ids = [release, '0123456789abcdef'.repeat(2)];
+  for (const id of ids) {
+    const ui = setup({dataset: {...catalogDraft, wish: id}});
+    ui.button.fire('click');
+    assert.equal(ui.selected.textContent, `${selectedText} · Release ID: ${id}`);
+    submit(ui);
+    assert.ok(reviewValues(ui).includes(`${selectedText} · Release ID: ${id}`));
+    assert.equal(ui.requests.length, 0);
+  }
+  const named = setup();
+  named.button.fire('click');
+  enter(named.name, 'Draft by name');
+  submit(named);
+  assert.ok(reviewValues(named).includes('Draft by name'));
+  assert.ok(reviewValues(named).every(value => !value.includes('Release ID:')));
+});
+
 test('catalog wish uses release summary and exact revision, never a draft name', async () => {
   const ui = setup({dataset: catalogDraft});
   ui.button.fire('click');
-  assert.equal(ui.selected.textContent, selectedText);
+  assert.equal(ui.selected.textContent, `${selectedText} · Release ID: ${release}`);
   assert.equal(ui.nameRow.hidden, true);
   assert.equal(ui.name.disabled, true);
   assert.equal(ui.requests.length, 0);
   enter(ui.name, 'Hidden value');
   submit(ui);
-  assert.ok(reviewValues(ui).includes(selectedText));
+  assert.ok(reviewValues(ui).includes(`${selectedText} · Release ID: ${release}`));
   ui.edit.fire('click');
   focusIs(ui, ui.priority);
   submit(ui);
@@ -220,6 +238,7 @@ test('malformed or mixed target metadata and a missing token cannot start a save
     {...nameDraft, wish: undefined}, {...nameDraft, revision: '1'}, {...nameDraft, draft: undefined},
     {...nameDraft, draft: draft.toUpperCase()}, {...nameDraft, draft: draft + '\n'},
     {...catalogDraft, wish: release.toUpperCase()}, {...catalogDraft, wish: release.slice(1)},
+    {...catalogDraft, wish: release + '\n'}, {...catalogDraft, wish: `${release}<script>`},
     ...[undefined, '0', '01', '-1', '1\n', '1e2', '9223372036854775808'].map(revision => ({...catalogDraft, revision})),
   ]) {
     const ui = setup({dataset});

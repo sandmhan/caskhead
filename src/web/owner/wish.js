@@ -79,7 +79,7 @@ function openEditor(button) {
 
   const selected = get('selected');
   (selected.closest('p') ?? selected).hidden = !catalog;
-  const summary = catalog ? `${title.textContent} · ${brand.textContent}` : null;
+  const summary = catalog ? `${title.textContent} · ${brand.textContent} · Release ID: ${release}` : null;
   selected.textContent = summary ?? '';
   const fields = form.querySelector('fieldset');
   fields.hidden = fields.disabled = false;
