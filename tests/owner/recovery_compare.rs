@@ -19,7 +19,7 @@ use tokio::{
 use super::{Server, csrf_value};
 
 // Server::send reads UTF-8; the ZIP must be collected as bytes instead.
-async fn owner_zip(server: &Server, headers: &str, csrf: &str) -> Vec<u8> {
+pub(super) async fn owner_zip(server: &Server, headers: &str, csrf: &str) -> Vec<u8> {
     let body = format!("csrf={csrf}&confirm=full");
     let request = format!(
         "POST /owner/backup.zip HTTP/1.1\r\nHost: {}\r\n{headers}Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
