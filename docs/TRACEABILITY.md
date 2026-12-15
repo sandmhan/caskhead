@@ -397,7 +397,7 @@ Additional isolated Linux drills with the debug CLI and library importer on that
 
 ### Owner metadata through JSON
 
-F03, F15 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#15](https://github.com/sandmhan/caskhead/issues/15). The [owner transfer test](../tests/owner/json_roundtrip.rs) uses loopback requests and the CLI, not browser automation. The [manual desktop transfer procedure](development/INVENTORY_EVIDENCE.md#manual-desktop-to-cli-json-transfer) remains pending. JSON omits photos; use a [ZIP backup](#desktop-backup) for recovery.
+F03, F15 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#15](https://github.com/sandmhan/caskhead/issues/15). Run `cargo test --locked --test owner json_roundtrip::owner_metadata_survives_independent_cli_json_transfer -- --exact` on the integration candidate; execution is pending. The [test](../tests/owner/json_roundtrip.rs) uses loopback owner requests and the real CLI, not a browser. It checks two purchases of one release, rejection of a stale metadata clear, import after removing the synthetic source, re-export equality apart from the export time, and current and historical metadata after a fresh owner sign-in. The [manual desktop transfer procedure](development/INVENTORY_EVIDENCE.md#manual-desktop-to-cli-json-transfer) remains pending. JSON omits photos; use a [ZIP backup](#desktop-backup) for recovery.
 
 ## Confirmed CLI JSON import
 

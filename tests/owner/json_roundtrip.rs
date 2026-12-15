@@ -20,6 +20,7 @@ async fn owner_metadata_survives_independent_cli_json_transfer() {
     let source = inventory_drill::stop(server, pool).await;
     let destination = json_cli_transfer::transfer(source).await;
 
+    // Reading the transferred metadata must not require a migration or repair.
     let pool = storage::open_current_read_only(destination.path())
         .await
         .unwrap();
@@ -41,6 +42,9 @@ async fn owner_metadata_survives_independent_cli_json_transfer() {
         ),
         (&second, 1, json!({"tags":[], "fields":[]})),
     ] {
+        assert!(page.contains(&format!(
+            r#" data-metadata="{id}" data-revision="{revision}""#
+        )));
         let headers = format!(
             "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {revision}\r\n"
         );
@@ -80,5 +84,5 @@ async fn owner_metadata_survives_independent_cli_json_transfer() {
             count
         );
     }
-    pool.close().await;
+    inventory_drill::stop(server, pool).await.close().unwrap();
 }
