@@ -276,6 +276,12 @@ A separate isolated Linux WebKitGTK 2.52.6 check served the shipped photo script
 
 ## Desktop release retirement
 
+### Retirement impact errors
+
+F01, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In two isolated Linux WebKitGTK views at 200% zoom (320 × 360 CSS px) on `11cefac`, the second view retired and then restored the same synthetic release with a 501-character name. After each change, the stale card in the first view returned HTTP 409 on the purchase check. Confirmation stayed disabled but focus stayed on the heading. The message began at 960 CSS px for retirement and 936 for restoration, below the viewport. After each failure, returning to the collection and opening the updated action showed the current count. The first view made no retirement POST.
+
+### Original retirement checks
+
 Release retirement and restoration: [PR #53](https://github.com/sandmhan/caskhead/pull/53), `20f4e1869cfe170c0e1d3875c939d6a948b57674` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49312082500)).
 
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner retirement` checks authentication, Origin, CSRF, logout during a paused read, strict confirmation, count including archived purchases, stale revision and count, replay, unchanged bottle revisions and history, and restoration of collection controls.
