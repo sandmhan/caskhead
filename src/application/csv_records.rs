@@ -65,38 +65,56 @@ fn record<'a>(input: &mut &'a [u8]) -> Result<[&'a str; 20], &'static str> {
     let mut state = State::Start;
     let mut end = bytes.len();
     let mut next = end;
-    for (index, &byte) in bytes.iter().enumerate() {
-        if !matches!(state, State::Quoted) && matches!(byte, b'\r' | b'\n') {
-            end = index;
-            next = if byte == b'\n' {
-                index + 1
-            } else if bytes.get(index + 1) == Some(&b'\n') {
-                index + 2
-            } else {
-                return Err("bare carriage return");
-            };
-            break;
-        }
-        if index == MAX_RECORD_BYTES {
-            return Err("record exceeds 128 KiB");
-        }
-        state = match (state, byte) {
-            (_, 0) => return Err("NUL byte in CSV"),
-            (State::Quoted, b'"') => State::AfterQuote,
-            (State::Quoted, _) | (State::Start | State::AfterQuote, b'"') => State::Quoted,
-            (_, b',') => {
-                if count == fields.len() - 1 {
-                    return Err("too many fields");
-                }
-                fields[count] = utf8(&bytes[start..index])?;
-                count += 1;
-                start = index + 1;
-                State::Start
+    // Probe only disjoint blocks to keep dense syntax linear. At most one
+    // block per record looks ahead past its separator. Leave the byte at the
+    // limit to the state machine: only a record separator may start there.
+    const SCAN_BYTES: usize = 128;
+    let scan = &bytes[..bytes.len().min(MAX_RECORD_BYTES + 1)];
+    'blocks: for (block_index, block) in scan.chunks(SCAN_BYTES).enumerate() {
+        let base = block_index * SCAN_BYTES;
+        if block.len() == SCAN_BYTES
+            && base + SCAN_BYTES <= MAX_RECORD_BYTES
+            && ordinary(state, block)
+        {
+            if matches!(state, State::Start) {
+                state = State::Unquoted;
             }
-            (State::Unquoted, b'"') => return Err("quote in unquoted field"),
-            (State::AfterQuote, _) => return Err("text after closing quote"),
-            (State::Start | State::Unquoted, _) => State::Unquoted,
-        };
+            continue;
+        }
+        for (offset, &byte) in block.iter().enumerate() {
+            let index = base + offset;
+            if !matches!(state, State::Quoted) && matches!(byte, b'\r' | b'\n') {
+                end = index;
+                next = if byte == b'\n' {
+                    index + 1
+                } else if bytes.get(index + 1) == Some(&b'\n') {
+                    index + 2
+                } else {
+                    return Err("bare carriage return");
+                };
+                break 'blocks;
+            }
+            if index == MAX_RECORD_BYTES {
+                return Err("record exceeds 128 KiB");
+            }
+            state = match (state, byte) {
+                (_, 0) => return Err("NUL byte in CSV"),
+                (State::Quoted, b'"') => State::AfterQuote,
+                (State::Quoted, _) | (State::Start | State::AfterQuote, b'"') => State::Quoted,
+                (_, b',') => {
+                    if count == fields.len() - 1 {
+                        return Err("too many fields");
+                    }
+                    fields[count] = utf8(&bytes[start..index])?;
+                    count += 1;
+                    start = index + 1;
+                    State::Start
+                }
+                (State::Unquoted, b'"') => return Err("quote in unquoted field"),
+                (State::AfterQuote, _) => return Err("text after closing quote"),
+                (State::Start | State::Unquoted, _) => State::Unquoted,
+            };
+        }
     }
     if matches!(state, State::Quoted) {
         return Err("unterminated quoted field");
@@ -110,6 +128,22 @@ fn record<'a>(input: &mut &'a [u8]) -> Result<[&'a str; 20], &'static str> {
     fields[count] = utf8(&bytes[start..end])?;
     *input = &bytes[next..];
     Ok(fields)
+}
+
+fn ordinary(state: State, block: &[u8]) -> bool {
+    // Only check bytes that change syntax here. UTF-8 is still checked at the
+    // field boundary, in the same order as the scalar path.
+    match state {
+        State::AfterQuote => false,
+        State::Quoted => !block.contains(&b'"') && !block.contains(&0),
+        State::Start | State::Unquoted => {
+            !block.contains(&b',')
+                && !block.contains(&b'\n')
+                && !block.contains(&b'\r')
+                && !block.contains(&b'"')
+                && !block.contains(&0)
+        }
+    }
 }
 
 fn utf8(bytes: &[u8]) -> Result<&str, &'static str> {
@@ -129,7 +163,7 @@ fn decoded(field: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::csv_columns::COLUMNS, records};
+    use super::{super::csv_columns::COLUMNS, MAX_RECORD_BYTES, record, records};
 
     fn with_header(data: &str) -> String {
         format!("{}\r\n{data}", COLUMNS.join(","))
@@ -271,6 +305,78 @@ mod tests {
             records("é".repeat(LIMIT / 2 + 1).as_bytes(), &COLUMNS),
             Err((1, "record exceeds 128 KiB"))
         );
+    }
+
+    #[test]
+    fn long_fields_preserve_encoded_bytes_and_next_record() {
+        let next = ",".repeat(19);
+        // Vary the placement of UTF-8 and syntax bytes around a long-run boundary.
+        for len in 16_380..=16_388 {
+            let plain = format!(" \t{}é ", "p".repeat(len));
+            let quoted = format!(
+                "\"{},\r\n\"\"é\"\"\n\r{}\"",
+                "q".repeat(len),
+                "q".repeat(len)
+            );
+            let data = format!("{plain},{quoted}{}\r\n{next}", ",".repeat(18));
+            let mut input = data.as_bytes();
+            let fields = record(&mut input).unwrap();
+            assert_eq!(fields[..2], [plain.as_str(), quoted.as_str()]);
+            assert_eq!(fields[2..], [""; 18]);
+            assert_eq!(input, next.as_bytes());
+            assert_eq!(record(&mut input), Ok([""; 20]));
+            assert!(input.is_empty());
+        }
+    }
+
+    #[test]
+    fn long_runs_preserve_syntax_before_deferred_utf8_checks() {
+        let mut row = vec![b'x'; 16 * 1024];
+        row[16 * 1024 - 1] = 0xff;
+        for (suffix, reason) in [
+            (&b"\0,"[..], "NUL byte in CSV"),
+            (b"\"\n", "quote in unquoted field"),
+            (b",\0", "invalid UTF-8"),
+            (b"\rX", "bare carriage return"),
+            (b"\n", "expected 20 fields"),
+        ] {
+            let input = [row.as_slice(), suffix].concat();
+            assert_eq!(record(&mut input.as_slice()), Err(reason));
+        }
+        for len in 16_380..=16_388 {
+            let quoted = format!("\"{}\"{}", "q".repeat(len), "x".repeat(16 * 1024));
+            assert_eq!(
+                record(&mut quoted.as_bytes()),
+                Err("text after closing quote")
+            );
+            let quoted = format!("\"{}\0{}\"", "q".repeat(len), "q".repeat(16 * 1024));
+            assert_eq!(record(&mut quoted.as_bytes()), Err("NUL byte in CSV"));
+        }
+    }
+
+    #[test]
+    fn long_plain_record_checks_separator_before_limit_and_limit_before_syntax() {
+        let mut row = vec![b','; 19];
+        row.resize(MAX_RECORD_BYTES, b'x');
+        for end in [&b""[..], b"\n", b"\r\n"] {
+            let input = [row.as_slice(), end].concat();
+            assert_eq!(
+                record(&mut input.as_slice()).unwrap()[19].as_bytes(),
+                &row[19..]
+            );
+        }
+        for (suffix, reason) in [
+            (&b"\rX"[..], "bare carriage return"),
+            (b"\0", "record exceeds 128 KiB"),
+            (b"\"", "record exceeds 128 KiB"),
+            (b",", "record exceeds 128 KiB"),
+        ] {
+            let input = [row.as_slice(), suffix].concat();
+            assert_eq!(record(&mut input.as_slice()), Err(reason));
+        }
+        row[19] = b'"';
+        row.push(b'\n');
+        assert_eq!(record(&mut row.as_slice()), Err("record exceeds 128 KiB"));
     }
 
     #[test]
