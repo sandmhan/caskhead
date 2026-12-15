@@ -322,7 +322,7 @@ With the server running, a synthetic 10,000-row CLI import followed by an overla
 
 ## Private logical JSON export
 
-F03, F15 and F17 (partial), N05, N07 — [#15](https://github.com/sandmhan/caskhead/issues/15). The [version 1 contract](architecture/DATA_PORTABILITY.md#logical-json-version-1) covers 19 non-photo entities. The [local CLI](user/CLI_REFERENCE.md#export-the-collection-as-json) stages the full private document outside the live directory. No browser or phone download. Use the full ZIP for recovery.
+F03, F15 and F17 (partial), N05, N07 — [#15](https://github.com/sandmhan/caskhead/issues/15), [PR #146](https://github.com/sandmhan/caskhead/pull/146), reviewed `b0430830bdc8f72ae6cb0c494a8258b2eec44bb9` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49544421320)). The [version 1 contract](architecture/DATA_PORTABILITY.md#logical-json-version-1) covers 19 non-photo entities. The [local CLI](user/CLI_REFERENCE.md#export-the-collection-as-json) stages the full private document outside the live directory. No browser or phone download. Use the full ZIP for recovery.
 
 - [Projection test](../src/storage/json_projections.rs) checks all non-photo tables, native columns and primary-key order against the migrated schema.
 - [Snapshot and failure tests](../tests/json_export.rs) exercise a concurrent write while export is stalled, destination failure and rejection of schema drift or invalid foreign keys before any output.
@@ -334,6 +334,8 @@ On isolated Linux, `cargo test --locked --offline --test export_cli --test json_
 In three races between two CLI processes targeting the same new file during an uncommitted release edit, each race produced one exit 0, one exit 1 and one owner-only snapshot with all 10,000 synthetic bottles linked to the committed release. Killing an export after 75,369 staged bytes left a private temporary file but no destination file. SQLite integrity and foreign keys checked clean; a fresh export contained all 6,000 releases.
 
 In an isolated Linux network namespace the debug CLI exported 5,000 synthetic releases at exactly 64 MiB. Parsing the file confirmed all 5,000 records and the aggregate note length. Adding one byte to one note produced exit 1 with no output or staging debris. SQLite integrity and foreign keys remained clean. In a separate empty-collection export, redirecting confirmation to `/dev/full` gave exit 1, a warning and a complete version 1 file. These are export checks, not JSON import or round-trip evidence.
+
+Follow-up on isolated Linux: the debug CLI snapshot matched an independent SQLite read of 26 synthetic records across all 19 tables, including key order, JSON types, exact signed 64-bit limits, metadata clears and blind assignments. A 32 KiB temporary filesystem filled during export: exit 1, no destination or staging debris, SQLite integrity and foreign keys clean. Retrying with space available produced a complete 252,441-byte document with 20 releases. `cargo test --locked --offline --test json_export_cli` passed five tests including rejection of invalid UTF-8 in a late wishlist record without publishing partial or lossy JSON.
 
 ## Desktop CSV import
 
