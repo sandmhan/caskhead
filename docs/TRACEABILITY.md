@@ -625,9 +625,12 @@ F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7) linke
 
 ### Desktop delayed save focus
 
-F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). With Node 24.20.0, 23 simulated save regressions failed with the scripts from `d6be328` and passed with the candidate scripts. The [contents](../tests/owner-contents.test.cjs), [purchase](../tests/owner-acquisition.test.cjs) and [archive and restore](../tests/owner-archive.test.cjs) tests check that focus moves to **Saving…** on confirmation, settlement preserves focus on the return link, and scrolling is requested only for a connected status that still has focus. They also check that repeated activation sends no second POST. The three suites plus the [editor markup checks](../tests/owner-editor-load-markup.test.cjs) passed 53 tests. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 631 tests.
+F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In the original editors, a delayed response took focus back from the return link. The initial correction kept focus there, but at 200% zoom the longer contents message pushed the link below the 360 CSS px viewport (top 364, bottom 408).
 
-These checks use simulated controls and transport. [Browser focus, outline visibility and screen-reader announcements](design/ACCESSIBILITY.md#desktop-save-focus-regression) were not tested in this run.
+- The [contents](../tests/owner-contents.test.cjs), [purchase](../tests/owner-acquisition.test.cjs) and [archive and restore](../tests/owner-archive.test.cjs) simulations cover delayed success, stale revisions and lost responses. Confirmation focuses **Saving…** once. When the message changes, only the focused status or adjacent focused return link scrolls into view. Repeated activation sends no second POST. Fifteen new link visibility assertions failed before the scroll correction. After joining the [editor markup checks](../tests/owner-editor-load-markup.test.cjs), 54 focused tests and all 632 tests in `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed.
+- On isolated Linux WebKitGTK at `348cc84`, an automated check delayed delivery of real responses to the page at 200% zoom (320 × 360 CSS px). Purchase, contents, archive and restore each made one POST per confirmation (eight 303 responses). In one run per action focus stayed on the visible status. In the other, native Tab moved to the return link during **Saving…** and the link retained focus with its 3 px inset outline in view. The contents link ended at 316–360 CSS px.
+
+[Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending.
 
 ### Unicode text in purchase and release edits
 

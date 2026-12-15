@@ -46,8 +46,10 @@ function review(button) {
     } catch {
       result.textContent = uncertain;
     }
-    if (result.isConnected && document.activeElement === result) {
-      result.scrollIntoView({block: 'nearest'});
+    // A longer message can push the focused return link below the viewport.
+    const active = document.activeElement;
+    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
     }
   }, {once: true});
 }

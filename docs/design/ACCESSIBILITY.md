@@ -44,7 +44,7 @@ Use a long release name that wraps onto many lines at 200% (320 CSS px wide). Op
 
 ## Desktop save focus regression
 
-Using the [private setup](#setup), delay delivery of the confirmation response for **Edit contents**, **Edit purchase**, **Archive bottle** and **Restore bottle**. At 320 CSS px and again at 200% page zoom with an effective width of 320 CSS px, confirm one reviewed change. Focus should move to **Saving…** while the request is pending. Tab to the return link without activating it, then release the response. The status should update without pulling focus or scrolling back to it. Repeat without tabbing away: focus stays on the status, and its final text and outline should be brought into view when they fit.
+Using the [private setup](#setup), delay delivery of the confirmation response for **Edit contents**, **Edit purchase**, **Archive bottle** and **Restore bottle**. At 320 CSS px and again at 200% page zoom with an effective width of 320 CSS px, confirm one reviewed change. Focus should move to **Saving…** while the request is pending. Tab to the return link without activating it, then release the response. The status should update without pulling focus back. Check that the link and its entire outline stay visible even when the message wraps onto extra lines. Repeat without tabbing away: focus stays on the status, and its final text and outline should be brought into view when they fit.
 
 Check both a confirmed response and a stale or lost response with synthetic purchases. Verify one POST per confirmation and check the saved state before trying another change after an uncertain result. Record browser focus and visibility separately from actual screen-reader announcements; this procedure is not a qualification result.
 

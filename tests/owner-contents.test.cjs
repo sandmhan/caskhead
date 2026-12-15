@@ -61,6 +61,7 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   const review = Object.assign(el('section', 'review'), {hidden: true});
   const edit = el('button', 'edit'), save = el('button', 'save'), result = el('p', 'result');
   const returnLink = Object.assign(el('a'), {href: '/owner/collection'});
+  result.nextElementSibling = returnLink;
   review.append(el('h2'), el('p', 'proposed'), edit, save);
   content.append(el('h1'), el('strong', 'current-bottle'), form, review, result, returnLink);
   const button = el('button');
@@ -185,6 +186,7 @@ for (const [outcome, respond, message] of [
     assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');
     assert.equal(ui.result.focusCount, focusCount);
     assert.deepEqual(ui.result.scrolls, []);
+    assert.deepEqual(ui.returnLink.scrolls, [{block: 'nearest'}]);
     ui.save.fire('click');
     assert.equal(ui.requests.length, 1, 'no automatic retry or repeated confirmation');
   });
@@ -201,6 +203,16 @@ test('Saving takes focus and settlement scrolls the still-focused status without
   assert.equal(ui.result.focusCount, focusCount);
   assert.deepEqual(ui.result.scrolls, [{block: 'nearest'}]);
   assert.equal(ui.requests.length, 1);
+});
+
+test('settlement leaves unrelated focus and scroll position alone', async () => {
+  const {ui, reply} = beginSave();
+  const heading = ui.main.querySelector('h1');
+  heading.focus();
+  reply.resolve({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.active(), heading);
+  for (const element of [heading, ui.result, ui.returnLink]) assert.deepEqual(element.scrolls, []);
 });
 
 test('a detached status is not focused or scrolled when the save settles', async () => {
