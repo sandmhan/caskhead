@@ -73,7 +73,7 @@ impl Acquisition {
     }
 }
 
-pub(super) fn valid_date(date: &str) -> bool {
+pub(crate) fn valid_date(date: &str) -> bool {
     if date.len() != 10
         || !date.is_ascii()
         || date.as_bytes()[4] != b'-'

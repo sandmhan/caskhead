@@ -1,5 +1,13 @@
 //! Fixed, lossless SQL projections for the version 1 logical JSON export.
 
+/// Encode integers that could exceed the exact range of browser JSON parsers as strings.
+pub(crate) fn decimal_string(table: &str, name: &str) -> bool {
+    matches!(
+        name,
+        "revision" | "cost_minor" | "target_minor" | "integer_value"
+    ) || (table == "infinity_entry" && name == "position")
+}
+
 pub(crate) const TABLES: &[(&str, &str)] = &[
     (
         "barcode",

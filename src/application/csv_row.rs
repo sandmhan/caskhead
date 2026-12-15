@@ -12,7 +12,7 @@ pub(super) struct Row {
     pub(super) origin: [Option<String>; 3],
 }
 
-fn uuid(value: &str) -> Option<[u8; 16]> {
+pub(super) fn uuid(value: &str) -> Option<[u8; 16]> {
     const HYPHENS: [usize; 4] = [8, 13, 18, 23];
     let bytes = value.as_bytes();
     if bytes.len() != 36 || HYPHENS.iter().any(|&i| bytes[i] != b'-') {

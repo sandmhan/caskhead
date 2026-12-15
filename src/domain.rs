@@ -16,6 +16,7 @@ mod rating;
 mod tasting;
 mod wishlist;
 mod wishlist_links;
+pub(crate) use acquisition::valid_date;
 pub use acquisition::{Acquisition, Price};
 pub use blind_sheet::BlindSheet;
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
