@@ -1,6 +1,6 @@
 # ADR 0010: Stored ZIP with a hashed file inventory
 
-Accepted for #8 and #16 (F16, N03, N07): writer, desktop download, scratch verification, recovery to a new directory and stopped-collection replacement in the library only.
+Accepted for #8 and #16 (F16, N03, N07): writer, desktop download, scratch verification, recovery to a new directory and stopped-collection replacement in the library and local CLI.
 
 ## Format 1
 
@@ -48,6 +48,8 @@ These advisory locks cannot fence older versions, detached connections or extern
 
 Recheck the locked identities, publish the verified incoming folder under the unused sibling name without clobbering it, and sync the parent. Disarm automatic cleanup once that name is published. Recheck the two identities, then atomically exchange the directory entries (`RENAME_EXCHANGE` on Linux, `RENAME_SWAP` on macOS) and sync the same parent. Both inode locks remain held across the exchange and sync. The switch never falls back to sequential renames. It changes whole directory entries, so the original is retained without rebuilding it from the ZIP.
 
-If the post-exchange sync fails, reverse the exchange and sync the parent again. If either rollback step fails, report uncertainty and preserve both names. Publication may already have left the incoming copy at the sibling name on error; interruption or cancellation does not imply the exchange did not happen. Follow the [recovery guidance](../../user/BACKUP_RESTORE.md#replace-a-stopped-collection-library-only). See [Linux process interruption drills](../../TRACEABILITY.md#stopped-collection-replacement). CLI replacement and cross-platform qualification are separate.
+If the post-exchange sync fails, reverse the exchange and sync the parent again. If either rollback step fails, report uncertainty and preserve both names. Publication may already have left the incoming copy at the sibling name on error; interruption or cancellation does not imply the exchange did not happen. Follow the [recovery guidance](../../user/BACKUP_RESTORE.md#replace-a-stopped-collection). See [Linux process interruption drills](../../TRACEABILITY.md#stopped-collection-replacement). Cross-platform qualification is separate.
+
+The [CLI](../../user/CLI_REFERENCE.md#replace-a-stopped-collection) requires two explicit directory paths and `--yes`. It never infers the target from configuration, opens a serving pool or performs a separate rename. A lost confirmation cannot reverse a successful switch.
 
 `zip` 9.9.0 (MIT, defaults disabled), `serde` and `serde_json` (MIT option). New transitive packages offer MIT or MIT-0; preserve notices. The existing dev-only `chrono` warning remains.
