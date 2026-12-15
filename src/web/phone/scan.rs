@@ -102,7 +102,7 @@ fn decode_status(error: PhotoError) -> StatusCode {
 mod tests {
     use super::scan_png;
     use crate::{
-        media::{MAX_PHOTO_BYTES, PhotoProcessor},
+        media::{MAX_PHOTO_BYTES, PhotoError, PhotoProcessor},
         web::phone::Phone,
     };
     use axum::{
@@ -241,34 +241,120 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn revocation_while_waiting_for_the_body_discards_the_upload() {
-        let f = Paired::new();
-        let (tx, rx) = mpsc::channel(1);
-        let body = Body::from_stream(ReceiverStream::<Result<Bytes, io::Error>>::new(rx));
-        let pending = f.send(f.request(body));
-        tokio::pin!(pending);
-        tokio::select! {
-            biased;
-            response = &mut pending => panic!("unexpected early response: {}", response.status()),
-            () = ready(()) => (),
+    // Occupy the only blocking thread so that a submitted decode cannot finish
+    // until the test explicitly releases it. Dropping the sender on panic also
+    // unblocks the thread, allowing the runtime to shut down.
+    fn with_worker_held(test: impl AsyncFnOnce(tokio::sync::oneshot::Sender<()>)) {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (release, wait) = tokio::sync::oneshot::channel();
+                let (started, running) = tokio::sync::oneshot::channel();
+                let blocker = tokio::task::spawn_blocking(move || {
+                    started.send(()).unwrap();
+                    let _ = wait.blocking_recv();
+                });
+                running.await.unwrap();
+                test(release).await;
+                blocker.await.unwrap();
+            });
+    }
+
+    #[test]
+    fn revocation_while_waiting_for_the_body_discards_the_upload() {
+        with_worker_held(async |_release| {
+            let f = Paired::new();
+            let (tx, rx) = mpsc::channel(1);
+            let body = Body::from_stream(ReceiverStream::<Result<Bytes, io::Error>>::new(rx));
+            let pending = f.send(f.request(body));
+            tokio::pin!(pending);
+            tokio::select! {
+                biased;
+                response = &mut pending => panic!("unexpected early response: {}", response.status()),
+                () = ready(()) => (),
+            }
+            assert!(
+                f.processor.try_lock().is_err(),
+                "did not reserve a slot before the body"
+            );
+            f.phone
+                .sessions
+                .try_lock()
+                .expect("session lock held during upload")
+                .revoke();
+            tx.try_send(Ok(Bytes::from(barcode_png()))).unwrap();
+            drop(tx);
+            // The entire valid body is ready. Calling scan_png would now block
+            // on the held worker, even if a later check would also return 403.
+            let response = tokio::select! {
+                biased;
+                response = &mut pending => response,
+                () = ready(()) => panic!("revoked upload waited for decoding"),
+            };
+            empty(response, StatusCode::FORBIDDEN).await;
+            assert!(
+                f.processor.try_lock().is_ok(),
+                "transfer slot was not released"
+            );
+        });
+    }
+
+    #[test]
+    fn revocation_during_decode_suppresses_the_barcode() {
+        with_worker_held(async |release| {
+            let f = Paired::new();
+            let processor = f.processor.try_lock().unwrap().clone();
+            let image = barcode_png();
+            let pending = f.send(f.request(Body::from(image.clone())));
+            tokio::pin!(pending);
+            tokio::select! {
+                biased;
+                response = &mut pending => panic!("unexpected early response: {}", response.status()),
+                () = ready(()) => (),
+            }
+            // The shared permit proves the first decode has been submitted,
+            // not just that the transfer lock was taken before reading bytes.
+            tokio::select! {
+                biased;
+                result = processor.scan_png(image) => assert_eq!(result, Err(PhotoError::Busy)),
+                () = ready(()) => panic!("decoder was not occupied"),
+            }
+            f.phone
+                .sessions
+                .try_lock()
+                .expect("session lock held during decode")
+                .revoke();
+            drop(release);
+            empty(pending.await, StatusCode::FORBIDDEN).await;
+            let control = Paired::new();
+            let response = control
+                .send(control.request(Body::from(barcode_png())))
+                .await;
+            assert_eq!(response.status(), StatusCode::OK);
+        });
+    }
+
+    fn barcode_png() -> Vec<u8> {
+        let modules = include_str!("../../../fixtures/retail-codes.txt")
+            .lines()
+            .next()
+            .unwrap()
+            .split_ascii_whitespace()
+            .last()
+            .unwrap();
+        encoded_modules(modules)
+    }
+
+    fn encoded_modules(modules: &str) -> Vec<u8> {
+        let mut row = vec![255; 36];
+        for module in modules.bytes() {
+            row.extend([if module == b'1' { 0 } else { 255 }; 3]);
         }
-        assert!(
-            f.processor.try_lock().is_err(),
-            "did not reserve a slot before the body"
-        );
-        f.phone
-            .sessions
-            .try_lock()
-            .expect("session lock held during upload")
-            .revoke();
-        tx.try_send(Ok(Bytes::from_static(b"not a PNG"))).unwrap();
-        drop(tx);
-        empty(pending.await, StatusCode::FORBIDDEN).await;
-        assert!(
-            f.processor.try_lock().is_ok(),
-            "transfer slot was not released"
-        );
+        row.extend([255; 36]);
+        png(&row)
     }
 
     #[tokio::test]
@@ -308,12 +394,9 @@ mod tests {
             if gtin14 == "reject" {
                 continue;
             }
-            let mut row = vec![255; 36];
-            for module in modules.bytes() {
-                row.extend([if module == b'1' { 0 } else { 255 }; 3]);
-            }
-            row.extend([255; 36]);
-            let response = f.send(f.request(Body::from(png(&row)))).await;
+            let response = f
+                .send(f.request(Body::from(encoded_modules(modules))))
+                .await;
             assert_eq!(response.status(), StatusCode::OK);
             protected(&response);
             assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
