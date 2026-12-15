@@ -805,7 +805,9 @@ After integrating #176, `fe61a3e` passed `cargo test --locked --offline --test o
 
 F02, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In isolated Linux WebKitGTK at 200% zoom (320 CSS px), the `d5f4340` debug build sent a POST for an unpaired high surrogate in each of Search, Type, Location and Tag. The tag, custom field name and text value editors also failed to link the problem to the affected control. The drill assigned text programmatically, not via the clipboard, and did not save invalid metadata. See [finding bottles](user/USER_GUIDE.md#finding-bottles) and [tags and custom fields](user/USER_GUIDE.md#tags-and-custom-fields).
 
-On Node 24.20.0, `node --test tests/owner-filters.test.cjs` passed 79 tests at `379af1b` and `node --test tests/owner-metadata.test.cjs` passed 16 at `2428c13`. These simulations cover focus and linked correction, clearing filters and raw consent, valid surrogate pairs, a literal replacement character and the exact submitted payload. They do not establish human accessibility or platform qualification.
+On Node 24.20.0, `node --test tests/owner-filters.test.cjs tests/owner-metadata.test.cjs` passed all 95 simulations on the assembled `512e7ad` code. With only the two shipped scripts switched back to `beb807c`, 11 correction cases failed. The simulations cover focus and linked correction, clearing filters and raw CSV consent, valid surrogate pairs, a literal replacement character and the exact submitted payload. They do not replace a post-fix browser run or human accessibility qualification.
+
+The [owner loopback regressions](../tests/owner.rs) `multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_invalid_drafts` and `metadata_round_trips_one_active_purchase_without_type_coercion` check that lone surrogate escapes return 400 without changing the applied filters, CSV scope or saved metadata, and that a valid escaped pair round-trips. These regressions were not run during candidate preparation.
 
 ### Applied collection filters
 
