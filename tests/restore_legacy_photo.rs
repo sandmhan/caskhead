@@ -46,7 +46,7 @@ async fn verifies_schema_5_photo_history_before_explicit_scratch_upgrade() {
     old.close().await;
 
     let upgraded = storage::open(scratch.path()).await.unwrap();
-    assert_schema(&upgraded, 8).await;
+    assert_schema(&upgraded, 9).await;
     legacy.assert_history(&upgraded).await;
     upgraded.close().await;
     scratch.close().unwrap();
@@ -219,4 +219,11 @@ async fn assert_schema(pool: &SqlitePool, expected: i64) {
     .await
     .unwrap();
     assert_eq!(has_wishlist, expected >= 8, "wishlist table");
+    let has_conversion: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'wishlist_conversion' AND type = 'table')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(has_conversion, expected >= 9, "conversion table");
 }
