@@ -1020,6 +1020,14 @@ In WebKitGTK 2.52.6 at 320 CSS px on isolated Linux loopback, WebDriver saved a 
 
 `cargo test --locked --offline --lib web::owner::filters::tests` passed seven [filter validation and renderer tests](../src/web/owner/filters.rs). `cargo test --locked --offline --test owner` passed all 38 tests. The [loopback case](../tests/owner.rs) `multiline_tag_filter_matches_current_exact_tag_and_retains_selection` distinguishes current, newline-free and historical tags, checks that rejected drafts preserve the applied selection and CSV export, and checks escaped textarea content. Human accessibility qualification remains pending.
 
+#### Filter submission feedback
+
+F02, N04 (partial), F14 regression — [#7](https://github.com/sandmhan/caskhead/issues/7). In sandboxed WebKitGTK 2.52.6 on isolated Linux loopback at 200% zoom (320 × 360 CSS px), used Enter on **Apply filters** and **Clear filters**. For each, substituted an unsupported sort or `clear: false` in the outgoing request and delayed delivery of the HTTP 422 reply. On `7d1e713` the disabled button lost focus to the page body. Tabbing away before the response left the bottom of **Print catalog** below the viewport (363 CSS px).
+
+On `f527bfa`, all four rejections kept the draft controls available again without a retry. The pending status received focus (231–255 CSS px), then the error (231–279) or, after Tab, **Print catalog** retained focus (287–331). Repeated with four valid changes, withholding each real HTTP 303 from the script and simulating a network failure. The same focus checks passed. After returning the form values to their rendered defaults, each raw download with the old filter version returned 409, consumed the opt-in and saved nothing. Reloading showed the actual new selection: no matches after applying the missing location, 25 on the first page after clearing.
+
+`cargo test --locked --offline --lib web::owner::filters` passed 11 checks on `f527bfa`. The [filter simulations](../tests/owner-filters.test.cjs) went from 16 failures without the new client to 101 passes with it on Node 24.20.0. These automated checks do not establish human keyboard or screen-reader qualification.
+
 #### Delayed filter replies
 
 [PR #115](https://github.com/sandmhan/caskhead/pull/115), reviewed `0ce36e73ef37c5f5a1578dab5df1550a7c05d54a` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49461273182)).
