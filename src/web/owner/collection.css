@@ -26,6 +26,18 @@ header, nav { display: flex; align-items: center; justify-content: space-between
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages { scroll-margin-block: 1rem; }
+.dashboard section { margin-block: 1.5rem; }
+.dashboard { max-inline-size: 48rem; margin: auto; }
+.dashboard table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); margin-block: 0.75rem; }
+.dashboard td { font-variant-numeric: tabular-nums; }
+.dashboard caption { font-weight: 600; text-align: start; }
+.dashboard th, .dashboard td {
+  padding: 0.25rem 0.5rem;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--accent);
+}
+.dashboard meter { display: block; inline-size: 100%; }
 .session { max-width: 36rem; margin: 2rem auto; }
 .session form { display: grid; gap: 0.75rem; margin-top: 1rem; }
 input, select, textarea, button { font: inherit; box-sizing: border-box; min-height: 44px; }

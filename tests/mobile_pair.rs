@@ -115,7 +115,12 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     assert!(!page.contains("data-label-reader"));
     assert!(page.contains("href=\"/mobile-entry.css\""));
     assert!(!page.contains("/owner"));
-    for path in ["/owner/wishlist", "/owner/wishlist.js", "/owner/convert.js"] {
+    for path in [
+        "/owner/dashboard",
+        "/owner/wishlist",
+        "/owner/wishlist.js",
+        "/owner/convert.js",
+    ] {
         get(addr, path, host, 404).await;
     }
     let mut remaining = page.as_str();
