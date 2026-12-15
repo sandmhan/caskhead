@@ -356,6 +356,8 @@ On `19ae1b8`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 519 test
 
 Repeating the browser drill on the test build, all three blocked actions focused wait guidance without an automatic retry. The raw attempt saved no file and cleared raw consent. A deliberate download produced `caskhead.csv` with all 26 synthetic purchases. After a blocked confirmation the review and policy were cleared, confirmation was disabled and the database still held 26 purchases. A fresh preview, policy choice and explicit confirmation inserted one purchase (27 total). This is automated Linux evidence, not human accessibility or cross-platform qualification.
 
+On `a74b864` with `cf2888a` integrated, the contention test also required a final 429 **before** 100 Continue for both competing uploads. The five suites again passed 128 tests, `cargo clippy --locked --offline --all-targets -- -D warnings` passed, and the Honolulu Node run passed 531 tests. Separate isolated WebKitGTK runs on the debug build repeated the three busy responses and deliberate recoveries above and the [filter and metadata correction drill](#invalid-unicode-in-filters-and-metadata).
+
 ### Raw CSV after a blocked attempt
 
 F14 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8), [#15](https://github.com/sandmhan/caskhead/issues/15). On `ae72a5a`, choosing raw, editing Tag, trying a blocked download and reverting Tag left the old selection active in the filter simulation. With the same application sources on `ad0f1a9`, the next browser download produced `caskhead-raw.csv` without a fresh opt-in.
