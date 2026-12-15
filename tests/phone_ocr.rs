@@ -260,6 +260,47 @@ async fn failed_engine_returns_empty_503_and_does_not_save() {
 }
 
 #[tokio::test]
+async fn native_pair_mounts_ocr_only_on_the_explicitly_configured_phone_router() {
+    use axum::{body::Body, http::Request};
+    use hyper::service::Service;
+    use hyper_util::service::TowerToHyperService;
+
+    let dir = tempfile::tempdir_in(env::temp_dir().canonicalize().unwrap()).unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let engine = Tesseract::new(dir.path().join("not-installed"), dir.path().to_owned()).unwrap();
+    let (desktop, configured) =
+        web::paired_routers_with_ocr(8080, address.clone(), &pool, engine).unwrap();
+    let (_, plain) = web::paired_routers(8080, address, &pool).unwrap();
+    for (router, host, media_type, status) in [
+        (
+            desktop,
+            "127.0.0.1:8080",
+            "application/x-www-form-urlencoded",
+            404,
+        ),
+        (plain, HOST, "image/png", 404),
+        (configured, HOST, "image/png", 403),
+    ] {
+        let request = Request::post("/ocr")
+            .header("host", host)
+            .header("origin", format!("http://{host}"))
+            .header("content-type", media_type)
+            .extension(axum::extract::ConnectInfo(SocketAddr::from((
+                [192, 168, 1, 20],
+                8081,
+            ))))
+            .body(Body::empty())
+            .unwrap();
+        let response = TowerToHyperService::new(router)
+            .call(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), status);
+    }
+}
+
+#[tokio::test]
 async fn plain_entry_router_does_not_expose_ocr() {
     let dir = tempfile::tempdir().unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();

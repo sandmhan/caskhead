@@ -226,6 +226,36 @@ fn incomplete_phone_opt_in_is_rejected_before_opening_storage() {
 }
 
 #[test]
+fn invalid_ocr_flags_do_not_echo_private_paths() {
+    let secret = "private-ocr-path";
+    let relative = format!("--tessdata={secret}/eng");
+    for paths in [
+        ["--tesseract", secret].as_slice(),
+        [relative.as_str()].as_slice(),
+    ] {
+        // Invalid paths cannot reach storage or bind either listener.
+        let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+            .args([
+                "serve",
+                "--owner",
+                "--lan",
+                "192.168.1.10:8081",
+                "--accept-plaintext",
+            ])
+            .args(paths)
+            .env("CASKHEAD_DATA_DIR", "")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        assert!(diagnostic.contains("serve --help"));
+        assert!(!diagnostic.contains(secret));
+        assert!(!diagnostic.contains("data directory"));
+    }
+}
+
+#[test]
 fn explicit_phone_opt_in_still_requires_valid_storage() {
     // Stop before binding sockets, even on a host with this address.
     let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))

@@ -144,6 +144,8 @@ jobs:
           kill -TERM "$server"
           wait "$server"
           trap - EXIT
+      - name: Check paired OCR opt-in and loopback contract
+        run: cargo test --locked --features ocr --test serve --test phone_ocr
   nix:
     needs: inspect
     if: needs.inspect.outputs.docs_only != '1'

@@ -21,8 +21,13 @@ use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::{Mutex, MutexGuard};
 
+#[cfg(feature = "ocr")]
+mod ocr;
 mod scan;
 mod upload;
+
+#[cfg(feature = "ocr")]
+use crate::media::ocr::Tesseract;
 
 #[derive(Clone)]
 struct Phone {
@@ -89,23 +94,61 @@ pub fn phone_router_with_entry(
     build_entry(address, sessions, pool, Default::default())
 }
 
+/// Build a phone entry router with `POST /ocr` enabled by an explicit local
+/// engine. It shares one upload slot with `/scan/png`. Like
+/// [`phone_router_with_entry`], this does not bind a listener. Use
+/// [`super::paired_routers_with_ocr`] to share admission with desktop photos.
+#[cfg(feature = "ocr")]
+pub fn phone_router_with_ocr(
+    address: LanAddress,
+    sessions: Arc<Mutex<PhoneSessions>>,
+    pool: &sqlx::SqlitePool,
+    engine: Tesseract,
+) -> Router {
+    build_entry_with_ocr(address, sessions, pool, Default::default(), engine)
+}
+
 pub(super) fn build_entry(
     address: LanAddress,
     sessions: Arc<Mutex<PhoneSessions>>,
     pool: &sqlx::SqlitePool,
-    scanner: super::MediaTransfers,
+    transfers: super::MediaTransfers,
 ) -> Router {
+    entry_routes(pool, transfers).with_state(Phone { address, sessions })
+}
+
+#[cfg(feature = "ocr")]
+pub(super) fn build_entry_with_ocr(
+    address: LanAddress,
+    sessions: Arc<Mutex<PhoneSessions>>,
+    pool: &sqlx::SqlitePool,
+    transfers: super::MediaTransfers,
+    engine: Tesseract,
+) -> Router {
+    entry_routes(pool, transfers.clone())
+        .route(
+            "/ocr",
+            post(ocr::read_label)
+                .layer(Extension(transfers))
+                .layer(Extension(engine)),
+        )
+        .with_state(Phone { address, sessions })
+}
+
+fn entry_routes(pool: &sqlx::SqlitePool, transfers: super::MediaTransfers) -> Router<Phone> {
     let purchase = post(create).layer(Extension(pool.clone()));
     pairing_routes(true)
         .route("/bottles", purchase.clone())
         .route("/bottles/mapped", purchase)
         .route("/scan", post(manual_scan))
-        .route("/scan/png", post(scan::scan_png).layer(Extension(scanner)))
+        .route(
+            "/scan/png",
+            post(scan::scan_png).layer(Extension(transfers)),
+        )
         .route(
             "/scan/choices",
             post(scan_choices).layer(Extension(pool.clone())),
         )
-        .with_state(Phone { address, sessions })
 }
 
 fn pairing_routes(entry: bool) -> Router<Phone> {
