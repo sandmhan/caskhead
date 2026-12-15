@@ -50,6 +50,126 @@ fn csv(rows: impl IntoIterator<Item = [String; 20]>) -> Vec<u8> {
     writer.into_inner().unwrap()
 }
 
+#[tokio::test]
+async fn commit_rechecks_releases_and_never_creates_catalog_rows_for_skips() {
+    use caskhead::application::{CsvDuplicatePolicy::*, import_csv};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let first = csv([row(1, 10, "Rye")]);
+    let stale = csv([row(2, 20, "Malt"), row(3, 10, "Rye")]);
+    let (a, b) = tokio::join!(
+        import_csv(&pool, &first, Reject),
+        import_csv(&pool, &first, Reject)
+    );
+    assert_ne!(a.is_ok(), b.is_ok());
+    assert!(preview_csv(&pool, &stale).await.unwrap().issues.is_empty());
+    change_release(
+        &pool,
+        ReleaseId(10u128.to_be_bytes()),
+        1,
+        ReleaseChange::Archive,
+    )
+    .await
+    .unwrap();
+    assert!(import_csv(&pool, &stale, Skip).await.is_err());
+    let mut skipped = row(1, 30, "Duplicate");
+    skipped[5] = "No orphan origin".into();
+    let mixed = csv([row(2, 20, "Malt"), skipped]);
+    assert!(import_csv(&pool, &mixed, Reject).await.is_err());
+    let result = import_csv(&pool, &mixed, Skip).await.unwrap();
+    assert_eq!((result.inserted, result.skipped), (1, 1));
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM bottle), (SELECT count(*) FROM release),
+                (SELECT count(*) FROM distillery)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (2, 2, 0));
+    let repeated = csv([row(4, 40, "Other"), row(4, 40, "Other")]);
+    assert!(import_csv(&pool, &repeated, Skip).await.is_err());
+}
+
+#[tokio::test]
+async fn import_reuses_matching_release_across_batches_without_overwriting_private_fields() {
+    use caskhead::application::{CsvDuplicatePolicy::*, CsvImportError, import_csv, release};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let id = ReleaseId(10u128.to_be_bytes());
+    let original = create_release(
+        &pool,
+        id,
+        &ReleaseDetails {
+            name: "Rye".into(),
+            mash_bill: Some("Private details outside CSV".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let file = csv((1..=301).map(|i| row(i, 10, "Rye")));
+    assert_eq!(
+        import_csv(&pool, &file, Reject).await.unwrap().inserted,
+        301
+    );
+    let changed = csv([row(302, 10, "Different")]);
+    let Err(CsvImportError::Rejected(report)) = import_csv(&pool, &changed, Skip).await else {
+        panic!("an inconsistent purchase must be rejected");
+    };
+    assert_eq!(
+        report.issues,
+        [issue(2, CsvPreviewIssueKind::ChangedRelease)]
+    );
+    assert_eq!(release(&pool, id).await.unwrap(), original);
+}
+
+#[tokio::test]
+async fn import_shares_fresh_origins_by_full_triple_without_linking_existing_namesakes() {
+    use caskhead::application::{CsvDuplicatePolicy, import_csv, release};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let namesake_id = [5_u8; 16];
+    sqlx::query(
+        "INSERT INTO distillery(id, name, country, region) VALUES (?, 'Mill', 'US', 'North')",
+    )
+    .bind(namesake_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let input = csv([(1, 10, "North"), (2, 20, "North"), (3, 30, "South")].map(
+        |(bottle, release, region)| {
+            let mut cells = row(bottle, release, "Rye");
+            [cells[5], cells[6], cells[7]] = ["Mill", "US", region].map(str::to_owned);
+            cells
+        },
+    ));
+    assert_eq!(
+        import_csv(&pool, &input, CsvDuplicatePolicy::Reject)
+            .await
+            .unwrap()
+            .inserted,
+        3
+    );
+    let mut origins = Vec::new();
+    for value in [10_u128, 20, 30] {
+        let id = release(&pool, ReleaseId(value.to_be_bytes()))
+            .await
+            .unwrap()
+            .details
+            .distillery_id
+            .unwrap();
+        assert_ne!(id, namesake_id);
+        origins.push(id);
+    }
+    assert_eq!(origins[0], origins[1]);
+    assert_ne!(origins[0], origins[2]);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM distillery")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 3);
+}
+
 fn issue(record: usize, kind: CsvPreviewIssueKind) -> CsvPreviewIssue {
     CsvPreviewIssue { record, kind }
 }

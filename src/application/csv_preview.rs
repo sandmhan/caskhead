@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{csv_columns::COLUMNS, csv_records, csv_row};
 use crate::storage::csv_preview::current;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 /// A read-only report, not a plan, reservation, or authorization to write.
 #[derive(Debug, PartialEq, Eq)]
@@ -66,8 +66,22 @@ pub enum CsvPreviewError {
 /// across field-valid file rows. Only remaining rows are checked against stored
 /// data (existing bottle, retired release, then differing release fields).
 pub async fn preview_csv(pool: &SqlitePool, input: &[u8]) -> Result<CsvPreview, CsvPreviewError> {
-    use CsvPreviewIssueKind::*;
+    let mut parsed = parse(input)?;
+    if !parsed.rows.is_empty() {
+        let mut tx = pool.begin().await.map_err(|_| CsvPreviewError::Storage)?;
+        parsed.check(&mut tx).await?;
+        tx.commit().await.map_err(|_| CsvPreviewError::Storage)?;
+    }
+    Ok(parsed.report())
+}
 
+pub(super) struct Parsed {
+    pub(super) rows: Vec<(usize, csv_row::Row)>,
+    pub(super) issues: Vec<Option<CsvPreviewIssueKind>>,
+}
+
+pub(super) fn parse(input: &[u8]) -> Result<Parsed, CsvPreviewError> {
+    use CsvPreviewIssueKind::*;
     let cells = csv_records::records(input, &COLUMNS)
         .map_err(|(record, reason)| CsvPreviewError::InvalidCsv { record, reason })?;
     let data_records = cells.len();
@@ -85,18 +99,18 @@ pub async fn preview_csv(pool: &SqlitePool, input: &[u8]) -> Result<CsvPreview, 
     let mut releases = HashMap::<_, &csv_row::Row>::new();
     let mut disagreements = HashSet::new();
     for (_, row) in &rows {
-        if !bottle_ids.insert(row.bottle_id.0) {
-            duplicates.insert(row.bottle_id.0);
+        if !bottle_ids.insert(row.bottle.id.0) {
+            duplicates.insert(row.bottle.id.0);
         }
-        let first = releases.entry(row.release_id.0).or_insert(row);
+        let first = releases.entry(row.bottle.release_id.0).or_insert(row);
         if first.release != row.release || first.origin != row.origin {
-            disagreements.insert(row.release_id.0);
+            disagreements.insert(row.bottle.release_id.0);
         }
     }
     rows.retain(|(slot, row)| {
-        let issue = if duplicates.contains(&row.bottle_id.0) {
+        let issue = if duplicates.contains(&row.bottle.id.0) {
             Some(RepeatedBottleId)
-        } else if disagreements.contains(&row.release_id.0) {
+        } else if disagreements.contains(&row.bottle.release_id.0) {
             Some(ConflictingReleaseRows)
         } else {
             None
@@ -105,16 +119,30 @@ pub async fn preview_csv(pool: &SqlitePool, input: &[u8]) -> Result<CsvPreview, 
         issue.is_none()
     });
 
-    if !rows.is_empty() {
-        let mut tx = pool.begin().await.map_err(|_| CsvPreviewError::Storage)?;
+    Ok(Parsed { rows, issues })
+}
+
+impl Parsed {
+    // Caller holds a snapshot for preview, or the writer reservation for import.
+    pub(super) async fn check(
+        &mut self,
+        db: &mut SqliteConnection,
+    ) -> Result<HashSet<[u8; 16]>, CsvPreviewError> {
+        use CsvPreviewIssueKind::*;
+        let mut existing = HashSet::new();
         // Three parameters per row, below even the older 999-parameter limit.
-        for batch in rows.chunks(300) {
-            let ids = batch.iter().map(|(_, row)| (row.bottle_id, row.release_id));
-            let matches = current(&mut tx, ids)
+        for batch in self.rows.chunks(300) {
+            let ids = batch
+                .iter()
+                .map(|(_, row)| (row.bottle.id, row.bottle.release_id));
+            let matches = current(db, ids)
                 .await
                 .map_err(|_| CsvPreviewError::Storage)?;
+            if matches.len() != batch.len() {
+                return Err(CsvPreviewError::Storage);
+            }
             for ((slot, row), current) in batch.iter().zip(matches) {
-                issues[*slot] = if current.bottle_exists {
+                self.issues[*slot] = if current.bottle_exists {
                     Some(ExistingBottle)
                 } else {
                     match current.release {
@@ -124,25 +152,34 @@ pub async fn preview_csv(pool: &SqlitePool, input: &[u8]) -> Result<CsvPreview, 
                         {
                             Some(ChangedRelease)
                         }
-                        _ => None,
+                        Some(_) => {
+                            existing.insert(row.bottle.release_id.0);
+                            None
+                        }
+                        None => None,
                     }
                 };
             }
         }
-        tx.commit().await.map_err(|_| CsvPreviewError::Storage)?;
+        Ok(existing)
     }
-    let issues = issues
-        .into_iter()
-        .enumerate()
-        .filter_map(|(slot, kind)| {
-            kind.map(|kind| CsvPreviewIssue {
-                record: slot + 2,
-                kind,
+
+    pub(super) fn report(&self) -> CsvPreview {
+        let issues = self
+            .issues
+            .iter()
+            .copied()
+            .enumerate()
+            .filter_map(|(slot, kind)| {
+                kind.map(|kind| CsvPreviewIssue {
+                    record: slot + 2,
+                    kind,
+                })
             })
-        })
-        .collect();
-    Ok(CsvPreview {
-        data_records,
-        issues,
-    })
+            .collect();
+        CsvPreview {
+            data_records: self.issues.len(),
+            issues,
+        }
+    }
 }
