@@ -33,6 +33,8 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 2. Choose **Scan JPEG** to send a scaled PNG to your computer over unencrypted HTTP. The entire photo is visible in the PNG. Crop out private details first. Choosing a file alone sends nothing. Caskhead does not send the original JPEG or save the scan. Your phone may keep its own camera copy.
 3. A readable code fills in the format and digits and checks your local catalog. Verify the digits against the label and review the result as for a [typed code](#check-a-barcode). A failed scan can leave a previous match on screen. Check the selected release and size before saving. If no code is found, try a clearer photo or type the code manually.
 
+For practice without real collection data, the [phone testing guide](../development/PHONE_CAPTURE.md) has printable synthetic barcode and label cards for a separate test collection.
+
 ### Check a barcode
 
 Under **Check a barcode (optional)**, verify the scanned code or choose the format shown on the label: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits alone do not tell you which format to choose. Include all digits, including leading zeros, without spaces or punctuation, then choose **Check barcode**. A successful lookup shows the normalized 14-digit identifier (`GTIN-14`) and checks only your local catalog.
