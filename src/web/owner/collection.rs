@@ -236,11 +236,11 @@ fn render(
         if can_add {
             html.push_str(include_str!("release.html"));
             html.push_str(include_str!("barcode.html"));
-            html.push_str(
-                &include_str!("another.html")
-                    .replace("{csrf}", csrf)
-                    .replace("{draft}", draft),
-            );
+            html.push_str(&entry::render_form(
+                include_str!("another.html"),
+                csrf,
+                draft,
+            ));
         }
     }
     if paged {

@@ -15,12 +15,20 @@
 <label>Release name<input name="name" id="release-name" required></label>
 <label>Brand (optional)<input name="brand" id="brand"></label>
 <label>Capacity in mL<input name="capacity_ml" id="capacity" inputmode="numeric" required></label>
+<label for="entry-date">Purchase date (optional)</label>
+<input type="text" name="purchase_date" id="entry-date" aria-describedby="entry-date-hint">
+<p id="entry-date-hint">Use YYYY-MM-DD; leave blank if unknown.</p>
+<label for="entry-amount">Price (optional)</label>
+<input type="text" name="cost_minor" id="entry-amount" inputmode="numeric" aria-describedby="entry-amount-hint">
+<p id="entry-amount-hint">Enter minor units, for example 1250 for USD 12.50; leave blank if unknown.</p>
+<label for="entry-currency">Currency (optional)</label>
+<select name="currency" id="entry-currency"><option value="">Unknown</option>{currencies}</select>
 <label>Location (optional)<input name="location" id="location"></label>
 <button type="submit">Review bottle</button>
 </fieldset></form>
 <section id="review" hidden>
 <h2 tabindex="-1">Confirm new release and sealed bottle</h2>
-<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Location</dt><dd></dd></dl>
+<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
 <button id="edit">Edit</button> <button id="save">Save bottle</button>
 <button type="button" id="save-next" aria-describedby="save-next-hint">Save and add next</button>
 <p id="save-next-hint">After a successful save, start a blank new release, not another bottle of the same release.</p>

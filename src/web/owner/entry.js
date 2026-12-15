@@ -4,6 +4,9 @@ const template = document.querySelector('#another');
 const root = template?.content ?? document;
 const form = root.querySelector('form');
 const fields = form.querySelector('fieldset');
+const date = root.querySelector('#entry-date');
+const amount = root.querySelector('#entry-amount');
+const currency = root.querySelector('#entry-currency');
 const review = root.querySelector('#review');
 const edit = root.querySelector('#edit');
 const save = root.querySelector('#save');
@@ -28,57 +31,102 @@ if (template) {
   }
 }
 
-let draft;
+let draft, reported;
 let pageLeft = false;
 // A save may still commit after the owner leaves. Ignore its late UI result.
 window.addEventListener('pagehide', () => { pageLeft = true; });
 
 function clearError() {
-  const invalid = fields.querySelector('[aria-invalid]');
-  invalid?.removeAttribute('aria-invalid');
-  invalid?.removeAttribute('aria-describedby');
+  if (!reported) return;
+  const {input, hint} = reported;
+  input.removeAttribute('aria-invalid');
+  if (hint === null) input.removeAttribute('aria-describedby');
+  else input.setAttribute('aria-describedby', hint);
   error.replaceChildren();
+  reported = undefined;
 }
 
-function inputError(input) {
-  const {value} = input;
-  if (input.name === 'capacity_ml') {
-    if (input.validity.valid && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295) return;
-    return 'enter whole mL from 1 to 4294967295 without leading zeros.';
+function showError(field, [input, message]) {
+  const text = input.labels[0].textContent + ': ' + message;
+  if (reported?.input === input) {
+    if (reported.link.textContent !== text) reported.link.textContent = text;
+    return;
   }
-  if (input.validity.valid && value.length <= 512 && !/^\p{White_Space}+$/u.test(value)
-      && new TextEncoder().encode(value).length <= 512) return;
-  return input.required ? 'enter a name up to 512 UTF-8 bytes, not just spaces.'
-    : 'enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.';
+  clearError();
+  const link = document.createElement('a');
+  link.href = '#' + input.id;
+  link.textContent = text;
+  link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+  error.replaceChildren(link);
+  const hint = input.getAttribute('aria-describedby');
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', hint ? `${hint} ${error.id}` : error.id);
+  reported = {field, input, hint, link};
 }
 
-form.addEventListener('input', ({target}) => {
-  if (target.hasAttribute('aria-invalid') && !inputError(target)) clearError();
-});
+function check(field) {
+  const {value, validity} = field;
+  if (field === date) {
+    if (!validity.valid || (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000') ||
+        !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value))) {
+      return [field, 'enter a real date as YYYY-MM-DD or leave it blank.'];
+    }
+    return;
+  }
+  if (field === amount) {
+    if (!validity.valid || (value && (!/^(0|[1-9][0-9]{0,18})$/.test(value) || BigInt(value) > 9223372036854775807n))) {
+      return [amount, 'use 0 to 9223372036854775807 whole minor units without leading zeros.'];
+    }
+    if (value && !currency.value) return [currency, 'choose a currency for this price.'];
+    if (!value && currency.value) return [amount, 'enter a price or choose Unknown for currency.'];
+    return;
+  }
+  if (field.name === 'capacity_ml') {
+    if (validity.valid && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295) return;
+    return [field, 'enter whole mL from 1 to 4294967295 without leading zeros.'];
+  }
+  if (validity.valid && value.length <= 512 && !/^\p{White_Space}+$/u.test(value)
+      && new TextEncoder().encode(value).length <= 512) return;
+  return [field, field.required ? 'enter a name up to 512 UTF-8 bytes, not just spaces.'
+    : 'enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.'];
+}
+
+// Recheck only the reported field. Amount owns validation of the price pair,
+// so editing either control can clear the warning or move its link, not focus.
+function refreshError({target}) {
+  if (!reported || fields.disabled) return;
+  const {field} = reported;
+  if (target !== field && !(field === amount && target === currency)) return;
+  const problem = check(field);
+  if (problem) showError(field, problem);
+  else clearError();
+}
+form.addEventListener('input', refreshError);
+form.addEventListener('change', refreshError);
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (fields.disabled) return;
-  clearError();
-  for (const input of fields.querySelectorAll('input')) {
-    const message = inputError(input);
-    if (message) {
-      const link = document.createElement('a');
-      link.href = '#' + input.id;
-      link.textContent = input.labels[0].textContent + ': ' + message;
-      link.addEventListener('click', e => { e.preventDefault(); input.focus(); });
-      error.append(link);
-      input.setAttribute('aria-invalid', 'true');
-      input.setAttribute('aria-describedby', 'error');
-      input.focus();
+  for (const field of fields.querySelectorAll('input')) {
+    const problem = check(field);
+    if (problem) {
+      showError(field, problem);
+      problem[0].focus();
       return;
     }
   }
+  clearError();
   draft = Object.fromEntries(new FormData(form));
   draft.capacity_ml = Number(draft.capacity_ml);
+  // New acquisition fields are optional; the existing entry fields keep their wire format.
+  for (const key of ['purchase_date', 'cost_minor', 'currency']) {
+    if (draft[key] === '') delete draft[key];
+  }
   if (selected) Object.assign(draft, selected);
   const name = selected ? document.querySelector('#selected-name').textContent : draft.name;
   const brand = selected ? document.querySelector('#selected-brand').textContent : draft.brand;
-  const values = [name, brand || 'Unknown', `${draft.capacity_ml} mL`, draft.location || 'Unknown'];
+  const price = draft.cost_minor && `${draft.cost_minor} ${draft.currency} (minor units)`;
+  const values = [name, brand || 'Unknown', `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown',
+    price || 'Unknown', draft.location || 'Unknown'];
   review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
   fields.disabled = true;
   fields.hidden = true;

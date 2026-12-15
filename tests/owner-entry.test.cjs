@@ -36,8 +36,8 @@ function setup(mode, post = () => saved) {
       return event.defaultPrevented;
     }
   }
-  const field = (id, name, label, required = false) => {
-    const input = Object.assign(new Element(id), {name, labels: [{textContent: label}], required});
+  const field = (id, name, label, required = false, tag = mode === 'shared' ? 'textarea' : 'input') => {
+    const input = Object.assign(new Element(id), {tag, name, labels: [{textContent: label}], required});
     let value = '';
     Object.defineProperties(input, {
       value: {
@@ -53,19 +53,25 @@ function setup(mode, post = () => saved) {
     ? Object.keys(original).filter(id => id !== 'purchases').map(id => field(id, id, id, id === 'name'))
     : [
       ...(mode === 'new' ? [field('release-name', 'name', 'Release name', true), field('brand', 'brand', 'Brand')] : []),
-      field('capacity', 'capacity_ml', 'Capacity in mL', true), field('location', 'location', 'Location'),
+      field('capacity', 'capacity_ml', 'Capacity in mL', true),
+      field('entry-date', 'purchase_date', 'Purchase date'), field('entry-amount', 'cost_minor', 'Price in minor units'),
+      field('entry-currency', 'currency', 'Currency', false, 'select'), field('location', 'location', 'Location'),
     ];
+  const hints = {'entry-date': 'entry-date-hint', 'entry-amount': 'entry-amount-hint'};
+  for (const input of inputs) {
+    if (hints[input.id]) input.setAttribute('aria-describedby', hints[input.id]);
+  }
   const error = new Element(mode === 'shared' ? 'release-error' : 'error');
   const form = Object.assign(new Element(), {action: mode === 'shared' ? '/owner/release' : '/owner/new'});
   const fields = new Element();
   fields.hidden = fields.disabled = mode === 'shared';
-  fields.querySelectorAll = () => inputs;
+  fields.querySelectorAll = selector => inputs.filter(input => selector.split(', ').includes(input.tag));
   fields.querySelector = selector => selector === 'input' ? inputs[0] : inputs.find(input => input.hasAttribute('aria-invalid'));
   form.querySelector = selector => selector === 'fieldset' ? fields : null;
   const review = new Element('review'), heading = new Element(), edit = new Element('edit'), save = new Element('save');
   review.hidden = true;
   review.querySelector = selector => selector === 'h2' ? heading : null;
-  const values = Array.from({length: 4}, () => new Element());
+  const values = Array.from({length: mode === 'shared' ? 4 : 6}, () => new Element());
   review.querySelectorAll = selector => selector === 'dd' ? values : [];
   const title = new Element();
   const nodes = Object.fromEntries([
@@ -105,7 +111,10 @@ function setup(mode, post = () => saved) {
     TextEncoder,
     location: {
       origin: 'http://localhost:8080',
-      replace: path => state.navigation.push(['replace', path]),
+      replace: path => {
+        state.navigation.push(['replace', path]);
+        if (state.blockNavigation) throw new Error('Navigation unavailable');
+      },
       assign: path => state.navigation.push(['assign', path]),
       set href(path) { state.navigation.push(['href', path]); },
       reload: () => state.navigation.push(['reload']),
@@ -122,6 +131,7 @@ function setup(mode, post = () => saved) {
 function exerciseError(ui, input, values, corrected, other) {
   const {state, form, fields, review, error, nodes} = ui;
   const requestCount = state.requests.length;
+  const hint = input.getAttribute('aria-describedby');
   const change = (field, value) => { field.value = value; form.fire('input', field); };
   input.value = values[0];
   assert.equal(form.fire('submit'), true, 'prevent native submit');
@@ -136,7 +146,7 @@ function exerciseError(ui, input, values, corrected, other) {
     assert.equal(link.textContent, message);
     assert.equal(link.href, '#' + input.id);
     assert.equal(input.getAttribute('aria-invalid'), 'true');
-    assert.equal(input.getAttribute('aria-describedby'), error.id);
+    assert.deepEqual(input.getAttribute('aria-describedby').split(/\s+/).sort(), [error.id, hint].filter(Boolean).sort());
   };
   assertLinked();
   other.focus();
@@ -158,7 +168,7 @@ function exerciseError(ui, input, values, corrected, other) {
   assert.equal(input.value, corrected);
   assert.deepEqual(error.children, []);
   assert.equal(input.getAttribute('aria-invalid'), null);
-  assert.equal(input.getAttribute('aria-describedby'), null);
+  assert.equal(input.getAttribute('aria-describedby'), hint);
   assert.equal(state.focusCalls, beforeCorrection, 'input must not call focus');
   assert.equal(review.hidden, true, 'correction does not open review');
   assert.equal(fields.disabled || fields.hidden, false);
@@ -178,7 +188,7 @@ for (const mode of ['new', 'another']) {
     assert.equal(review.hidden, false);
     assert.equal(state.focused, heading);
     assert.deepEqual(values.map(value => value.textContent), [
-      original.name, mode === 'new' ? 'Unknown' : original.brand, '4294967295 mL', '  Shelf updated',
+      original.name, mode === 'new' ? 'Unknown' : original.brand, '4294967295 mL', 'Unknown', 'Unknown', '  Shelf updated',
     ]);
     assert.equal(state.requests.length, 0);
     nodes.save.fire('click');
@@ -199,6 +209,9 @@ function fillBottle(ui) {
   }
   nodes.capacity.value = '700';
   nodes.location.value = 'Shelf A';
+  nodes['entry-date'].value = '2024-02-29';
+  nodes['entry-amount'].value = '0';
+  nodes['entry-currency'].value = 'JPY';
 }
 
 function assertReviewedPost(ui, index, location) {
@@ -210,6 +223,7 @@ function assertReviewedPost(ui, index, location) {
   assert.equal(options.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(options.body), {
     csrf: ui.csrf, draft: ui.draft, confirm: true, capacity_ml: 700, location,
+    purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY',
     ...(ui.nodes['release-name'] ? {name: original.name, brand: original.brand} : {release: 'a'.repeat(32), revision}),
   });
 }
@@ -243,7 +257,9 @@ for (const mode of ['new', 'another']) {
       assert.equal(form.fire('submit'), true);
       assert.equal(review.hidden, false);
       assert.equal(state.focused, heading);
-      assert.deepEqual(ui.values.map(value => value.textContent), [original.name, original.brand, '700 mL', 'Shelf A']);
+      assert.deepEqual(ui.values.map(value => value.textContent), [
+        original.name, original.brand, '700 mL', '2024-02-29', '0 JPY (minor units)', 'Shelf A',
+      ]);
       assert.equal(state.requests.length, 0, 'review alone must not write');
       assert.deepEqual(state.navigation, []);
 
@@ -306,7 +322,7 @@ for (const mode of ['new', 'another']) {
     nodes['save-next'].fire('click');
     assert.equal(state.requests.length, 1, 'editing does not authorize a retry');
     form.fire('submit');
-    assert.equal(ui.values[3].textContent, 'Shelf B');
+    assert.equal(ui.values[5].textContent, 'Shelf B');
     assert.equal(state.requests.length, 1, 'a new review still needs explicit confirmation');
     assert.deepEqual(state.navigation, []);
     nodes['save-next'].fire('click');
@@ -314,6 +330,19 @@ for (const mode of ['new', 'another']) {
     assert.equal(state.requests.length, 2);
     assertReviewedPost(ui, 1, 'Shelf B');
     assert.deepEqual(state.navigation, [['replace', '/owner/new']]);
+  });
+
+  test(`Add ${mode}: blocked navigation keeps the confirmed save message`, async () => {
+    const ui = setup(mode);
+    fillBottle(ui);
+    ui.state.blockNavigation = true;
+    ui.form.fire('submit');
+    ui.nodes['save-next'].fire('click');
+    await settle();
+    assert.deepEqual(ui.state.navigation, [['replace', '/owner/new']]);
+    assert.match(ui.nodes.result.textContent, /^Bottle saved\./);
+    assert.equal(ui.state.focused, ui.nodes.result);
+    assertSaveLocked(ui, 1);
   });
 
   for (const [failure, post] of [
@@ -339,6 +368,131 @@ for (const mode of ['new', 'another']) {
       assert.deepEqual(state.navigation, []);
     });
   }
+}
+
+function openEntry(mode) {
+  const ui = setup(mode);
+  if (mode === 'new') {
+    ui.nodes['release-name'].value = original.name;
+    ui.nodes.brand.value = original.brand;
+  }
+  ui.nodes.capacity.value = '700';
+  return ui;
+}
+
+for (const mode of ['new', 'another']) {
+  test(`Add ${mode}: a non-calendar purchase date keeps its link and hint until corrected`, () => {
+    const ui = openEntry(mode);
+    exerciseError(ui, ui.nodes['entry-date'], ['2023-02-29', '0000-01-01', '2024-04-31', '2024-02-3', ' 2024-02-29'],
+      '2024-02-29', ui.nodes.location);
+  });
+
+  test(`Add ${mode}: linked price errors follow the missing or invalid side without moving focus`, () => {
+    const {state, nodes, form, review, error} = openEntry(mode);
+    const amount = nodes['entry-amount'], currency = nodes['entry-currency'];
+    const update = (input, value, event = 'input') => { input.value = value; form.fire(event, input); };
+    const linked = (input, message) => {
+      const other = input === amount ? currency : amount;
+      assert.equal(error.children.length, 1);
+      const [link] = error.children;
+      assert.equal(link.href, '#' + input.id);
+      assert.match(link.textContent, message);
+      assert.equal(input.getAttribute('aria-invalid'), 'true');
+      assert.deepEqual(input.getAttribute('aria-describedby').split(/\s+/).sort(),
+        input === amount ? ['entry-amount-hint', error.id].sort() : [error.id]);
+      assert.equal(other.getAttribute('aria-invalid'), null);
+      assert.equal(other.getAttribute('aria-describedby'), other === amount ? 'entry-amount-hint' : null);
+      return link;
+    };
+    update(amount, '00');
+    assert.equal(error.children.length, 0);
+    form.fire('submit');
+    assert.equal(state.focused, amount);
+    const before = state.focusCalls;
+    const firstLink = linked(amount, /leading zeros/i);
+    for (const invalid of ['000', '+1', '-1', '1.0', '1e3', '１', ' 1', '9223372036854775808']) {
+      update(amount, invalid);
+      assert.equal(linked(amount, /leading zeros/i), firstLink);
+    }
+    update(amount, '0');
+    linked(currency, /choose a currency/i);
+    update(amount, '9223372036854775808');
+    linked(amount, /leading zeros/i);
+    update(amount, '0');
+    const currencyLink = linked(currency, /choose a currency/i);
+    assert.equal(state.focusCalls, before);
+    assert.equal(currencyLink.fire('click'), true);
+    assert.equal(state.focused, currency);
+    const afterLink = state.focusCalls;
+    update(amount, ''); // Clearing the price also resolves the missing currency.
+    assert.equal(error.children.length, 0);
+    assert.equal(currency.getAttribute('aria-invalid'), null);
+    assert.equal(currency.getAttribute('aria-describedby'), null);
+    assert.equal(state.focusCalls, afterLink);
+    update(currency, 'USD', 'change');
+    form.fire('submit');
+    assert.equal(state.focused, amount);
+    linked(amount, /enter a price/i);
+    const beforeUnknown = state.focusCalls;
+    update(currency, '', 'change'); // Selecting Unknown also resolves the missing price.
+    assert.equal(error.children.length, 0);
+    assert.equal(amount.getAttribute('aria-invalid'), null);
+    assert.equal(amount.getAttribute('aria-describedby'), 'entry-amount-hint');
+    assert.equal(state.focusCalls, beforeUnknown);
+    assert.equal(review.hidden, true);
+    nodes.save.fire('click');
+    assert.equal(state.requests.length, 0);
+  });
+
+  test(`Add ${mode}: review and edit exact purchase strings; only Save sends the reviewed draft`, async () => {
+    const {state, nodes, form, fields, review, heading, values, csrf, draft} = openEntry(mode);
+    const date = nodes['entry-date'], amount = nodes['entry-amount'], currency = nodes['entry-currency'];
+    nodes.location.value = 'Shelf B';
+    date.value = '0001-01-01';
+    amount.value = '0';
+    form.fire('submit');
+    assert.equal(state.focused, currency, 'zero still needs a currency');
+    currency.value = 'USD';
+    form.fire('change', currency);
+    assert.equal(currency.getAttribute('aria-invalid'), null);
+    assert.equal(review.hidden, true);
+    nodes.save.fire('click');
+    assert.equal(state.requests.length, 0);
+    form.fire('submit');
+    assert.equal(review.hidden, false);
+    assert.equal(fields.disabled && fields.hidden, true);
+    assert.equal(state.focused, heading);
+    assert.deepEqual(values.map(value => value.textContent), [
+      original.name, original.brand, '700 mL', '0001-01-01', '0 USD (minor units)', 'Shelf B',
+    ]);
+    nodes.edit.fire('click');
+    assert.equal(review.hidden, true);
+    assert.equal(fields.disabled || fields.hidden, false);
+    assert.equal(state.focused, mode === 'new' ? nodes['release-name'] : nodes.capacity);
+    assert.deepEqual([date.value, amount.value, currency.value], ['0001-01-01', '0', 'USD']);
+    date.value = '2000-02-29';
+    amount.value = '9223372036854775807';
+    currency.value = 'JPY';
+    nodes.save.fire('click');
+    assert.equal(state.requests.length, 0);
+    form.fire('submit');
+    assert.deepEqual(values.map(value => value.textContent), [
+      original.name, original.brand, '700 mL', '2000-02-29', '9223372036854775807 JPY (minor units)', 'Shelf B',
+    ]);
+    assert.equal(state.requests.length, 0);
+    nodes.save.fire('click');
+    nodes.save.fire('click');
+    await settle();
+    assert.equal(state.requests.length, 1);
+    const [{url, options}] = state.requests;
+    assert.equal(url, '/owner/new');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      csrf, draft, confirm: true, capacity_ml: 700, location: 'Shelf B',
+      purchase_date: '2000-02-29', cost_minor: '9223372036854775807', currency: 'JPY',
+      ...(mode === 'new' ? {name: original.name, brand: original.brand} : {release: 'a'.repeat(32), revision}),
+    });
+  });
 }
 
 test('Add new: the required name stays linked through whitespace and over-limit UTF-8', () => {
