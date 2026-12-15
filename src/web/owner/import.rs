@@ -141,14 +141,14 @@ pub(super) async fn upload(
     }
     let parsed = parsed.map_err(preview_error)?;
     if let Some((_, policy)) = decision {
-        let counts = parsed
-            .commit(&pool, policy)
-            .await
-            .map_err(|err| match err {
-                CsvImportError::Rejected(_) => CONFLICT,
-                CsvImportError::Preview(err) => preview_error(err),
-                CsvImportError::Storage => INTERNAL,
-            })?;
+        let pending = parsed.stage(&pool, policy).await.map_err(|err| match err {
+            CsvImportError::Rejected(_) => CONFLICT,
+            CsvImportError::Preview(err) => preview_error(err),
+            CsvImportError::Storage => INTERNAL,
+        })?;
+        // Acquiring the writer and applying a large batch can outlive the session.
+        recheck(&state, &headers)?;
+        let counts = pending.commit().await.map_err(|_| INTERNAL)?;
         recheck(&state, &headers)?;
         return Ok((
             [(header::CONTENT_TYPE, "application/json")],
