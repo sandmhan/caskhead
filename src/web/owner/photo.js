@@ -10,6 +10,7 @@ function openPhoto(button) {
   const {bottle, revision, archived} = button.dataset;
   const headers = {'X-Caskhead-Bottle': bottle, 'X-Caskhead-Csrf': csrf};
   const dialog = template.content.querySelector('dialog').cloneNode(true);
+  const close = dialog.querySelector('#photo-close');
   const status = dialog.querySelector('#photo-status');
   const canvas = dialog.querySelector('canvas');
   const fields = dialog.querySelector('fieldset');
@@ -32,17 +33,25 @@ function openPhoto(button) {
   }
   window.addEventListener('pagehide', dispose);
   dialog.addEventListener('close', dispose, {once: true});
-  dialog.querySelector('#photo-close').addEventListener('click', () => dialog.close());
+  close.addEventListener('click', () => dialog.close());
 
   // Native close clears `open` before its event; pagehide may dispose while
   // `open` is still set. Check both before using an asynchronous result.
   const isLive = () => dialog.open && !lifetime.signal.aborted;
+
+  function revealSaveFocus() {
+    if (!isLive()) return;
+    // Status changes and preview layout can move an already-focused control.
+    const active = document.activeElement;
+    if (active === status || active === close) active.scrollIntoView({block: 'nearest'});
+  }
 
   // Only decode verified server output. Do not display arbitrary local files
   // or put a filename, secret or identifier in an image URL.
   async function current(afterSave) {
     if (!isLive()) return;
     status.textContent = afterSave ? 'Saved. Checking the photo…' : 'Checking the photo…';
+    if (afterSave) revealSaveFocus();
     try {
       const response = await fetch('/owner/photo', {...options, headers, redirect: 'error'});
       if (!isLive()) return;
@@ -101,7 +110,6 @@ function openPhoto(button) {
     error.replaceChildren(link);
     file.setAttribute('aria-invalid', 'true');
     file.setAttribute('aria-describedby', error.id);
-    file.focus();
   }
   file.addEventListener('change', () => {
     error.replaceChildren();
@@ -111,6 +119,7 @@ function openPhoto(button) {
     save.disabled = !selected;
     if (selected && (!selected.size || selected.size > 10 * 1024 * 1024)) {
       invalid('Choose a nonempty PNG up to 10 MiB.');
+      file.focus();
     }
   });
 
@@ -119,6 +128,7 @@ function openPhoto(button) {
     save.disabled = file.disabled = true;
     canvas.hidden = true;
     status.textContent = 'Saving…';
+    status.focus();
     const uncertain = 'Save not confirmed. Close and reopen to check the current photo before trying again.';
     try {
       const response = await fetch('/owner/photo', {
@@ -132,7 +142,6 @@ function openPhoto(button) {
         file.disabled = save.disabled = false;
         canvas.hidden = canvas.width === 0;
         status.textContent = `Not saved: photo processing is busy. Wait a moment, then choose ${save.textContent} again.`;
-        status.focus();
         return;
       }
       const tooLarge = response.status === 413;
@@ -144,6 +153,8 @@ function openPhoto(button) {
           ? 'Photo size limit exceeded. Resize to at most 20 million pixels and 131,072 pixels wide, then choose the file again. ' +
             'The original and processed PNG must each fit within 10 MiB.'
           : 'Invalid or unsupported image. Re-export as a valid non-interlaced still PNG, then choose that file.');
+        // Guide correction unless the owner already moved away from Saving.
+        if (document.activeElement === status) file.focus();
         return;
       }
       fields.hidden = true;
@@ -155,8 +166,9 @@ function openPhoto(button) {
       if (!isLive()) return;
       fields.hidden = true;
       status.textContent = uncertain;
+    } finally {
+      revealSaveFocus();
     }
-    if (isLive()) status.focus();
   });
   document.body.append(dialog);
   dialog.showModal();

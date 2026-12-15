@@ -636,6 +636,25 @@ After merging `06aaea3`, the same eight confirmations passed on `32a6173` in iso
 
 [PR #189](https://github.com/sandmhan/caskhead/pull/189), reviewed `af4b348ce08aa114a58a1e54c56e16de64948ad8` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49662550223)), integrated at `8e26595`. [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending.
 
+#### Sealed bottle, photo and barcode confirmation follow-up
+
+F01, F03, F06, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7); F06 covers only the [desktop mapping form](#desktop-barcode-confirmation). `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 661 tests on Node 24.20.0 in the integration worktree.
+
+- [Sealed bottle simulations](../tests/owner-entry.test.cjs) cover a new or existing release, delayed success, a rejected or lost reply, retaining the status or return-link focus, no duplicate submit, and ignoring a late result after page exit. **Save and add next** still navigates only after confirmation.
+- [Photo simulations](../tests/owner-photo.test.cjs) cover retaining **Close** across the upload reply and preview decoding, keeping a busy upload's selection, linked picker correction, and ignoring a preview after closing. [Barcode simulations](../tests/owner-barcode.test.cjs) cover retaining the status or return-link focus across delayed outcomes and the explicit return to the digits on validation failure. Selected simulated regressions for all three scripts failed when run against base `8e26595`.
+- The [markup and stylesheet checks](../tests/owner-save-focus-markup.test.cjs) verify the status and return link markup and outline spacing rules, not rendered placement. The barcode and photo checks failed before adding their rules.
+
+Automated Linux WebKitGTK at 200% zoom (320 × 360 CSS px) reproduced focus moving away from **Close** and **Return to collection** on delayed replies. With the script changes alone (`e216a3a`), the photo status and the barcode return link could still clip their focus outlines. With the [stylesheet](../src/web/owner/collection.css) changes at `b203bf0`:
+
+- Native Enter confirmed **Add another of this release** and desktop barcode mapping. Each ran twice with delayed delivery and twice with the reply withheld from the page after the server committed (eight 303 responses total). Focus stayed on **Saving…** as the text changed or on the return link after Tab. On a lost barcode reply the link occupied y=316–360 with its 3 px outline inset.
+- Two replacement runs used Enter to confirm a new 11 px wide photo over a 7 px image. After the delayed 303 and preview, focus stayed on the visible status (y=302–350 inside the dialog at y=1–359) or on **Close** after Shift+Tab. Separate checks passed for picker correction (303, 422, 413, 303) and deliberate retry after a busy upload (303, 429, 303).
+
+The assembled `e71d566` has the same application sources. On isolated Linux loopback, `cargo test --locked --offline --test owner --test collection --test inventory --test photos --test barcodes` passed 125 tests. Formatting and all-target Clippy with warnings denied passed. On this build at the same zoom, **Add a sealed bottle** repeated the keyboard check with **Save bottle** and **Save and add next** (eight more 303s). Only a delivered success with **Save and add next** opened a fresh blank draft. Withheld replies showed **Save not confirmed** without navigating or repeating the POST.
+
+After merging `aa5ec59`, `e842c7f` passed `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (706), the five Rust suites above (125), formatting and all-target Clippy with warnings denied. Eight isolated WebKitGTK sessions at the same zoom repeated both photo focus paths, picker correction, the deliberate busy retry, and delivered and withheld replies for existing and new releases, barcode mapping and **Save and add next**. All passed, including the outline checks on the focused status, return link and **Close**.
+
+[Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending. These automated checks do not qualify a phone or assistive technology.
+
 ### Unicode text in purchase and release edits
 
 [PR #180](https://github.com/sandmhan/caskhead/pull/180), reviewed `25c4679d0c0d803e7f32481cf82c705159243f48` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49639861731)), integrated at `beb807c`.
@@ -673,6 +692,8 @@ On isolated Linux loopback with WebKitGTK 2.52.6, submitted `00` then typed anot
 A second keyboard check kept warnings on February 30 and a spaces-only location. Changing `000` to `0` moved the price warning to the missing currency without moving focus from the amount. After corrections, review left every bottle unchanged. Only **Save changes** advanced one bottle to revision 2, with February 29, 2024, zero cost and the leading spaces in its location preserved. These automated checks do not establish screen-reader announcements or human qualification.
 
 ## Desktop catalog save focus
+
+[PR #190](https://github.com/sandmhan/caskhead/pull/190), reviewed `1bd61928f959c96d121124cc25ddde16711ac402` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49665212090)), integrated at `aa5ec59`.
 
 F01, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [desktop guide](user/USER_GUIDE.md#while-a-desktop-catalog-save-is-pending) describes focus during tags and fields saves, shared release saves, retirement and restoration.
 

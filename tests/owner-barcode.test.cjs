@@ -19,13 +19,14 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], attributes: {}, value: '', textContent: ''});
+      Object.assign(this, {tag, id, children: [], attributes: {}, value: '', textContent: '', scrolls: [], isConnected: true});
     }
     replaceChildren(...children) { this.children = children; }
     get firstElementChild() { return this.children[0] ?? null; }
     setAttribute(key, value) { this.attributes[key] = value; }
     removeAttribute(key) { delete this.attributes[key]; }
     focus() { active = this; }
+    scrollIntoView(options) { this.scrolls.push(options); }
     querySelector(selector) {
       for (const child of this.children) {
         if (selector === child.tag || selector === '#' + child.id) return child;
@@ -74,8 +75,11 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   const save = el('button', 'barcode-save');
   review.replaceChildren(reviewHeading, proposed, edit, save);
   const result = el('p', 'barcode-result');
-  content.replaceChildren(heading, target, form, review, result);
+  const returnLink = el('a');
+  result.nextElementSibling = returnLink;
+  content.replaceChildren(heading, target, form, review, result, returnLink);
   const document = {
+    get activeElement() { return active; },
     querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-barcode]' ? [button] : [],
     createElement: tag => el(tag),
@@ -85,7 +89,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   runInNewContext(read('barcode.js'), {document, location: {origin}, fetch});
   button.fire('click');
   return {heading, target, form, fields, format, digits, size, error, review, reviewHeading,
-    proposed, edit, save, result, requests, active: () => active};
+    proposed, edit, save, result, returnLink, requests, active: () => active};
 }
 
 function linked(ui, field, message) {
@@ -216,6 +220,50 @@ test('server validation returns to the draft with a linked, focused error and re
   assert.equal(ui.error.firstElementChild, null);
   ui.form.fire('submit');
   assert.equal(ui.requests.length, 1);
+});
+
+test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
+  for (const [reply, message] of [
+    [{type: 'opaqueredirect'}, /mapping saved/i],
+    [{status: 409}, /release changed/i],
+    [{status: 401}, /session expired/i],
+    [{status: 500}, /save not confirmed/i],
+    [new Error('offline'), /save not confirmed/i],
+  ]) {
+    for (const target of ['result', 'returnLink', 'heading']) {
+      let resolveReply, rejectReply;
+      const pending = new Promise((resolve, reject) => { resolveReply = resolve; rejectReply = reject; });
+      const ui = setup(() => pending);
+      fill(ui);
+      ui.form.fire('submit');
+      ui.save.fire('click');
+      assert.equal(ui.active(), ui.result);
+      assert.match(ui.result.textContent, /saving/i);
+      ui[target].focus();
+      if (reply instanceof Error) rejectReply(reply); else resolveReply(reply);
+      await settled();
+      assert.match(ui.result.textContent, message);
+      assert.equal(ui.active(), ui[target]);
+      assert.equal(ui[target].scrolls.length, target === 'heading' ? 0 : 1);
+      if (target !== 'heading') assert.equal(ui[target].scrolls[0].block, 'nearest');
+      assert.equal(ui.requests.length, 1);
+    }
+  }
+});
+
+test('delayed validation response explicitly returns focus to the rejected digits', async () => {
+  let resolveReply;
+  const ui = setup(() => new Promise(resolve => { resolveReply = resolve; }));
+  fill(ui, {digits: '00000117'});
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  ui.returnLink.focus();
+  resolveReply({status: 422});
+  await settled();
+  linked(ui, ui.digits, /check digit/i);
+  assert.equal(ui.active(), ui.digits);
+  assert.equal(ui.fields.disabled, false);
+  assert.equal(ui.review.hidden, true);
 });
 
 test('stale and uncertain replies focus recovery text without retrying', async () => {

@@ -343,13 +343,20 @@ for (const mode of ['new', 'another']) {
       assert.deepEqual(state.navigation, []);
 
       nodes.location.value = 'Unreviewed';
+      nodes[id].focus();
+      const beforeConfirm = state.focusCalls;
       nodes[id].fire('click');
       assert.equal(state.requests.length, 1, 'one explicit confirmation writes');
       assertReviewedPost(ui, 0, 'Shelf A');
+      assert.equal(nodes.result.textContent, 'Saving…');
+      assert.equal(state.focused, nodes.result, 'confirmation focuses Saving synchronously');
+      assert.equal(state.focusCalls, beforeConfirm + 1);
       assertSaveLocked(ui, 1);
       await settle();
       assert.equal(state.requests.length, 1, 'no delayed duplicate while the response is pending');
       assert.deepEqual(state.navigation, [], 'nothing navigates while the response is pending');
+      if (id === 'save-next') ui.returnLink.focus();
+      const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
 
       respond(saved);
       await settle();
@@ -357,8 +364,47 @@ for (const mode of ['new', 'another']) {
       await settle();
       assert.equal(state.requests.length, 1, 'no delayed duplicate after success');
       assert.deepEqual(state.navigation, id === 'save-next' ? [['replace', '/owner/new']] : []);
-      if (id === 'save') assert.equal(state.focused, nodes.result);
+      assert.equal(state.focused, focused);
+      assert.equal(state.focusCalls, focusCalls, 'the response does not focus again');
+      assert.deepEqual(state.scrolls.slice(scrollCount), [[focused, {block: 'nearest'}]]);
     });
+  }
+
+  for (const [outcome, reply, message] of [
+    ['success', saved, /^Bottle saved\./],
+    ['lost response', new Error('network failed'), /^Save not confirmed\./],
+    ['422 rejection', {status: 422}, /^Not saved\./],
+  ]) {
+    for (const destination of ['the status', 'Return', 'the page heading']) {
+      test(`Add ${mode}: delayed ${outcome} keeps focus on ${destination}`, async () => {
+        let finish;
+        const pending = new Promise((resolve, reject) => {
+          finish = () => reply instanceof Error ? reject(reply) : resolve(reply);
+        });
+        const ui = setup(mode, () => pending);
+        const {state, nodes, form, title, review} = ui;
+        fillBottle(ui);
+        form.fire('submit');
+        nodes.save.fire('click');
+        if (destination === 'Return') ui.returnLink.focus();
+        if (destination === 'the page heading') title.focus();
+        const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
+        finish();
+        await settle();
+        assert.match(nodes.result.textContent, message);
+        assert.equal(state.focused, focused);
+        assert.equal(state.focusCalls, focusCalls);
+        assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused, {block: 'nearest'}]]);
+        assert.equal(review.hidden, outcome === 'success');
+        assert.deepEqual(state.navigation, []);
+        if (outcome === '422 rejection') {
+          for (const id of ['edit', 'save', 'save-next']) assert.equal(nodes[id].disabled, false);
+        } else {
+          assertSaveLocked(ui, 1);
+        }
+        assert.equal(state.requests.length, 1);
+      });
+    }
   }
 
   // Exercise the entry script independently of history.js, which normally
@@ -394,11 +440,13 @@ for (const mode of ['new', 'another']) {
       window.fire('pagehide');
       if (restored) window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
       assertSaveLocked(ui, 1);
-      const focusCalls = state.focusCalls;
+      const focusCalls = state.focusCalls, scrollCount = state.scrolls.length, loading = nodes.result.textContent;
       respond(saved);
       await settle();
       assert.deepEqual(state.navigation, []);
       assert.equal(state.focusCalls, focusCalls);
+      assert.equal(state.scrolls.length, scrollCount);
+      assert.equal(nodes.result.textContent, loading, 'do not update a discarded page');
       assert.equal(state.requests.length, 1);
     });
   }
