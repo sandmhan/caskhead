@@ -19,7 +19,10 @@ const multilineFilters = [
 ];
 
 function setup({ rendered = {}, restored = {} } = {}) {
-  const document = Object.assign(new EventTarget(), {activeElement: null, documentElement: {clientHeight: 682}});
+  let pageFocused = true;
+  const document = Object.assign(new EventTarget(), {
+    activeElement: null, hasFocus: () => pageFocused, visibilityState: 'visible', documentElement: {clientHeight: 682},
+  });
   const frames = [];
   const scrolls = [];
   let scrollTop = 0;
@@ -78,13 +81,17 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
   const inputs = [input('csrf', csrf), ...textareas, tag, status, newest, byName, archived];
-  const fields = element();
-  const alert = element({id: 'filter-error'});
+  const fields = element({localName: 'fieldset'});
+  const alert = element({id: 'filter-error', tabIndex: -1});
+  alert.setAttribute('role', 'alert');
+  const progress = element({id: 'filter-progress', tabIndex: -1});
+  progress.setAttribute('role', 'status');
   const filters = element({
     action: `${origin}/owner/filters`,
     elements: {namedItem: (name) => inputs.find((input) => input.name === name)},
     querySelector: (selector) => ({
       '#filter-error': alert,
+      '#filter-progress': progress,
       fieldset: fields,
       '[aria-invalid="true"]': inputs.find((input) => input.getAttribute('aria-invalid') === 'true'),
     })[selector] ?? null,
@@ -93,8 +100,11 @@ function setup({ rendered = {}, restored = {} } = {}) {
       return localName === input.localName && (!maxBytes || input.dataset?.maxBytes !== undefined);
     })),
   });
-  for (const field of [...textareas, tag]) {
-    Object.defineProperty(field, 'isConnected', {get: () => filters.isConnected});
+  filters.append(fields);
+  filters.append(progress);
+  filters.append(alert);
+  for (const node of [...textareas, tag, alert, progress]) {
+    Object.defineProperty(node, 'isConnected', {get: () => filters.isConnected});
   }
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
@@ -104,8 +114,10 @@ function setup({ rendered = {}, restored = {} } = {}) {
     querySelector: (selector) => ({'#csv-raw': raw, '#csv-download': download, '#csv-result': result})[selector],
   });
   const reload = element({id: 'filter-reload', hidden: true});
+  const print = element({localName: 'a', href: '/owner/print/17', textContent: 'Print catalog'});
   const main = element();
   main.append(filters);
+  main.append(print);
   main.append(csv);
   main.append(reload);
   document.body = element();
@@ -172,8 +184,13 @@ function setup({ rendered = {}, restored = {} } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, filters, reload, tag, status, archived, fields, alert, csv, raw, download, result,
+    document, window, filters, reload, tag, status, archived, fields, alert, progress, print, csv, raw, download, result,
     requests, navigations, files, clicks, revoked, timeouts, scrolls,
+    blurPage() {
+      // Leaving the tab need not change its activeElement.
+      pageFocused = false;
+      window.fire('blur');
+    },
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -618,10 +635,14 @@ test('a linked whitespace error survives edits elsewhere and clears for an empty
 
 test('Clear filters bypasses an invalid multiline draft and sends only the reset payload', async () => {
   const ui = setup();
-  ui.editTag('x'.repeat(32) + '\n' + 'x'.repeat(32));
+  const invalidTag = 'x'.repeat(32) + '\n' + 'x'.repeat(32);
+  ui.editTag(invalidTag);
   ui.apply();
   assert.equal(ui.requests.length, 0);
   assert.equal(ui.tag.getAttribute('aria-invalid'), 'true');
+  assert.equal(ui.tag.value, invalidTag);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.progress.textContent, '', 'local validation does not start progress');
   ui.apply('clear');
   assertCleared(ui);
   assert.equal(ui.requests.length, 1);
@@ -703,17 +724,28 @@ test('Clear filters bypasses invalid multiline drafts and sends only the reset p
   assert.deepEqual(ui.navigations, ['/owner/collection']);
 });
 
-test('Apply filters navigates once on success with the collection still active', async () => {
-  const ui = setup();
-  ui.editSearch('Rye');
-  ui.apply();
-  assert.equal(ui.requests.length, 1);
-  assert.deepEqual(ui.navigations, [], 'wait for the POST response');
-  ui.requests[0].reply({type: 'opaqueredirect'});
-  await settle();
-  assert.deepEqual(ui.navigations, ['/owner/collection']);
-  assert.equal(ui.reload.hidden, true);
-});
+const filterActions = [
+  ['Apply', '', 'Applying filters…'],
+  ['Clear', 'clear', 'Clearing filters…'],
+];
+
+for (const [action, submitter, pending] of filterActions) {
+  test(`${action} filters focuses progress while pending and navigates once on success`, async () => {
+    const ui = setup();
+    ui.editSearch('Rye');
+    ui.field('search').focus();
+    ui.apply(submitter);
+    assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.navigations, [], 'wait for the POST response');
+    assert.equal(ui.fields.disabled, true);
+    assert.equal(ui.progress.textContent, pending);
+    assert.equal(ui.document.activeElement, ui.progress);
+    ui.requests[0].reply({type: 'opaqueredirect'});
+    await settle();
+    assert.deepEqual(ui.navigations, ['/owner/collection']);
+    assert.equal(ui.reload.hidden, true);
+  });
+}
 
 test('Apply filters navigates if the dialog was closed before the reply', async () => {
   const ui = setup();
@@ -728,7 +760,7 @@ test('Apply filters navigates if the dialog was closed before the reply', async 
   assert.equal(ui.reload.hidden, true);
 });
 
-for (const [action, submitter] of [['Apply', ''], ['Clear', 'clear']]) {
+for (const [action, submitter, pending] of filterActions) {
   for (const transition of ['opening an editor', 'pagehide', 'opening a modal']) {
     test(`late ${action} success after ${transition} does not navigate or steal focus`, async () => {
       const ui = setup();
@@ -755,6 +787,7 @@ for (const [action, submitter] of [['Apply', ''], ['Clear', 'clear']]) {
         assert.ok(ui.document.querySelector('dialog[open]'));
         assert.equal(ui.filters.isConnected, true);
         assert.equal(ui.reload.hidden, true, 'opening a dialog alone does not show the notice');
+        assert.equal(ui.progress.textContent, pending);
       }
 
       ui.requests[0].reply({type: 'opaqueredirect'});
@@ -763,39 +796,59 @@ for (const [action, submitter] of [['Apply', ''], ['Clear', 'clear']]) {
       assert.equal(ui.requests.length, 1, 'do not retry an already successful POST');
       assert.equal(ui.document.activeElement, focused);
       assert.equal(ui.reload.hidden, transition !== 'opening a modal');
+      if (transition === 'opening a modal') {
+        assert.equal(ui.progress.textContent, '', 'clear progress while deferring reload');
+      }
     });
   }
 }
 
-for (const [error, status, feedback] of [
-  ['validation rejection', 422, /cannot apply filters/i],
-  ['expired session', 401, /session expired/i],
-  ['network error', null, /cannot confirm filters/i],
-]) {
-  test(`filter ${error} gives feedback without navigating and restores the controls`, async () => {
-    const ui = setup();
-    ui.apply();
-    assert.equal(ui.requests.length, 1);
-    assert.equal(ui.fields.disabled, true);
-    if (status === null) ui.requests[0].reject(new Error('Network error'));
-    else ui.requests[0].reply(new Response(null, {status}));
-    await settle();
-    assert.deepEqual(ui.navigations, []);
-    assert.equal(ui.reload.hidden, true);
-    assert.equal(ui.requests.length, 1, 'do not retry on failure');
-    assert.match(ui.alert.textContent, feedback);
-    assert.equal(ui.fields.disabled, false);
+for (const [action, submitter] of filterActions) {
+  for (const [error, status, feedback] of [
+    ['validation rejection', 422, /cannot apply filters/i],
+    ['expired session', 401, /session expired/i],
+    ['network error', null, /cannot confirm filters/i],
+  ]) {
+    for (const focus of ['on progress', 'moved to Print catalog', 'in a background tab']) {
+      test(`${action} ${error} reports failure and handles focus ${focus}`, async () => {
+        const draft = submitter ? 'x'.repeat(65) : ' Oak\nRye ';
+        const ui = setup({restored: {tag: draft}});
+        ui.apply(submitter);
+        assert.equal(ui.requests.length, 1);
+        assert.equal(ui.fields.disabled, true);
+        if (focus === 'moved to Print catalog') {
+          ui.tabTo(ui.print);
+        } else if (focus === 'in a background tab') {
+          assert.equal(ui.document.activeElement, ui.progress);
+          ui.blurPage();
+          assert.equal(ui.document.activeElement, ui.progress, 'the inactive tab remembers progress focus');
+        }
 
-    if (status === 422) {
-      ui.apply('clear');
-      assert.equal(ui.requests.length, 2);
-      assertPost(ui.requests[1], {csrf, clear: true});
-      assertCleared(ui);
-      ui.requests[1].reply({type: 'opaqueredirect'});
-      await settle();
-      assert.deepEqual(ui.navigations, ['/owner/collection']);
+        if (status === null) ui.requests[0].reject(new Error('Network error'));
+        else ui.requests[0].reply(new Response(null, {status}));
+        await settle();
+        assert.deepEqual(ui.navigations, []);
+        assert.equal(ui.reload.hidden, true);
+        assert.equal(ui.requests.length, 1, 'do not retry on failure');
+        assert.match(ui.alert.textContent, feedback);
+        assert.equal(ui.fields.disabled, false);
+        assert.equal(ui.progress.textContent, '', 'clear progress after failure');
+        assert.equal(ui.tag.value, draft, 'retain the draft after a failed request');
+        assert.equal(ui.document.activeElement,
+          focus === 'on progress' ? ui.alert : focus === 'moved to Print catalog' ? ui.print : ui.progress);
+
+        if (action === 'Apply' && status === 422 && focus === 'on progress') {
+          ui.apply('clear');
+          assert.equal(ui.requests.length, 2);
+          assertPost(ui.requests[1], {csrf, clear: true});
+          assertCleared(ui);
+          ui.requests[1].reply({type: 'opaqueredirect'});
+          await settle();
+          assert.deepEqual(ui.navigations, ['/owner/collection']);
+        }
+      });
     }
-  });
+  }
 }
 
 test('CSV blocks a restored Tag even when it differs from the applied Tag only by LF', () => {
