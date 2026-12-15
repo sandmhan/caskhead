@@ -53,6 +53,12 @@ Check success, stale revisions and lost responses. Verify one POST per confirmat
 
 Record browser focus and visibility separately from actual screen-reader announcements using the [evidence record](#evidence-record); this procedure is not a qualification result.
 
+## Desktop transfer focus regression
+
+With [private synthetic data](#setup) at 200% zoom and 320 CSS px wide, delay each reply separately: **Download CSV**, **Download full backup**, **Preview** and **Confirm import**. Use raw CSV only in a plain-text editor or for import, and explicitly choose **Skip** for an existing bottle. Activate each action with Enter. Check that focus moves to the progress message while the controls are unavailable. Release the reply. Check that focus stays on the updated result or moves to the preview heading or error, with the outline visible when the message fits.
+
+Repeat, moving focus to a link before the reply arrives. In particular, Tab to **Return to collection** during preview and check that the link remains focused and visible even when many issues appear above it. Repeat with a failed response. Check for no automatic retry, fresh consent for each private backup or raw CSV and a fresh preview and choice after a confirmation attempt. Record actual keyboard and screen-reader observations [separately](#evidence-record).
+
 ## Rejected photo regression
 
 Using the [private setup](#setup) at 200% zoom and 320 CSS px wide, save a small synthetic PNG. Reload the collection and reopen **Bottle photo**. Try **Replace photo** with a truncated copy, then with a valid, non-interlaced 5,000 × 4,001 PNG under 10 MiB. Expect re-export guidance for the first and resize guidance for the second. After each rejection, check that the previous photo is visible, the file picker has focus and its error is announced. Tab to the correction link, check that its entire outline fits inside the dialog, then press Enter to return to the picker. Select a valid alternative and check that nothing uploads until you activate **Replace photo**. Record actual focus, speech and results [separately](#evidence-record).
