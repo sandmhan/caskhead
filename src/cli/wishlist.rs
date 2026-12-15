@@ -69,7 +69,9 @@ impl Report {
             serde_json::to_writer(&mut out, self)?;
             writeln!(out)?;
         } else {
-            writeln!(out, "Wishlist: {} wishes", self.items.len())?;
+            let count = self.items.len();
+            let noun = if count == 1 { "wish" } else { "wishes" };
+            writeln!(out, "Wishlist: {count} {noun}")?;
             for item in &self.items {
                 let release = match item.release_archived {
                     Some(true) => "retired release",
@@ -235,6 +237,15 @@ mod tests {
                 r#""Draft \"rye\"\n\u{1b}[31m\t\u{202e}""#,
             )
         );
+    }
+
+    #[test]
+    fn single_wish_page_uses_a_singular_heading() {
+        let mut page = report(false);
+        page.items.truncate(1);
+        let mut output = Vec::new();
+        page.write(&mut output, false).unwrap();
+        assert!(output.starts_with(b"Wishlist: 1 wish\n"));
     }
 
     #[test]
