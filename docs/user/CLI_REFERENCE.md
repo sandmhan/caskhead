@@ -147,13 +147,23 @@ Confirmation errors go to stderr. A rejected batch produces no stdout report. CS
 
 ### Verify a backup
 
-`caskhead restore FILE --preview` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
+`caskhead restore FILE --preview` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. Do not combine `--preview` with `--to-new`, `--yes` or `--json`. Use `caskhead restore --help` for syntax.
 
 - **0**: verified and cleaned up; confirmation on stdout.
 - **1**: operational failure, such as a missing file, a database error or a problem with temporary storage.
 - **2**: invalid command arguments or a failed backup validation check.
 
 Errors go to stderr. A failed check is not a usable restore.
+
+### Recover to a new directory
+
+`caskhead restore FILE --to-new DIR --yes [--json]` verifies a trusted ZIP and saves the database and photo history at the original schema. Use a **new** name in an existing, stable, private folder outside all collections. This command ignores `--data-dir` and `CASKHEAD_DATA_DIR`, never switches a running instance and refuses even an empty existing directory. The filesystem must support exclusive rename. See [recovery guidance](BACKUP_RESTORE.md#recover-to-a-new-directory).
+
+- **0**: `Backup restored to a new directory.` or `{"restored":true}` on stdout.
+- **1**: operational or reporting failure. The destination may already exist, including after a failed final sync or lost confirmation. Keep the ZIP and check the destination before retrying. Never automatically delete it.
+- **2**: invalid arguments or failed backup validation. No new collection was published.
+
+Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
 ## Target contract (not yet implemented in full)
 `collection add|stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.

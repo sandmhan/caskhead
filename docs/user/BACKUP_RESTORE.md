@@ -59,13 +59,27 @@ Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the Z
 
 To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. There is no live replacement yet.
 
+## Recover to a new directory
+
+Use your own trusted backup and choose a name that **does not exist**, even as an empty folder. The parent must already exist. Keep it private, outside any collection and on a local filesystem that supports exclusive rename. Allow space for the full database and all photo versions.
+
+```sh
+caskhead restore "/private/backups/cellar-01.zip" --to-new "/private/recovered" --yes
+```
+
+The [recovery command](CLI_REFERENCE.md#recover-to-a-new-directory) verifies the ZIP again before saving the copy. It ignores the configured data directory. It does not start the server or switch a running instance. Add `--json` for a machine-readable confirmation.
+
+Keep the ZIP and the original collection. Stop the old instance before starting `caskhead serve --data-dir "/private/recovered"`. An older restored database may be upgraded on first start. Check your counts, archived purchases and photos. To go back, stop the server and restart with the original directory and matching build. Changes made to the recovered copy do not transfer back.
+
+If recovery fails, check the [exit code](CLI_REFERENCE.md#recover-to-a-new-directory) and the destination before retrying. A lost confirmation does not mean the copy failed. Never use an incomplete `restore-*` staging folder.
+
 ### Recover to a new directory in the library
 
 Use [`storage::restore_new`](../../src/storage/backup/restore.rs) with a trusted ZIP and a **new** directory name in an existing private local folder outside any collection. Keep the folder stable and allow space for the entire database and photo history. The library verifies the same contents as preview, then publishes the complete folder without replacing even an empty directory. The filesystem must support exclusive rename. No running instance changes its data directory.
 
 The copy keeps its original schema. Before opening it with a newer version, keep the ZIP and allow space for an [upgrade snapshot](#upgrade-snapshots-available-now). Check counts, archived purchases and photos in the copy. Keep the original collection untouched.
 
-If interrupted, keep the ZIP. A `restore-*` staging folder can be incomplete; do not use it as a collection. If the requested destination appeared despite an error, it may be complete but not durably saved. Do not delete or reuse it automatically. Check it separately and retry with another new name if necessary. The command line still offers verification only.
+If interrupted, keep the ZIP. A `restore-*` staging folder can be incomplete; do not use it as a collection. If the requested destination appeared despite an error, it may be complete but not durably saved. Do not delete or reuse it automatically. Check it separately and retry with another new name if necessary.
 
 ## Live replacement (planned)
 Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.
