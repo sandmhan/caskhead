@@ -232,5 +232,6 @@ Errors go to stderr. A failed check is not a usable restore.
 
 Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
-## Target contract (not yet implemented in full)
-Live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
+## Replacement (not available on the CLI)
+
+The CLI offers preview and recovery to a new directory only. [Replacement of a stopped collection](BACKUP_RESTORE.md#replace-a-stopped-collection-library-only) is a library operation. The planned CLI replacement will require explicit `--yes` and backup verification.

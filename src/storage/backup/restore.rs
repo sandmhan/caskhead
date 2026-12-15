@@ -1,4 +1,5 @@
-//! Format 1 recovery. No archive-selected target, live pool or replacement step.
+//! Format 1 recovery. No archive-selected target or live pool.
+mod replace;
 use super::{
     DATABASE, Entry, Error, MAX_DATABASE, MAX_MANIFEST, MAX_PAYLOAD, MAX_PHOTOS, MIGRATIONS,
     Manifest, hex,
@@ -7,6 +8,7 @@ use crate::{
     media::{MAX_PHOTO_BYTES, PhotoProcessor},
     storage::{check_integrity, check_schema, photos, private_directory},
 };
+pub use replace::restore_replace;
 use rustix::fs::{Mode, OFlags, open};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
@@ -67,18 +69,22 @@ pub async fn restore_new(archive: &Path, destination: &Path) -> Result<(), Error
     };
     let parent = tokio::fs::canonicalize(parent).await?;
     let target = parent.join(name);
-    // Avoid unpacking a potentially large archive for an occupied name. Only
-    // the exclusive rename below can decide a race with another restore.
-    match tokio::fs::symlink_metadata(&target).await {
-        Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
+    require_unused_path(&target).await?;
     let stage = stage_archive(archive, &parent, Retention::Permanent).await?;
     tokio::task::spawn_blocking(move || publish_new_directory(stage, &parent, &target))
         .await
         .map_err(io::Error::from)??;
     Ok(())
+}
+
+async fn require_unused_path(path: &Path) -> io::Result<()> {
+    // Avoid unpacking for an occupied name, even a dangling symlink. Only
+    // the exclusive rename can decide a race after this preflight.
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn publish_new_directory(stage: tempfile::TempDir, parent: &Path, target: &Path) -> io::Result<()> {
@@ -107,10 +113,20 @@ async fn stage_archive(
     parent: &Path,
     retention: Retention,
 ) -> Result<tempfile::TempDir, Error> {
-    let archive = archive.to_owned();
     let parent = tokio::fs::canonicalize(parent).await?;
+    let stage = tokio::task::spawn_blocking(move || private_directory(&parent, "restore-"))
+        .await
+        .map_err(io::Error::from)??;
+    verify_stage(archive, stage, retention).await
+}
+
+async fn verify_stage(
+    archive: &Path,
+    stage: tempfile::TempDir,
+    retention: Retention,
+) -> Result<tempfile::TempDir, Error> {
+    let archive = archive.to_owned();
     let (stage, (schema_version, files)) = tokio::task::spawn_blocking(move || {
-        let stage = private_directory(&parent, "restore-")?;
         let inventory = unpack(&archive, stage.path(), retention)?;
         Ok::<_, Error>((stage, inventory))
     })

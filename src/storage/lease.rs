@@ -8,8 +8,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Keeps a shared lock on the opened inode until dropped.
-#[must_use = "dropping the lease releases the shared lock"]
+/// Keeps a lock on the opened inode until dropped, including across renames.
+#[must_use = "dropping the lease releases the directory lock"]
 pub(super) struct Lease {
     dir: PathBuf,
     file: File,
@@ -20,6 +20,15 @@ impl Lease {
     /// exclusively. Callers resolve aliases before acquisition; this method
     /// must not follow a symlink replacing the final component.
     pub(super) fn shared(dir: &Path) -> io::Result<Self> {
+        Self::acquire(dir, File::try_lock_shared)
+    }
+
+    /// Exclude both pool users and other replacements without waiting.
+    pub(super) fn exclusive(dir: &Path) -> io::Result<Self> {
+        Self::acquire(dir, File::try_lock)
+    }
+
+    fn acquire(dir: &Path, lock: fn(&File) -> Result<(), fs::TryLockError>) -> io::Result<Self> {
         if !dir.is_absolute() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -28,7 +37,7 @@ impl Lease {
         let dir: PathBuf = dir.components().collect();
         let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
         let file = File::from(open(&dir, flags, Mode::empty())?);
-        file.try_lock_shared()?;
+        lock(&file)?;
         let lease = Self { dir, file };
         lease.check()?;
         Ok(lease)
@@ -37,8 +46,13 @@ impl Lease {
     /// Confirm that the path still names the locked directory. This is a
     /// point-in-time check, not protection against non-cooperating renames.
     pub(super) fn check(&self) -> io::Result<()> {
+        self.check_at(&self.dir)
+    }
+
+    /// Recheck the locked inode under its new name after a deliberate rename.
+    pub(super) fn check_at(&self, path: &Path) -> io::Result<()> {
         let locked = self.file.metadata()?;
-        let named = fs::symlink_metadata(&self.dir)?;
+        let named = fs::symlink_metadata(path)?;
         if !named.is_dir() || (named.dev(), named.ino()) != (locked.dev(), locked.ino()) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -131,6 +145,28 @@ mod tests {
         assert!(lease.check().is_err());
         assert!(Lease::shared(&live).is_err());
         assert!(Lease::shared(&live.join("")).is_err());
+    }
+
+    #[test]
+    fn exclusive_lease_fences_both_names_during_publication() {
+        let temporary = tempfile::tempdir().unwrap();
+        let parent = temporary.path().canonicalize().unwrap();
+        let stage = parent.join("stage");
+        let published = parent.join("published");
+        fs::create_dir(&stage).unwrap();
+        let reader = Lease::shared(&stage).unwrap();
+        assert!(Lease::exclusive(&stage).is_err());
+        drop(reader);
+
+        let writer = Lease::exclusive(&stage).unwrap();
+        assert!(Lease::shared(&stage).is_err());
+        fs::rename(&stage, &published).unwrap();
+        writer.check_at(&published).unwrap();
+        assert!(writer.check().is_err());
+        assert!(Lease::shared(&published).is_err());
+        assert!(Lease::exclusive(&published).is_err());
+        drop(writer);
+        Lease::shared(&published).unwrap().check().unwrap();
     }
 
     #[test]

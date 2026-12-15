@@ -2,13 +2,14 @@
 
 mod backup;
 pub(crate) use backup::backup_download;
-pub use backup::{backup_zip, restore_new, restore_scratch};
+pub use backup::{backup_zip, restore_new, restore_replace, restore_scratch};
 pub mod barcodes;
 pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod catalog_groups;
 pub(crate) mod conversions;
 pub(crate) mod csv_preview;
+mod exchange;
 pub(crate) mod flight_eligibility;
 pub(crate) mod flight_insert;
 pub(crate) mod flight_labels;
@@ -76,9 +77,12 @@ pub enum Error {
     /// The data directory or snapshot could not be used.
     #[error("check data directory permissions, path and available space")]
     Filesystem(#[from] io::Error),
-    /// Another operation holds the collection directory exclusively.
+    /// Another operation holds an incompatible lock on the collection directory.
     #[error("data directory is locked; wait for the other operation to finish and retry")]
     Busy,
+    /// The switch may have completed. Neither directory should be discarded.
+    #[error("replacement status uncertain; keep both directories and inspect before retrying")]
+    ReplacementUncertain,
     /// SQLite could not open, back up or migrate the database.
     #[error("database operation failed; check disk space and stop other instances")]
     Database(#[from] sqlx::Error),
@@ -99,13 +103,17 @@ pub enum Error {
     Newer(i64),
 }
 
+fn lock_error(error: io::Error) -> Error {
+    match error.kind() {
+        io::ErrorKind::WouldBlock => Error::Busy,
+        _ => Error::Filesystem(error),
+    }
+}
+
 // Acquire before inspecting any database or sidecar. The pool owns its hooks,
 // so clones and reconnects retain the same lease even between transactions.
 fn collection_pool(dir: &Path) -> Result<SqlitePoolOptions, Error> {
-    let lease = lease::Lease::shared(dir).map_err(|error| match error.kind() {
-        io::ErrorKind::WouldBlock => Error::Busy,
-        _ => Error::Filesystem(error),
-    })?;
+    let lease = lease::Lease::shared(dir).map_err(lock_error)?;
     Ok(SqlitePoolOptions::new().after_connect(move |_, _| {
         let result = lease.check().map_err(sqlx::Error::Io);
         Box::pin(std::future::ready(result))

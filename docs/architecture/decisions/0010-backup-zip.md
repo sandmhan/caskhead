@@ -1,6 +1,6 @@
 # ADR 0010: Stored ZIP with a hashed file inventory
 
-Accepted for #8 and #16 (F16, N03, N07): writer, desktop download, scratch verification and recovery to a new directory. No replacement of existing collections.
+Accepted for #8 and #16 (F16, N03, N07): writer, desktop download, scratch verification, recovery to a new directory and stopped-collection replacement in the library only.
 
 ## Format 1
 
@@ -26,7 +26,7 @@ Stream into new private temporary storage. Use the locked `zip::unstable::stream
 
 Accept manifest schema versions from 5 (the photo migration) through the current migration count (12). Tasting notes, flavor tags, wishes, manual references, conversion links and private flight assignments are stored in the database, not in separate ZIP members. Open the frozen copy read-only and immutable with trusted schema disabled, so verification does not create SQLite sidecars even if the backed-up database uses WAL mode. First compare DDL with a replay of exactly the migration prefix specified by the validated manifest. Then check the application ID, require the SQLite `user_version` to match the manifest, and check integrity and foreign keys. Scratch verification does not migrate the database. A later call to `storage::open` on the verified copy is a separate operation that can upgrade it in place.
 
-Both snapshot staging and scratch restore check the frozen database for a real, unarchived bottle revision at each photo attachment, even if the bottle was archived later. This prevents publishing a ZIP that would fail this same check on restore. A foreign key only identifies the bottle; restoring a database does not rerun its insert triggers. Compare every photo row to the ordered inventory, then decode each PNG under the upload limits and require the same dimensions and hash after re-encoding. This intentionally rejects noncanonical bytes. Revisit encoder reproducibility and recheck supported historical schemas before changing codecs or migrations. See [scratch restore coverage](../../TRACEABILITY.md#scratch-restore); platform qualification and [live replacement](../DATA_PORTABILITY.md) are separate.
+Both snapshot staging and scratch restore check the frozen database for a real, unarchived bottle revision at each photo attachment, even if the bottle was archived later. This prevents publishing a ZIP that would fail this same check on restore. A foreign key only identifies the bottle; restoring a database does not rerun its insert triggers. Compare every photo row to the ordered inventory, then decode each PNG under the upload limits and require the same dimensions and hash after re-encoding. This intentionally rejects noncanonical bytes. Revisit encoder reproducibility and recheck supported historical schemas before changing codecs or migrations. See [scratch restore coverage](../../TRACEABILITY.md#scratch-restore); [stopped-collection replacement](#stopped-collection-replacement) reuses the verifier but has a separate publication step.
 
 ## Retained recovery
 
@@ -40,6 +40,14 @@ SQLite locks protect transactions, not the mapping between a directory name and 
 
 Check the directory identity immediately after locking. The [pool options](../../../src/storage.rs) own the lock through a hook that rechecks identity before admitting each new SQLite connection to the pool. The hook runs after SQLite opens the connection, so it does not make a rename by a non-cooperating process safe. For a confirmed write, retain the shared directory lock across both the read-only preflight and the subsequent SQLite writer open. Close and drop all pool handles before attempting exclusive access.
 
-This is a prerequisite, **not** a replacement protocol. It cannot fence older versions, detached connections or external tools. Keep paths stable and stop other processes. A future switch must also protect the incoming directory, preserve the original, validate identities and handle interruption and rollback. Recovery to a new name still does not open the configured collection.
+These advisory locks cannot fence older versions, detached connections or external tools. Keep paths stable and stop other processes. Recovery to a new name still does not open the configured collection.
+
+## Stopped-collection replacement
+
+[`restore_replace`](../../../src/storage/backup/restore/replace.rs) exclusively locks the original directory and the private incoming directory. It refuses a nonempty WAL or rollback journal rather than recovering or checkpointing the original, and validates the original database read-only and immutable. The incoming copy goes through the same bounded verification and sync sequence as retained recovery. Its archived schema is unchanged.
+
+Recheck the locked identities, publish the verified incoming folder under the unused sibling name without clobbering it, and sync the parent. Disarm automatic cleanup once that name is published. Recheck the two identities, then atomically exchange the directory entries (`RENAME_EXCHANGE` on Linux, `RENAME_SWAP` on macOS) and sync the same parent. Both inode locks remain held across the exchange and sync. The switch never falls back to sequential renames. It changes whole directory entries, so the original is retained without rebuilding it from the ZIP.
+
+If the post-exchange sync fails, reverse the exchange and sync the parent again. If either rollback step fails, report uncertainty and preserve both names. Publication may already have left the incoming copy at the sibling name on error; interruption or cancellation does not imply the exchange did not happen. Follow the [recovery guidance](../../user/BACKUP_RESTORE.md#replace-a-stopped-collection-library-only). See [Linux process interruption drills](../../TRACEABILITY.md#stopped-collection-replacement). CLI replacement and cross-platform qualification are separate.
 
 `zip` 9.9.0 (MIT, defaults disabled), `serde` and `serde_json` (MIT option). New transitive packages offer MIT or MIT-0; preserve notices. The existing dev-only `chrono` warning remains.
