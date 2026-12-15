@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Choose **Save and add next** after reviewing a sealed bottle on desktop. After a successful save, it opens a blank form for a new release, not another bottle of the same release.
 - Enter and review an optional purchase date and price when adding a sealed bottle to a new or existing release on desktop.
 - Enter and review an optional price and currency on a paired phone, with or without a barcode match. Leave the price unknown and add it on desktop if you don’t want to send it over unencrypted HTTP.
 - Print synthetic barcode and label cards and follow a [phone testing guide](docs/development/PHONE_CAPTURE.md) that checks camera capture separately from saved files. Android and iOS qualification is still pending.
@@ -72,6 +73,7 @@
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
+- Prevent intermittent “Text file busy” failures when running the OCR transport tests in parallel.
 
 ### Security
 - Recheck the owner session when the browser restores a collection or account page from history, rather than displaying the old content after sign-out.

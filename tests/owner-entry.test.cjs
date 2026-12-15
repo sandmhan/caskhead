@@ -11,9 +11,10 @@ const original = {
   abv_bp: '4525', batch: '', release_year: '2024', mash_bill: '', cask: '', notes: 'First\r\nSecond',
 };
 const revision = '9007199254740993';
+const saved = {type: 'opaqueredirect', status: 0};
 
-function setup(mode) {
-  const state = {focused: null, focusCalls: 0, requests: []};
+function setup(mode, post = () => saved) {
+  const state = {focused: null, focusCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -75,6 +76,7 @@ function setup(mode) {
   const title = new Element();
   const nodes = Object.fromEntries([
     error, review, edit, save, ...inputs,
+    ...(mode === 'shared' ? [] : [new Element('save-next')]),
     ...['result', 'selected', 'selected-name', 'selected-brand', 'impact', 'confirm-impact', 'before', 'after'].map(id => new Element(id)),
   ].map(node => [node.id, node]));
   const content = {
@@ -90,7 +92,9 @@ function setup(mode) {
   });
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
+  const window = new Element();
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
+    window,
     document: {
       querySelector: selector => ({
         '#another': mode === 'another' ? {content} : null,
@@ -105,14 +109,23 @@ function setup(mode) {
       return Object.entries({csrf, draft}).concat(inputs.map(input => [input.name, input.value]));
     },
     TextEncoder,
-    location: {origin: 'http://localhost:8080'},
+    location: {
+      origin: 'http://localhost:8080',
+      replace: path => {
+        state.navigation.push(['replace', path]);
+        if (state.blockNavigation) throw new Error('Navigation unavailable');
+      },
+      assign: path => state.navigation.push(['assign', path]),
+      set href(path) { state.navigation.push(['href', path]); },
+      reload: () => state.navigation.push(['reload']),
+    },
     fetch: async (url, options) => {
       state.requests.push({url, options});
-      return options.method === 'POST' ? {type: 'opaqueredirect'} : {status: 200, json: async () => original};
+      return options.method === 'POST' ? post() : {status: 200, json: async () => original};
     },
   }, {filename: script});
   if (mode !== 'new') button.fire('click');
-  return {state, nodes, form, fields, review, heading, error, values, csrf, draft};
+  return {state, nodes, form, fields, review, heading, error, values, csrf, draft, window};
 }
 
 function exerciseError(ui, input, values, corrected, other) {
@@ -186,6 +199,199 @@ for (const mode of ['new', 'another']) {
       ...(mode === 'new' ? {name: original.name, brand: ''} : {release: 'a'.repeat(32), revision}),
     });
   });
+}
+
+function fillBottle(ui) {
+  const {nodes} = ui;
+  if (nodes['release-name']) {
+    nodes['release-name'].value = original.name;
+    nodes.brand.value = original.brand;
+  }
+  nodes.capacity.value = '700';
+  nodes.location.value = 'Shelf A';
+  nodes['entry-date'].value = '2024-02-29';
+  nodes['entry-amount'].value = '0';
+  nodes['entry-currency'].value = 'JPY';
+}
+
+function assertReviewedPost(ui, index, location) {
+  const {url, options} = ui.state.requests[index];
+  assert.equal(url, '/owner/new');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.mode, 'same-origin');
+  assert.equal(options.redirect, 'manual');
+  assert.equal(options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(options.body), {
+    csrf: ui.csrf, draft: ui.draft, confirm: true, capacity_ml: 700, location,
+    purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY',
+    ...(ui.nodes['release-name'] ? {name: original.name, brand: original.brand} : {release: 'a'.repeat(32), revision}),
+  });
+}
+
+function assertSaveLocked({state, nodes, form, fields, review}, requestCount) {
+  const wasHidden = review.hidden;
+  for (const id of ['edit', 'save', 'save-next']) {
+    assert.equal(nodes[id].disabled, true, `${id} stays disabled`);
+  }
+  // Dispatch even on disabled controls to model a queued event racing the save.
+  nodes.edit.fire('click');
+  nodes['save-next'].fire('click');
+  nodes.save.fire('click');
+  assert.equal(form.fire('submit'), true);
+  assert.equal(fields.disabled, true, 'a late Edit must not unlock the fields');
+  assert.equal(review.hidden, wasHidden);
+  assert.equal(state.requests.length, requestCount, 'no duplicate request');
+}
+
+for (const mode of ['new', 'another']) {
+  for (const [action, id] of [['Save and add next', 'save-next'], ['Save bottle', 'save']]) {
+    test(`Add ${mode}: ${action} sends one reviewed POST and locks all actions`, async () => {
+      let respond;
+      const pending = new Promise(resolve => { respond = resolve; });
+      const ui = setup(mode, () => pending);
+      const {state, nodes, form, heading, review} = ui;
+      fillBottle(ui);
+      nodes['save-next'].fire('click');
+      nodes.save.fire('click');
+      assert.equal(state.requests.length, 0, 'hidden review actions must not write');
+      assert.equal(form.fire('submit'), true);
+      assert.equal(review.hidden, false);
+      assert.equal(state.focused, heading);
+      assert.deepEqual(ui.values.map(value => value.textContent), [
+        original.name, original.brand, '700 mL', '2024-02-29', '0 JPY (minor units)', 'Shelf A',
+      ]);
+      assert.equal(state.requests.length, 0, 'review alone must not write');
+      assert.deepEqual(state.navigation, []);
+
+      nodes.location.value = 'Unreviewed';
+      nodes[id].fire('click');
+      assert.equal(state.requests.length, 1, 'one explicit confirmation writes');
+      assertReviewedPost(ui, 0, 'Shelf A');
+      assertSaveLocked(ui, 1);
+      await settle();
+      assert.equal(state.requests.length, 1, 'no delayed duplicate while the response is pending');
+      assert.deepEqual(state.navigation, [], 'nothing navigates while the response is pending');
+
+      respond(saved);
+      await settle();
+      assertSaveLocked(ui, 1);
+      await settle();
+      assert.equal(state.requests.length, 1, 'no delayed duplicate after success');
+      assert.deepEqual(state.navigation, id === 'save-next' ? [['replace', '/owner/new']] : []);
+      if (id === 'save') assert.equal(state.focused, nodes.result);
+    });
+  }
+
+  // Exercise the entry script independently of history.js, which normally
+  // clears the private page and forces a fresh load on persisted pageshow.
+  for (const id of ['save', 'save-next']) {
+    test(`Add ${mode}: a restored unsaved review can still confirm with ${id}`, async () => {
+      const ui = setup(mode);
+      fillBottle(ui);
+      ui.form.fire('submit');
+      ui.window.fire('pagehide');
+      ui.nodes[id].fire('click');
+      assert.equal(ui.state.requests.length, 0);
+      ui.window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+      assert.equal(ui.state.requests.length, 0, 'restoring never auto-submits');
+      ui.nodes[id].fire('click');
+      await settle();
+      assert.equal(ui.state.requests.length, 1);
+      assertReviewedPost(ui, 0, 'Shelf A');
+      assert.deepEqual(ui.state.navigation, id === 'save-next' ? [['replace', '/owner/new']] : []);
+    });
+  }
+
+  for (const restored of [false, true]) {
+    test(`Add ${mode}: leaving during Save and add next suppresses late navigation and focus (restored: ${restored})`, async () => {
+      let respond;
+      const pending = new Promise(resolve => { respond = resolve; });
+      const ui = setup(mode, () => pending);
+      const {state, nodes, form, window} = ui;
+      fillBottle(ui);
+      form.fire('submit');
+      nodes['save-next'].fire('click');
+      assert.equal(state.requests.length, 1);
+      window.fire('pagehide');
+      if (restored) window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+      assertSaveLocked(ui, 1);
+      const focusCalls = state.focusCalls;
+      respond(saved);
+      await settle();
+      assert.deepEqual(state.navigation, []);
+      assert.equal(state.focusCalls, focusCalls);
+      assert.equal(state.requests.length, 1);
+    });
+  }
+
+  test(`Add ${mode}: 422 does not navigate and an edited review can be confirmed again`, async () => {
+    const responses = [{type: 'basic', status: 422}, saved];
+    const ui = setup(mode, () => responses.shift());
+    const {state, nodes, form, fields, review} = ui;
+    fillBottle(ui);
+    form.fire('submit');
+    nodes['save-next'].fire('click');
+    await settle();
+    assert.equal(state.requests.length, 1, '422 must not silently retry');
+    assertReviewedPost(ui, 0, 'Shelf A');
+    assert.deepEqual(state.navigation, []);
+    assert.equal(state.focused, nodes.result);
+    for (const id of ['edit', 'save', 'save-next']) assert.equal(nodes[id].disabled, false, `${id} can be used again`);
+
+    nodes.edit.fire('click');
+    assert.equal(review.hidden, true);
+    assert.equal(fields.disabled, false);
+    nodes.location.value = 'Shelf B';
+    form.fire('input', nodes.location);
+    nodes['save-next'].fire('click');
+    assert.equal(state.requests.length, 1, 'editing does not authorize a retry');
+    form.fire('submit');
+    assert.equal(ui.values[5].textContent, 'Shelf B');
+    assert.equal(state.requests.length, 1, 'a new review still needs explicit confirmation');
+    assert.deepEqual(state.navigation, []);
+    nodes['save-next'].fire('click');
+    await settle();
+    assert.equal(state.requests.length, 2);
+    assertReviewedPost(ui, 1, 'Shelf B');
+    assert.deepEqual(state.navigation, [['replace', '/owner/new']]);
+  });
+
+  test(`Add ${mode}: blocked navigation keeps the confirmed save message`, async () => {
+    const ui = setup(mode);
+    fillBottle(ui);
+    ui.state.blockNavigation = true;
+    ui.form.fire('submit');
+    ui.nodes['save-next'].fire('click');
+    await settle();
+    assert.deepEqual(ui.state.navigation, [['replace', '/owner/new']]);
+    assert.match(ui.nodes.result.textContent, /^Bottle saved\./);
+    assert.equal(ui.state.focused, ui.nodes.result);
+    assertSaveLocked(ui, 1);
+  });
+
+  for (const [failure, post] of [
+    ['a readable 200', () => ({type: 'basic', status: 200, ok: true, redirected: true})],
+    ['session expiry', () => ({type: 'basic', status: 401})],
+    ['a missing release', () => ({type: 'basic', status: 404})],
+    ['a conflict', () => ({type: 'basic', status: 409})],
+    ['a server error', () => ({type: 'basic', status: 500})],
+    ['a lost response', () => { throw new Error('network failed'); }],
+  ]) {
+    test(`Add ${mode}: Save and add next neither navigates nor retries after ${failure}`, async () => {
+      const ui = setup(mode, post);
+      const {state, nodes, form} = ui;
+      fillBottle(ui);
+      form.fire('submit');
+      nodes['save-next'].fire('click');
+      assert.equal(state.requests.length, 1);
+      await settle();
+      assert.equal(state.focused, nodes.result);
+      assertSaveLocked(ui, 1);
+      await settle();
+      assert.equal(state.requests.length, 1, 'no delayed duplicate after failure');
+      assert.deepEqual(state.navigation, []);
+    });
+  }
 }
 
 function openEntry(mode) {
