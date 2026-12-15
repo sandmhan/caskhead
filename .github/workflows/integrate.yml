@@ -72,6 +72,7 @@ jobs:
           for id in F{01..18} N{01..07}; do
             grep -Fq "| $id |" docs/TRACEABILITY.md
             grep -Fq "| $id |" docs/PRODUCT_REQUIREMENTS.md
+            test "$(grep -c "^| $id — " docs/ACCEPTANCE.md)" = 1
           done
           test -s Cargo.toml
           test -s Cargo.lock
@@ -153,7 +154,9 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    steps:
+    env:
+      CHECK: offline
+    steps: &nix-steps
       - name: Install checksum-pinned Nix before checkout
         working-directory: ${{ runner.temp }}
         env:
@@ -191,9 +194,24 @@ jobs:
           uname -sm
           nix --version
           nix flake metadata --no-update-lock-file
-          # The sandboxed offline check depends on the package (and its Rust tests).
-          nix flake check --no-update-lock-file -L
-          nix run --offline --no-update-lock-file . -- serve --help
+          nix flake check --no-update-lock-file --no-build
+          # Fail if new checks are introduced without a corresponding job.
+          nix eval --no-update-lock-file --json .#checks.x86_64-linux --apply builtins.attrNames |
+            jq -e '. == ["ocr-offline", "offline"]'
+          nix build --no-link --no-update-lock-file -L ".#checks.x86_64-linux.$CHECK"
+          if [[ $CHECK == offline ]]; then
+            nix run --offline --no-update-lock-file . -- serve --help
+          fi
+  nix-ocr:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CHECK: ocr-offline
+    steps: *nix-steps
   compose:
     needs: inspect
     if: needs.inspect.outputs.docs_only != '1'
@@ -216,7 +234,7 @@ jobs:
           bash tests/compose-smoke.sh
   verify:
     # Required branch check: only an inspected docs-only diff permits skips.
-    needs: [record, inspect, preflight, nix, compose]
+    needs: [record, inspect, preflight, nix, nix-ocr, compose]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -227,6 +245,7 @@ jobs:
           INSPECT: ${{ needs.inspect.result }}
           PREFLIGHT: ${{ needs.preflight.result }}
           NIX: ${{ needs.nix.result }}
+          OCR: ${{ needs.nix-ocr.result }}
           COMPOSE: ${{ needs.compose.result }}
         run: |
           set -euo pipefail
@@ -234,9 +253,10 @@ jobs:
           test "$INSPECT" = success
           expected=success
           if [[ $DOCS_ONLY == 1 ]]; then expected=skipped; fi
-          printf 'Expected %s: Rust=%s, Nix=%s, Compose=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$COMPOSE"
+          printf 'Expected %s: Rust=%s, Nix=%s, OCR=%s, Compose=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$OCR" "$COMPOSE"
           test "$PREFLIGHT" = "$expected"
           test "$NIX" = "$expected"
+          test "$OCR" = "$expected"
           test "$COMPOSE" = "$expected"
   integrate:
     needs: [record, verify]
