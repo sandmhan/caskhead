@@ -46,7 +46,7 @@ async fn verifies_schema_5_photo_history_before_explicit_scratch_upgrade() {
     old.close().await;
 
     let upgraded = storage::open(scratch.path()).await.unwrap();
-    assert_schema(&upgraded, 11).await;
+    assert_schema(&upgraded, 12).await;
     legacy.assert_history(&upgraded).await;
     upgraded.close().await;
     scratch.close().unwrap();

@@ -21,6 +21,8 @@ pub(crate) mod inventory_totals;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod print_selection;
+pub(crate) mod set_read;
+pub(crate) mod set_write;
 pub(crate) mod tasting_totals;
 pub(crate) mod tastings;
 pub(crate) mod wishlist;
@@ -46,6 +48,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/009_wishlist_conversion.sql"),
     include_str!("../migrations/010_flight.sql"),
     include_str!("../migrations/011_infinity.sql"),
+    include_str!("../migrations/012_collectible_set.sql"),
 ];
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.

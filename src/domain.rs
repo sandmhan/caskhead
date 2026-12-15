@@ -1,6 +1,8 @@
 mod acquisition;
 mod blind_sheet;
 pub mod catalog_matches;
+/// Private collectible set IDs and read snapshots.
+pub mod collectible_set;
 mod collection;
 pub(crate) mod flight_draw;
 mod gtin;

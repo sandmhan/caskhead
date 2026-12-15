@@ -14,6 +14,10 @@ fn filter_version(page: &str) -> &str {
 
 #[tokio::test]
 async fn print_is_private_unpaged_filtered_and_escaped() {
+    use caskhead::{
+        application::sets,
+        domain::{BottleId, collectible_set::SetId},
+    };
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -34,6 +38,14 @@ async fn print_is_private_unpaged_filtered_and_escaped() {
     .execute(&pool)
     .await
     .unwrap();
+    let set = SetId([0xcc; 16]);
+    sets::create(&pool, set, "secret-set-name", &["secret-slot-label"])
+        .await
+        .unwrap();
+    let saved = sets::change_link(&pool, set, 1, 1, Some((BottleId([0xaa; 16]), 1)))
+        .await
+        .unwrap();
+    assert_eq!((saved.active_count, saved.slot_count), (1, 1));
     pool.close().await;
 
     let denied = server.send("GET /owner/print/0", "", "", 401).await;
@@ -113,6 +125,9 @@ async fn print_is_private_unpaged_filtered_and_escaped() {
         "USD",
         "secret-filter-location",
         "secret-filter-tag",
+        "secret-set-name",
+        "secret-slot-label",
+        "cccccccccccccccccccccccccccccccc",
         "11111111111111111111111111111111",
         "22222222222222222222222222222222",
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
