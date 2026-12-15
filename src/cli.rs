@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 #[cfg(feature = "ocr")]
 use clap::builder::{PathBufValueParser, TypedValueParser};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{
+    ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum, error::ErrorKind,
+};
 
 use crate::web::lan_address::LanAddress;
 
@@ -14,23 +16,111 @@ mod import_output;
 mod preview_input;
 mod preview_report;
 pub use export::{export_collection_csv, export_collection_json};
-pub use import::{confirm_import_csv, preview_import_csv};
+pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
+
+/// Local Caskhead commands.
+pub struct Cli {
+    /// Override CASKHEAD_DATA_DIR and the OS local data directory.
+    pub data_dir: Option<PathBuf>,
+    /// Operation to perform.
+    pub command: Command,
+}
 
 /// Local Caskhead commands.
 #[derive(Parser)]
 #[command(version)]
-pub struct Cli {
+struct CliArgs {
     /// Override CASKHEAD_DATA_DIR and the OS local data directory.
     #[arg(long, global = true, value_name = "PATH")]
-    pub data_dir: Option<PathBuf>,
-
-    /// Operation to perform.
+    data_dir: Option<PathBuf>,
     #[command(subcommand)]
-    pub command: Command,
+    command: Command,
+}
+
+impl CommandFactory for Cli {
+    fn command() -> clap::Command {
+        CliArgs::command()
+    }
+
+    fn command_for_update() -> clap::Command {
+        CliArgs::command_for_update()
+    }
+}
+
+impl FromArgMatches for Cli {
+    fn from_arg_matches(matches: &ArgMatches) -> Result<Self, clap::Error> {
+        Self::from_arg_matches_mut(&mut matches.clone())
+    }
+
+    fn from_arg_matches_mut(matches: &mut ArgMatches) -> Result<Self, clap::Error> {
+        CliArgs::from_arg_matches_mut(matches)?.try_into()
+    }
+
+    fn update_from_arg_matches(&mut self, matches: &ArgMatches) -> Result<(), clap::Error> {
+        self.update_from_arg_matches_mut(&mut matches.clone())
+    }
+
+    fn update_from_arg_matches_mut(&mut self, matches: &mut ArgMatches) -> Result<(), clap::Error> {
+        let mut args = CliArgs {
+            data_dir: self.data_dir.clone(),
+            command: self.command.clone(),
+        };
+        args.update_from_arg_matches_mut(matches)?;
+        *self = args.try_into()?;
+        Ok(())
+    }
+}
+
+impl Parser for Cli {}
+
+impl TryFrom<CliArgs> for Cli {
+    type Error = clap::Error;
+
+    fn try_from(args: CliArgs) -> Result<Self, Self::Error> {
+        // Clap checks individual arguments and the mode group. Validate the
+        // combination here, including the implicit CSV default and parser updates.
+        if let Command::Import {
+            ref format,
+            preview,
+            yes,
+            ref duplicates,
+            ..
+        } = args.command
+        {
+            use ErrorKind::{ArgumentConflict, MissingRequiredArgument};
+            use ImportFormat::{Csv, Json};
+
+            let error = match (format, preview, yes, duplicates) {
+                (Csv, true, false, None)
+                | (Csv, false, true, Some(_))
+                | (Json, false, true, None) => None,
+                (Json, true, _, _) => Some((ArgumentConflict, "--preview is CSV only")),
+                (Json, _, _, Some(_)) => Some((ArgumentConflict, "--duplicates is CSV only")),
+                (Json, _, false, None) => {
+                    Some((MissingRequiredArgument, "JSON import requires --yes"))
+                }
+                (Csv, false, true, None) => Some((
+                    MissingRequiredArgument,
+                    "CSV confirmation requires --duplicates",
+                )),
+                (Csv, _, _, _) => Some((
+                    ArgumentConflict,
+                    "choose --preview or --yes with --duplicates for CSV",
+                )),
+            };
+            if let Some((kind, message)) = error {
+                return Err(clap::Error::raw(kind, message));
+            }
+        }
+        Ok(Self {
+            data_dir: args.data_dir,
+            command: args.command,
+        })
+    }
 }
 
 /// Supported operations.
-#[derive(Subcommand)]
+#[derive(Clone, Subcommand)]
 pub enum Command {
     /// Serve on 127.0.0.1 with optional LAN phone access.
     Serve {
@@ -92,22 +182,25 @@ pub enum Command {
         #[arg(long)]
         include_archived: bool,
     },
-    /// Preview or import bottles from a raw Caskhead CSV using an existing, current collection.
+    /// Preview raw Caskhead CSV or import raw CSV or private JSON into an existing, current collection.
     #[command(group(clap::ArgGroup::new("import_mode").required(true).args(["preview", "yes"])))]
     Import {
-        /// Regular local CSV file (up to 64 MiB); no final symlink.
+        /// Regular local file (up to 64 MiB); no final symlink.
         #[arg(value_name = "FILE")]
         file: PathBuf,
-        /// Report problems without saving changes; cannot be combined with confirmation.
+        /// Input format; use --format json for a logical JSON snapshot.
+        #[arg(long, value_enum, value_name = "FORMAT", default_value = "csv")]
+        format: ImportFormat,
+        /// CSV only: report problems without saving changes; cannot be combined with confirmation.
         #[arg(long, conflicts_with = "duplicates")]
         preview: bool,
-        /// Confirm the import. Requires --duplicates.
-        #[arg(long, requires = "duplicates")]
+        /// Confirm the import. Requires --duplicates for CSV and an empty collection for JSON.
+        #[arg(long)]
         yes: bool,
-        /// How to handle duplicate bottle IDs. Requires --yes.
+        /// CSV only: how to handle duplicate bottle IDs. Requires --yes.
         #[arg(long, value_enum, value_name = "POLICY", requires = "yes")]
         duplicates: Option<ImportDuplicates>,
-        /// Print a JSON report instead of text.
+        /// Print a JSON report instead of text (does not select the input format).
         #[arg(long)]
         json: bool,
     },
@@ -130,6 +223,15 @@ pub enum ExportFormat {
     /// Spreadsheet-safe CSV; no raw mode.
     Csv,
     /// Versioned full logical export for the local owner, including archived records and private flight data but no photos.
+    Json,
+}
+
+/// Formats supported by the local import command.
+#[derive(Clone, ValueEnum)]
+pub enum ImportFormat {
+    /// Raw Caskhead CSV.
+    Csv,
+    /// Private, versioned logical JSON snapshot (no photos).
     Json,
 }
 
@@ -594,12 +696,19 @@ mod tests {
 
     #[test]
     fn import_accepts_preview_and_explicit_confirmation_with_optional_json() {
-        let input = std::path::Path::new("input.csv");
-        for json in [false, true] {
+        // Neither the extension nor --json selects the input format.
+        let input = std::path::Path::new("input.json");
+        for (format, json) in [
+            (None, false),
+            (None, true),
+            (Some("--format=csv"), false),
+            (Some("--format=csv"), true),
+        ] {
             let parse = |flags: &[&str]| {
                 Cli::try_parse_from(
-                    ["caskhead", "import", "input.csv"]
+                    ["caskhead", "import", "input.json"]
                         .into_iter()
+                        .chain(format)
                         .chain(flags.iter().copied())
                         .chain(json.then_some("--json")),
                 )
@@ -608,17 +717,17 @@ mod tests {
             };
             assert!(matches!(
                 parse(&["--preview"]),
-                Command::Import { file, preview: true, yes: false, duplicates: None, json: report_json }
+                Command::Import { file, format: ImportFormat::Csv, preview: true, yes: false, duplicates: None, json: report_json }
                     if file == input && report_json == json
             ));
             assert!(matches!(
                 parse(&["--yes", "--duplicates", "reject"]),
-                Command::Import { file, preview: false, yes: true, duplicates: Some(ImportDuplicates::Reject), json: report_json }
+                Command::Import { file, format: ImportFormat::Csv, preview: false, yes: true, duplicates: Some(ImportDuplicates::Reject), json: report_json }
                     if file == input && report_json == json
             ));
             assert!(matches!(
                 parse(&["--duplicates", "skip", "--yes"]),
-                Command::Import { file, preview: false, yes: true, duplicates: Some(ImportDuplicates::Skip), json: report_json }
+                Command::Import { file, format: ImportFormat::Csv, preview: false, yes: true, duplicates: Some(ImportDuplicates::Skip), json: report_json }
                     if file == input && report_json == json
             ));
         }
@@ -630,6 +739,9 @@ mod tests {
             &[][..],
             &["--json"],
             &["--yes"],
+            &["--yes", "--json"],
+            &["--format=csv", "--yes"],
+            &["--format=xml", "--preview"],
             &["--duplicates", "reject"],
             &["--preview", "--yes"],
             &["--preview", "--duplicates", "skip"],
@@ -653,10 +765,89 @@ mod tests {
     }
 
     #[test]
+    fn import_accepts_confirmed_json_with_optional_json_report() {
+        for report_json in [false, true] {
+            let cli = Cli::try_parse_from(
+                [
+                    "caskhead",
+                    "import",
+                    "snapshot.data",
+                    "--format",
+                    "json",
+                    "--yes",
+                ]
+                .into_iter()
+                .chain(report_json.then_some("--json")),
+            )
+            .unwrap();
+            assert!(matches!(
+                cli.command,
+                Command::Import { file, format: ImportFormat::Json, preview: false, yes: true, duplicates: None, json }
+                    if file == std::path::Path::new("snapshot.data") && json == report_json
+            ));
+        }
+    }
+
+    #[test]
+    fn import_rejects_json_with_csv_modes_or_without_confirmation() {
+        use clap::error::ErrorKind;
+
+        for (flags, kind) in [
+            (&[][..], ErrorKind::MissingRequiredArgument),
+            (&["--json"], ErrorKind::MissingRequiredArgument),
+            (&["--preview"], ErrorKind::ArgumentConflict),
+            (&["--preview", "--yes"], ErrorKind::ArgumentConflict),
+            (
+                &["--yes", "--duplicates", "reject"],
+                ErrorKind::ArgumentConflict,
+            ),
+            (
+                &["--yes", "--duplicates=skip", "--json"],
+                ErrorKind::ArgumentConflict,
+            ),
+        ] {
+            let error = Cli::try_parse_from(
+                ["caskhead", "import", "snapshot.json", "--format=json"]
+                    .into_iter()
+                    .chain(flags.iter().copied()),
+            )
+            .err()
+            .expect("invalid JSON import arguments must be rejected");
+            assert_eq!(error.kind(), kind, "{flags:?}");
+        }
+    }
+
+    #[test]
+    fn import_help_distinguishes_input_formats_and_report_flag() {
+        let error = Cli::try_parse_from(["caskhead", "import", "--help"])
+            .err()
+            .expect("help must be displayed");
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayHelp);
+        let help = error.to_string();
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        for text in [
+            "<FILE>",
+            "--format <FORMAT>",
+            "[default: csv]",
+            "--preview",
+            "--yes",
+            "--duplicates <POLICY>",
+            "Requires --duplicates for CSV",
+            "Requires --yes",
+            "reject",
+            "skip",
+            "--json Print a JSON report",
+        ] {
+            assert!(help.contains(text), "missing {text:?}: {help}");
+        }
+    }
+
+    #[test]
     fn import_rejects_duplicate_flags() {
         for flags in [
             &["--preview", "--preview"][..],
             &["--preview", "--json", "--json"],
+            &["--preview", "--format=csv", "--format=json"],
             &["--yes", "--duplicates", "reject", "--yes"],
             &["--yes", "--duplicates=reject", "--duplicates=reject"],
             &["--yes", "--duplicates=reject", "--duplicates", "skip"],
