@@ -495,6 +495,8 @@ F09, F17 (partial) — [#11](https://github.com/sandmhan/caskhead/issues/11), [#
 
 On `07e2c9f`, the two wishlist binary targets passed nine tests, including `--help` at all three levels without creating storage. `cargo test --locked --offline --lib cli::` passed 62 tests including the singular one-wish heading. The interleaved insert and recovery drill also passed on this build.
 
+[PR #156](https://github.com/sandmhan/caskhead/pull/156), reviewed `067b96960ddecb0245cdd2e035b557dd1a529c4c` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49578293948)), integrated the wishlist command. The two wishlist targets also passed all nine tests with the flight command on `6764794`.
+
 ## Command-line private flight draw
 
 F11, F17 (partial) — [#13](https://github.com/sandmhan/caskhead/issues/13), [#17](https://github.com/sandmhan/caskhead/issues/17). [Generate a private flight](user/CLI_REFERENCE.md#generate-a-private-flight) uses the existing in-memory draw. Both formats are for the host. Neither is a participant sheet or a saved session.
@@ -502,6 +504,7 @@ F11, F17 (partial) — [#13](https://github.com/sandmhan/caskhead/issues/13), [#
 - With only loopback enabled on Linux, `cargo test --locked --offline --test flight_cli_safety --test flights --test saved_flights --test flight_reveal` passed 12 tests on `b47178d`. [CLI safety checks](../tests/flight_cli_safety.rs) covered invalid counts and filters and insufficient matches (exit 2), incompatible or missing stores and `/dev/full` (exit 1), redaction and unchanged database and active WAL bytes.
 - `cargo test --locked --offline --lib cli::` passed 66 tests on `b47178d`, including write and flush failures. On `8cd0609`, `cargo test --locked --offline --test flight_cli --test flight_cli_safety` passed eight tests. [Binary comparisons](../tests/flight_cli.rs) checked exact slot and UUID output, literal name and brand matching, combined type, location and current tag filters, retired releases, exclusion of ineligible purchases, and disjoint matches without assuming a random order.
 - On the `b47178d` debug build, `tasting generate --count 24 --json` drew 24 distinct IDs from 10,000 eligible synthetic bottles. At 10,001 it refused with exit 2 and no assignments. Filtering by location then returned exactly the expected 24 IDs, with only slot and bottle ID in each entry. Database and WAL SHA-256 values were unchanged across refusal and retry. This is a limit check, not performance qualification.
+- On `6764794` with the integrated wishlist, the two flight CLI targets passed nine tests, including host-only help at all three levels without opening storage and rejection of paging, status and archive options. The 10,000 and 10,001 bottle drill passed again. The debug binary also passed the isolated Linux package and LAN smoke scripts.
 
 ## Desktop collection smoke
 
