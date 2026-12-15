@@ -71,6 +71,8 @@ This is a **private, unencrypted** [version 1 snapshot](../architecture/DATA_POR
 
 Use an existing current collection and a new filename in a stable private folder outside the data directory, as for [CSV](#export-bottles-as-csv). The command stages up to 64 MiB, never replaces an existing file or symlink and never writes JSON to the terminal. For a larger collection or to keep photos, use a [backup](BACKUP_RESTORE.md).
 
+If the process stops abruptly, a private temporary file can remain in the destination folder. It may contain sensitive data. Do not use it as a snapshot. Once the command has stopped, remove only temporary files you can identify as belonging to the interrupted export. Check whether `FILE` already exists before trying again.
+
 - **0**: file created, with confirmation on stdout.
 - **1**: read, write, size or confirmation failure. Check the destination before retrying: a complete file may exist if directory sync or stdout failed.
 - **2**: invalid arguments (including CSV filters) or data directory configuration.
