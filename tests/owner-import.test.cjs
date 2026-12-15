@@ -153,6 +153,8 @@ for (const policy of ['reject', 'skip']) {
     assert.equal(ui.get('total').textContent, '3');
     assert.equal(ui.get('eligible').textContent, String(3 - issues.length));
     assert.equal(ui.get('issue-count').textContent, String(issues.length));
+    assert.match(ui.get('status').textContent, /preview ready.*choose a duplicate policy/i);
+    assert.doesNotMatch(ui.get('status').textContent, /all bottle IDs already exist/i);
     assert.equal(ui.focused(), 'import-review-title');
     ui.click('confirm');
     ui.choose(policy);
@@ -186,6 +188,8 @@ test('row issues render as labeled counts and text in file order; a blocking iss
   assert.equal(ui.get('total').textContent, '3');
   assert.equal(ui.get('eligible').textContent, '0');
   assert.equal(ui.get('issue-count').textContent, '3');
+  assert.match(ui.get('status').textContent, /correct the listed issues/i);
+  assert.doesNotMatch(ui.get('status').textContent, /all bottle IDs already exist/i);
   assert.equal(ui.get('issue-details').hidden, false);
   const issues = ui.get('issues').children.map(item => item.textContent);
   assert.match(issues[0], /^Record 2: .*invalid.*name/i);
@@ -206,12 +210,43 @@ test('a nonempty preview of only existing bottles can explicitly skip them all',
   await preview(ui, {data_records: 1, issues: [{record: 2, kind: 'existing_bottle'}], token});
   assert.equal(ui.get('eligible').textContent, '0');
   assert.equal(ui.get('policy').hidden, false);
+  assert.match(ui.get('status').textContent, /return to the collection without confirming/i);
   ui.choose('skip');
   const commit = ui.click('confirm');
   assert.equal(commit.options.headers['X-Caskhead-Duplicates'], 'skip');
   await reply(commit, response({inserted: 0, skipped: 1}));
   assert.match(ui.get('status').textContent, /inserted 0.*skipped 1/i);
 });
+
+for (const policy of ['skip', 'reject']) {
+  test(`an all-existing preview only confirms ID presence and still allows explicit ${policy}`, async () => {
+    const ui = setup();
+    await preview(ui, report([2, 3, 4].map(record => ({record, kind: 'existing_bottle'}))));
+    assert.match(ui.get('status').textContent, /all bottle IDs already exist/i);
+    assert.match(ui.get('status').textContent, /does not prove.*earlier import succeeded.*stored fields match/i);
+    assert.equal(ui.get('eligible').textContent, '0');
+    assert.equal(ui.get('policy').hidden, false);
+    assert.equal(ui.get('skip').checked, false);
+    assert.equal(ui.get('reject').checked, false);
+    assert.equal(ui.get('confirm').disabled, true);
+    ui.click('confirm');
+    ui.choose(policy);
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.get('confirm').disabled, false);
+    const commit = ui.click('confirm');
+    assertPost(commit, 'commit', csv, {
+      'X-Caskhead-Preview': token, 'X-Caskhead-Duplicates': policy, 'X-Caskhead-Confirm': 'import',
+    });
+    if (policy === 'skip') {
+      await reply(commit, response({inserted: 0, skipped: 3}));
+      assert.match(ui.get('status').textContent, /inserted 0.*skipped 3/i);
+    } else {
+      await reply(commit, response(null, {status: 409}));
+      assert.match(ui.get('error').textContent, /conflict/i);
+      assert.equal(ui.get('status').textContent, '');
+    }
+  });
+}
 
 test('header-only preview shows zero counts and cannot be committed', async () => {
   const ui = setup();
@@ -356,10 +391,17 @@ test('malformed previews never show partial reports or enable confirmation', asy
   }
 });
 
-test('lost or malformed commit replies report uncertainty, never success or an automatic retry', async () => {
-  for (const answer of [null, response({}, {status: 408}), response({inserted: '3', skipped: 0}), response({inserted: 3, skipped: -1}),
-    response({inserted: 2, skipped: 0}), response({inserted: 2, skipped: 1}),
-    response({inserted: 3, skipped: 0}, {type: 'text/html'}), response({message: privateText}, {status: 500})]) {
+for (const [failure, answer] of [
+  ['lost reply', null],
+  ['timeout (408)', response({}, {status: 408})],
+  ['string count', response({inserted: '3', skipped: 0})],
+  ['negative count', response({inserted: 3, skipped: -1})],
+  ['wrong total', response({inserted: 2, skipped: 0})],
+  ['skips with reject', response({inserted: 2, skipped: 1})],
+  ['wrong media type', response({inserted: 3, skipped: 0}, {type: 'text/html'})],
+  ['server error', response({message: privateText}, {status: 500})],
+]) {
+  test(`uncertain commit (${failure}) suggests manual read-only Preview, never an automatic request`, async () => {
     const ui = setup();
     await preview(ui);
     ui.choose('reject');
@@ -369,16 +411,34 @@ test('lost or malformed commit replies report uncertainty, never success or an a
       req.reject(new Error(privateText));
       await settle();
     }
-    assert.match(ui.get('error').textContent, /not confirmed.*check the collection/i);
-    assert.ok(!ui.get('error').textContent.includes(privateText));
+    const message = ui.get('error').textContent;
+    assert.match(message, /not confirmed.*check the collection/i);
+    assert.match(message, /may still finish.*choose Preview.*unchanged.*without changing the collection/i);
+    assert.ok(!message.includes(privateText));
+    assert.equal(ui.get('status').textContent, '');
     assert.equal(ui.focused(), 'import-error');
+    assert.equal(ui.get('review').hidden, true);
     assert.equal(ui.get('policy').disabled, true);
     assert.equal(ui.get('preview').disabled, false);
     ui.choose('skip');
     ui.click('confirm');
     assert.equal(ui.requests.length, 2);
-  }
-});
+    const recheck = ui.click('preview');
+    assertPost(recheck, 'preview', csv);
+    assert.equal(ui.requests.length, 3);
+    await reply(recheck, response({
+      ...report([2, 3, 4].map(record => ({record, kind: 'existing_bottle'}))),
+      token: 'ab'.repeat(32),
+    }));
+    assert.match(ui.get('status').textContent, /all bottle IDs already exist/i);
+    assert.match(ui.get('status').textContent, /does not prove.*earlier import succeeded.*stored fields match/i);
+    assert.equal(ui.get('error').textContent, '');
+    assert.equal(ui.focused(), 'import-review-title');
+    assert.equal(ui.get('confirm').disabled, true);
+    ui.click('confirm');
+    assert.equal(ui.requests.length, 3, 're-preview requires a fresh explicit choice before any confirmation');
+  });
+}
 
 test('a commit 401 cannot be treated as proof nothing was written', async () => {
   const ui = setup();
