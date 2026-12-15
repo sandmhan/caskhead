@@ -201,7 +201,9 @@ Retiring a release stops new purchases against it and prevents edits to the shar
 1. On any linked bottle, choose **Retire shared release**. Check the name, brand and total purchases, including archived bottles and those outside your filters. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
 2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the details and choose **Confirm release restore**. Archived bottles stay archived.
 
-If the release or count changes, return to the collection for a fresh review. If confirmation is lost, check which action now appears before trying again: **Restore shared release** means the release is retired.
+If **Cannot check purchases** appears, the impact did not load and confirmation stays disabled. Choose **Return to the collection**, select the release again and review the current count. If the release or purchase count changed, also return and start a fresh review. If the session expired, restart Caskhead to sign in.
+
+**Save not confirmed** is different: you chose to confirm, but the outcome is uncertain. Do not automatically retry or assume it failed; it may still finish. Return to the collection and check the release before deciding whether to try again. **Restore shared release** means it is retired; **Retire shared release** means it is active. If necessary, [clear filters or include archived bottles](#finding-bottles) to find a linked bottle.
 
 ## Finding bottles
 
