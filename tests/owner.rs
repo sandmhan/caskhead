@@ -30,6 +30,12 @@ mod import_logout;
 mod infinity;
 #[path = "owner/inventory_drill.rs"]
 mod inventory_drill;
+#[path = "owner/offline_assets.rs"]
+mod offline_assets;
+#[path = "owner/offline_inventory.rs"]
+mod offline_inventory;
+#[path = "owner/offline_pages.rs"]
+mod offline_pages;
 #[path = "support/phone_http.rs"]
 mod phone_http;
 #[path = "owner/print.rs"]
