@@ -304,6 +304,18 @@ F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, chec
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
 
+### Raw CSV after a blocked attempt
+
+F14 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8), [#15](https://github.com/sandmhan/caskhead/issues/15). On `ae72a5a`, choosing raw, editing Tag, trying a blocked download and reverting Tag left the old selection active in the filter simulation. With the same application sources on `ad0f1a9`, the next browser download produced `caskhead-raw.csv` without a fresh opt-in.
+
+On `559fcf4`, `node --test tests/*.test.cjs` passed 466 checks on Node 24.20.0, including [filter simulations](../tests/owner-filters.test.cjs) for input, change, invalid Apply, Clear, pending requests and blocked downloads. In an automated Linux WebKitGTK 2.52.6 check at 200% zoom (320 CSS px, only loopback available), repeating the sequence produced `caskhead.csv`. A new raw selection produced `caskhead-raw.csv`. All 26 synthetic rows matched except for the protective apostrophe before each `=Sample…` name in the default file. Invalid Apply cleared raw and focused Tag. A second window changed the filter to an empty result; the stale window showed changed-filter guidance without saving a third file. Reload showed the new filter and no rows. This is not the [manual qualification procedure](development/INVENTORY_EVIDENCE.md#manual-raw-csv-consent-check) or cross-platform acceptance.
+
+On `01ae1b9`, `cargo test --locked --offline --test owner -- csv_download_ import_filtered:: --test-threads=1` passed five loopback checks. In [the stale raw regression](../tests/owner.rs), changing location and then reapplying the original value did not revive an older filter version. The old raw request returned 409 without an attachment or CSV data. The current safe and explicit raw downloads contained the same two matching bottle IDs, with the formula prefix escaped only in the safe file.
+
+On `42b77da` after [PR #170](https://github.com/sandmhan/caskhead/pull/170), the same focused command including `snapshot:: snapshot_writer::` passed seven checks. `cargo test --locked --offline --test owner --test collection --test csv_preview --test csv_import` passed 108 tests. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 467 tests, including the 409 checks for both modes without an automatic retry. Repeating the isolated WebKitGTK sequence above again produced 26 protected rows, 26 explicitly raw rows and no download from the stale window.
+
+[PR #171](https://github.com/sandmhan/caskhead/pull/171), reviewed `9d4cfcd3ec8b232d40328985d3d936b86cb68351` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49618160632)), integrated at `d9040ef`.
+
 ## Command-line CSV export
 
 F14, F17 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8), [#17](https://github.com/sandmhan/caskhead/issues/17), [PR #86](https://github.com/sandmhan/caskhead/pull/86), `e492770223fd1cd39ca21ba56ba8d40bc308f8c2` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49403389573)). `cargo test --locked --offline --test export_cli` passed all six [CLI tests](../tests/export_cli.rs). They check all matching rows across pages, current tags rather than historical tags, archive inclusion, formula protection, header-only output, committed WAL data without changing the database or WAL, private output permissions, redacted errors, no overwrite, unsafe destinations, refusal to initialize or upgrade, and no publication on overflow. CLI raw mode, import and round-trip are not covered by this slice.
@@ -586,6 +598,8 @@ F02, F03, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issue
 - [Download comparison](../tests/owner/recovery_compare.rs): one authenticated owner downloaded a spreadsheet-safe CSV for one of two purchases and a full ZIP. After removing the source, restoring to scratch and removing the ZIP, the same filter produced byte-identical CSV including the protected formula-leading name. The excluded purchase, its typed fields and its canonical PNG matched the originals.
 
 ### Owner downloads across a photo commit
+
+[PR #170](https://github.com/sandmhan/caskhead/pull/170), reviewed `ce91b133871e567b474a9a0db4f41ab75f68f290` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49615712933)), integrated at `1896bdd`.
 
 F14, F16 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). On `42b939d`, `cargo test --locked --offline --test owner -- snapshot:: snapshot_writer:: inventory_drill:: recovery_compare:: --test-threads=1` passed all four checks on Linux with only loopback available.
 

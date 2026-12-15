@@ -68,14 +68,17 @@ function invalidText(value, limit) {
 }
 
 filters.addEventListener('input', event => {
+  resetRawConsent();
   const input = event.target;
   if (input.getAttribute('aria-invalid') === 'true' && !invalidText(input.value, Number(input.dataset.maxBytes))) {
     clearError();
   }
 });
+filters.addEventListener('change', resetRawConsent);
 
 filters.addEventListener('submit', async event => {
   event.preventDefault();
+  resetRawConsent();
   clearError();
   const fields = filters.querySelector('fieldset');
   const clear = event.submitter?.name === 'clear';
@@ -152,12 +155,23 @@ const download = csv.querySelector('#csv-download');
 const result = csv.querySelector('#csv-result');
 let releaseFile = () => {};
 window.addEventListener('pagehide', () => releaseFile());
-raw.checked = false;
-raw.addEventListener('change', () => {
+
+function updateDownloadLabel() {
   download.textContent = raw.checked ? 'Download raw CSV' : 'Download CSV';
-});
+}
+
+function resetRawConsent() {
+  raw.checked = false;
+  updateDownloadLabel();
+}
+
+resetRawConsent();
+raw.addEventListener('change', updateDownloadLabel);
 
 download.addEventListener('click', async () => {
+  const machine = raw.checked;
+  // A blocked attempt must consume the opt-in too.
+  resetRawConsent();
   const fields = filters.querySelector('fieldset');
   if (fields.disabled || unapplied()) {
     result.textContent = 'Apply filters and wait for the collection to reload before downloading.';
@@ -168,10 +182,7 @@ download.addEventListener('click', async () => {
     'X-Caskhead-Csrf': filters.elements.namedItem('csrf').value,
     'X-Caskhead-Filters': csv.dataset.filterVersion,
   };
-  const machine = raw.checked;
   if (machine) headers['X-Caskhead-Csv'] = 'raw-confirmed';
-  raw.checked = false;
-  download.textContent = 'Download CSV';
   fields.disabled = csv.disabled = true;
   result.textContent = 'Preparing CSV…';
   try {
