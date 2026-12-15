@@ -22,7 +22,7 @@ The [Compose image](INSTALLATION.md#docker-compose) also includes `container-ser
 
 ### Enable the optional paired OCR API
 
-Normal barcode scanning and manual entry do not require OCR. A native binary built with the off-by-default `ocr` Cargo feature can expose the [paired label OCR API](../architecture/API_CONTRACTS.md#read-a-paired-label). Add **both** flags to the full native LAN opt-in:
+Normal barcode scanning and manual entry do not require OCR. A native binary built with the off-by-default `ocr` Cargo feature can expose the [paired label OCR API](../architecture/API_CONTRACTS.md#read-a-paired-label). See the [optional Nix OCR build](INSTALLATION.md#optional-nix-ocr-build) for a separate output and offline launch. Add **both** flags to the full native LAN opt-in:
 
 ```sh
 caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext \
