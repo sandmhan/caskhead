@@ -1,6 +1,6 @@
 //! Finish the SQLite snapshot before sending headers or waiting on a browser.
 use super::{Reply, Shared, authenticate, unique};
-use crate::application::{CsvError, CsvMode, export_csv};
+use crate::application::{CsvError, CsvMode, export_csv_counted};
 use axum::{
     Extension,
     body::Body,
@@ -194,7 +194,7 @@ pub(super) async fn download(
         file: BufWriter::with_capacity(CHUNK, File::from_std(file)),
         length: 0,
     };
-    export_csv(&pool, &query, mode, &mut stage)
+    let records = export_csv_counted(&pool, &query, mode, &mut stage)
         .await
         .map_err(|error| match error {
             CsvError::Output(e) if e.kind() == io::ErrorKind::FileTooLarge => {
@@ -202,7 +202,7 @@ pub(super) async fn download(
             }
             _ => INTERNAL,
         })?;
-    let mut file = stage.file.into_inner(); // export_csv flushed the final record
+    let mut file = stage.file.into_inner(); // The export flushed the final record.
     file.rewind().await.map_err(|_| INTERNAL)?;
     selection(true)?;
     let body = Body::from_stream(Download { file, _slot: guard });
@@ -211,7 +211,13 @@ pub(super) async fn download(
             (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
             (header::CONTENT_DISPOSITION, attachment),
         ],
-        [(header::CONTENT_LENGTH, stage.length.to_string())],
+        [
+            (header::CONTENT_LENGTH, stage.length.to_string()),
+            (
+                HeaderName::from_static("x-caskhead-csv-records"),
+                records.to_string(),
+            ),
+        ],
         body,
     )
         .into_response())

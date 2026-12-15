@@ -16,6 +16,8 @@ mod drill_edits;
 mod drill_purchases;
 #[path = "owner/drill_restored.rs"]
 mod drill_restored;
+#[path = "owner/export_count.rs"]
+mod export_count;
 #[path = "owner/flights.rs"]
 mod flights;
 #[path = "owner/import.rs"]
