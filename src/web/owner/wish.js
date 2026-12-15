@@ -8,6 +8,7 @@ let pageLeft = false;
 window.addEventListener('pagehide', () => { pageLeft = true; });
 for (const button of document.querySelectorAll('button[data-wish]')) {
   button.addEventListener('click', () => openEditor(button));
+  button.hidden = false;
 }
 
 function validText(value, max) {
@@ -84,6 +85,7 @@ function openEditor(button) {
   fields.hidden = fields.disabled = false;
   get('name-row').hidden = catalog;
   const name = get('name'), priority = get('priority'), amount = get('amount'), currency = get('currency');
+  name.disabled = catalog;
   const rarity = get('rarity'), date = get('date'), notes = get('notes'), links = get('links');
   const review = get('review'), edit = get('edit'), save = get('save'), error = get('wish-error');
   // Collection CSS sets display on the form itself; hide its wrapper on review.

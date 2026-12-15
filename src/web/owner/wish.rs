@@ -15,8 +15,13 @@ use serde::Deserialize;
 use sqlx::SqlitePool;
 
 pub(super) const PATH: &str = "/owner/wishlist";
+// 49 KiB of bounded text, at most six JSON bytes per UTF-8 byte, plus framing.
 pub(super) const BODY_LIMIT: usize = 320 * 1024;
 const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+
+pub(super) fn form() -> String {
+    super::acquisition::with_currency_options(include_str!("wish.html"))
+}
 
 pub(super) async fn script() -> impl IntoResponse {
     (

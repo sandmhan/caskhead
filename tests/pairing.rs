@@ -132,8 +132,13 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     };
     // Issuing a replacement does not interrupt the existing phone.
     save(&old, before, 201).await;
-    // Entry access does not include the owner's private tasting journal.
-    for path in ["/owner/tastings", "/owner/tasting-history.js"] {
+    // Paired entry does not expose the owner's private journals or wishlist form.
+    for path in [
+        "/owner/tastings",
+        "/owner/tasting-history.js",
+        "/owner/wishlist",
+        "/owner/wish.js",
+    ] {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
         let request = format!(
@@ -144,15 +149,9 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         socket.read_to_string(&mut response).await.unwrap();
         assert!(response.starts_with("HTTP/1.1 404 ") && response.ends_with("\r\n\r\n"));
     }
-    phone_http::post_as(
-        addr,
-        "/owner/tastings",
-        &old,
-        "application/json",
-        b"{}",
-        404,
-    )
-    .await;
+    for path in ["/owner/tastings", "/owner/wishlist"] {
+        phone_http::post_as(addr, path, &old, "application/json", b"{}", 404).await;
+    }
     let response = post(addr, "/pair/redeem", ORIGIN, replacement.digits(), 200).await;
     let (new_cookie, new_csrf) = credentials(&response);
     for denied in [

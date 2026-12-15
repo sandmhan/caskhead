@@ -33,14 +33,40 @@ pub async fn add_wish(
     id: WishId,
     draft: WishlistDraft,
 ) -> Result<(), InventoryError> {
+    insert(pool, id, draft, None).await
+}
+
+/// For a reviewed catalog target, require its exact revision at the time of save.
+pub(crate) async fn add_wish_at_revision(
+    pool: &SqlitePool,
+    id: WishId,
+    draft: WishlistDraft,
+    revision: Option<i64>,
+) -> Result<(), InventoryError> {
+    if matches!(draft.target, WishTarget::Release(_)) != revision.is_some() {
+        return Err(InventoryError::Conflict);
+    }
+    insert(pool, id, draft, revision).await
+}
+
+async fn insert(
+    pool: &SqlitePool,
+    id: WishId,
+    draft: WishlistDraft,
+    revision: Option<i64>,
+) -> Result<(), InventoryError> {
     draft.validate().map_err(InventoryError::Invalid)?;
-    // Reserve the writer before checking the release so retirement cannot
-    // interleave with the parent and link inserts.
+    // Reserve the writer before checking the release so edits and retirement
+    // cannot interleave with the parent and link inserts.
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    if let WishTarget::Release(release_id) = &draft.target
-        && super::load(&mut tx, *release_id).await?.archived
-    {
-        return Err(InventoryError::Archived);
+    if let WishTarget::Release(release_id) = &draft.target {
+        let release = super::load(&mut tx, *release_id).await?;
+        if release.archived {
+            return Err(InventoryError::Archived);
+        }
+        if revision.is_some_and(|expected| expected != release.revision) {
+            return Err(InventoryError::Conflict);
+        }
     }
     if !wishlist::insert(&mut tx, id, &draft).await? {
         return Err(InventoryError::Conflict);

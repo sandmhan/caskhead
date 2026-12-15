@@ -86,13 +86,14 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const content = new Element('fragment');
   content.append(heading, selected, form, review, result);
 
-  const button = Object.assign(new Element('button'), {dataset: {...dataset}});
+  const button = Object.assign(new Element('button'), {hidden: true, dataset: {...dataset}});
   if (dataset.wish) {
-    const card = new Element('li');
+    const card = new Element('li'), identity = new Element('div'), details = new Element('div');
     const title = Object.assign(new Element('h2'), {textContent: 'Sample <Rye>\n& Malt'});
     const brand = Object.assign(new Element('p'), {textContent: 'Brand <B>'});
-    const details = Object.assign(new Element('p'), {textContent: 'Location: Not a wishlist target'});
-    card.append(title, brand, details, button);
+    identity.append(title, brand);
+    details.append(Object.assign(new Element('p'), {textContent: 'Location: Not a wishlist target'}));
+    card.append(identity, details, button);
     main.append(card);
   } else main.append(button);
   const document = {
@@ -132,6 +133,7 @@ function assertError(ui, field, hint = '') {
 test('named wish opens locally, reviews literal text and sends the reviewed snapshot only once', async () => {
   const ui = setup();
   assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.button.hidden, false, 'reveal the action only after wiring its handler');
   assert.equal(ui.button.isConnected, true, 'never open without activation');
   assert.equal(ui.requests.length, 0);
   ui.button.fire('click');
@@ -200,6 +202,7 @@ test('catalog wish uses release summary and exact revision, never a draft name',
   ui.button.fire('click');
   assert.equal(ui.selected.textContent, selectedText);
   assert.equal(ui.nameRow.hidden, true);
+  assert.equal(ui.name.disabled, true);
   assert.equal(ui.requests.length, 0);
   enter(ui.name, 'Hidden value');
   submit(ui);

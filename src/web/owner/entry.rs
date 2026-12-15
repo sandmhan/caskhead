@@ -112,7 +112,7 @@ enum Target {
     Existing { release: String, revision: String },
 }
 
-fn purchase_price(
+pub(super) fn purchase_price(
     cost_minor: Option<String>,
     currency: Option<String>,
 ) -> Result<Option<Price>, StatusCode> {
