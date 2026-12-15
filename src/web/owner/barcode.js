@@ -130,6 +130,10 @@ function editBarcode(button) {
     } catch {
       result.textContent = uncertain;
     }
-    result.focus();
+    // The updated message can move the focused return link out of view.
+    const active = document.activeElement;
+    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
 }
