@@ -1,8 +1,11 @@
 //! Confirmed owner-only creation of a sealed bottle on a new or selected release.
-use super::{Reply, Shared, authenticate};
+//! Purchase fields belong to the new bottle; omitted or null values are unknown.
+use super::{Reply, Shared, acquisition, authenticate};
 use crate::{
     application::{InventoryError, create_bottle_at_revision, create_release_with_bottle},
-    domain::{Acquisition, BottleContents, BottleId, BottleStatus, ReleaseDetails, ReleaseId},
+    domain::{
+        Acquisition, BottleContents, BottleId, BottleStatus, Price, ReleaseDetails, ReleaseId,
+    },
 };
 use axum::{
     Extension,
@@ -68,16 +71,22 @@ fn uuid(hex: &str) -> Result<[u8; 16], StatusCode> {
     Ok(id)
 }
 
+pub(super) fn render_form(template: &str, csrf: &str, draft: &str) -> String {
+    acquisition::with_currency_options(template)
+        .replace("{csrf}", csrf)
+        .replace("{draft}", draft)
+}
+
 pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Reply {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
     let now = Instant::now();
     let owner = authenticate(&mut access, &headers, now)?;
     owner.last = now;
-    Ok(Html(
-        include_str!("entry.html")
-            .replace("{csrf}", &owner.csrf)
-            .replace("{draft}", &draft::<32>()?),
-    )
+    Ok(Html(render_form(
+        include_str!("entry.html"),
+        &owner.csrf,
+        &draft::<32>()?,
+    ))
     .into_response())
 }
 
@@ -88,6 +97,9 @@ struct Entry {
     confirm: bool,
     capacity_ml: u32,
     location: String,
+    purchase_date: Option<String>,
+    cost_minor: Option<String>,
+    currency: Option<String>,
     // Each variant must consume all remaining fields, never a mixture.
     #[serde(flatten)]
     target: Target,
@@ -98,6 +110,24 @@ struct Entry {
 enum Target {
     New { name: String, brand: String },
     Existing { release: String, revision: String },
+}
+
+fn purchase_price(
+    cost_minor: Option<String>,
+    currency: Option<String>,
+) -> Result<Option<Price>, StatusCode> {
+    match (cost_minor, currency) {
+        (None, None) => Ok(None),
+        (Some(amount), Some(currency)) => {
+            let minor = amount.parse::<i64>().map_err(|_| INVALID)?;
+            // Compare the spelling as well as the value, including canonical zero.
+            if minor < 0 || minor.to_string() != amount {
+                return Err(INVALID);
+            }
+            Ok(Some(Price { minor, currency }))
+        }
+        _ => Err(INVALID),
+    }
 }
 
 pub(super) async fn save(
@@ -111,9 +141,11 @@ pub(super) async fn save(
         return Err(INVALID);
     }
     let acquisition = Acquisition {
+        purchase_date: entry.purchase_date,
+        cost: purchase_price(entry.cost_minor, entry.currency)?,
         location: (!entry.location.is_empty()).then_some(entry.location),
-        ..Default::default()
     };
+    acquisition.validate().map_err(|_| INVALID)?;
     let contents = BottleContents::new(entry.capacity_ml, entry.capacity_ml, BottleStatus::Sealed)
         .map_err(|_| INVALID)?;
     match entry.target {
