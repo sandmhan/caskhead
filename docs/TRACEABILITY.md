@@ -807,6 +807,10 @@ F02, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 
 On Node 24.20.0, `node --test tests/owner-filters.test.cjs` passed 79 tests at `379af1b` and `node --test tests/owner-metadata.test.cjs` passed 16 at `2428c13`. These simulations cover focus and linked correction, clearing filters and raw consent, valid surrogate pairs, a literal replacement character and the exact submitted payload. They do not establish human accessibility or platform qualification.
 
+Running those two test files with the `beb807c` scripts substituted in memory reproduced 11 failures. On `1873b3e`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 519 checks. In isolated Linux loopback, `cargo test --locked --offline --test owner -- multiline_filters_roundtrip metadata_round_trips_one_active_purchase` passed both [owner tests](../tests/owner.rs). Single high and low surrogate escapes in JSON returned 400 in all seven positions. Applied filters, version and CSV were unchanged, and saved metadata still read back at the same revision. Valid escaped pairs round-tripped. The owner, collection and inventory suites passed 108 tests.
+
+Repeating the zoom drill with that revision’s test binary, all seven errors focused the control and linked back to it. Correcting each value cleared the error. No POST occurred during the invalid attempts or metadata review. After one confirmed metadata save, applying the corrected tag filter selected one of 26 purchases. Reopening the editor showed the exact supplementary character followed by literal U+FFFD in the tag, custom field name and text value.
+
 ### Applied collection filters
 
 Applied filters and CSV confirmation: [PR #78](https://github.com/sandmhan/caskhead/pull/78), reviewed `128b3e0e22a78407c32e8f8b274c918e78c2ef00` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49385818829)).
