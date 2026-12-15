@@ -1,0 +1,242 @@
+//! Partial #15 (F14/F17): exercise CSV preview at the binary boundary.
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+use caskhead::storage;
+use serde_json::json;
+use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+use tempfile::tempdir;
+
+const HEADER: &str = "bottle_id,release_id,brand,name,type,distillery,country,region,age_years,abv_percent,batch,capacity_ml,remaining_ml,status,purchase_date,cost_minor,currency,location,tags,notes\r\n";
+const ROW: &str = "00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002,private-brand,private-name,,,,,,,,750,750,sealed,,,,private-location,[],private-note\r\n";
+
+fn tree(dir: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    fn visit(base: &Path, dir: &Path, entries: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            let name = path.strip_prefix(base).unwrap().to_owned();
+            if entry.file_type().unwrap().is_dir() {
+                entries.insert(name, None);
+                visit(base, &path, entries);
+            } else {
+                entries.insert(name, Some(fs::read(path).unwrap()));
+            }
+        }
+    }
+    let mut entries = BTreeMap::new();
+    visit(dir, dir, &mut entries);
+    entries
+}
+
+fn run(root: &Path, live: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .current_dir(root)
+        .env("CASKHEAD_DATA_DIR", live)
+        .env("TMPDIR", root)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn redacted(root: &Path, output: &Output) {
+    for stream in [&output.stdout, &output.stderr] {
+        let text = String::from_utf8_lossy(stream);
+        assert!(
+            !text.contains(root.to_str().unwrap()),
+            "path disclosed: {text}"
+        );
+        assert!(
+            !text.contains("private-"),
+            "private value disclosed: {text}"
+        );
+    }
+}
+
+fn failed(root: &Path, output: &Output, code: i32) {
+    assert_eq!(output.status.code(), Some(code), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(!output.stderr.is_empty());
+    redacted(root, output);
+}
+
+#[tokio::test]
+async fn valid_and_repeated_rows_produce_json_without_writing_collection() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-collection");
+    let ignored = root.join("private-ignored");
+    storage::open(&live).await.unwrap().close().await;
+    fs::write(live.join("private-sentinel"), b"unchanged").unwrap();
+    let before = tree(&live);
+    let input = root.join("private-input.csv");
+
+    for (contents, exit, expected) in [
+        (
+            format!("{HEADER}{ROW}"),
+            0,
+            json!({"data_records": 1, "issues": []}),
+        ),
+        (
+            format!("{HEADER}{ROW}{ROW}"),
+            2,
+            json!({"data_records": 2, "issues": [
+                {"record": 2, "kind": "repeated_bottle_id"},
+                {"record": 3, "kind": "repeated_bottle_id"}
+            ]}),
+        ),
+    ] {
+        fs::write(&input, &contents).unwrap();
+        // Explicit --data-dir must override the environment, including after the subcommand.
+        let output = run(
+            root,
+            &ignored,
+            &[
+                "import",
+                "private-input.csv",
+                "--preview",
+                "--json",
+                "--data-dir",
+                "private-collection",
+            ],
+        );
+        assert_eq!(output.status.code(), Some(exit), "{output:?}");
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+            expected
+        );
+        redacted(root, &output);
+        assert_eq!(tree(&live), before);
+        assert_eq!(fs::read(&input).unwrap(), contents.as_bytes());
+        assert!(!ignored.exists());
+    }
+
+    fs::write(&input, format!("{HEADER}{ROW}")).unwrap();
+    let output = run(root, &live, &["import", "private-input.csv", "--preview"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(!output.stdout.is_empty());
+    assert!(output.stderr.is_empty());
+    redacted(root, &output);
+    assert_eq!(tree(&live), before);
+}
+
+#[tokio::test]
+async fn malformed_csv_is_fatal_and_never_leaks_or_writes() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-collection");
+    storage::open(&live).await.unwrap().close().await;
+    let before = tree(&live);
+    let input = root.join("private-input.csv");
+    // Invalid UTF-8 is not a valid UTF-8 CSV, regardless of quote recovery policy.
+    let mut contents = format!("{HEADER}{ROW}").into_bytes();
+    contents.extend_from_slice(b"private-invalid-utf8,\xff\r\n");
+    fs::write(&input, &contents).unwrap();
+    let output = run(
+        root,
+        &live,
+        &["import", "private-input.csv", "--preview", "--json"],
+    );
+    failed(root, &output, 2);
+    assert_eq!(tree(&live), before);
+    assert_eq!(fs::read(input).unwrap(), contents);
+}
+
+#[tokio::test]
+async fn explicit_preview_is_required_and_yes_is_refused() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-collection");
+    storage::open(&live).await.unwrap().close().await;
+    let before = tree(&live);
+    let input = root.join("private-input.csv");
+    let contents = format!("{HEADER}{ROW}");
+    fs::write(&input, &contents).unwrap();
+    for args in [
+        &["import", "private-input.csv"][..],
+        &["import", "private-input.csv", "--yes"][..],
+        &["import", "private-input.csv", "--preview", "--yes"][..],
+    ] {
+        failed(root, &run(root, &live, args), 2);
+        assert_eq!(tree(&live), before);
+        assert_eq!(fs::read(&input).unwrap(), contents.as_bytes());
+    }
+}
+
+#[tokio::test]
+async fn missing_input_or_database_is_operational_failure_without_initialization() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-collection");
+    let input = root.join("private-input.csv");
+    let contents = format!("{HEADER}{ROW}");
+    fs::write(&input, &contents).unwrap();
+    failed(
+        root,
+        &run(
+            root,
+            &live,
+            &["import", "private-input.csv", "--preview", "--json"],
+        ),
+        1,
+    );
+    assert!(!live.exists());
+    assert_eq!(fs::read(&input).unwrap(), contents.as_bytes());
+
+    storage::open(&live).await.unwrap().close().await;
+    let before = tree(&live);
+    failed(
+        root,
+        &run(
+            root,
+            &live,
+            &["import", "private-missing.csv", "--preview", "--json"],
+        ),
+        1,
+    );
+    assert_eq!(tree(&live), before);
+    assert!(!root.join("private-missing.csv").exists());
+}
+
+#[tokio::test]
+async fn preview_rejects_old_schema_without_upgrading() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-collection");
+    fs::create_dir(&live).unwrap();
+    let db = live.join("caskhead.sqlite3");
+    let mut connection = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(&db)
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../fixtures/storage-v1.sql"))
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    connection.close().await.unwrap();
+    let before = tree(&live);
+    let contents = format!("{HEADER}{ROW}");
+    fs::write(root.join("private-input.csv"), &contents).unwrap();
+    failed(
+        root,
+        &run(
+            root,
+            &live,
+            &["import", "private-input.csv", "--preview", "--json"],
+        ),
+        1,
+    );
+    assert_eq!(tree(&live), before);
+    assert_eq!(
+        fs::read(root.join("private-input.csv")).unwrap(),
+        contents.as_bytes()
+    );
+}
