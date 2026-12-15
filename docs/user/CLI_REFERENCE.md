@@ -234,7 +234,9 @@ Errors go to stderr. Opening an older recovered collection with `serve --data-di
 
 ### Replace a stopped collection
 
-`caskhead restore FILE --replace LIVE --keep-original PREVIOUS --yes [--json]` verifies a trusted ZIP and exchanges it with a **stopped** collection. Specify both paths explicitly. `LIVE` must be the existing collection directory, not a link. `PREVIOUS` must be an unused sibling name. Neither `--data-dir` nor `CASKHEAD_DATA_DIR` selects the target. Do not combine with `--preview` or `--to-new`.
+`caskhead restore FILE --replace LIVE --keep-original PREVIOUS --yes [--json]` verifies a trusted [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with a database at schema 5 through 12 and exchanges it with a **stopped** collection. The restored copy keeps the archived schema and photo history; opening it with a newer server may upgrade it later.
+
+Specify both paths explicitly. `LIVE` must be the existing collection directory, not a link. `PREVIOUS` must be an unused sibling name. Neither `--data-dir` nor `CASKHEAD_DATA_DIR` selects the target. Do not combine with `--preview` or `--to-new`.
 
 - **0**: `Backup restored; original collection retained.` or `{"replaced":true}` on stdout. The original folder is now at `PREVIOUS`.
 - **1**: operational failure, including an unavailable path, busy collection, occupied sibling name, database error, unsupported exchange, uncertain rollback or lost confirmation. The switch may have completed. Check stderr and [inspect both directories](BACKUP_RESTORE.md#replace-a-stopped-collection) before retrying.

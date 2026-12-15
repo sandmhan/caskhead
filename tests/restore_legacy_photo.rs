@@ -110,13 +110,17 @@ async fn cli_replace_keeps_schema_five_photo_history_until_explicit_upgrade() {
     // Give the stopped collection a distinct database and a file outside the ZIP.
     let original = storage::open(&live).await.unwrap();
     close_original(original, &live).await;
-    let original_db = fs::read(live.join(DB)).unwrap();
-    let marker = "original.txt";
-    let marker_bytes = b"synthetic file from the stopped collection\n";
-    fs::write(live.join(marker), marker_bytes).unwrap();
+    fs::create_dir(live.join("local-notes")).unwrap();
+    fs::write(
+        live.join("local-notes/original.txt"),
+        b"synthetic file from the stopped collection\n",
+    )
+    .unwrap();
+    let original_tree = snapshot::tree(&live);
 
     let out = Command::new(env!("CARGO_BIN_EXE_caskhead"))
         .current_dir(root)
+        .env("TMPDIR", root)
         .env("CASKHEAD_DATA_DIR", root.join("unused-configured-dir"))
         .args([
             "restore",
@@ -139,7 +143,13 @@ async fn cli_replace_keeps_schema_five_photo_history_until_explicit_upgrade() {
         fs::read(live.join(DB)).unwrap() == legacy.db,
         "restored database bytes changed"
     );
-    assert!(!live.join(marker).exists());
+    assert!(!live.join("local-notes").exists());
+    let mut names: Vec<_> = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["live", "previous", "schema-5.zip"]);
     assert!(
         upgrade_snapshots(&live).is_empty(),
         "replacement must not create an upgrade snapshot"
@@ -183,15 +193,10 @@ async fn cli_replace_keeps_schema_five_photo_history_until_explicit_upgrade() {
     rolled_back.close().await;
 
     assert!(
-        fs::read(previous.join(DB)).unwrap() == original_db,
-        "retained original database changed"
-    );
-    assert_eq!(
-        fs::read(previous.join(marker)).unwrap().as_slice(),
-        marker_bytes
+        snapshot::tree(&previous) == original_tree,
+        "retained original tree changed during replacement or the later upgrade"
     );
     assert!(fs::read(&input).unwrap() == bytes, "input ZIP changed");
-    assert!(!root.join("unused-configured-dir").exists());
 }
 
 // SQLx background tasks can retain the shared directory lease after close.
