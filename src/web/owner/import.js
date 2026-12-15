@@ -141,7 +141,9 @@
       const response = await post(action, file, headers);
       if (!current()) return;
       if (response.status === 401) {
-        focus = feedback('Session expired. Restart Caskhead to sign in.', true);
+        focus = feedback(committing
+          ? 'Session expired. Restart Caskhead to sign in, then check the collection before trying again.'
+          : 'Session expired. Restart Caskhead to sign in.', true);
       } else if (response.status === 409) {
         focus = feedback('CSV import conflict. Preview again and review the duplicate policy.', true);
       } else if (!committing && [400, 413, 422].includes(response.status)) {

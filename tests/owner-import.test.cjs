@@ -1,7 +1,6 @@
 'use strict';
 
-// Run with node --test tests/owner-import.test.cjs. An isolated client worktree
-// can point CASKHEAD_IMPORT_HTML at a read-only copy of the integration template.
+// Run with node --test tests/owner-import.test.cjs using the shipped template.
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
@@ -17,9 +16,10 @@ const csv = new File(['name,notes\r\nSample,"one\ntwo"\r\n'], `${privateText}.cs
 const other = new File(['different'], csv.name);
 const maxSize = 64 * 1024 * 1024;
 const settle = () => new Promise(setImmediate);
+const template = () => readFileSync(join(root, 'src/web/owner/import.html'), 'utf8');
 
 function setup() {
-  const html = readFileSync(process.env.CASKHEAD_IMPORT_HTML || join(root, 'src/web/owner/import.html'), 'utf8');
+  const html = template();
   const script = readFileSync(join(root, 'src/web/owner/import.js'), 'utf8');
   let focused;
   class Element extends EventTarget {
@@ -105,6 +105,26 @@ function assertPost(request, action, file, extra = {}) {
 function assertLocked(ui) {
   for (const id of ['file', 'preview', 'policy', 'confirm']) assert.equal(ui.get(id).disabled, true, id);
 }
+
+test('the import page exposes labeled, initially locked controls and keyboard feedback', () => {
+  const html = template();
+  assert.match(html, /<a href="\/owner\/collection">[^<]*<\/a>/);
+  assert.match(html, /<script src="\/owner\/history\.js"><\/script>/);
+  assert.match(html, /<script defer src="\/owner\/import\.js"><\/script>/);
+  assert.doesNotMatch(html, /<form\b|\schecked\b/);
+  assert.match(html, /<label for="import-file">[^<]+<\/label>/);
+  assert.match(html, /<input type="file" id="import-file"[^>]+ disabled>/);
+  assert.match(html, /<fieldset id="import-policy" hidden disabled[^>]*>\s*<legend>[^<]+<\/legend>/);
+  for (const name of ['reject', 'skip']) {
+    assert.match(html, new RegExp(`<label [^>]*for="import-${name}"><input type="radio" id="import-${name}" name="duplicate-policy" value="${name}">[^<]+</label>`));
+  }
+  for (const name of ['preview', 'confirm']) {
+    assert.match(html, new RegExp(`<button type="button" id="import-${name}" disabled>`));
+  }
+  assert.match(html, /id="import-review-title" tabindex="-1"/);
+  assert.match(html, /id="import-status" role="status" tabindex="-1"/);
+  assert.match(html, /id="import-error" role="alert" tabindex="-1"/);
+});
 
 for (const policy of ['reject', 'skip']) {
   test(`only explicit Preview and Confirm POST, with the exact File and ${policy} policy`, async () => {
@@ -358,6 +378,17 @@ test('lost or malformed commit replies report uncertainty, never success or an a
     ui.click('confirm');
     assert.equal(ui.requests.length, 2);
   }
+});
+
+test('a commit 401 cannot be treated as proof nothing was written', async () => {
+  const ui = setup();
+  await preview(ui);
+  ui.choose('skip');
+  await reply(ui.click('confirm'), response(null, {status: 401}));
+  assert.match(ui.get('error').textContent, /session expired.*check the collection/i);
+  assert.equal(ui.focused(), 'import-error');
+  assert.equal(ui.get('confirm').disabled, true);
+  assert.equal(ui.requests.length, 2);
 });
 
 test('preview failures restore controls; page exit discards late work without moving focus', async () => {
