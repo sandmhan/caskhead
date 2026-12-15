@@ -180,6 +180,47 @@ async fn rejected_writes_leave_no_wish_and_retirement_keeps_existing_wishes_read
 }
 
 #[tokio::test]
+async fn a_failed_link_write_leaves_no_wish_and_the_id_can_be_reused() {
+    let live = tempdir().unwrap();
+    let pool = storage::open(live.path()).await.unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_second_link BEFORE INSERT ON wishlist_link WHEN NEW.position = 1
+         BEGIN SELECT RAISE(ABORT, 'synthetic link failure'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let draft = WishlistDraft {
+        links: vec![
+            "https://example.invalid/first".into(),
+            "https://example.invalid/second".into(),
+        ],
+        ..named_wish()
+    };
+    assert!(matches!(
+        add_wish(&pool, DRAFT, draft.clone()).await,
+        Err(InventoryError::Storage(_))
+    ));
+    assert!(matches!(
+        wish(&pool, DRAFT).await,
+        Err(InventoryError::Missing)
+    ));
+    let links: i64 = sqlx::query_scalar("SELECT count(*) FROM wishlist_link")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(links, 0);
+
+    sqlx::query("DROP TRIGGER reject_second_link")
+        .execute(&pool)
+        .await
+        .unwrap();
+    add_wish(&pool, DRAFT, draft.clone()).await.unwrap();
+    assert_eq!(wish(&pool, DRAFT).await.unwrap(), draft);
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn wishes_including_a_retired_release_survive_scratch_restore_without_source() {
     let live = tempdir().unwrap();
     let pool = storage::open(live.path()).await.unwrap();

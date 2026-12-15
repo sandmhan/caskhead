@@ -16,7 +16,8 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | bottle_metadata | bottle_id, revision; a replacement set, including explicit clears ([ADR 0006](decisions/0006-bottle-metadata.md)) |
 | bottle_tag | bottle_id, revision, normalized tag; other entities use separate links |
 | bottle_field | bottle_id, revision, trimmed name, one of text, signed integer or boolean |
-| wishlist | release_id or draft name, target cost/currency, priority, rarity, date, links, notes |
+| wishlist | id, release_id or draft name, target cost/currency, priority, rarity, date, notes, timestamps, revision ([schema 8](decisions/0002-sqlite-upgrades.md#schema-8-wishlist)) |
+| wishlist_link | wish_id and zero-based position, exact manual reference text; duplicates allowed |
 | flight / flight_item | session, opaque slot, bottle_id, score, revealed state |
 | infinity / ledger | container, capacity, ordered additions/withdrawals, source snapshot, volume, ABV |
 | collectible_set / slot | set, ordered slot label, optional bottle link |
@@ -32,7 +33,9 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 
 [`WishlistDraft::validate`](../../src/domain/wishlist.rs) checks a draft in memory. A wish targets either a release ID (not looked up) or a draft name. Priority is low, normal or high. Optional target price follows the acquisition currency and minor-unit rules: absent is distinct from zero, and amounts are not converted. An optional date follows the purchase date rules. Draft names and supplied rarity text are nonblank and NUL-free, up to 512 UTF-8 bytes each; private notes follow the same text rules with a 16 KiB limit.
 
-A draft can hold up to 16 manual references of at most 2048 UTF-8 bytes each. Each starts with `http://` or `https://` (lowercase), has a nonempty authority without `@` or backslash, and contains no whitespace or control characters. These checks do not establish URL validity or safety. References stay inert: no fetching, resolving or rendering as clickable links. Validation preserves the input and reports only the offending field name, never the value. Storage, release existence checks and conversion to an owned bottle are pending.
+A draft can hold up to 16 manual references of at most 2048 UTF-8 bytes each. Each starts with `http://` or `https://` (lowercase), has a nonempty authority without `@` or backslash, and contains no whitespace or control characters. These checks do not establish URL validity or safety. References stay inert: no fetching, resolving or rendering as clickable links. Validation preserves the input and reports only the offending field name, never the value.
+
+[`add_wish`](../../src/application/wishlist.rs) validates the draft, checks that a catalog target exists and is active, and saves the wish and its references in one write transaction. A caller-supplied `WishId` cannot overwrite an existing wish. A draft name does not create a release. `wish` reads the wish and its exact ordered references in one snapshot, including after release retirement. These operations are library-only; conversion to an owned bottle is pending.
 
 Archive instead of destructive deletion by default. Prevent deleting referenced releases; user-confirmed purge with documented cascading behavior. Infinity additions and source volume updates atomic when linked; withdrawals reduce all component fractions proportionally under perfect-mixing assumption. Store ledger snapshots, calculate using decimal/rational precision, round only display; reject overflow and overdraw. Example 100mL at 40% + 100mL at 60% = 200mL at 50%; withdrawal 50mL leaves 150mL at 50%.
 

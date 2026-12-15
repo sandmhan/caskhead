@@ -213,12 +213,16 @@ async fn schema_eight_enforces_wishlist_constraints_and_ordered_links() {
         "INSERT INTO wishlist(id,draft_name,priority,target_minor) VALUES (x'07070707070707070707070707070707','Draft','normal',0)",
         "INSERT INTO wishlist(id,draft_name,priority,currency) VALUES (x'07070707070707070707070707070707','Draft','normal','USD')",
         "INSERT INTO wishlist(id,draft_name,priority,target_minor,currency) VALUES (x'07070707070707070707070707070707','Draft','normal',-1,'USD')",
+        "INSERT INTO wishlist(id,draft_name,priority,target_minor,currency) VALUES (x'07070707070707070707070707070707','Draft','normal',0,'usd')",
+        "INSERT INTO wishlist(id,draft_name,priority) VALUES (x'07070707070707070707070707070707',replace(hex(zeroblob(129)),'0','é'),'normal')",
+        "INSERT INTO wishlist(id,draft_name,priority,notes) VALUES (x'07070707070707070707070707070707','Draft','normal','Note' || char(0))",
         "INSERT INTO wishlist(id,draft_name,priority,date) VALUES (x'07070707070707070707070707070707','Draft','normal','2023-02-29')",
         "INSERT INTO wishlist(id,draft_name,priority,date) VALUES (x'07070707070707070707070707070707','Draft','normal','0000-01-01')",
         "INSERT INTO wishlist(id,draft_name,priority,date) VALUES (x'07070707070707070707070707070707','Draft','normal','2024-2-01')",
         "INSERT INTO wishlist_link(wish_id,position,link) VALUES (x'ffffffffffffffffffffffffffffffff',0,'https://example.invalid/')",
         "INSERT INTO wishlist_link(wish_id,position,link) VALUES (x'04040404040404040404040404040404',-1,'https://example.invalid/')",
         "INSERT INTO wishlist_link(wish_id,position,link) VALUES (x'04040404040404040404040404040404',16,'https://example.invalid/')",
+        "INSERT INTO wishlist_link(wish_id,position,link) VALUES (x'04040404040404040404040404040404',2,'https://example.invalid/' || hex(zeroblob(1024)))",
         "INSERT INTO wishlist_link(wish_id,position,link) VALUES (x'04040404040404040404040404040404',0,'https://example.invalid/duplicate')",
     ] {
         assert!(
