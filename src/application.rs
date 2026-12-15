@@ -9,6 +9,8 @@ pub mod flights;
 pub mod infinity;
 pub mod pairing;
 pub mod phone_credentials;
+/// Owner-authorized library operations for private collectible sets.
+pub mod sets;
 mod tastings;
 mod wishlist;
 pub(crate) use bottles::editable_metadata;

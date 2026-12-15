@@ -91,7 +91,7 @@ async fn schema_six_upgrade_preserves_inventory_and_private_rollback_point() {
     old.close().await;
 
     let upgraded = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&upgraded).await, 11);
+    assert_eq!(version(&upgraded).await, 12);
     assert_inventory(&upgraded).await;
     sqlx::query("INSERT INTO tasting(id,bottle_id,date,rating,nose) VALUES (x'03030303030303030303030303030303',x'02020202020202020202020202020202','2024-03-01',0,'Citrus')")
         .execute(&upgraded).await.unwrap();
@@ -141,7 +141,7 @@ async fn schema_six_upgrade_preserves_inventory_and_private_rollback_point() {
 
     // Recover and upgrade only the private copy, then restart both databases.
     let recovered = storage::open(recovery.path()).await.unwrap();
-    assert_eq!(version(&recovered).await, 11);
+    assert_eq!(version(&recovered).await, 12);
     assert_inventory(&recovered).await;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM tasting")
         .fetch_one(&recovered)
@@ -150,12 +150,12 @@ async fn schema_six_upgrade_preserves_inventory_and_private_rollback_point() {
     assert_eq!(count, 0);
     recovered.close().await;
     let recovered = storage::open(recovery.path()).await.unwrap();
-    assert_eq!(version(&recovered).await, 11);
+    assert_eq!(version(&recovered).await, 12);
     assert_inventory(&recovered).await;
     recovered.close().await;
 
     let restarted = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&restarted).await, 11);
+    assert_eq!(version(&restarted).await, 12);
     assert_inventory(&restarted).await;
     let tasting: (i64, String, String) = sqlx::query_as(
         "SELECT rating,nose,tag FROM tasting JOIN tasting_tag ON tasting.id=tasting_tag.tasting_id",
@@ -173,7 +173,7 @@ async fn tasting_tables_enforce_relations_and_value_constraints() {
     let old = create_v6(dir.path()).await;
     old.close().await;
     let pool = storage::open(dir.path()).await.unwrap();
-    assert_eq!(version(&pool).await, 11);
+    assert_eq!(version(&pool).await, 12);
     let strict: i64 = sqlx::query_scalar("SELECT count(*) FROM pragma_table_list WHERE name IN ('tasting','tasting_tag') AND strict=1")
         .fetch_one(&pool).await.unwrap();
     assert_eq!(strict, 2);

@@ -1,11 +1,13 @@
 //! Private reads of collectible sets and their current bottle links.
 
-use crate::domain::{BottleId, valid_text};
+use crate::domain::{
+    BottleId,
+    collectible_set::{CollectibleSet, MAX_SLOTS, SetId, SetSlot, TEXT_BYTES},
+    valid_text,
+};
 use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
-const MAX_SLOTS: usize = 128;
-const LABEL_BYTES: usize = 512;
 const TIMESTAMP_BYTES: usize = 64;
 
 // Keep headers with missing slots so they fail validation, not appear absent.
@@ -44,62 +46,42 @@ type StoredRow = (
     Option<String>,
 );
 
-/// Private set header and slots from one SQLite snapshot.
-pub(crate) struct StoredSet {
-    pub(crate) id: [u8; 16],
-    pub(crate) name: String,
-    pub(crate) revision: i64,
-    pub(crate) slot_count: usize,
-    pub(crate) created_at: String,
-    /// Exact labels (including duplicates), in one-based position order.
-    pub(crate) slots: Vec<StoredSlot>,
-    /// Number of slots linked to unarchived physical bottles in this snapshot.
-    pub(crate) active_count: usize,
-}
-
-/// One set position; a linked bottle remains visible after archive.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct StoredSlot {
-    pub(crate) position: usize,
-    pub(crate) label: String,
-    pub(crate) bottle_id: Option<BottleId>,
-    /// False for unlinked slots and for links to unarchived bottles.
-    pub(crate) archived: bool,
-}
-
 /// Read the entire set in one statement on the caller's connection or open
 /// transaction. `None` means the header is absent; corrupt or incomplete
 /// positions and broken links fail the whole read. Archive state reflects the
 /// bottle in this snapshot, independently of the set's revision.
 pub(crate) async fn read(
     db: &mut SqliteConnection,
-    id: [u8; 16],
-) -> sqlx::Result<Option<StoredSet>> {
+    id: SetId,
+) -> sqlx::Result<Option<CollectibleSet>> {
     let rows = sqlx::query_as::<_, StoredRow>(SELECT)
-        .bind(LABEL_BYTES as i64)
+        .bind(TEXT_BYTES as i64)
         .bind(TIMESTAMP_BYTES as i64)
-        .bind(id)
+        .bind(id.0)
         // Look ahead one row so overflow cannot look like a complete set.
         .bind((MAX_SLOTS + 1) as i64)
         .fetch_all(db)
         .await
-        .map_err(|_| invalid_stored())?;
+        .map_err(|error| match error {
+            sqlx::Error::ColumnDecode { .. } => invalid_stored(),
+            other => other,
+        })?;
     decode(id, rows)
 }
 
-fn decode(id: [u8; 16], rows: Vec<StoredRow>) -> sqlx::Result<Option<StoredSet>> {
+fn decode(id: SetId, rows: Vec<StoredRow>) -> sqlx::Result<Option<CollectibleSet>> {
     let Some((name, slot_count, revision, created_at, ..)) = rows.first() else {
         return Ok(None);
     };
     if !(1..=MAX_SLOTS).contains(&rows.len())
         || *slot_count != rows.len() as i64
         || *revision < 1
-        || !valid_text(name, LABEL_BYTES)
+        || !valid_text(name, TEXT_BYTES)
         || !valid_text(created_at, TIMESTAMP_BYTES)
     {
         return Err(invalid_stored());
     }
-    let mut set = StoredSet {
+    let mut set = CollectibleSet {
         id,
         name: name.clone(),
         revision: *revision,
@@ -112,7 +94,7 @@ fn decode(id: [u8; 16], rows: Vec<StoredRow>) -> sqlx::Result<Option<StoredSet>>
     for (index, (_, _, _, _, position, label, empty, bottle_id, archive_at)) in
         rows.into_iter().enumerate()
     {
-        if position != (index + 1) as i64 || !valid_text(&label, LABEL_BYTES) {
+        if position != (index + 1) as i64 || !valid_text(&label, TEXT_BYTES) {
             return Err(invalid_stored());
         }
         match (empty, bottle_id, archive_at.as_deref()) {
@@ -129,7 +111,7 @@ fn decode(id: [u8; 16], rows: Vec<StoredRow>) -> sqlx::Result<Option<StoredSet>>
             }
             _ => return Err(invalid_stored()),
         }
-        set.slots.push(StoredSlot {
+        set.slots.push(SetSlot {
             position: index + 1,
             label,
             bottle_id: bottle_id.map(BottleId),
@@ -145,11 +127,11 @@ fn invalid_stored() -> sqlx::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{StoredSet, StoredSlot, read};
+    use super::{CollectibleSet, SetId, SetSlot, read};
     use crate::domain::BottleId;
     use sqlx::{Connection, SqliteConnection};
 
-    const ID: [u8; 16] = [0; 16];
+    const ID: SetId = SetId([0; 16]);
     const FIXTURE: &str = "
         INSERT INTO collectible_set (id, name, slot_count, revision)
         VALUES (zeroblob(16), ' Sample set ', 2, 7);
@@ -176,7 +158,7 @@ mod tests {
         db
     }
 
-    async fn load(db: &mut SqliteConnection) -> sqlx::Result<Option<StoredSet>> {
+    async fn load(db: &mut SqliteConnection) -> sqlx::Result<Option<CollectibleSet>> {
         let mut snapshot = db.begin().await?;
         let stored = read(&mut snapshot, ID).await?;
         snapshot.commit().await?;
@@ -205,13 +187,13 @@ mod tests {
         assert_eq!(
             initial.slots,
             [
-                StoredSlot {
+                SetSlot {
                     position: 1,
                     label: " Label ".into(),
-                    bottle_id: Some(BottleId(ID)),
+                    bottle_id: Some(BottleId(ID.0)),
                     archived: false,
                 },
-                StoredSlot {
+                SetSlot {
                     position: 2,
                     label: " Label ".into(),
                     bottle_id: None,
@@ -243,7 +225,7 @@ mod tests {
         let archived = load(&mut db).await.unwrap().unwrap();
         assert_eq!(archived.active_count, 1);
         assert_eq!(archived.revision, complete.revision);
-        assert_eq!(archived.slots[0].bottle_id, Some(BottleId(ID)));
+        assert_eq!(archived.slots[0].bottle_id, Some(BottleId(ID.0)));
         assert!(archived.slots[0].archived);
         assert_eq!(archived.slots[1], complete.slots[1]);
 
@@ -262,13 +244,13 @@ mod tests {
         let mut db = database().await;
         assert!(load(&mut db).await.unwrap().is_none());
         sqlx::query("INSERT INTO collectible_set (id, name, slot_count) VALUES (?, 'Empty', 1)")
-            .bind(ID)
+            .bind(ID.0)
             .execute(&mut db)
             .await
             .unwrap();
         assert_invalid(&mut db, "no slots").await;
         sqlx::query("INSERT INTO slot VALUES (?, 1, 'Unlinked', NULL)")
-            .bind(ID)
+            .bind(ID.0)
             .execute(&mut db)
             .await
             .unwrap();
@@ -339,7 +321,7 @@ mod tests {
             assert_eq!(slot.label.len(), 512);
         }
         sqlx::query("INSERT INTO slot VALUES (?, 129, 'Extra', NULL)")
-            .bind(ID)
+            .bind(ID.0)
             .execute(&mut db)
             .await
             .unwrap();

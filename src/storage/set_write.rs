@@ -1,10 +1,11 @@
 //! Collectible-set writes on a caller-owned SQLite writer transaction.
 
-use crate::domain::{BottleId, valid_text};
+use crate::domain::{
+    BottleId,
+    collectible_set::{MAX_SLOTS, TEXT_BYTES},
+    valid_text,
+};
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
-
-const MAX_SLOTS: usize = 128;
-const TEXT_BYTES: usize = 512;
 
 /// Insert a new set at revision 1 with one empty slot per label, in input order.
 /// Labels are stored verbatim, including duplicates. An ID collision never
@@ -122,7 +123,7 @@ mod tests {
             .execute(&mut db)
             .await
             .unwrap();
-        for migration in &crate::storage::MIGRATIONS[..12] {
+        for &migration in crate::storage::MIGRATIONS {
             sqlx::raw_sql(migration).execute(&mut db).await.unwrap();
         }
         sqlx::query("INSERT INTO release (id, name, archive_at) VALUES (?, 'Retired', 'now')")

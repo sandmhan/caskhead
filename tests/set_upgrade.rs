@@ -2,7 +2,11 @@
 
 use std::{fs, path::Path};
 
-use caskhead::storage;
+use caskhead::{
+    application::{BottleChange, InventoryError, change_bottle, sets},
+    domain::{BottleId, collectible_set::SetId},
+    storage,
+};
 use sqlx::{
     SqlitePool,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
@@ -10,6 +14,9 @@ use sqlx::{
 use tempfile::tempdir;
 
 const DATABASE: &str = "caskhead.sqlite3";
+const SET: SetId = SetId([5; 16]);
+const FIRST: BottleId = BottleId([2; 16]);
+const SECOND: BottleId = BottleId([3; 16]);
 
 async fn version(pool: &SqlitePool) -> i64 {
     sqlx::query_scalar("PRAGMA user_version")
@@ -86,7 +93,11 @@ async fn assert_slots(pool: &SqlitePool) {
     .fetch_one(pool)
     .await
     .unwrap();
-    assert_eq!(header, ("Series".into(), 3, 1, true));
+    assert_eq!(header, ("Series".into(), 3, 2, true));
+    let saved = sets::load(pool, SET).await.unwrap();
+    assert_eq!(saved.active_count, 0);
+    assert_eq!(saved.slots[0].bottle_id, Some(FIRST));
+    assert!(saved.slots[0].archived);
     let archived: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM slot JOIN bottle ON bottle.id=slot.bottle_id WHERE bottle.archive_at IS NOT NULL",
     )
@@ -121,17 +132,17 @@ async fn schema_eleven_startup_snapshot_reopen_and_backup_preserve_data() {
     let pool = storage::open(live.path()).await.unwrap();
     assert_eq!(version(&pool).await, 12);
     assert_prior_data(&pool).await;
-    sqlx::raw_sql(
-        "INSERT INTO collectible_set(id,name,slot_count) VALUES (x'05050505050505050505050505050505','Series',3);
-         INSERT INTO slot(set_id,position,label,bottle_id) VALUES
-           (x'05050505050505050505050505050505',3,'Empty',NULL),
-           (x'05050505050505050505050505050505',1,'Repeated',x'02020202020202020202020202020202'),
-           (x'05050505050505050505050505050505',2,'Repeated',NULL);
-         UPDATE bottle SET archive_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=x'02020202020202020202020202020202';",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    let empty = sets::create(&pool, SET, "Series", &["Repeated", "Repeated", "Empty"])
+        .await
+        .unwrap();
+    assert_eq!((empty.revision, empty.active_count), (1, 0));
+    let linked = sets::change_link(&pool, SET, empty.revision, 1, Some((FIRST, 1)))
+        .await
+        .unwrap();
+    assert_eq!((linked.revision, linked.active_count), (2, 1));
+    change_bottle(&pool, FIRST, 1, BottleChange::Archive)
+        .await
+        .unwrap();
     assert_slots(&pool).await;
     pool.close().await;
 
@@ -191,6 +202,7 @@ async fn schema_eleven_startup_snapshot_reopen_and_backup_preserve_data() {
     let zip = backups.path().join("sets.zip");
     storage::backup_zip(&reopened, &zip).await.unwrap();
     reopened.close().await;
+    live.close().unwrap();
     let copy = storage::restore_scratch(&zip, backups.path())
         .await
         .unwrap();
@@ -199,6 +211,133 @@ async fn schema_eleven_startup_snapshot_reopen_and_backup_preserve_data() {
     assert_prior_data(&recovered).await;
     assert_slots(&recovered).await;
     recovered.close().await;
+}
+
+#[tokio::test]
+async fn competing_links_only_commit_once_and_archive_restore_recomputes_completion() {
+    let dir = tempdir().unwrap();
+    create_v11(dir.path()).await.close().await;
+    let pool = storage::open(dir.path()).await.unwrap();
+    sets::create(&pool, SET, "Series", &["First", "Second"])
+        .await
+        .unwrap();
+    assert!(matches!(
+        sets::create(&pool, SET, "Do not replace", &["Different"]).await,
+        Err(InventoryError::Conflict)
+    ));
+    let (first, second) = tokio::join!(
+        sets::change_link(&pool, SET, 1, 1, Some((FIRST, 1))),
+        sets::change_link(&pool, SET, 1, 2, Some((SECOND, 1))),
+    );
+    let (position, bottle, saved) = match (first, second) {
+        (Ok(saved), Err(InventoryError::Conflict)) => (1, FIRST, saved),
+        (Err(InventoryError::Conflict), Ok(saved)) => (2, SECOND, saved),
+        outcome => panic!("expected one saved link and one conflict, got {outcome:?}"),
+    };
+    assert_eq!((saved.revision, saved.active_count), (2, 1));
+    assert_eq!(saved.slots[position - 1].bottle_id, Some(bottle));
+    assert!(matches!(
+        sets::change_link(&pool, SET, 2, 3 - position, Some((bottle, 1))).await,
+        Err(InventoryError::Conflict)
+    ));
+    let archived_bottle = change_bottle(&pool, bottle, 1, BottleChange::Archive)
+        .await
+        .unwrap();
+    let archived = sets::load(&pool, SET).await.unwrap();
+    assert_eq!((archived.revision, archived.active_count), (2, 0));
+    assert_eq!(archived.slots[position - 1].bottle_id, Some(bottle));
+    assert!(archived.slots[position - 1].archived);
+    change_bottle(
+        &pool,
+        bottle,
+        archived_bottle.revision,
+        BottleChange::Restore,
+    )
+    .await
+    .unwrap();
+    assert_eq!(sets::load(&pool, SET).await.unwrap(), saved);
+
+    let cleared = sets::change_link(&pool, SET, 2, position, None)
+        .await
+        .unwrap();
+    assert_eq!((cleared.revision, cleared.active_count), (3, 0));
+    assert!(cleared.slots.iter().all(|slot| slot.bottle_id.is_none()));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn failed_replacement_rolls_back_and_same_release_bottles_can_complete_a_set() {
+    let dir = tempdir().unwrap();
+    create_v11(dir.path()).await.close().await;
+    let pool = storage::open(dir.path()).await.unwrap();
+    sets::create(&pool, SET, "Series", &["Same", "Same"])
+        .await
+        .unwrap();
+    let saved = sets::change_link(&pool, SET, 1, 1, Some((FIRST, 1)))
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TRIGGER fail_revision BEFORE UPDATE ON collectible_set BEGIN SELECT RAISE(ABORT,'synthetic revision failure'); END")
+        .execute(&pool).await.unwrap();
+    assert!(matches!(
+        sets::change_link(&pool, SET, 2, 1, Some((SECOND, 1))).await,
+        Err(InventoryError::Storage(_))
+    ));
+    sqlx::query("DROP TRIGGER fail_revision")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    let pool = storage::open(dir.path()).await.unwrap();
+    assert_eq!(sets::load(&pool, SET).await.unwrap(), saved);
+    let full = sets::change_link(&pool, SET, 2, 2, Some((SECOND, 1)))
+        .await
+        .unwrap();
+    assert_eq!(
+        (full.revision, full.active_count, full.slot_count),
+        (3, 2, 2)
+    );
+    assert_eq!(full.slots[0].bottle_id, Some(FIRST));
+    assert_eq!(full.slots[1].bottle_id, Some(SECOND));
+    assert_prior_data(&pool).await;
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn interrupted_set_upgrade_preserves_schema_eleven_and_can_retry() {
+    let dir = tempdir().unwrap();
+    let pool = create_v11(dir.path()).await;
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::raw_sql(include_str!("../migrations/012_collectible_set.sql"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    // Simulate a failure before the migration transaction commits.
+    let error = sqlx::query(
+        "INSERT INTO collectible_set(id,name,slot_count) VALUES (zeroblob(16),'Series',0)",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .as_database_error()
+            .is_some_and(|e| e.is_check_violation())
+    );
+    tx.rollback().await.unwrap();
+    assert_eq!(version(&pool).await, 11);
+    assert_prior_data(&pool).await;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_schema WHERE name IN ('collectible_set','slot','slot_bottle')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
+    pool.close().await;
+    let retried = storage::open(dir.path()).await.unwrap();
+    assert_eq!(version(&retried).await, 12);
+    assert_prior_data(&retried).await;
+    retried.close().await;
 }
 
 #[tokio::test]
