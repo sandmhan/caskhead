@@ -240,6 +240,8 @@ If an **Apply filters** or **Clear filters** request succeeds after you open an 
 3. Choose **text** for values like `001` (up to 1024 UTF-8 bytes), **integer** for a signed whole number without leading zeros, or **flag** for `true` or `false`. Remove unwanted rows rather than leaving them blank. Adding a row focuses its first field. Removing one focuses the next row in that list, or the corresponding **Add** button if there is no next row.
 4. Choose **Review changes**. If an entry is invalid, follow the linked message to the field. For a null or incomplete character, clear and retype the affected tag, field name or text value. Correct the entry or remove the row, then review again. Compare the current and proposed sets, then **Edit**, **Save changes** or **Return to collection** without saving. Saving with no rows clears both lists. If a tag filter hides the bottle, clear filters. If the result is uncertain, reopen the editor to check the saved values before making another change.
 
+After a JSON import, editing just a tag preserves the stored types, values and line endings of untouched fields. The browser displays CR, CRLF and LF as line breaks. If you change the displayed text of a field, the editor saves its line breaks as LF.
+
 A duplicate starts without tags or fields. Archiving and restoring keeps them. Clearing a set hides it from current searches but does not erase it from private history. Read the set for a specific bottle revision with `bottle_metadata`. Only current tags, not custom fields, are included in CSV.
 
 ## Exporting a collection
