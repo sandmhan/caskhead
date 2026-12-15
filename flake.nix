@@ -55,33 +55,47 @@
               buildPhaseCargoCommand = "cargoWithProfile build --locked";
             }
           );
+          packageArgs = common // {
+            inherit cargoArtifacts;
+            src = lib.fileset.toSource {
+              root = ./.;
+              fileset = lib.fileset.unions [
+                ./Cargo.toml
+                ./Cargo.lock
+                ./src
+                ./migrations
+                ./tests
+                ./fixtures
+                ./LICENSE
+              ];
+            };
+            # Compile the installed executable normally; keep release semantics but
+            # spend less time optimizing the application's many test executables.
+            cargoTestExtraArgs = "--config profile.release.package.caskhead.opt-level=1";
+            meta = {
+              license = lib.licenses.mit;
+              mainProgram = manifest.name;
+              platforms = systems;
+            };
+          };
         in
         {
           inherit cargoArtifacts;
-          default = craneLib.buildPackage (
-            common
+          default = craneLib.buildPackage packageArgs;
+          # nix build .#ocr: compile and run the OCR tests; no engine or model is bundled.
+          ocr = craneLib.buildPackage (
+            packageArgs
             // {
-              inherit cargoArtifacts;
-              src = lib.fileset.toSource {
-                root = ./.;
-                fileset = lib.fileset.unions [
-                  ./Cargo.toml
-                  ./Cargo.lock
-                  ./src
-                  ./migrations
-                  ./tests
-                  ./fixtures
-                  ./LICENSE
-                ];
-              };
-              # Compile the installed executable normally; keep release semantics but
-              # spend less time optimizing the application's many test executables.
-              cargoTestExtraArgs = "--config profile.release.package.caskhead.opt-level=1";
-              meta = {
-                license = lib.licenses.mit;
-                mainProgram = manifest.name;
-                platforms = systems;
-              };
+              cargoExtraArgs = "${common.cargoExtraArgs} --features ocr";
+              # Verify the installed binary exposes opt-in flags without starting a server.
+              doInstallCheck = true;
+              installCheckPhase = ''
+                runHook preInstallCheck
+                help=$("$out/bin/${manifest.name}" serve --help)
+                grep -Fq -- '--tesseract <PATH>' <<< "$help"
+                grep -Fq -- '--tessdata <PATH>' <<< "$help"
+                runHook postInstallCheck
+              '';
             }
           );
         }
