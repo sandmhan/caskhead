@@ -682,6 +682,8 @@ On `8e487cc`, `cargo test --locked --offline --test owner --test collection --te
 
 In WebKitGTK at 200% zoom (320 × 360 CSS px), the previous scripts took focus from the return link when a delayed reply arrived. With `8e487cc`, automated native Enter confirmed edits to a tag and shared notes, retirement and restoration. Each action ran twice per scenario: once waiting on **Saving…** and once tabbing to the return link. One scenario delayed delivery of eight real 303 responses; the other simulated a lost reply to the page after each of eight real 303s. Each confirmation sent one POST. The pending status had a visible outline. The final success or **Save not confirmed** message did not move focus. The status or focused link remained in view, including the link’s 3 px inset outline at the bottom edge.
 
+After integration of #189, `0bdcb19` passed the same full Node command (677 checks), the three Rust suites above (112 tests), formatting, all-target Clippy with warnings denied and the offline build. Isolated Linux WebKitGTK repeated both catalog scenarios at 200% zoom and the [purchase, contents, archive and restore checks](#desktop-delayed-save-focus) (another eight delayed 303s). Focus stayed on the visible status or return link in all three runs.
+
 These checks do not establish spoken announcements. [Human keyboard and screen-reader checks](design/ACCESSIBILITY.md#desktop-save-focus-regression) remain pending.
 
 ## Native CLI matrix
