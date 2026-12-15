@@ -112,7 +112,9 @@ async fn private_page_and_static_script_keep_credentials_out_of_asset() {
     let csrf = csrf_value(&page);
     let script = server.send("GET /owner/import.js", "", "", 200).await;
     assert!(script.contains("content-type: text/javascript"));
-    assert!(script.contains("/owner/import/preview") && script.contains("/owner/import/commit"));
+    assert!(
+        script.split_once("\r\n\r\n").unwrap().1 == include_str!("../../src/web/owner/import.js")
+    );
     assert!(!script.contains(csrf));
 }
 
