@@ -1088,6 +1088,48 @@ for (const raw of [false, true]) {
   });
 }
 
+for (const [status, reason, notReason] of [
+  [408, /CSV preparation timed out/i, /too large|64 MiB/i],
+  [413, /CSV file is too large.*64 MiB limit/i, /timed out|timeout/i],
+]) {
+  for (const raw of [false, true]) {
+    test(`${raw ? 'raw' : 'safe'} CSV ${status} gives distinct recovery guidance without saving or retrying`, async () => {
+      const ui = setup();
+      if (raw) selectRaw(ui);
+      ui.download.focus();
+      ui.download.fire('click');
+      assert.equal(ui.requests.length, 1);
+      const [request] = ui.requests;
+      assert.equal(request.url, '/owner/export.csv');
+      assert.equal(request.options.headers['X-Caskhead-Csv'], raw ? 'raw-confirmed' : undefined);
+      assertRawReset(ui);
+
+      let blobReads = 0;
+      request.reply({
+        ...csvResponse({raw}), status,
+        blob: async () => { blobReads += 1; return csvFile; },
+      });
+      await settle();
+
+      assert.equal(blobReads, 0, 'do not read an error response as CSV');
+      assert.deepEqual(ui.files, [], 'do not allocate an object URL');
+      assert.deepEqual(ui.clicks, [], 'do not offer a save');
+      assert.equal(ui.requests.length, 1, 'do not retry the failed export');
+      assert.deepEqual(ui.navigations, [], 'leave filter changes to the owner');
+      assertRawReset(ui);
+      assert.equal(ui.fields.disabled, false);
+      assert.equal(ui.csv.disabled, false);
+      assert.equal(ui.document.activeElement, ui.result);
+      assert.match(ui.result.textContent, reason);
+      assert.doesNotMatch(ui.result.textContent, notReason);
+      assert.match(ui.result.textContent, /Narrow the filters.*Apply filters.*check Applied filters.*download again/);
+      assert.doesNotMatch(ui.result.textContent, /command[- ]line|\bCLI\b|caskhead export/i);
+
+      await assertNextSafeCsv(ui);
+    });
+  }
+}
+
 test('CSV refuses a body shorter than Content-Length', async () => {
   const ui = setup();
   ui.download.focus();

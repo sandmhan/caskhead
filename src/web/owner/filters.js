@@ -207,7 +207,10 @@ download.addEventListener('click', async () => {
     });
     if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
     else if (response.status === 409) result.textContent = 'Filters changed. Reload the collection and check the filters.';
-    else if ([408, 413].includes(response.status)) result.textContent = 'Export timed out or exceeded 64 MiB. Try narrower filters.';
+    else if ([408, 413].includes(response.status)) {
+      const reason = response.status === 408 ? 'CSV preparation timed out.' : 'CSV file is too large (64 MiB limit).';
+      result.textContent = `${reason} Narrow the filters, choose Apply filters, check Applied filters, then download again.`;
+    }
     else if (response.status === 429) result.textContent = 'Another download is in progress. Try again when it finishes.';
     else if (response.status === 200) {
       const filename = machine ? 'caskhead-raw.csv' : 'caskhead.csv';
