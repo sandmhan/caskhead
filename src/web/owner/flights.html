@@ -1,0 +1,25 @@
+<p>Host only. Draw distinct opened bottles with liquid left. Archived bottles are excluded. All filters must match. This does not change your collection filters or record a pour.</p>
+<noscript><p>Enable JavaScript to review and save a draw.</p></noscript>
+<form id="flight" method="post" action="/owner/flights" data-draft="{draft}" data-csrf="{csrf}" hidden>
+  <fieldset><legend>Choose bottles</legend>
+    <div class="fields">
+      <label>Number of glasses (2–24)<input type="number" name="count" min="2" max="24" required value="2"></label>
+      <div><label for="search">Name or brand contains (optional)</label><textarea id="search" name="search" rows="2"></textarea></div>
+      <div><label for="kind">Exact type (optional)</label><textarea id="kind" name="kind" rows="2"></textarea></div>
+      <div><label for="location">Exact location (optional)</label><textarea id="location" name="location" rows="2"></textarea></div>
+      <div><label for="tag">Whole tag (optional)</label><textarea id="tag" name="tag" rows="2"></textarea></div>
+    </div>
+    <p>Leave filters empty for any value. Use up to 512 UTF-8 bytes per filter, 64 for the tag.</p>
+    <button type="submit">Review draw</button>
+  </fieldset>
+</form>
+<section id="review" hidden>
+  <h2 tabindex="-1">Review before saving</h2>
+  <p class="purchase-values"></p>
+  <button type="button" id="edit">Edit choices</button>
+  <button type="button" id="confirm">Draw and save flight</button>
+</section>
+<p role="alert" tabindex="-1" id="problem"></p>
+<p role="status" id="progress"></p>
+<p hidden id="check"><a href="/owner/flights/{draft}">Check for this private flight</a></p>
+<script type="module" src="/owner/flights.js"></script>

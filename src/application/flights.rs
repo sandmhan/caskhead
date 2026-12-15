@@ -5,6 +5,7 @@ use crate::{
 use sqlx::{SqliteConnection, SqlitePool};
 
 mod saved;
+pub(crate) use saved::load_flight_in;
 pub use saved::{SavedFlight, create_flight, load_flight, reveal_flight, score_flight};
 
 /// In-memory host assignments and their anonymous scoring sheet. The host value

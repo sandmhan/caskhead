@@ -96,7 +96,15 @@ async fn read(
 /// Host only: reload the original draw, even for subsequently archived bottles.
 pub async fn load_flight(pool: &SqlitePool, id: FlightId) -> Result<SavedFlight, FlightError> {
     let mut db = pool.acquire().await.map_err(storage_error)?;
-    let stored = read(&mut db, id).await?;
+    load_flight_in(&mut db, id).await
+}
+
+/// Load within a host read transaction that also resolves current bottle labels.
+pub(crate) async fn load_flight_in(
+    db: &mut SqliteConnection,
+    id: FlightId,
+) -> Result<SavedFlight, FlightError> {
+    let stored = read(db, id).await?;
     let mut sheet = BlindSheet::new(stored.items.len()).ok_or(FlightError::Storage)?;
     let mut assignments = Vec::with_capacity(stored.items.len());
     for (index, (id, rating)) in stored.items.into_iter().enumerate() {
