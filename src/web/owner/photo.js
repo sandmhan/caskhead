@@ -50,6 +50,11 @@ function openPhoto(button) {
         status.textContent = expired;
         return;
       }
+      if (response.status === 429) {
+        status.textContent = (afterSave ? 'Photo saved. ' : '') +
+          'The photo check is busy. Wait a moment, then close and reopen to check again.';
+        return;
+      }
       const version = response.headers.get('X-Caskhead-Revision');
       const present = response.status === 200;
       if (!version || (!present && response.status !== 204)) throw new Error();
@@ -122,6 +127,14 @@ function openPhoto(button) {
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
       });
       if (!isLive()) return;
+      if (response.status === 429) {
+        // Busy guarantees no write; a timeout or lost response does not.
+        file.disabled = save.disabled = false;
+        canvas.hidden = canvas.width === 0;
+        status.textContent = `Not saved: photo processing is busy. Wait a moment, then choose ${save.textContent} again.`;
+        status.focus();
+        return;
+      }
       if ([413, 422].includes(response.status)) {
         file.disabled = false;
         canvas.hidden = canvas.width === 0;

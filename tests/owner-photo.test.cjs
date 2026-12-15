@@ -226,6 +226,115 @@ async function startSave(ui) {
   return dialog;
 }
 
+for (const present of [false, true]) {
+  const action = present ? 'Replace photo' : 'Save photo';
+  test(`a busy POST restores the draft and requires an explicit ${action} again`, async () => {
+    const ui = setup();
+    const dialog = ui.open(1);
+    const {bottle, revision} = purchases[1];
+    ui.requests[0].respond(photo(revision, present ? async () => bitmap('previous photo') : undefined));
+    await settle();
+    const file = dialog.querySelector('input');
+    const save = dialog.querySelector('#photo-save');
+    const status = dialog.querySelector('#photo-status');
+    const canvas = dialog.querySelector('canvas');
+    const selected = {name: 'draft.png', size: 100};
+    dialog.select(selected);
+    assert.equal(save.textContent, action);
+    save.click();
+    const post = ui.requests[1];
+    assert.equal(post.options.method, 'POST');
+    assert.equal(post.options.body, selected);
+    assert.equal(post.options.headers['X-Caskhead-Bottle'], bottle);
+    assert.equal(post.options.headers['X-Caskhead-Revision'], revision);
+    assert.equal(canvas.hidden, true, 'do not show the old image while saving');
+    post.respond({status: 429});
+    await settle();
+
+    assert.match(status.textContent, /busy/i);
+    assert.match(status.textContent, /not saved/i);
+    assert.match(status.textContent, /wait/i);
+    assert.ok(status.textContent.includes(action));
+    assert.equal(ui.active(), status);
+    assert.equal(dialog.querySelector('fieldset').hidden, false);
+    assert.equal(file.disabled, false);
+    assert.equal(file.files[0], selected);
+    assert.equal(file.attributes['aria-invalid'], undefined);
+    assert.equal(save.disabled, false);
+    assert.equal(save.textContent, action);
+    assert.equal(canvas.hidden, !present);
+    assert.deepEqual(ui.draws, present ? ['previous photo'] : []);
+    assert.equal(ui.requests.length, 2, 'busy does not reread the photo or retry the save');
+
+    save.click();
+    assert.equal(ui.requests.length, 3);
+    const retry = ui.requests[2];
+    assert.equal(retry.url, post.url);
+    assert.equal(retry.options.method, 'POST');
+    assert.equal(retry.options.body, selected);
+    assert.deepEqual(retry.options.headers, post.options.headers);
+  });
+}
+
+for (const afterSave of [false, true]) {
+  test(`a busy GET asks the owner to wait and reopen${afterSave ? ' without retrying a successful save' : ''}`, async () => {
+    const ui = setup();
+    const dialog = afterSave ? await startSave(ui) : ui.open(0);
+    if (afterSave) {
+      ui.requests[1].respond({type: 'opaqueredirect'});
+      await settle();
+    }
+    const read = ui.requests.at(-1);
+    assert.equal(read.options.method, undefined);
+    read.respond({status: 429});
+    await settle();
+
+    const status = dialog.querySelector('#photo-status');
+    assert.match(status.textContent, /busy/i);
+    assert.match(status.textContent, /wait.*close.*reopen/i);
+    if (afterSave) assert.match(status.textContent, /^Photo saved\./);
+    else assert.doesNotMatch(status.textContent, /saved/i);
+    assert.equal(ui.active(), afterSave ? status : dialog.querySelector('#photo-close'));
+    assert.equal(dialog.querySelector('fieldset').hidden, true);
+    assert.equal(dialog.querySelector('canvas').hidden, true);
+    dialog.querySelector('#photo-save').click();
+    assert.equal(ui.requests.length, afterSave ? 3 : 1, 'no retry follows a busy read');
+  });
+}
+
+for (const failure of ['HTTP 408', 'a network error']) {
+  test(`${failure} after a POST leaves the save uncertain and prevents a repeat`, async () => {
+    const ui = setup();
+    const dialog = await startSave(ui);
+    const post = ui.requests[1];
+    if (failure === 'HTTP 408') post.respond({status: 408});
+    else post.fail(new Error('connection lost'));
+    await settle();
+
+    const status = dialog.querySelector('#photo-status');
+    assert.match(status.textContent, /^Save not confirmed\..*reopen to check/i);
+    assert.equal(ui.active(), status);
+    assert.equal(dialog.querySelector('fieldset').hidden, true);
+    dialog.querySelector('#photo-save').click();
+    assert.equal(ui.requests.length, 2);
+  });
+}
+
+test('a late busy POST cannot restore a closed draft or steal focus from another purchase', async () => {
+  const ui = setup();
+  const first = await startSave(ui);
+  first.close();
+  const next = ui.open(1);
+  ui.requests[1].respond({status: 429});
+  await settle();
+  assert.equal(ui.requests[1].options.signal.aborted, true);
+  assert.equal(first.querySelector('#photo-status').textContent, 'Saving…');
+  assert.equal(first.querySelector('#photo-save').disabled, true);
+  assert.equal(next.querySelector('#photo-status').textContent, 'Checking the photo…');
+  assert.equal(ui.active(), next.querySelector('#photo-close'));
+  assert.equal(ui.requests.length, 3);
+});
+
 test('late save success after close cannot change the dialog or start a confirmation read', async () => {
   const ui = setup();
   const dialog = await startSave(ui);
