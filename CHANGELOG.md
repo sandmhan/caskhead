@@ -61,6 +61,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Filter the desktop collection by an entire current tag with line breaks. CSV downloads still wait until tag edits are applied.
 - The desktop rejects CSV downloads that do not match the requested mode, so a raw attachment is not offered as `caskhead.csv`.
 - **Scan PNG** on a paired phone rejects an invalid or unreadable PNG signature before sending the file. You can still use **Scan JPEG**, type the barcode or enter the release manually.
 - Reject CSV and ZIP destinations reached through a second mount of the collection directory, including folders below that mount.

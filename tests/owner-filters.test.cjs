@@ -13,7 +13,7 @@ const csrf = 'a'.repeat(64);
 const appliedTag = 'Oak\nRye';
 const settle = () => new Promise(setImmediate);
 
-function setup({ defaultTag = appliedTag, restoredTag } = {}) {
+function setup({ defaultTag = appliedTag, restoredTag, normalizeFormDataNewlines = false } = {}) {
   const document = {activeElement: null};
   class Element extends EventTarget {
     attributes = new Map();
@@ -110,7 +110,10 @@ function setup({ defaultTag = appliedTag, restoredTag } = {}) {
     FormData: function (form) {
       assert.equal(form, filters);
       return inputs.filter((input) => !['checkbox', 'radio'].includes(input.type) || input.checked)
-        .map((input) => [input.name, input.selectedOptions?.[0]?.value ?? input.value]);
+        .map((input) => {
+          const value = input.selectedOptions?.[0]?.value ?? input.value;
+          return [input.name, normalizeFormDataNewlines && input === tag ? value.replace(/\n/g, '\r\n') : value];
+        });
     },
     fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
   });
@@ -182,8 +185,8 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
 });
 
-test('Apply filters posts the exact Tag LF as JSON', async () => {
-  const ui = setup({defaultTag: ''});
+test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {
+  const ui = setup({defaultTag: '', normalizeFormDataNewlines: true});
   ui.editTag('Oak\nRye');
   assert.equal(ui.requests.length, 0);
   ui.apply();

@@ -777,6 +777,15 @@ Rye</li>"#
         assert!(retained.contains("Line match"));
         assert!(!retained.contains("Joined match") && !retained.contains("Historical match"));
     }
+    // The original selection and its export version survive rejected drafts.
+    let (_, version) = selected.split_once(r#"data-filter-version=""#).unwrap();
+    let (version, _) = version.split_once('"').unwrap();
+    let export = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n");
+    let reply = server.send("GET /owner/export.csv", &export, "", 200).await;
+    let (_, csv) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(csv.contains(",Line match,"));
+    assert!(!csv.contains(",Joined match,") && !csv.contains(",Historical match,"));
+
     filters["tag"] = "OakRye".into();
     server.filters(&headers, &filters.to_string(), 303).await;
     let joined = server.send("GET /owner/collection", &cookie, "", 200).await;

@@ -45,9 +45,12 @@ filters.addEventListener('submit', async event => {
       }
     }
   }
-  // Serialize the form entries as JSON, preserving LF in the Tag textarea.
-  const payload = clear ? {csrf: filters.elements.namedItem('csrf').value, clear: true}
-    : {...Object.fromEntries(new FormData(filters)), archived: filters.elements.namedItem('archived').checked};
+  const payload = clear ? {csrf: filters.elements.namedItem('csrf').value, clear: true} : {
+    ...Object.fromEntries(new FormData(filters)),
+    // Read the textarea directly so FormData newline handling cannot change the filter.
+    tag: filters.elements.namedItem('tag').value,
+    archived: filters.elements.namedItem('archived').checked,
+  };
   fields.disabled = true;
   try {
     // As on sign-in, send the public root only so WebKit supplies Origin.
