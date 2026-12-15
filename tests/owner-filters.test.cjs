@@ -134,6 +134,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const navigations = [];
   const files = [];
   const revoked = [];
+  const timeouts = [];
   const window = element({scrollBy(options) {
     scrolls.push({...options});
     scrollTop += options.top;
@@ -149,8 +150,8 @@ function setup({ rendered = {}, restored = {} } = {}) {
       },
       revokeObjectURL: (url) => revoked.push(url),
     },
-    // No real timers; these tests drive cleanup by replacing a file or leaving the page.
-    setTimeout: () => 1,
+    // Record timers without running them; these tests drive cleanup by replacing a file or leaving the page.
+    setTimeout: (_callback, delay) => timeouts.push(delay),
     clearTimeout() {},
     location: {origin, assign: (url) => navigations.push(url)},
     FormData: function (form) {
@@ -172,7 +173,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   }
   return {
     document, window, filters, reload, tag, status, archived, fields, alert, csv, raw, download, result,
-    requests, navigations, files, clicks, revoked, scrolls,
+    requests, navigations, files, clicks, revoked, timeouts, scrolls,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -866,6 +867,46 @@ async function assertNextSafeCsv(ui) {
   assert.equal(ui.requests.length, count + 1, 'do not retry automatically');
   assert.deepEqual(ui.clicks.map(({filename}) => filename), ['caskhead.csv']);
   assert.equal(ui.document.activeElement, ui.result);
+}
+
+for (const raw of [false, true]) {
+  test(`busy ${raw ? 'raw' : 'safe'} CSV (429) explains what to wait for and allows a manual safe retry`, async () => {
+    const ui = setup();
+    if (raw) selectRaw(ui);
+    ui.download.focus();
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    const appliedHeaders = {'X-Caskhead-Csrf': csrf, 'X-Caskhead-Filters': '17'};
+    assert.deepEqual({...ui.requests[0].options.headers}, {
+      ...appliedHeaders, ...(raw ? {'X-Caskhead-Csv': 'raw-confirmed'} : {}),
+    });
+    assertRawReset(ui);
+
+    let blobReads = 0;
+    ui.requests[0].reply({
+      ...csvResponse({raw}), status: 429,
+      blob: async () => { blobReads += 1; return csvFile; },
+    });
+    await settle();
+    assertRawReset(ui);
+    assert.equal(blobReads, 0, 'do not read a busy response as CSV');
+    assert.deepEqual(ui.files, []);
+    assert.deepEqual(ui.clicks, []);
+    assert.deepEqual(ui.navigations, []);
+    assert.equal(ui.requests.length, 1, 'do not retry automatically');
+    assert.deepEqual(ui.timeouts, [], 'do not schedule a retry');
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.csv.disabled, false);
+    assert.equal(ui.document.activeElement, ui.result);
+    for (const operation of [/csv preview/i, /csv import/i, /csv download/i, /backup/i]) {
+      assert.match(ui.result.textContent, operation);
+    }
+    assert.match(ui.result.textContent, /wait.*finish.*then choose download csv again/i);
+    if (raw) assert.match(ui.result.textContent, /raw text for machine import only again/i);
+
+    await assertNextSafeCsv(ui);
+    assert.deepEqual({...ui.requests[1].options.headers}, appliedHeaders, 'retry keeps the same applied scope');
+  });
 }
 
 test('CSV defaults to safe after selecting raw, editing Tag, a blocked click and reverting Tag', async () => {
