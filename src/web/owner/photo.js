@@ -135,11 +135,15 @@ function openPhoto(button) {
         status.focus();
         return;
       }
-      if ([413, 422].includes(response.status)) {
+      const tooLarge = response.status === 413;
+      if (tooLarge || response.status === 422) {
         file.disabled = false;
         canvas.hidden = canvas.width === 0;
         status.textContent = 'Not saved.';
-        invalid('Choose a smaller, non-interlaced still PNG within the limits.');
+        invalid(tooLarge
+          ? 'Photo size limit exceeded. Resize to at most 20 million pixels and 131,072 pixels wide, then choose the file again. ' +
+            'The original and processed PNG must each fit within 10 MiB.'
+          : 'Invalid or unsupported image. Re-export as a valid non-interlaced still PNG, then choose that file.');
         return;
       }
       fields.hidden = true;
