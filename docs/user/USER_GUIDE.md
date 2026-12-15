@@ -47,7 +47,7 @@ Under **Barcode image (optional)**, choose a still, non-interlaced PNG up to 10 
 
 A readable code fills the format and digits and checks your local catalog. Verify the digits against the label before using a match. Review the result as you would a [typed code](#check-a-barcode); scanning never saves a bottle. If scanning is unavailable, the image has no readable code, or the lookup fails, type the code or continue with manual entry.
 
-**Scan PNG** and **Scan JPEG** read barcodes, not printed label text. [Label OCR](../architecture/BARCODE_PIPELINE.md#local-label-ocr-library-only) is an optional library feature only. You do not need to install Tesseract to scan a barcode, type bottle details or use the rest of the app.
+**Scan PNG** and **Scan JPEG** read barcodes, not printed label text. [Label OCR](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api) is an optional API, not a phone page control. You do not need to install Tesseract to scan a barcode, type bottle details or use the rest of the app.
 
 ## Add a sealed bottle
 

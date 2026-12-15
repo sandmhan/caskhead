@@ -20,6 +20,17 @@ For the [native phone preview](USER_GUIDE.md#pair-a-phone-native-preview), `--ow
 
 The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
 
+### Enable the optional paired OCR API
+
+Normal barcode scanning and manual entry do not require OCR. A native binary built with the off-by-default `ocr` Cargo feature can expose the [paired label OCR API](../architecture/API_CONTRACTS.md#read-a-paired-label). Add **both** flags to the full native LAN opt-in:
+
+```sh
+caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext \
+  --tesseract /absolute/path/to/tesseract --tessdata /absolute/path/to/tessdata
+```
+
+Use your computer’s own private IPv4 address. Supply trusted absolute paths to the Tesseract executable itself (not a wrapper) and a local directory containing `eng.traineddata`. Nothing is bundled, looked up on `PATH`, downloaded or run at startup. An unavailable engine or missing model produces an OCR error when called; barcode scanning and manual entry remain available. Without both flags the API is off. The desktop and Compose listeners do not expose it. This is an API preview: **Scan PNG** and **Scan JPEG** in the phone page still read barcodes only.
+
 ### Create a backup
 
 `caskhead backup [--data-dir PATH] --output FILE` writes a [private, unencrypted ZIP](BACKUP_RESTORE.md#create-a-backup-from-the-command-line) outside the data directory. The data directory follows the same precedence as `serve`, but the database must already exist and use the current schema. The command never initializes or upgrades it. The output directory must exist and the filename must be new.

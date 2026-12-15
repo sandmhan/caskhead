@@ -4,6 +4,6 @@
 
 **Pairing declined:** Reload the phone page and request a fresh PIN on the desktop. If a save was interrupted, check the desktop collection before entering it again.
 
-**JPEG scan unavailable or no barcode found:** Choose a JPEG (not HEIC) within the size limits, with the whole barcode in focus and without glare. If processing is busy, wait and choose the file again before scanning, or [type the code](USER_GUIDE.md#check-a-barcode). Manual bottle entry works without a scan. The app does not read printed label text.
+**JPEG scan unavailable or no barcode found:** Choose a JPEG (not HEIC) within the size limits, with the whole barcode in focus and without glare. If processing is busy, wait and choose the file again before scanning, or [type the code](USER_GUIDE.md#check-a-barcode). Manual bottle entry works without a scan. The phone page reads barcodes, not printed label text; the optional [paired OCR API](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api) has no browser controls.
 
 Database locked: stop duplicate processes and retry; do not delete WAL. Permission denied: check data mount ownership. Port occupied: choose another port. Restore failure: retain original and inspect validation message. Report OS, version, command and redacted logs; never attach private database by default.

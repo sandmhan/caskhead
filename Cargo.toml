@@ -8,7 +8,7 @@ publish = false
 [features]
 # Only the Compose image needs an explicit bridge listener.
 container = []
-# Library adapter only; no OCR engine or language data is bundled.
+# Optional local OCR adapter and native phone route; no engine or model is bundled.
 ocr = ["tokio/process"]
 
 [dependencies]
