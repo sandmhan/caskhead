@@ -417,6 +417,7 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng) {
       [204, 'No readable UPC/EAN barcode was found.'],
       [401, 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.'],
       [403, 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.'],
+      [404, 'PNG scanning is not available on this server.'],
       [408, 'The scan timed out. Try a smaller PNG.'],
       [413, 'Image limits exceeded. Choose a smaller PNG.'],
       [415, 'Choose a PNG image.'],

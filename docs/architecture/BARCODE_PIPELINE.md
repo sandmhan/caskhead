@@ -22,7 +22,7 @@ The [SQLite mapping API](../../src/storage/barcodes.rs) stores a validated barco
 
 The paired entry router exposes `entry_choices` through [POST /scan/choices](API_CONTRACTS.md). The [paired phone form](../user/USER_GUIDE.md#check-a-barcode) prefills one match, requires a decision for multiple choices and keeps manual entry available even if lookup fails. Changing the code discards the selection and restores the manual release fields. The lookup returns no notes or purchase details and cannot change a release, bottle or mapping.
 
-For the planned scan flow, a barcode is an identifier, not product metadata. No remote lookup. Capture via mobile file input accept=image/* capture=environment (browser hint, not guarantee); upload existing image or enter digits manually. HTTP LAN live getUserMedia is not required. Decode on the laptop with a bounded worker after validating the uploaded image. Qualify the decoder against real captures before advertising camera support. Do not promise arbitrary symbologies. Known mapping fills release/package size; multiple matches prompt choice; unknown opens editable form with code. Do not auto-create or overwrite catalog. Subsequent scans reuse saved mapping. Multiple physical bottles per code valid.
+A barcode is an identifier, not product metadata. There is no remote lookup. The paired phone client accepts an existing PNG through a file picker and sends it only on **Scan PNG**; it does not request a live camera. The bounded decoder runs on the Caskhead server once the separate upload endpoint is wired. Qualify the decoder against real captures before advertising camera support. Known mappings fill the release and package size; multiple matches prompt a choice. Unknown codes keep manual entry available without creating or overwriting catalog data. Multiple physical bottles may share a code.
 
 ## Desktop barcode confirmation
 
@@ -38,7 +38,7 @@ The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) send
 
 A match contains the format, original digits and GTIN-14. A valid PNG with no readable code or conflicting codes on sampled lines returns `Ok(None)`; invalid or oversized PNGs and busy or timed-out workers return errors instead. The scan shares one worker slot with photo processing on the same processor and its clones. The five-second deadline includes blocking-executor queue time. A synchronous call can outlive cancellation or timeout; it retains the slot until it exits.
 
-The library neither stores the scan image nor looks up or writes catalog data. No HTTP route or phone form accepts a scan image yet. Keep typed entry available. See [synthetic coverage and remaining checks](../TRACEABILITY.md#offline-png-scan).
+The library neither stores the scan image nor looks up or writes catalog data. The phone [client](../TRACEABILITY.md#paired-png-scan-client) expects a separate [`POST /scan/png`](API_CONTRACTS.md) route, which is not registered in the client-only candidate. Keep typed entry available. See [library coverage](../TRACEABILITY.md#offline-png-scan).
 
 ## Label text review
 

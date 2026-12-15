@@ -16,7 +16,7 @@ const controls = [
 ];
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0))} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -32,6 +32,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     }
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
+    hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
     focus() { state.focused = this; }
     set innerHTML(_) { assert.fail('Use textContent for catalog and review labels'); }
@@ -88,18 +89,26 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     },
     after(entry) { state.mounted = entry; },
   };
-  const mount = runInNewContext(`${asset('mobile-entry.js')}\nmountPhoneEntry`, {
+  const pin = new Element('pairing-pin');
+  const pair = new Element('pairing-form');
+  const pairButton = new Element('pair');
+  const pairStatus = new Element('pairing-status');
+  const pairing = {content: {querySelector: () => pair}, replaceWith() {}};
+  pair.querySelector = selector => ({'#pairing-pin': pin, button: pairButton})[selector];
+  pin.setAttribute('aria-describedby', 'pairing-hint');
+  const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus};
+  const pairScript = fetch ? asset('mobile-pair.js') : '';
+  const mount = runInNewContext(`${asset('mobile-entry.js')}\n${pairScript}\nmountPhoneEntry`, {
     document: {
       createElement(tag) {
         assert.equal(tag, 'option');
         return new Element('');
       },
       getElementById(id) {
-        if (id === 'mobile-entry') return template;
-        if (id === 'phone-entry') return state.mounted;
-        return null;
+        return id === 'phone-entry' ? state.mounted : elements[id] ?? null;
       },
     },
+    window: Object.assign(new EventTarget(), {location: {origin: 'http://192.168.1.10:8080'}, fetch}),
     TextEncoder,
     AbortController,
     crypto: {
@@ -111,7 +120,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
       },
     },
   });
-  return {mount, state};
+  return {mount, state, pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
 function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = ''} = {}) {
@@ -633,6 +642,56 @@ function scanner(nodes) {
     scan() { button.fire('click'); },
   };
 }
+
+test('paired scripts wire Scan to the phone API and leave typed Check available when the route is missing', async () => {
+  const requests = [];
+  const csrf = 'ca'.repeat(32);
+  const file = new File([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], 'synthetic.png', {type: 'image/png'});
+  let available = false;
+  const {state, pairPhone} = setup({async fetch(path, options) {
+    requests.push(path);
+    if (path === '/pair/redeem') {
+      assert.equal(options.body, '00012345');
+      return new Response(csrf);
+    }
+    assert.equal(options.headers['X-Caskhead-Csrf'], csrf);
+    if (path === '/scan/png') {
+      assert.equal(options.body, file);
+      const {format, digits, gtin14} = decoded;
+      return available ? Response.json({format, digits, gtin14}) : new Response(null, {status: 404});
+    }
+    assert.equal(path, '/scan/choices');
+    assert.deepEqual(JSON.parse(options.body), originalCode);
+    return Response.json({gtin14: GTIN, choices: [single]});
+  }});
+  assert.equal(state.mounted, null);
+  pairPhone();
+  await turn();
+  const {nodes} = state.mounted;
+  const scan = scanner(nodes);
+  const code = barcode(nodes);
+  scan.choose(file);
+  assert.deepEqual(requests, ['/pair/redeem']);
+  scan.scan();
+  await turn();
+  assert.match(scan.status.textContent, /scanning is not available on this server.*type the barcode/i);
+  assert.deepEqual(requests, ['/pair/redeem', '/scan/png']);
+
+  code.choose(originalCode.format);
+  code.type(originalCode.digits);
+  code.check();
+  await turn();
+  assert.equal(nodes.name.value, single.name);
+
+  available = true;
+  code.type('');
+  scan.scan();
+  await turn();
+  review(nodes);
+  assert.equal(code.digits.value, originalCode.digits);
+  assert.equal(nodes.name.value, single.name);
+  assert.deepEqual(requests, ['/pair/redeem', '/scan/png', '/scan/choices', '/scan/png', '/scan/choices']);
+});
 
 test('only explicit Scan submits the selected PNG; a match flows into review but not Save', async () => {
   const {mount, state} = setup();

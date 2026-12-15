@@ -29,6 +29,7 @@ test('scan instructions explain limits and preserve typed and manual entry', () 
   assert.match(hint[1], /PNG only/i);
   assert.match(hint[1], /10 MiB/i);
   assert.match(hint[1], /not saved/i);
+  assert.match(hint[1], /Scan PNG.*whole file.*metadata.*unencrypted HTTP/i);
   assert.match(html, /id="phone-entry-barcode-format"/);
   assert.match(html, /id="phone-entry-barcode-digits"/);
   assert.match(html, /enter a new release manually/i);

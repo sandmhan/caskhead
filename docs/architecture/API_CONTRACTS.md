@@ -14,7 +14,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /mobile; GET /mobile-pair.js | Public PIN page and script on the separate phone router. No collection data or write access. |
 | GET /mobile-entry.js; GET /mobile-entry.css | Public static assets on `phone_router_with_entry` only. Same Host and target restrictions as the PIN page. |
 | POST /scan | Paired phone only on the opt-in entry router. Check a typed retail barcode; no image decoding or catalog lookup. |
-| POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed code and read active local catalog choices for that exact GTIN-14. |
+| POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
+| POST /scan/png | Planned on the opt-in paired entry router. Decode a transient PNG; no catalog lookup or write. |
 | POST /ocr | paired or owner (planned) |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
@@ -81,6 +82,8 @@ Empty errors: 400 for an invalid target or malformed object (including missing, 
 ```
 
 The `gtin14` is a 14-digit string; no match is `choices: []`. Each item is one active release and package size, ordered by release ID bytes then ascending `package_ml` (positive u32). `release` is 32 lowercase hex digits and `revision` is a positive decimal i64 string, not a JSON number. `name` and `brand` are catalog text; `brand` is `null` if absent. The same snapshot supplies the choices, labels and revisions. An empty 409 means more than 256 active choices (no partial result); an empty 500 means a lookup or response failure. Neither is an unknown code. The route never selects a choice, writes inventory or saves a mapping. The phone form prefills a single match. When several choices exist, the user must select one or explicitly choose manual entry.
+
+The phone client expects `POST /scan/png` on the opt-in entry router; it is not registered in the client-only candidate. The request uses the same target, peer, Host, Origin, phone cookie and CSRF rules as `/scan`, but sends one `Content-Type: image/png`, no Content-Encoding, and up to 10 MiB of raw PNG bytes, not multipart or a filename. The expected response is 200 with JSON containing exactly `format`, `digits` and `gtin14` as strings, e.g. `{"format":"EAN_8","digits":"00000116","gtin14":"00000000000116"}`. An empty 204 means a valid image with no readable code; denial (403), timeout (408), size (413), wrong media type (415), invalid PNG (422) and busy (429) are separate failures. The client does not retry. On 200 it checks the decoded code separately via `/scan/choices` and only accepts matches for the same GTIN-14. Neither request saves a bottle or mapping.
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 
