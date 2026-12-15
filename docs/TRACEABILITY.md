@@ -964,6 +964,8 @@ F16, F17, N07 (partial) — [#16](https://github.com/sandmhan/caskhead/issues/16
 
 On `bb91bd7`, the same two CLI targets passed seven tests on isolated Linux. Empty `--replace=` and `--keep-original=` paths returned 2. A nonempty WAL or rollback journal also returned 2 with preservation advice in both output modes, leaving the files unchanged. The disk-full and retry drill passed again. `cargo test --locked --lib` passed 440 tests including the restore argument parser; `cargo clippy --locked --all-targets -- -D warnings` passed.
 
+[PR #161](https://github.com/sandmhan/caskhead/pull/161) integrated the CLI at `d29982968b5ca04a4acc4d9817aa643bfa2c17cf` after [eight successful CI jobs](https://github.com/sandmhan/caskhead/actions/runs/49594570757) on `65090469eb9c8eb9e22e4e4d8a6383f076457b04`, including the OCR package check.
+
 ## Legacy replacement and upgrade
 
 F16, F17, N07 (partial) — [#16](https://github.com/sandmhan/caskhead/issues/16), [#17](https://github.com/sandmhan/caskhead/issues/17). On `39b355c` in an isolated Linux network namespace, `cargo test --locked --test restore_legacy_photo --test restore_new_legacy --test replace_cli --test replace_cli_safety` passed 17 tests. `cargo clippy --locked --all-targets -- -D warnings` passed.
@@ -977,6 +979,8 @@ On `ee8ac2f` the four targets passed again, including the stricter retained-tree
 1. Replaced a stopped, empty schema 12 collection using `restore --replace` with an explicit `--keep-original` sibling. Verified the incoming database bytes before opening, no early upgrade snapshot and two distinct PNGs.
 2. Started and stopped `serve` twice. Compared all bottle, bottle history and photo rows against both the upgraded schema 12 database and the single original-version snapshot. Both photos still matched the ZIP byte for byte. Integrity and foreign-key checks passed.
 3. Checked that the ZIP and the original empty database at the sibling name were unchanged.
+
+On `4dfe05e`, `cargo test --locked --offline` with 19 integration targets passed 90 tests on isolated Linux: the `backup_*`, `replace_*`, `restore` and `restore_*` suites plus `barcode_upgrade_photos`, `lease_cli`, `storage` and `storage_lease`. The seven historical ZIPs, disk-full retry and CLI CSV, JSON and ZIP round trips passed again. The debug build passed the package, output-alias and LAN smoke scripts. All-target Clippy passed with warnings denied.
 
 These are process and storage drills, not power-cut or cross-platform qualification.
 
