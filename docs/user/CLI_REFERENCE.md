@@ -29,7 +29,7 @@ caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext \
   --tesseract /absolute/path/to/tesseract --tessdata /absolute/path/to/tessdata
 ```
 
-Use your computer’s own private IPv4 address. Supply trusted absolute paths to the Tesseract executable itself (not a wrapper) and a local directory containing `eng.traineddata`. Nothing is bundled, looked up on `PATH`, downloaded or run at startup. An unavailable engine or missing model produces an OCR error when called; barcode scanning and manual entry remain available. Without both flags the API is off. The desktop and Compose listeners do not expose it. This is an API preview: **Scan PNG** and **Scan JPEG** in the phone page still read barcodes only.
+Use your computer’s own private IPv4 address. Supply trusted absolute paths to the Tesseract executable itself (not a wrapper) and a local directory containing `eng.traineddata`. Nothing is bundled, looked up on `PATH`, downloaded or run at startup. An unavailable engine or missing model produces an OCR error when called; barcode scanning and manual entry remain available. Without both flags the API is off. The desktop and Compose listeners do not expose it. When enabled, paired phones offer [Read label](USER_GUIDE.md#read-a-label-optional) for manual drafts. **Scan PNG** and **Scan JPEG** still read barcodes only.
 
 ### Create a backup
 

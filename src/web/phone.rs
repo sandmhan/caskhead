@@ -48,7 +48,7 @@ struct Phone {
 /// let router = phone_router(endpoint, sessions);
 /// ```
 pub fn phone_router(address: LanAddress, sessions: Arc<Mutex<PhoneSessions>>) -> Router {
-    pairing_routes(false).with_state(Phone { address, sessions })
+    pairing_routes(Page::Pairing).with_state(Phone { address, sessions })
 }
 
 /// Opt into the `/mobile` entry form and the entry API in addition to
@@ -114,7 +114,7 @@ pub(super) fn build_entry(
     pool: &sqlx::SqlitePool,
     transfers: super::MediaTransfers,
 ) -> Router {
-    entry_routes(pool, transfers).with_state(Phone { address, sessions })
+    entry_routes(pool, transfers, false).with_state(Phone { address, sessions })
 }
 
 #[cfg(feature = "ocr")]
@@ -125,7 +125,7 @@ pub(super) fn build_entry_with_ocr(
     transfers: super::MediaTransfers,
     engine: Tesseract,
 ) -> Router {
-    entry_routes(pool, transfers.clone())
+    entry_routes(pool, transfers.clone(), true)
         .route(
             "/ocr",
             post(ocr::read_label)
@@ -135,9 +135,13 @@ pub(super) fn build_entry_with_ocr(
         .with_state(Phone { address, sessions })
 }
 
-fn entry_routes(pool: &sqlx::SqlitePool, transfers: super::MediaTransfers) -> Router<Phone> {
+fn entry_routes(
+    pool: &sqlx::SqlitePool,
+    transfers: super::MediaTransfers,
+    label_reader: bool,
+) -> Router<Phone> {
     let purchase = post(create).layer(Extension(pool.clone()));
-    pairing_routes(true)
+    pairing_routes(Page::Entry { label_reader })
         .route("/bottles", purchase.clone())
         .route("/bottles/mapped", purchase)
         .route("/scan", post(manual_scan))
@@ -151,13 +155,19 @@ fn entry_routes(pool: &sqlx::SqlitePool, transfers: super::MediaTransfers) -> Ro
         )
 }
 
-fn pairing_routes(entry: bool) -> Router<Phone> {
-    let assets = get(move |state, request| asset(state, request, entry));
+#[derive(Clone, Copy)]
+enum Page {
+    Pairing,
+    Entry { label_reader: bool },
+}
+
+fn pairing_routes(page: Page) -> Router<Phone> {
+    let assets = get(move |state, request| asset(state, request, page));
     let router = Router::new()
         .route("/mobile", assets.clone())
         .route("/mobile-pair.js", assets.clone())
         .route("/pair/redeem", post(redeem));
-    if entry {
+    if matches!(page, Page::Entry { .. }) {
         router
             .route("/mobile-entry.js", assets.clone())
             .route("/mobile-jpeg.js", assets.clone())
@@ -168,9 +178,21 @@ fn pairing_routes(entry: bool) -> Router<Phone> {
     }
 }
 
-fn mobile_page(entry: bool) -> Response {
+fn mobile_page(page: Page) -> Response {
     let template = include_str!("mobile-pair.html");
-    let (html, policy) = if entry {
+    let (html, policy) = if let Page::Entry { label_reader } = page {
+        let form = include_str!("mobile-entry.html");
+        let enabled;
+        let form = if label_reader {
+            enabled = form.replacen(
+                r#"<template id="mobile-entry">"#,
+                r#"<template id="mobile-entry" data-label-reader>"#,
+                1,
+            );
+            enabled.as_str()
+        } else {
+            form
+        };
         let html = template
             .replace(
                 "<!--entry-assets-->",
@@ -181,7 +203,7 @@ fn mobile_page(entry: bool) -> Response {
                     r#"<script defer src="/mobile-entry.js"></script>"#,
                 ),
             )
-            .replace("<!--entry-form-->", include_str!("mobile-entry.html"));
+            .replace("<!--entry-form-->", form);
         (
             html,
             "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
@@ -200,7 +222,8 @@ fn mobile_page(entry: bool) -> Response {
     page
 }
 
-async fn asset(State(phone): State<Phone>, request: Request, entry: bool) -> Response {
+async fn asset(State(phone): State<Phone>, request: Request, page: Page) -> Response {
+    let entry = matches!(page, Page::Entry { .. });
     let uri = request.uri();
     if uri.authority().is_some() || uri.query().is_some() {
         return refusal(StatusCode::BAD_REQUEST);
@@ -213,7 +236,7 @@ async fn asset(State(phone): State<Phone>, request: Request, entry: bool) -> Res
         return refusal(StatusCode::FORBIDDEN);
     }
     match uri.path() {
-        "/mobile" => mobile_page(entry),
+        "/mobile" => mobile_page(page),
         "/mobile-pair.js" => script(include_str!("mobile-pair.js")),
         "/mobile-entry.js" if entry => script(include_str!("mobile-entry.js")),
         "/mobile-jpeg.js" if entry => script(include_str!("mobile-jpeg.js")),

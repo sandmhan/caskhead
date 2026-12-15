@@ -143,7 +143,8 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     }
     save(&headers(&new_cookie, &new_csrf), after, 201).await;
 
-    let releases: Vec<(String, String, Option<String>, Option<i64>, Option<i64>)> =
+    type ReleaseRow = (String, String, Option<String>, Option<i64>, Option<i64>);
+    let releases: Vec<ReleaseRow> =
         sqlx::query_as("SELECT hex(id), name, brand, age_years, abv_bp FROM release ORDER BY id")
             .fetch_all(&pool)
             .await

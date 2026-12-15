@@ -17,8 +17,9 @@ const controls = [
   'matches', 'choice', 'legend', 'reviewed-code', 'camera-file', 'camera-button', 'camera-result',
 ];
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
+const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, labelMarkup = false, labelEnabled = false} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -26,11 +27,19 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     hidden = false;
     readOnly = false;
     value = '';
-    textContent = '';
+    children = [];
+    #text = '';
 
-    constructor(id) {
+    get textContent() { return this.#text + this.children.map(child => child.textContent).join(''); }
+    set textContent(value) { this.#text = value; this.children = []; }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.textContent = ''; this.append(...nodes); }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
+
+    constructor(id, tagName) {
       super();
       this.id = id;
+      this.tagName = tagName;
     }
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
@@ -63,6 +72,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   }
 
   const template = {
+    hasAttribute: name => labelEnabled && name === 'data-label-reader',
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
@@ -70,6 +80,13 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
           .map(id => [id, new Element(prefix + id)]));
         nodes['scan-file'].files = [];
         nodes['camera-file'].files = [];
+        if (labelMarkup) {
+          for (const id of labelIds) nodes[id] = new Element(prefix + id);
+          nodes['label-file'].files = [];
+          nodes['label-panel'].hidden = nodes['label-results'].hidden = true;
+          nodes['label-results'].append(nodes['label-text'], nodes['label-options']);
+          nodes['label-panel'].append(nodes['label-file'], nodes['label-read'], nodes['label-status'], nodes['label-results']);
+        }
         nodes.choice = new Select(prefix + 'choice');
         nodes.review.hidden = nodes.matches.hidden = nodes['reviewed-code'].hidden = true;
         nodes.legend.textContent = 'New release and sealed bottle';
@@ -105,9 +122,10 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   const pairScript = fetch ? asset('mobile-pair.js') : '';
   const mount = runInNewContext(`${asset('mobile-entry.js')}\n${pairScript}\nmountPhoneEntry`, {
     document: {
+      get activeElement() { return state.focused; },
       createElement(tag) {
-        assert.equal(tag, 'option');
-        return new Element('');
+        assert.ok(['option', 'li', 'button'].includes(tag), `Unexpected element: ${tag}`);
+        return new Element('', tag);
       },
       getElementById(id) {
         return id === 'phone-entry' ? state.mounted : elements[id] ?? null;
@@ -818,12 +836,348 @@ function scanner(nodes) {
   };
 }
 
+function label(nodes) {
+  const get = id => nodes[`label-${id}`];
+  const file = get('file');
+  return {
+    file, panel: get('panel'), status: get('status'), results: get('results'),
+    text: get('text'), options: get('options'),
+    choose(selected) {
+      file.files = selected ? [selected] : [];
+      file.value = selected?.name ?? '';
+      file.fire('change');
+    },
+    read() { get('read').fire('click'); },
+    buttons() { return get('options').children.flatMap(row => row.children).filter(node => node.tagName === 'button'); },
+  };
+}
+
+const labelReply = {
+  status: 200,
+  text: '  Name: Élan <img src=x>\r\nName: Oak\n8 years / 12 years\n46.25% / 60%\n70 cl / 750 mL / .75 L / 75 cl\n',
+  names: [{value: 'Élan <img src=x>', source: 'Name: Élan <img src=x>'}, {value: 'Oak', source: 'Name: Oak'}],
+  age_years: [{value: 8, source: '8 years'}, {value: 12, source: '12 years'}],
+  abv: [{value: 4625, source: '46.25%'}, {value: 6000, source: '60%'}],
+  volume_ml: [{value: 700, source: '70 cl'}, {value: 750, source: '750 mL'}, {value: 750, source: '75 cl'}],
+};
+
+function noAction() { assert.fail('unexpected barcode lookup or save'); }
+
+test('label OCR remains hidden with no optional reader', () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const cleanup = mount(noAction);
+  const photo = label(state.mounted.nodes);
+  assert.equal(photo.panel.hidden, true);
+  photo.choose(png);
+  photo.read();
+  assert.equal(photo.status.textContent, '');
+  assert.equal(photo.results.hidden, true);
+  cleanup();
+});
+
+test('label OCR shows exact text and every sourced proposal; Use edits just one field, Save is separate', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const uploads = [], saves = [];
+  let finish;
+  const cleanup = mount(async draft => { saves.push(structuredClone(draft)); return 201; }, noAction,
+    noAction, noAction, (file, signal) => {
+      uploads.push({file, signal});
+      return new Promise(resolve => { finish = resolve; });
+    });
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {name: 'Draft', brand: 'Keep brand', capacity: '375', location: 'Keep shelf'});
+  assert.equal(photo.panel.hidden, false);
+  assert.equal(photo.results.hidden, true);
+  photo.choose(png);
+  assert.equal(uploads.length, 0);
+  nodes['label-read'].focus();
+  photo.read();
+  photo.read();
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].file, png);
+  assert.equal(uploads[0].signal.aborted, false);
+  finish(labelReply);
+  await turn();
+  assert.equal(state.focused, nodes['label-read']);
+  assert.equal(photo.results.hidden, false);
+  assert.equal(photo.text.textContent, labelReply.text);
+  for (const [value, source] of [['Élan <img src=x>', 'Name: Élan <img src=x>'], ['Oak', 'Name: Oak'],
+    ['8 years', '8 years'], ['12 years', '12 years'], ['ABV: 46.25%', '46.25%'],
+    ['ABV: 60.00%', '60%'], ['700 mL', '70 cl'], ['750 mL', '750 mL'], ['750 mL', '75 cl']]) {
+    assert.ok(photo.options.children.some(row => row.textContent.includes(value) && row.textContent.endsWith(`Source: ${source}`)),
+      `Missing sourced suggestion: ${value} from ${source}`);
+  }
+  assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Draft', 'Keep brand', '375', 'Keep shelf']);
+  const buttons = photo.buttons();
+  assert.equal(buttons.length, 9, 'each sourced proposal can be applied separately');
+  assert.ok(buttons.every(button => button.type === 'button'));
+  buttons.find(button => button.textContent.includes('Élan')).fire('click');
+  assert.equal(state.focused, nodes.name);
+  assert.equal(nodes.name.readOnly, false);
+  assert.match(photo.status.textContent, /name.*draft.*not saved/i);
+  assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Élan <img src=x>', 'Keep brand', '375', 'Keep shelf']);
+  nodes.name.value = 'Edited name';
+  nodes.form.fire('input', nodes.name);
+  buttons.find(button => button.textContent.includes('75 cl')).fire('click');
+  assert.equal(state.focused, nodes.capacity);
+  assert.equal(nodes.capacity.readOnly, false);
+  assert.match(photo.status.textContent, /capacity.*draft.*not saved/i);
+  assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Edited name', 'Keep brand', '750', 'Keep shelf']);
+  nodes.capacity.value = '751';
+  nodes.form.fire('input', nodes.capacity);
+  assert.deepEqual([nodes.age.value, nodes.abv.value], ['', '']);
+  buttons.find(button => button.textContent.includes('12 years')).fire('click');
+  assert.equal(state.focused, nodes.age);
+  assert.match(photo.status.textContent, /age.*draft.*not saved/i);
+  assert.deepEqual([nodes.age.value, nodes.abv.value], ['12', '']);
+  nodes.age.value = '13';
+  nodes.form.fire('input', nodes.age);
+  buttons.find(button => button.textContent.includes('46.25%')).fire('click');
+  assert.equal(state.focused, nodes.abv);
+  assert.match(photo.status.textContent, /ABV.*draft.*not saved/i);
+  assert.deepEqual([nodes.age.value, nodes.abv.value], ['13', '46.25']);
+  nodes.abv.value = '46.29';
+  nodes.form.fire('input', nodes.abv);
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(state.randomCalls, 0);
+  assert.deepEqual(saves, []);
+  review(nodes);
+  assert.equal(photo.panel.hidden, true);
+  assert.equal(photo.results.hidden, true);
+  assert.equal(saves.length, 0);
+  nodes.edit.fire('click');
+  assert.equal(photo.panel.hidden, false);
+  assert.equal(photo.text.textContent, '');
+  for (const button of buttons) button.fire('click');
+  assert.equal(nodes.name.value, 'Edited name', 'a detached suggestion cannot act on the reopened draft');
+  review(nodes);
+  assert.equal(nodes['age-value'].textContent, '13 years');
+  assert.equal(nodes['abv-value'].textContent, '46.29%');
+  nodes.save.fire('click');
+  await turn();
+  assert.equal(saves.length, 1);
+  assert.deepEqual(saves[0], {draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
+    confirm: true, name: 'Edited name', brand: 'Keep brand', capacity_ml: 751, location: 'Keep shelf',
+    age_years: 13, abv_bp: 4629});
+  assert.equal(photo.file.value, '');
+  assert.equal(uploads.length, 1);
+  cleanup();
+});
+
+test('label age and ABV accept zero, clear errors and reject invalid proposals', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const response = {status: 200, text: '0 years 0%', names: [], volume_ml: [],
+    age_years: [{value: 0, source: '0 years'}], abv: [{value: 0, source: '0%'}]};
+  const cleanup = mount(noAction, noAction, noAction, undefined, async () => response);
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {age: 'invalid', abv: '101'});
+  photo.choose(png);
+  for (const [key, invalid] of [['age_years', 65536], ['abv', 10001]]) {
+    response[key][0].value = invalid;
+    photo.read();
+    await turn();
+    assert.deepEqual(photo.buttons(), []);
+    response[key][0].value = 0;
+  }
+  photo.read();
+  await turn();
+  for (const [id, value] of [['age', '0'], ['abv', '0.00']]) {
+    nodes.form.fire('submit');
+    assert.equal(nodes[id].getAttribute('aria-invalid'), 'true');
+    photo.buttons().find(b => b.textContent.toLowerCase().startsWith(`use ${id}:`)).fire('click');
+    assert.equal(nodes[id].value, value);
+    assert.equal(nodes[id].getAttribute('aria-invalid'), null);
+    assert.equal(nodes[id].getAttribute('aria-describedby'), `${prefix}${id}-hint`);
+  }
+  review(nodes);
+  assert.equal(nodes['age-value'].textContent, '0 years');
+  assert.equal(nodes['abv-value'].textContent, '0.00%');
+  cleanup();
+});
+
+test('label OCR validates the selected PNG and leaves a usable manual draft on denial, absence or failure', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  let uploads = 0, response;
+  const cleanup = mount(noAction, noAction, noAction, undefined, async () => {
+    uploads++;
+    if (response instanceof Error) throw response;
+    return response;
+  });
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {name: 'Keep draft'});
+  for (const invalid of [undefined, {...png, size: 0}, {...png, size: png.size + 1}, {...png, type: 'image/jpeg'}]) {
+    photo.choose(invalid);
+    photo.read();
+    assert.match(photo.status.textContent, /PNG.*10 MiB/i);
+    assert.match(photo.status.textContent, /manual/i);
+  }
+  assert.equal(uploads, 0);
+  photo.choose(png);
+  const outcomes = [
+    [{status: 401, text: 'private details'}, /pair again/i],
+    [{status: 403, text: 'private details'}, /pair again/i],
+    [{status: 404}, /not available/i],
+    [{status: 503}, /not available/i],
+    [{status: 204}, /no readable.*text/i],
+    [{...labelReply, volume_ml: [{value: 1.5, source: 'private details'}]}, /not be confirmed/i],
+    [new Error('private details'), /not be confirmed/i],
+  ];
+  for (const [reply, message] of outcomes) {
+    response = reply;
+    photo.read();
+    await turn();
+    assert.match(photo.status.textContent, message);
+    assert.match(photo.status.textContent, /manual/i);
+    assert.doesNotMatch(photo.status.textContent, /private/);
+    assert.equal(photo.results.hidden, true);
+    assert.equal(photo.options.children.length, 0);
+    assert.equal(photo.text.textContent, '');
+    assert.equal(nodes.name.value, 'Keep draft');
+  }
+  assert.equal(uploads, outcomes.length, 'do not retry automatically');
+  response = {...labelReply, text: 'Unlabelled text\n', names: [], age_years: [], abv: [], volume_ml: []};
+  photo.read();
+  await turn();
+  assert.equal(photo.text.textContent, 'Unlabelled text\n');
+  assert.equal(photo.results.hidden, false);
+  assert.match(photo.status.textContent, /no suggestions.*manual/i);
+  assert.deepEqual(photo.buttons(), []);
+  review(nodes);
+  cleanup();
+});
+
+test('label OCR drops superseded results across file, draft, barcode, review and cleanup transitions', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const reads = [];
+  let finishCheck;
+  const cleanup = mount(noAction, () => new Promise(resolve => { finishCheck = resolve; }), noAction,
+    async () => ({status: 204}), (file, signal) => new Promise(finish => reads.push({file, signal, finish})));
+  const {nodes} = state.mounted;
+  const code = barcode(nodes);
+  const photo = label(nodes);
+  fill(nodes, {name: 'Draft'});
+  photo.choose(png);
+  const start = () => {
+    const before = reads.length;
+    photo.read();
+    assert.equal(reads.length, before + 1);
+    return reads.at(-1);
+  };
+  async function late({signal, finish}, hidden = false, feedback = /^$/) {
+    assert.equal(signal.aborted, true);
+    finish(labelReply);
+    await turn();
+    assert.equal(photo.panel.hidden, hidden);
+    assert.equal(photo.results.hidden, true);
+    assert.equal(photo.text.textContent, '');
+    assert.match(photo.status.textContent, feedback);
+  }
+
+  const first = start();
+  photo.choose({...png});
+  const second = start();
+  await late(first, false, /reading/i);
+  nodes.location.value = 'Edited shelf';
+  nodes.form.fire('input', nodes.location);
+  await late(second, false, /^$/);
+
+  let pending = start();
+  code.choose(originalCode.format);
+  code.type(originalCode.digits);
+  await late(pending);
+  pending = start();
+  code.check();
+  await late(pending);
+  pending = start();
+  nodes['label-read'].focus();
+  finishCheck(matches(single));
+  await turn();
+  await late(pending, true);
+  assert.equal(state.focused, nodes.choice, 'focus moves to the visible chooser when the focused panel hides');
+  const uploads = reads.length;
+  photo.read();
+  assert.equal(reads.length, uploads, 'matched draft cannot read label OCR');
+  assert.equal(nodes.name.value, single.name);
+  pick(nodes, '');
+  assert.equal(photo.panel.hidden, false);
+  assert.equal(nodes.name.value, 'Draft');
+
+  code.check();
+  pending = start();
+  finishCheck(matches(single, {...single, package_ml: 700}));
+  await turn();
+  await late(pending, true);
+  assert.equal(nodes.choice.selectedIndex, -1);
+  pick(nodes, '');
+  assert.equal(photo.panel.hidden, false);
+  pending = start();
+  scanner(nodes).choose(png);
+  await late(pending);
+  pending = start();
+  scanner(nodes).scan();
+  await late(pending);
+  pending = start();
+  review(nodes);
+  photo.read();
+  assert.equal(pending, reads.at(-1), 'review cannot start a label read');
+  nodes.edit.fire('click');
+  await late(pending);
+  pending = start();
+  cleanup();
+  const nextCleanup = mount(noAction, noAction, noAction, undefined, noAction);
+  await late(pending);
+  assert.equal(label(state.mounted.nodes).status.textContent, '');
+  assert.equal(label(state.mounted.nodes).results.hidden, true);
+  assert.equal(state.focused, state.mounted.nodes.title);
+  nextCleanup();
+});
+
+test('paired scripts enable label reading only for the advertised reader and never save on a read', async () => {
+  const file = new File(['synthetic PNG'], 'label.png', {type: 'image/png'});
+  const csrf = 'ca'.repeat(32);
+  for (const labelEnabled of [false, true]) {
+    const requests = [];
+    const {state, pairPhone} = setup({labelMarkup: true, labelEnabled, async fetch(path, options) {
+      requests.push(path);
+      if (path === '/pair/redeem') return {status: 200, text: async () => csrf};
+      assert.equal(path, '/ocr');
+      assert.equal(options.body, file);
+      assert.equal(options.headers['X-Caskhead-Csrf'], csrf);
+      const {status, ...body} = labelReply;
+      return Response.json(body, {status});
+    }});
+    pairPhone();
+    await turn();
+    const {nodes} = state.mounted;
+    const photo = label(nodes);
+    assert.equal(photo.panel.hidden, !labelEnabled);
+    fill(nodes, {name: 'Unchanged draft'});
+    photo.choose(file);
+    assert.deepEqual(requests, ['/pair/redeem']);
+    photo.read();
+    await turn();
+    if (labelEnabled) {
+      assert.equal(photo.text.textContent, labelReply.text);
+      assert.deepEqual(requests, ['/pair/redeem', '/ocr']);
+    } else {
+      assert.equal(photo.results.hidden, true);
+      assert.deepEqual(requests, ['/pair/redeem']);
+    }
+    assert.equal(nodes.name.value, 'Unchanged draft');
+    review(nodes);
+    assert.ok(requests.every(path => !path.startsWith('/bottles')));
+  }
+});
+
 test('paired scripts wire Scan to the phone API and leave typed Check available when the route is missing', async () => {
   const requests = [];
   const csrf = 'ca'.repeat(32);
   const file = new File([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], 'synthetic.png', {type: 'image/png'});
   let available = false;
-  const {state, pairPhone} = setup({async fetch(path, options) {
+  const {state, pairPhone} = setup({labelMarkup: true, async fetch(path, options) {
     requests.push(path);
     if (path === '/pair/redeem') {
       assert.equal(options.body, '00012345');

@@ -112,6 +112,7 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     let page = get(addr, "/mobile", host, 200).await;
     assert!(page.contains("<template id=\"mobile-entry\">"));
     assert!(page.contains("id=\"phone-entry-camera-file\""));
+    assert!(!page.contains("data-label-reader"));
     assert!(page.contains("href=\"/mobile-entry.css\""));
     assert!(!page.contains("/owner"));
     let mut remaining = page.as_str();
