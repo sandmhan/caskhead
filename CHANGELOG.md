@@ -92,6 +92,8 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+
+- Editing a purchase location or shared release now flags pasted Unicode whitespace alone before review, instead of letting the save fail. Clear an optional field completely to remove it.
 - If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
 - Applying a collection filter with an invisible null character now identifies the field and explains how to correct it instead of showing a generic error.
 - Include the row number in each tag and custom field label so you can distinguish controls when editing a bottle.
