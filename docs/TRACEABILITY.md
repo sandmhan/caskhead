@@ -64,6 +64,8 @@ On the same revision, `cargo test --locked --offline --test owner --test collect
 - Print showed North without South or the seeded private values. The dashboard showed two bottles. After restart and fresh sign-in, both original purchases appeared with the location filter reset. The North photo reopened; reapplying the filter and repeating the print and dashboard checks passed.
 - All 249 observed loads completed. Of 251 request callbacks, 248 were HTTP requests to the exact loopback origin, including two sign-in redirects. All observed HTTP responses carried `no-store`; 21 distinct scripts and styles had the expected MIME types. Three other loads were browser-local PNG blobs with the same embedded origin and no HTTP method. The observer initially misclassified them as network traffic; after checking scheme, origin, MIME and method separately, the repeat showed no failed loads or external requests.
 
+After integrating `570d35e`, `fc5406a` passed the same seven focused and 129 suite checks, formatting, all-target Clippy with warnings denied, and the Honolulu Node run (708 tests). An isolated repeat with `cargo build --locked --offline` and the same sandboxed browser passed the desktop steps above, again with 249 completed loads, 248 loopback HTTP requests, three local PNG blobs and no observed external requests or load failures.
+
 **Full [offline desktop qualification](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification): not run.** Headers and an ephemeral context do not establish cache provenance for each response. This observation does not qualify other browsers, packages, platforms or accessibility.
 
 ## Desktop collectible sets
