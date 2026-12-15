@@ -1,8 +1,10 @@
-// The phone page calls this after pairing. Its callbacks own transport and
-// credentials. scanPng takes a PNG File or Blob and an abort signal. It returns {status, format,
-// digits, gtin14} on 200 or {status} otherwise. Call cleanup before mounting
-// again; it does not undo a write.
-function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
+// The phone page calls this after pairing. Its callbacks own transport and credentials.
+// scanPng(fileOrBlob, signal) returns {status, format, digits, gtin14} on 200.
+// Optional readLabel(file, signal) returns {status, text, names, age_years, abv,
+// volume_ml} on 200. Each list holds {value, source}, with source the exact text
+// excerpt, not an offset. Both callbacks return {status} on other outcomes.
+// Call cleanup before mounting again; it does not undo a write.
+function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   if (document.getElementById('phone-entry')) throw new Error('Phone entry is already mounted');
   const template = document.getElementById('mobile-entry');
   const entry = template.content.cloneNode(true).firstElementChild;
@@ -30,9 +32,12 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
   let draft;
   let matched;
   let manual;
-  const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, signal, scanPng);
+  const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, signal, scanPng, () => labelCheck?.clear());
+  const labelCheck = typeof readLabel === 'function'
+    ? bindLabelRead(get, readLabel, signal, validText, encoder, applySuggestion) : undefined;
+  labelCheck?.show(true);
 
-  function setMatch(selection) {
+  function setMatch(selection, awaitingChoice) {
     if (selection) {
       // Location belongs to this bottle in either mode; only save the release fields.
       if (!matched) manual = releaseFields.map(input => input.value);
@@ -46,6 +51,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
     }
     for (const input of releaseFields) input.readOnly = Boolean(matched);
     legend.textContent = matched ? 'Existing release and sealed bottle' : manualLegend;
+    labelCheck?.show(!fields.disabled && !matched && !awaitingChoice, get('choice'));
+    labelCheck?.clear();
   }
 
   function clearError() {
@@ -107,12 +114,23 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
     reviewedCode.hidden = true;
     reviewedCode.textContent = '';
     for (const id of ['name', 'brand', 'capacity', 'location']) get(`${id}-value`).textContent = '';
+    labelCheck?.show(!matched);
   }
 
-  form.addEventListener('input', event => {
+  function draftEdited(input) {
     barcodeCheck.cancelScan();
-    if (invalidField && event.target === invalidField && !validationError(invalidField)) clearError();
-  }, {signal});
+    labelCheck?.cancelRead();
+    if (invalidField && input === invalidField && !validationError(invalidField)) clearError();
+  }
+
+  function applySuggestion(field, value) {
+    const input = field === 'names' ? name : capacity;
+    input.value = String(value);
+    draftEdited(input);
+    input.focus();
+  }
+
+  form.addEventListener('input', event => draftEdited(event.target), {signal});
 
   errorLink.addEventListener('click', event => {
     event.preventDefault();
@@ -157,6 +175,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
     get('capacity-value').textContent = `${bottle.capacity_ml} mL`;
     get('location-value').textContent = details.location || 'Not specified';
     barcodeCheck.pause();
+    labelCheck?.clear();
+    labelCheck?.show(false);
     fields.disabled = fields.hidden = barcode.hidden = true;
     review.hidden = false;
     reviewTitle.focus();
@@ -185,6 +205,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
     if (signal.aborted) return;
     if (status === 201) {
       barcodeCheck.reset();
+      labelCheck?.reset();
       form.reset();
       showFields();
       result.textContent = 'Bottle saved. You can add another bottle.';
@@ -201,12 +222,138 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng) {
   get('title').focus();
   return () => {
     listeners.abort();
+    labelCheck?.reset();
     draft = undefined;
     entry.remove();
   };
 }
 
-function bindBarcodeCheck(get, check, setMatch, signal, scanPng) {
+function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
+  const panel = get('label-panel');
+  const input = get('label-file');
+  const button = get('label-read');
+  const status = get('label-status');
+  const results = get('label-results');
+  const text = get('label-text');
+  const options = get('label-options');
+  const maxTextBytes = 16 * 1024;
+  const maxImageBytes = 10 * 1024 * 1024;
+  const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const groups = [
+    ['names', validText, value => `Name: ${value}`, true],
+    ['volume_ml', value => inRange(value, 1, 4294967295), value => `Capacity: ${value} mL`, true],
+    ['age_years', value => inRange(value, 0, 65535), value => `Age (reference only): ${value} years`, false],
+    ['abv', value => inRange(value, 0, 10000), value => `ABV (reference only): ${value} basis points`, false],
+  ];
+  const readErrors = new Map([
+    [204, 'No readable label text was found.'],
+    [401, 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.'],
+    [403, 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.'],
+    [404, 'Label reading is not available on this server.'],
+    [408, 'Label reading timed out. Try a smaller PNG.'],
+    [413, 'Image limits exceeded. Choose a smaller PNG.'],
+    [415, 'Choose a PNG image.'],
+    [422, 'Invalid or unsupported image. Choose a non-interlaced still PNG.'],
+    [429, 'The label reader is busy. Try again shortly.'],
+    [503, 'Label reading is not available on this server.'],
+  ]);
+  let pending;
+  let displayed;
+
+  function cancelRead() {
+    if (!pending) return;
+    const {controller} = pending;
+    pending = undefined;
+    status.textContent = '';
+    controller.abort();
+  }
+
+  function clear() {
+    cancelRead();
+    displayed = undefined;
+    status.textContent = text.textContent = '';
+    results.hidden = true;
+    options.replaceChildren();
+  }
+
+  function feedback(message) {
+    status.textContent = `${message} You can enter the bottle manually.`;
+  }
+
+  function validResponse(response) {
+    const value = response.text;
+    return typeof value === 'string' && value.length <= maxTextBytes && encoder.encode(value).length <= maxTextBytes
+      && groups.every(([key, valid]) => Array.isArray(response[key]) && response[key].length <= value.length
+        && response[key].every(candidate => candidate && valid(candidate.value)
+          && typeof candidate.source === 'string' && candidate.source.length > 0
+          && candidate.source.length <= value.length));
+  }
+
+  input.addEventListener('change', clear, {signal});
+  button.addEventListener('click', async () => {
+    if (panel.hidden || pending) return;
+    clear();
+    const file = input.files[0];
+    if (file?.type !== 'image/png' || !inRange(file.size, 1, maxImageBytes)) {
+      feedback('Choose a nonempty PNG up to 10 MiB.');
+      return;
+    }
+    const request = {controller: new AbortController(), file};
+    pending = request;
+    status.textContent = 'Reading label…';
+    let response;
+    try {
+      response = await readLabel(file, request.controller.signal);
+    } catch {
+      // Keep the draft usable and never retry or display internal errors.
+    }
+    if (signal.aborted || pending !== request) return;
+    if (panel.hidden || input.files[0] !== file) return clear();
+    pending = undefined;
+    if (response?.status !== 200 || !validResponse(response)) {
+      feedback(readErrors.get(response?.status) ?? 'Label reading could not be confirmed.');
+      return;
+    }
+    text.textContent = response.text;
+    displayed = request;
+    let hasSuggestions = false;
+    for (const [key, , describe, applicable] of groups) {
+      for (const {value, source} of response[key]) {
+        const row = document.createElement('li');
+        const description = `${describe(value)} — Source: ${source}`;
+        if (applicable) {
+          const use = document.createElement('button');
+          use.type = 'button';
+          use.textContent = `Use ${description}`;
+          use.addEventListener('click', () => {
+            if (!panel.hidden && displayed === request && input.files[0] === request.file) apply(key, value);
+          });
+          row.append(use);
+        } else {
+          row.textContent = description;
+        }
+        options.append(row);
+        hasSuggestions = true;
+      }
+    }
+    results.hidden = false;
+    if (hasSuggestions) status.textContent = 'Check the label text and suggestions. No fields have changed.';
+    else feedback('No suggestions were found.');
+  }, {signal});
+
+  return {
+    cancelRead,
+    clear,
+    show(visible, fallbackFocus) {
+      const moveFocus = !visible && !panel.hidden && fallbackFocus && panel.contains(document.activeElement);
+      panel.hidden = !visible;
+      if (moveFocus) fallbackFocus.focus();
+    },
+    reset() { clear(); input.value = ''; },
+  };
+}
+
+function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
   const panel = get('barcode');
   const format = get('barcode-format');
   const digits = get('barcode-digits');
@@ -326,7 +473,7 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng) {
     // Index 0 is the manual option; -1 means no decision yet.
     const choice = lookup?.choices[select.selectedIndex - 1];
     const selection = choice && {...lookup.payload, text: lookup.text, choice};
-    setMatch(selection);
+    setMatch(selection, select.selectedIndex < 0);
   }
 
   function showMatches(payload, text, choices) {
@@ -427,8 +574,9 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng) {
       [422, 'Invalid or unsupported image. Choose a non-interlaced still PNG.'],
       [429, 'The scanner is busy. Try again shortly.'],
     ]);
-    scanFile.addEventListener('change', clearScan, {signal});
-    cameraFile.addEventListener('change', clearScan, {signal});
+    for (const input of [scanFile, cameraFile]) {
+      input.addEventListener('change', () => { clearScan(); cancelLabel(); }, {signal});
+    }
     signal.addEventListener('abort', () => pending?.controller?.abort(), {once: true});
     get('scan-button').addEventListener('click', () => scan(scanFile, scanStatus), {signal});
     get('camera-button').addEventListener('click', () => scan(cameraFile, cameraStatus), {signal});
@@ -445,6 +593,7 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng) {
         failScan(`Choose a nonempty ${kind} up to 10 MiB.`);
         return;
       }
+      cancelLabel();
       if (pending) clearResult();
       const request = {file, input, controller: new AbortController(), code: {format: format.value, digits: digits.value}};
       pending = request;
