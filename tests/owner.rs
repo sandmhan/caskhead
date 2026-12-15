@@ -54,6 +54,14 @@ mod offline_assets;
 mod offline_inventory;
 #[path = "owner/offline_pages.rs"]
 mod offline_pages;
+#[path = "owner/offline_purchases.rs"]
+mod offline_purchases;
+#[path = "owner/offline_restart.rs"]
+mod offline_restart;
+#[path = "owner/offline_skip.rs"]
+mod offline_skip;
+#[path = "owner/offline_views.rs"]
+mod offline_views;
 #[path = "support/phone_http.rs"]
 mod phone_http;
 #[path = "owner/photo_busy.rs"]
