@@ -10,12 +10,15 @@ pub(crate) mod pairing_limits;
 pub(crate) mod pairing_policy;
 mod rating;
 mod tasting;
+mod wishlist;
+mod wishlist_links;
 pub use acquisition::{Acquisition, Price};
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
 pub use gtin::{Barcode, BarcodeError, Symbology};
 pub use metadata::{BottleMetadata, FieldValue};
 pub use rating::{Rating, RatingError};
 pub use tasting::{TastingDraft, TastingNote};
+pub use wishlist::{WishPriority, WishTarget, WishlistDraft};
 
 /// Stable catalog UUID in network byte order, distinct from a bottle ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -22,6 +22,18 @@ pub struct Price {
     pub currency: String,
 }
 
+impl Price {
+    pub(super) fn validate(&self) -> Result<(), &'static str> {
+        if self.minor < 0 {
+            return Err("cost_minor");
+        }
+        if !Acquisition::currencies().any(|code| code == self.currency) {
+            return Err("currency");
+        }
+        Ok(())
+    }
+}
+
 /// Bottle-specific purchase and current storage information.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Acquisition {
@@ -48,12 +60,7 @@ impl Acquisition {
             return Err("purchase_date");
         }
         if let Some(cost) = &self.cost {
-            if cost.minor < 0 {
-                return Err("cost_minor");
-            }
-            if !Self::currencies().any(|code| code == cost.currency) {
-                return Err("currency");
-            }
+            cost.validate()?;
         }
         if self
             .location
