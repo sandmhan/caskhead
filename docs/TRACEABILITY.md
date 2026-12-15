@@ -237,6 +237,10 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 ### Bottle photo dialog
 
+#### Rejected photo replacements
+
+F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In isolated Linux WebKitGTK at 200% zoom (320 CSS px wide) on `00d49af`, replacing a saved 7 × 3 photo with nine bytes of invalid data returned 422. A valid 5,000 × 4,001 monochrome PNG (2,506 bytes, over 20 million pixels) returned 413. Both links incorrectly gave the same advice to choose a smaller file. The picker received focus, the original preview stayed visible, and neither rejection changed the stored photo digest or purchase revision. Selecting an 11 × 3 PNG cleared the error without uploading. Explicit replacement returned 303 and advanced the purchase revision from 2 to 3.
+
 #### Busy photo transfers
 
 [PR #178](https://github.com/sandmhan/caskhead/pull/178), reviewed `c5e994232b4dd78c07bf953b544dfc8bbd1e3838` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49634954055)), integrated at `8fe77d3`.
