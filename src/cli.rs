@@ -81,8 +81,8 @@ impl TryFrom<CliArgs> for Cli {
     type Error = clap::Error;
 
     fn try_from(args: CliArgs) -> Result<Self, Self::Error> {
-        // Clap checks individual arguments and the mode group. Validate the
-        // combination here, including the implicit CSV default and parser updates.
+        // Check the effective mode after parsing or merging an update. Clap's
+        // per-invocation validation cannot see fields retained by an update.
         if let Command::Import {
             ref format,
             preview,
@@ -110,6 +110,35 @@ impl TryFrom<CliArgs> for Cli {
                 (Csv, _, _, _) => Some((
                     ArgumentConflict,
                     "choose --preview or --yes with --duplicates for CSV",
+                )),
+            };
+            if let Some((kind, message)) = error {
+                return Err(clap::Error::raw(kind, message));
+            }
+        }
+        if let Command::Restore {
+            preview,
+            ref to_new,
+            yes,
+            json,
+            ..
+        } = args.command
+        {
+            use ErrorKind::{ArgumentConflict, MissingRequiredArgument};
+
+            let error = match (preview, to_new, yes, json) {
+                (true, None, false, false) | (false, Some(_), true, _) => None,
+                (true, _, _, _) => Some((
+                    ArgumentConflict,
+                    "--preview cannot be combined with --to-new, --yes or --json",
+                )),
+                (false, Some(_), false, _) => Some((
+                    MissingRequiredArgument,
+                    "recovery with --to-new requires --yes",
+                )),
+                (false, None, _, _) => Some((
+                    MissingRequiredArgument,
+                    "choose --preview or --to-new DIR --yes",
                 )),
             };
             if let Some((kind, message)) = error {
@@ -214,13 +243,27 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Verify a backup in temporary storage without replacing live data.
+    /// Verify a backup or recover it into a new directory. Never replaces live data.
+    #[command(
+        group(clap::ArgGroup::new("restore_mode").required(true).args(["preview", "to_new"])),
+        after_help = "Forms:\n  caskhead restore FILE --preview\n  caskhead restore FILE --to-new DIR --yes [--json]\n\nIgnores --data-dir and CASKHEAD_DATA_DIR."
+    )]
     Restore {
-        /// Backup archive to verify.
+        /// Backup archive to verify or recover.
+        #[arg(value_name = "FILE")]
         file: PathBuf,
-        /// Required: verify only; no data is replaced.
-        #[arg(long, required = true)]
+        /// Verify only, in temporary storage.
+        #[arg(long, conflicts_with_all = ["yes", "json"])]
         preview: bool,
+        /// Recover into a new directory that does not exist. Requires --yes.
+        #[arg(long, value_name = "DIR", requires = "yes")]
+        to_new: Option<PathBuf>,
+        /// Confirm recovery into the directory selected by --to-new.
+        #[arg(long, requires = "to_new")]
+        yes: bool,
+        /// Print a JSON recovery report instead of text. Not available with --preview.
+        #[arg(long, requires = "to_new")]
+        json: bool,
     },
     /// Compose only: listen on all container IPv4 interfaces, port 8080.
     #[cfg(feature = "container")]
@@ -875,6 +918,168 @@ mod tests {
                 clap::error::ErrorKind::ArgumentConflict,
                 "{flags:?}"
             );
+        }
+    }
+
+    #[test]
+    fn restore_accepts_preview_and_confirmed_recovery_with_optional_json() {
+        let preview =
+            Cli::try_parse_from(["caskhead", "restore", "cellar backup.zip", "--preview"]).unwrap();
+        assert!(matches!(
+            preview.command,
+            Command::Restore { file, preview: true, to_new: None, yes: false, json: false }
+                if file == std::path::Path::new("cellar backup.zip")
+        ));
+
+        for (flags, report_json) in [
+            (&["--to-new", "chosen directory", "--yes"][..], false),
+            (&["--yes", "--json", "--to-new=chosen directory"], true),
+        ] {
+            let recovery = Cli::try_parse_from(
+                [
+                    "caskhead",
+                    "--data-dir",
+                    "unused",
+                    "restore",
+                    "cellar backup.zip",
+                ]
+                .into_iter()
+                .chain(flags.iter().copied()),
+            )
+            .unwrap();
+            assert!(matches!(
+                recovery.command,
+                Command::Restore { file, preview: false, to_new: Some(dir), yes: true, json }
+                    if file == std::path::Path::new("cellar backup.zip")
+                        && dir == std::path::Path::new("chosen directory")
+                        && json == report_json
+            ));
+        }
+    }
+
+    #[test]
+    fn restore_rejects_missing_conflicting_duplicate_and_empty_arguments() {
+        use ErrorKind::{ArgumentConflict, InvalidValue, MissingRequiredArgument, UnknownArgument};
+
+        for (args, kind) in [
+            (&["--preview"][..], MissingRequiredArgument),
+            (&["--to-new=out", "--yes"], MissingRequiredArgument),
+            (&["input.zip"], MissingRequiredArgument),
+            (&["input.zip", "--yes"], MissingRequiredArgument),
+            (&["input.zip", "--json"], MissingRequiredArgument),
+            (&["input.zip", "--yes", "--json"], MissingRequiredArgument),
+            (&["input.zip", "--to-new", "out"], MissingRequiredArgument),
+            (
+                &["input.zip", "--to-new=out", "--json"],
+                MissingRequiredArgument,
+            ),
+            (&["input.zip", "--to-new"], InvalidValue),
+            (&["input.zip", "--preview", "--yes"], ArgumentConflict),
+            (&["input.zip", "--preview", "--json"], ArgumentConflict),
+            (
+                &["input.zip", "--preview", "--to-new=out", "--yes"],
+                ArgumentConflict,
+            ),
+            (
+                &["input.zip", "--to-new=out", "--to-new=other", "--yes"],
+                ArgumentConflict,
+            ),
+            (
+                &["input.zip", "--to-new=out", "--yes", "--yes"],
+                ArgumentConflict,
+            ),
+            (
+                &["input.zip", "--to-new=out", "--yes", "--json", "--json"],
+                ArgumentConflict,
+            ),
+            (&["input.zip", "--preview", "--preview"], ArgumentConflict),
+            (&["input.zip", "--preview", "extra.zip"], UnknownArgument),
+            (&["", "--preview"], InvalidValue),
+            (&["", "--to-new=out", "--yes"], InvalidValue),
+            (&["input.zip", "--to-new=", "--yes"], InvalidValue),
+            (&["input.zip", "--to-new", "", "--yes"], InvalidValue),
+        ] {
+            let error = Cli::try_parse_from(
+                ["caskhead", "restore"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+            .err()
+            .expect("invalid restore arguments must be rejected");
+            assert_eq!(error.kind(), kind, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn restore_update_rejects_conflicts_with_a_retained_destination() {
+        let mut cli = Cli::try_parse_from([
+            "caskhead",
+            "restore",
+            "first.zip",
+            "--to-new=out",
+            "--yes",
+            "--json",
+        ])
+        .unwrap();
+        for (args, kind) in [
+            (
+                &["changed.zip", "--preview"][..],
+                ErrorKind::ArgumentConflict,
+            ),
+            (
+                &["changed.zip", "--to-new=other"],
+                ErrorKind::MissingRequiredArgument,
+            ),
+            (
+                &["changed.zip", "--to-new=", "--yes"],
+                ErrorKind::InvalidValue,
+            ),
+        ] {
+            let error = cli
+                .try_update_from(
+                    ["caskhead", "restore"]
+                        .into_iter()
+                        .chain(args.iter().copied()),
+                )
+                .expect_err("invalid update must be rejected");
+            assert_eq!(error.kind(), kind, "{args:?}");
+            assert!(matches!(
+                &cli.command,
+                Command::Restore { file, preview: false, to_new: Some(dir), yes: true, json: true }
+                    if file == std::path::Path::new("first.zip") && dir == std::path::Path::new("out")
+            ));
+        }
+        cli.try_update_from([
+            "caskhead",
+            "restore",
+            "second.zip",
+            "--to-new=other",
+            "--yes",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Restore { file, preview: false, to_new: Some(dir), yes: true, json: false }
+                if file == std::path::Path::new("second.zip") && dir == std::path::Path::new("other")
+        ));
+    }
+
+    #[test]
+    fn restore_help_describes_both_modes_and_does_not_offer_live_replacement() {
+        let error = Cli::try_parse_from(["caskhead", "restore", "--help"])
+            .err()
+            .expect("help must be displayed");
+        assert_eq!(error.kind(), ErrorKind::DisplayHelp);
+        let help = error.to_string();
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        for text in [
+            "restore FILE --preview",
+            "restore FILE --to-new DIR --yes [--json]",
+            "new directory",
+            "Never replaces live data",
+            "Ignores --data-dir and CASKHEAD_DATA_DIR",
+        ] {
+            assert!(help.contains(text), "missing {text:?}: {help}");
         }
     }
 

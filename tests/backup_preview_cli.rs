@@ -150,7 +150,7 @@ fn a_directory_named_restore_does_not_change_serve_errors() {
 }
 
 #[test]
-fn explicit_preview_is_required_and_yes_is_not_supported() {
+fn restore_without_a_destination_requires_preview_and_rejects_yes() {
     let root = tempdir().unwrap();
     let archive = root.path().join("private-archive-name.zip");
     fs::write(&archive, b"unchanged").unwrap();
