@@ -35,6 +35,11 @@ let draft, reported;
 let pageLeft = false;
 // A save may still commit after the owner leaves. Ignore its late UI result.
 window.addEventListener('pagehide', () => { pageLeft = true; });
+window.addEventListener('pageshow', event => {
+  // Only an unsent or explicitly rejected review can resume. Never revive
+  // a request that was pending when the page was hidden.
+  if (event.persisted && !save.disabled) pageLeft = false;
+});
 
 function clearError() {
   if (!reported) return;

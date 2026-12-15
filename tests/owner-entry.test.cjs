@@ -282,23 +282,47 @@ for (const mode of ['new', 'another']) {
     });
   }
 
-  test(`Add ${mode}: leaving during Save and add next suppresses late navigation and focus`, async () => {
-    let respond;
-    const pending = new Promise(resolve => { respond = resolve; });
-    const ui = setup(mode, () => pending);
-    const {state, nodes, form, window} = ui;
-    fillBottle(ui);
-    form.fire('submit');
-    nodes['save-next'].fire('click');
-    assert.equal(state.requests.length, 1);
-    window.fire('pagehide');
-    const focusCalls = state.focusCalls;
-    respond(saved);
-    await settle();
-    assert.deepEqual(state.navigation, []);
-    assert.equal(state.focusCalls, focusCalls);
-    assert.equal(state.requests.length, 1);
-  });
+  // Exercise the entry script independently of history.js, which normally
+  // clears the private page and forces a fresh load on persisted pageshow.
+  for (const id of ['save', 'save-next']) {
+    test(`Add ${mode}: a restored unsaved review can still confirm with ${id}`, async () => {
+      const ui = setup(mode);
+      fillBottle(ui);
+      ui.form.fire('submit');
+      ui.window.fire('pagehide');
+      ui.nodes[id].fire('click');
+      assert.equal(ui.state.requests.length, 0);
+      ui.window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+      assert.equal(ui.state.requests.length, 0, 'restoring never auto-submits');
+      ui.nodes[id].fire('click');
+      await settle();
+      assert.equal(ui.state.requests.length, 1);
+      assertReviewedPost(ui, 0, 'Shelf A');
+      assert.deepEqual(ui.state.navigation, id === 'save-next' ? [['replace', '/owner/new']] : []);
+    });
+  }
+
+  for (const restored of [false, true]) {
+    test(`Add ${mode}: leaving during Save and add next suppresses late navigation and focus (restored: ${restored})`, async () => {
+      let respond;
+      const pending = new Promise(resolve => { respond = resolve; });
+      const ui = setup(mode, () => pending);
+      const {state, nodes, form, window} = ui;
+      fillBottle(ui);
+      form.fire('submit');
+      nodes['save-next'].fire('click');
+      assert.equal(state.requests.length, 1);
+      window.fire('pagehide');
+      if (restored) window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+      assertSaveLocked(ui, 1);
+      const focusCalls = state.focusCalls;
+      respond(saved);
+      await settle();
+      assert.deepEqual(state.navigation, []);
+      assert.equal(state.focusCalls, focusCalls);
+      assert.equal(state.requests.length, 1);
+    });
+  }
 
   test(`Add ${mode}: 422 does not navigate and an edited review can be confirmed again`, async () => {
     const responses = [{type: 'basic', status: 422}, saved];
