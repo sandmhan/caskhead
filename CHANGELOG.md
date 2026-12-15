@@ -90,6 +90,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Include the row number in each tag and custom field label so you can distinguish controls when editing a bottle.
 - Reset raw CSV selection when filters are edited, applied or cleared, and after any download attempt. A blocked download no longer leaves raw mode selected for the next export.
 - Distinguish releases with the same name and brand by Release ID on collection cards and when adding another bottle or a catalog wish.
 - Distinguish otherwise identical purchases by Bottle ID on desktop collection cards, in their action labels and when checking a photo or tasting history.
