@@ -1,0 +1,32 @@
+<template id="convert-editor" data-draft="{draft}">
+<h1 tabindex="-1">Convert wish to a sealed bottle</h1>
+<p id="selected" class="purchase-values"></p>
+<p>A draft-name wish creates a new release; a wish for an existing release adds a bottle to that release. The wish is kept and marked converted.</p>
+<p>Enter only actual purchase details below. Wish details, including target price, are not copied.</p>
+<form method="post" action="/owner/wishlist/convert" autocomplete="off" novalidate>
+<p id="error" role="alert"></p>
+<fieldset id="purchase-fields" hidden disabled><legend>Sealed bottle purchase details</legend>
+<label for="capacity">Capacity in mL (required)</label>
+<input id="capacity" type="text" inputmode="numeric" required aria-describedby="capacity-help">
+<p id="capacity-help">Enter whole mL from 1 to 4294967295, without leading zeros.</p>
+<label for="location">Location (optional)</label>
+<input id="location" type="text" aria-describedby="location-help">
+<p id="location-help">Use up to 512 UTF-8 bytes, or leave blank. Spaces alone are not valid.</p>
+<label for="date">Purchase date (optional)</label>
+<input id="date" type="date" aria-describedby="date-help">
+<p id="date-help">Enter the actual purchase date, or leave blank if unknown.</p>
+<label for="amount">Purchase price in minor units (optional)</label>
+<input id="amount" type="text" inputmode="numeric" aria-describedby="price-help">
+<label for="currency">Purchase price currency (optional)</label>
+<select id="currency" aria-describedby="price-help"><option value="">Unknown</option>{currencies}</select>
+<p id="price-help">For example, enter 1250 minor units for USD 12.50. Enter digits only, without leading zeros or commas. The range is 0 to 9,223,372,036,854,775,807. Choose a currency with an amount, or leave both blank if unknown.</p>
+<p><button type="submit">Review bottle</button></p>
+</fieldset></form>
+<section id="review" aria-labelledby="convert-review-title" hidden>
+<h2 id="convert-review-title" tabindex="-1">Confirm sealed bottle</h2>
+<dl class="purchase-values" id="after"></dl>
+<button type="button" id="edit">Edit</button> <button type="button" id="save">Save bottle</button>
+</section>
+<p id="result" role="status" tabindex="-1"></p>
+<a href="/owner/collection">Return to collection</a>
+</template>
