@@ -51,7 +51,7 @@ Run `caskhead restore "/private/backups/caskhead.zip" --preview` with the path t
 
 Preview accepts format 1 ZIPs with database schemas 5 through 12 and PNGs that match the current encoder. The manifest must match the database's schema and version header. Schema 6 added saved barcode mappings, schema 7 added private tasting notes and flavor tags, schema 8 added private wishes and manual references, and schema 9 added links from converted wishes to their owned bottles. Schema 10 adds private flight storage. Backups containing flight data include the bottle identities even before reveal; do not share them as participant sheets. Schema 11 adds private infinity ledgers, including snapshots of source names and strengths. Schema 12 adds private collectible sets, including their slot labels and bottle links. Use only your own protected backups: checksums detect damage but do not prove who created an archive.
 
-Preview does not upgrade the temporary copy, open the configured live collection, start the server, compare your current inventory or replace any files. If verification fails, keep both the archive and the original collection. Check the [exit code](CLI_REFERENCE.md#verify-a-backup) and try another protected copy if needed.
+Preview does not upgrade the temporary copy, open the configured live collection, start the server, compare your current inventory or replace any files. If verification fails, keep both the archive and the original collection. Check the [exit code](CLI_REFERENCE.md#verify-a-backup). If temporary storage filled up (exit 1), retry the same ZIP with enough space for the full copy. For an invalid archive, try another protected copy.
 
 ### Compare a temporary copy in the library
 
@@ -59,5 +59,13 @@ Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the Z
 
 To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. There is no live replacement yet.
 
-## Full backup and restore (planned)
+### Recover to a new directory in the library
+
+Use [`storage::restore_new`](../../src/storage/backup/restore.rs) with a trusted ZIP and a **new** directory name in an existing private local folder outside any collection. Keep the folder stable and allow space for the entire database and photo history. The library verifies the same contents as preview, then publishes the complete folder without replacing even an empty directory. The filesystem must support exclusive rename. No running instance changes its data directory.
+
+The copy keeps its original schema. Before opening it with a newer version, keep the ZIP and allow space for an [upgrade snapshot](#upgrade-snapshots-available-now). Check counts, archived purchases and photos in the copy. Keep the original collection untouched.
+
+If interrupted, keep the ZIP. A `restore-*` staging folder can be incomplete; do not use it as a collection. If the requested destination appeared despite an error, it may be complete but not durably saved. Do not delete or reuse it automatically. Check it separately and retry with another new name if necessary. The command line still offers verification only.
+
+## Live replacement (planned)
 Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.

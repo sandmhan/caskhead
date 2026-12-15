@@ -13,7 +13,7 @@ use std::{
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 mod restore;
-pub use restore::restore_scratch;
+pub use restore::{restore_new, restore_scratch};
 
 const MAX_PHOTOS: usize = 50_000;
 const MAX_DATABASE: u64 = 2 << 30;

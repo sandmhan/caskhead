@@ -1,4 +1,4 @@
-//! Format 1 preview. No archive-selected target, live pool or replacement step.
+//! Format 1 recovery. No archive-selected target, live pool or replacement step.
 use super::{
     DATABASE, Entry, Error, MAX_DATABASE, MAX_MANIFEST, MAX_PAYLOAD, MAX_PHOTOS, MIGRATIONS,
     Manifest, hex,
@@ -20,7 +20,7 @@ use std::{
 use zip::{
     CompressionMethod,
     read::{ZipFile, ZipFileEntry},
-    result::ZipResult,
+    result::{ZipError, ZipResult},
     unstable::stream::{ZipStreamReader, ZipStreamVisitor},
 };
 
@@ -39,19 +39,91 @@ use zip::{
 /// # Ok(()) }
 /// ```
 pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::TempDir, Error> {
+    stage_archive(archive, parent, Retention::Temporary).await
+}
+
+/// Verify a trusted backup as in [`restore_scratch`] and retain the complete
+/// collection at its original schema in a **new** directory. Choose a stable,
+/// private, existing parent outside all live collections. Never replaces even
+/// an empty directory. Requires filesystem support for exclusive rename.
+///
+/// Cancellation or failure to sync the parent after rename may leave the new
+/// directory in place. Keep the ZIP and check the destination before retrying.
+/// This does not switch a running instance or migrate the recovered database.
+///
+/// ```no_run
+/// # async fn example(zip: &std::path::Path) -> Result<(), caskhead::storage::Error> {
+/// caskhead::storage::restore_new(zip, std::path::Path::new("/private/recovered")).await?;
+/// # Ok(()) }
+/// ```
+pub async fn restore_new(archive: &Path, destination: &Path) -> Result<(), Error> {
+    let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
+    let name = destination.file_name().ok_or_else(invalid)?;
+    let parent = destination.parent().ok_or_else(invalid)?;
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let parent = tokio::fs::canonicalize(parent).await?;
+    let target = parent.join(name);
+    // Avoid unpacking a potentially large archive for an occupied name. Only
+    // the exclusive rename below can decide a race with another restore.
+    match tokio::fs::symlink_metadata(&target).await {
+        Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let stage = stage_archive(archive, &parent, Retention::Permanent).await?;
+    tokio::task::spawn_blocking(move || publish_new_directory(stage, &parent, &target))
+        .await
+        .map_err(io::Error::from)??;
+    Ok(())
+}
+
+fn publish_new_directory(stage: tempfile::TempDir, parent: &Path, target: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+    // Payloads were synced on their original write handles. Persist the
+    // directory entries bottom up, then publish in one no-clobber step.
+    File::open(stage.path().join("photos"))?.sync_all()?;
+    File::open(stage.path())?.sync_all()?;
+    let directory = File::open(parent)?;
+    renameat_with(CWD, stage.path(), CWD, target, RenameFlags::NOREPLACE)
+        .map_err(io::Error::from)?;
+    // The old random name is free now. Never clean up its next occupant.
+    let _ = stage.keep();
+    directory.sync_all()
+}
+
+#[derive(Clone, Copy)]
+enum Retention {
+    Temporary,
+    Permanent,
+}
+
+async fn stage_archive(
+    archive: &Path,
+    parent: &Path,
+    retention: Retention,
+) -> Result<tempfile::TempDir, Error> {
     let archive = archive.to_owned();
     let parent = tokio::fs::canonicalize(parent).await?;
     let (stage, (schema_version, files)) = tokio::task::spawn_blocking(move || {
         let stage = private_directory(&parent, "restore-")?;
-        let inventory = unpack(&archive, stage.path())?;
+        let inventory = unpack(&archive, stage.path(), retention)?;
         Ok::<_, Error>((stage, inventory))
     })
     .await
     .map_err(io::Error::from)??;
 
+    // The private staged database is frozen and the ZIP cannot supply
+    // sidecars. Even a WAL-mode header must not create -wal or -shm files
+    // that would be published along with the verified payload.
     let options = SqliteConnectOptions::new()
         .filename(stage.path().join(DATABASE))
         .read_only(true)
+        .immutable(true)
         .pragma("trusted_schema", "OFF");
     let mut db = SqliteConnection::connect_with(&options).await?;
     // Use the validated manifest, not the unverified database header. Reject
@@ -121,6 +193,7 @@ const MIN_SCHEMA: usize = 5;
 
 struct Restore<'a> {
     stage: &'a Path,
+    retention: Retention,
     left: &'a Cell<u64>,
     remaining: u64,
     files: Vec<Entry>,
@@ -128,7 +201,11 @@ struct Restore<'a> {
     central: usize,
 }
 
-fn unpack(archive: &Path, stage: &Path) -> Result<(usize, Vec<Entry>), Error> {
+fn unpack(
+    archive: &Path,
+    stage: &Path,
+    retention: Retention,
+) -> Result<(usize, Vec<Entry>), Error> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let input = File::from(open(archive, flags, Mode::empty()).map_err(io::Error::from)?);
     let meta = input.metadata()?;
@@ -139,6 +216,7 @@ fn unpack(archive: &Path, stage: &Path) -> Result<(usize, Vec<Entry>), Error> {
     let left = Cell::new(HEADERS);
     let mut restore = Restore {
         stage,
+        retention,
         left: &left,
         remaining: MAX_PAYLOAD,
         files: Vec::new(),
@@ -151,12 +229,26 @@ fn unpack(archive: &Path, stage: &Path) -> Result<(usize, Vec<Entry>), Error> {
     })
     .enforce_header_consistency(true)
     .visit(&mut restore)
-    .map_err(|_| Error::InvalidBackup)?;
+    .map_err(extraction_error)?;
     let schema_version = restore.schema_version.ok_or(Error::InvalidBackup)?;
     if restore.central != restore.files.len() + 1 {
         return Err(Error::InvalidBackup);
     }
     Ok((schema_version, restore.files))
+}
+
+fn extraction_error(error: ZipError) -> Error {
+    // The visitor carries staging writes and syncs through the ZIP reader.
+    // An OS failure is not evidence of a bad backup. Exclusive creation can
+    // also fail on duplicate member names, which are invalid archive data.
+    match error {
+        ZipError::Io(e)
+            if e.raw_os_error().is_some() && e.kind() != io::ErrorKind::AlreadyExists =>
+        {
+            Error::Filesystem(e)
+        }
+        _ => Error::InvalidBackup,
+    }
 }
 
 fn require(condition: bool) -> io::Result<()> {
@@ -239,6 +331,9 @@ impl ZipStreamVisitor for Restore<'_> {
             out.write_all(&buffer[..n])?;
         }
         require(copied == size)?;
+        if matches!(self.retention, Retention::Permanent) {
+            out.sync_all()?;
+        }
         self.files.push(Entry {
             path,
             size,
@@ -295,20 +390,57 @@ mod tests {
     }
 
     #[test]
+    fn publication_refuses_an_empty_directory_created_after_staging() {
+        let parent = tempfile::tempdir().unwrap();
+        let target = parent.path().join("recovered");
+        let stage = private_directory(parent.path(), "restore-").unwrap();
+        std::fs::create_dir(stage.path().join("photos")).unwrap();
+        let staged_path = stage.path().to_owned();
+        assert!(!target.exists());
+        // Model another process taking the name after preflight. Ordinary
+        // rename could replace this empty directory despite the earlier check.
+        std::fs::create_dir(&target).unwrap();
+
+        let error = publish_new_directory(stage, parent.path(), &target).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(target.read_dir().unwrap().count(), 0);
+        assert!(!staged_path.exists());
+    }
+
+    #[test]
+    fn staging_disk_full_is_not_archive_corruption() {
+        let full = ZipError::Io(rustix::io::Errno::NOSPC.into());
+        assert!(matches!(
+            extraction_error(full),
+            Error::Filesystem(e) if e.kind() == io::ErrorKind::StorageFull
+        ));
+        for invalid in [
+            io::Error::from(rustix::io::Errno::EXIST),
+            io::ErrorKind::InvalidData.into(),
+            io::ErrorKind::UnexpectedEof.into(),
+        ] {
+            assert!(matches!(
+                extraction_error(ZipError::Io(invalid)),
+                Error::InvalidBackup
+            ));
+        }
+    }
+
+    #[test]
     fn unpack_accepts_only_supported_schema_versions() {
         let current = MIGRATIONS.len();
         for version in [0, 4, current + 1, usize::MAX] {
             let archive = format_one(b"payload", version);
             let stage = tempfile::tempdir().unwrap();
             assert!(matches!(
-                unpack(archive.path(), stage.path()),
+                unpack(archive.path(), stage.path(), Retention::Temporary),
                 Err(Error::InvalidBackup)
             ));
         }
         for version in 5..=current {
             let archive = format_one(b"payload", version);
             let stage = tempfile::tempdir().unwrap();
-            let (accepted, _) = unpack(archive.path(), stage.path()).unwrap();
+            let (accepted, _) = unpack(archive.path(), stage.path(), Retention::Temporary).unwrap();
             assert_eq!(accepted, version);
         }
     }
