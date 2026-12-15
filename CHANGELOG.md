@@ -50,7 +50,7 @@
 - Sign in and out on a trusted desktop with `serve --owner` and a private one-time code. Browse bottles 25 at a time, including their status, remaining volume and location. Sign-in and collection pages share larger controls and visible keyboard focus.
 - Review and save a new release and sealed bottle together on the native desktop. Replaying the same draft cannot add a second bottle.
 - Search, combine filters, include archived bottles and change sort order in the desktop collection. Filter choices stay in the current session, out of URLs. Overlong entries show a linked error instead of applying a shortened filter.
-- Validate dated tasting notes and flavor tags in the library. Ratings use exact tenths from 0 to 10, and unrated notes stay distinct from zero. Saving notes is not yet available.
+- Save and read multiple dated tasting notes per physical bottle in the library. Ratings use exact tenths from 0 to 10, and unrated notes stay distinct from zero. Full backups include the notes and their flavor tags. Desktop, phone and CLI entry are not yet available.
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
@@ -58,7 +58,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
-- Verify a format 1 backup from schema 5 or 6 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
+- Verify a format 1 backup from schema 5, 6 or 7 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
 - Choose a JPEG or PNG for **Read label** on paired phones when local OCR is enabled. The phone converts JPEGs locally and sends only a scaled PNG. Label reading still saves nothing.
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 

@@ -1,0 +1,53 @@
+use super::InventoryError;
+use crate::{
+    domain::{TastingId, TastingNote},
+    storage::{bottles, tastings},
+};
+use sqlx::SqlitePool;
+
+/// Save one validated note and its flavor tags for an existing, unarchived
+/// physical bottle without updating its contents or history. A reused ID
+/// conflicts rather than replacing a note; the date need not be unique.
+/// Tastings are private. Only owner adapters should expose this operation.
+///
+/// ```no_run
+/// # async fn example(pool: &sqlx::SqlitePool, bottle: caskhead::domain::BottleId, uuid: [u8; 16]) -> Result<(), caskhead::application::InventoryError> {
+/// use caskhead::{application::{add_tasting, tasting, InventoryError}, domain::{TastingDraft, TastingId}};
+/// let note = TastingDraft { date: "2024-02-29".into(), ..Default::default() }
+///     .for_bottle(bottle).map_err(InventoryError::Invalid)?;
+/// let id = TastingId(uuid);
+/// add_tasting(pool, id, note).await?;
+/// assert_eq!(tasting(pool, id).await?.bottle_id(), bottle);
+/// # Ok(())
+/// # }
+/// ```
+pub async fn add_tasting(
+    pool: &SqlitePool,
+    id: TastingId,
+    note: TastingNote,
+) -> Result<(), InventoryError> {
+    // Serialize the archive check and write against bottle changes.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let bottle = bottles::get(&mut tx, note.bottle_id())
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    if bottle.archived {
+        return Err(InventoryError::Archived);
+    }
+    if !tastings::insert(&mut tx, id, &note).await? {
+        return Err(InventoryError::Conflict);
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Read a private note by ID, even after its bottle was archived. The note
+/// and flavor tags are read in one snapshot. Only owner adapters should expose it.
+pub async fn tasting(pool: &SqlitePool, id: TastingId) -> Result<TastingNote, InventoryError> {
+    let mut tx = pool.begin().await?;
+    let note = tastings::get(&mut tx, id)
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    tx.commit().await?;
+    Ok(note)
+}
