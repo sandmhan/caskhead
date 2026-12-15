@@ -56,6 +56,39 @@ The native owner HTTP test measures two operations over authenticated loopback: 
 
 Record the revision, exact command, date, OS/version, architecture, CPU, memory, storage/filesystem, Rust/Cargo versions, build profile, isolation and relevant machine load, together with fixture details, sample counts, each p95 and pass/fail. Retain output without credentials or personal data and link the result to the tested revision in traceability. Repeat on the final candidate where applicable. A debug-build observation or a single environment does not establish broader platform qualification. Barcode decode's separate five-second N06 bound, human accessibility, remaining end-to-end and platform checks, and earlier phase gates remain outstanding until separately evidenced.
 
+## F14 desktop CSV latency and recovery drill
+
+This is a procedure, not a measured result or a performance guarantee. It exercises the native owner import on a private, synthetic, fresh collection; it does not change the five-second handler deadline. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview), [desktop recovery guidance](../user/USER_GUIDE.md#desktop-csv-import), and [existing drill trace](../TRACEABILITY.md#desktop-csv-import).
+
+1. On a trusted isolated machine, use the candidate executable and a fresh browser profile. Set `umask 077`, create a private temporary `WORK` outside the checkout, and create an empty `"$WORK/data"` directory. Never use a real collection. Generate the deterministic raw fixture below as `"$WORK/drill.csv"`; it is unencrypted and must not be opened in a spreadsheet. The 4,096 purchase UUIDs and 4,096 release UUIDs are distinct, with one release per purchase. Every note is a valid one-line formula-leading string. The 64 MiB total includes the header and CRLF separators. The first records are each one byte shorter to allow for the header.
+
+   ```sh
+   export WORK
+   python3 - <<'PY'
+   import os, uuid
+   from pathlib import Path
+
+   n, target = 4096, 64 * 1024 * 1024
+   header = b'bottle_id,release_id,brand,name,type,distillery,country,region,age_years,abv_percent,batch,capacity_ml,remaining_ml,status,purchase_date,cost_minor,currency,location,tags,notes\r\n'
+   assert len(header) < n
+   path = Path(os.environ['WORK']) / 'drill.csv'
+   with path.open('xb') as f:
+       f.write(header)
+       for i in range(n):
+           bottle, release = uuid.UUID(int=i+1), uuid.UUID(int=n+i+1)
+           row = f'{bottle},{release},,Synthetic Rye,,,,,,,,750,750,sealed,,,,,[],='.encode()
+           size = target // n - (i < len(header))
+           f.write(row + b'x' * (size - len(row) - 2) + b'\r\n')
+   assert path.stat().st_size == target
+   PY
+   ```
+
+2. Start the candidate with `serve --data-dir "$WORK/data" --owner --port 0` and sign in privately using the [desktop instructions](../user/USER_GUIDE.md#desktop-sign-in-native-only). Use the owner collection's **Import CSV** control and the fixture, not CLI confirmation. With browser developer tools Network timing enabled, measure each complete preview and confirmation response separately, from request start through response completion; record status and duration, not cookies, tokens, bodies or private headers. Preview must report 4,096 data records and no issues before continuing. Choose duplicate policy **reject**, explicitly confirm once, and record the result. Use no automatic retry. If preview fails or times out, record it and stop rather than claim a confirmation measurement.
+3. After confirmation, independently inspect actual persistence using fresh reads, not the confirmation response or IDs alone. Clear filters, include archived bottles and inspect all pages as described in the recovery guide. For a complete comparison of this large synthetic fixture, open a fresh read-only SQLite connection to `"$WORK/data/caskhead.sqlite3"` without immutable mode so it sees any live WAL. In one read transaction inspect all `bottle` and `release` rows, joining `bottle.release_id` to `release.id`; compare UUID BLOBs to fixture UUID bytes, represented fields (empty optional cells map to NULL) and complete release note bytes. Also check both tables for extra or orphan rows and record missing, extra or mismatched rows. Close the connection after each snapshot. Establish the empty baseline before confirmation. A fresh snapshot is only a point-in-time observation: a timed-out request may still finish later. Do not stop the server or discard the store while the outcome remains unresolved; repeat fresh reads as needed, reporting uncertainty rather than assuming quiescence or rollback.
+4. Explicitly re-preview the unchanged file in the desktop UI after the fresh read; measure and record that response separately. Compare its record issues with the fresh snapshot, then perform another fresh read and verify the preview itself saved nothing. Re-preview is read-only and does not prove stored fields match or that an in-flight confirmation cannot still complete. An HTTP 408 or lost response is ambiguous, not proof of rollback; do not blindly retry or confirm again while the outcome is uncertain. The [API contract](../architecture/API_CONTRACTS.md#import-raw-csv) describes grants and status codes.
+
+Record candidate revision, date, OS/architecture, hardware, storage, build profile, isolation, fixture size, statuses, durations, persistence comparisons and any unresolved outcome. Do not retain credentials, request traces, CSV or database artifacts in evidence. Report failed or incomplete runs as such, link sanitized actual results to traceability only after execution, and dispose of the private synthetic data under local policy. One observation is not a performance guarantee or platform qualification.
+
 ## Phone qualification
 
 For F05, F06, F07 and N03 physical Android/iOS evidence, use the [phone capture qualification runbook](PHONE_CAPTURE.md). Keep camera, file-selection and simulation results separate; synthetic or emulated tests do not qualify physical capture. Record Pass, Fail or Not run per platform and retain the Phase 02 gate until the required evidence and other security checks are verified.
