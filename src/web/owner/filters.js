@@ -55,9 +55,16 @@ filters.addEventListener('submit', async event => {
       referrer: location.origin + '/', referrerPolicy: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
     });
-    // Only success redirects. Navigate once so a failed read shows the
-    // collection recovery page, not a rejection of an already-applied filter.
     if (response.type === 'opaqueredirect') {
+      if (!filters.isConnected) return;
+      if (document.querySelector('dialog[open]')) {
+        // A dialog may now hold an unsaved draft. Leave reloading to the owner.
+        const reload = document.querySelector('#filter-reload');
+        if (reload) reload.hidden = false;
+        return;
+      }
+      // Navigate once so a failed read shows the collection recovery page,
+      // not a rejection of an already-applied filter.
       location.assign('/owner/collection');
       return;
     }
