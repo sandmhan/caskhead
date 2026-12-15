@@ -32,6 +32,12 @@ mod import_logout;
 mod infinity;
 #[path = "owner/inventory_drill.rs"]
 mod inventory_drill;
+#[path = "owner/json_cli_transfer.rs"]
+mod json_cli_transfer;
+#[path = "owner/json_owner_edits.rs"]
+mod json_owner_edits;
+#[path = "owner/json_roundtrip.rs"]
+mod json_roundtrip;
 #[path = "owner/offline_assets.rs"]
 mod offline_assets;
 #[path = "owner/offline_inventory.rs"]
