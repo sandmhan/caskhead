@@ -32,6 +32,7 @@ function setup(action) {
     constructor(top = 0) { super(); this.top = top; }
     focus({preventScroll} = {}) {
       assert.ok(this.isConnected);
+      this.focusCount = (this.focusCount ?? 0) + 1;
       document.activeElement = this;
       if (!preventScroll && this.offscreen) viewportTop = this.top;
     }
@@ -52,6 +53,7 @@ function setup(action) {
   const confirm = Object.assign(new Element(840), {disabled: /<button\b[^>]*id="confirm-retirement"[^>]*\bdisabled\b/.test(template)});
   const result = Object.assign(new Element(880), {textContent: 'Checking purchases…'});
   const returnLink = new Element(920);
+  result.nextElementSibling = returnLink;
   const review = {h1: heading, '#selected': selected, '#effect': effect, '#impact': impact,
     '#confirm-retirement': confirm, '#result': result};
   const content = {};
@@ -174,6 +176,40 @@ for (const action of ['retire', 'restore']) {
     assert.equal(ui.document.activeElement, ui.result);
     assert.equal(ui.requests.length, 2);
   });
+
+  for (const [outcome, respond, message] of [
+    ['success', request => request.resolve({type: 'opaqueredirect'}), retired ? 'Release restored.' : 'Release retired.'],
+    ['stale', request => request.resolve({status: 409}), changed],
+    ['network failure', request => request.reject(new Error('response lost')), uncertain],
+  ]) {
+    for (const focusTarget of ['result', 'returnLink', 'elsewhere', 'disconnected']) {
+      test(`${action}: delayed ${outcome} preserves ${focusTarget} focus and does not resend`, async () => {
+        const ui = setup(action);
+        ui.requests[0].resolve(reply('3'));
+        await settle();
+        ui.confirm.click();
+        assert.equal(ui.result.textContent, 'Saving…');
+        assert.equal(ui.document.activeElement, ui.result);
+        assert.equal(ui.result.focusCount, 1);
+        assert.equal(ui.requests.length, 2);
+        if (focusTarget === 'returnLink') ui.returnLink.focus();
+        if (focusTarget === 'elsewhere') ui.heading.focus();
+        if (focusTarget === 'disconnected') ui.disconnect();
+        const focused = ui.document.activeElement;
+        const focusCount = focused.focusCount;
+        respond(ui.requests[1]);
+        await settle();
+        assert.equal(ui.result.textContent, message);
+        assert.equal(ui.document.activeElement, focused);
+        assert.equal(focused.focusCount, focusCount);
+        const expected = ['result', 'returnLink'].includes(focusTarget)
+          ? [{element: focused, block: 'nearest'}] : [];
+        assert.deepEqual(ui.scrolls, expected);
+        ui.confirm.click();
+        assert.equal(ui.requests.length, 2);
+      });
+    }
+  }
 
   test(`${action}: losing the save response reports uncertainty without sending another POST`, async () => {
     const ui = setup(action);
