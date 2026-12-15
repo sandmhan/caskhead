@@ -1,6 +1,6 @@
 //! Partial #7 (F01, F03, F04): verify the independently restored drill state.
 use caskhead::{
-    application::{bottle, bottle_metadata, bottle_photo, bottle_revision},
+    application::{InventoryError, bottle, bottle_metadata, bottle_photo, bottle_revision},
     domain::{BottleContents, BottleId, BottleMetadata, BottleStatus, FieldValue, Price},
 };
 use sqlx::SqlitePool;
@@ -68,7 +68,10 @@ pub(super) async fn check(pool: &SqlitePool, first: &str, second: &str, png: &[u
     }
 
     assert_eq!(bottle_revision(pool, first, 1).await.unwrap(), a);
-    assert!(bottle_revision(pool, first, 2).await.is_err());
+    assert!(matches!(
+        bottle_revision(pool, first, 2).await,
+        Err(InventoryError::Missing)
+    ));
     for revision in 1..=3 {
         let old = bottle_revision(pool, second, revision).await.unwrap();
         assert_eq!(old.id, second);
@@ -93,5 +96,8 @@ pub(super) async fn check(pool: &SqlitePool, first: &str, second: &str, png: &[u
             if revision == 3 { Some(png) } else { None }
         );
     }
-    assert!(bottle_revision(pool, second, 4).await.is_err());
+    assert!(matches!(
+        bottle_revision(pool, second, 4).await,
+        Err(InventoryError::Missing)
+    ));
 }

@@ -29,14 +29,22 @@ async fn gift_csv(server: &Server, cookie: &str, second: &str) -> String {
             200,
         )
         .await;
-    let body = response.split_once("\r\n\r\n").unwrap().1;
+    let (head, body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(
+        head.lines()
+            .any(|line| line == "content-type: text/csv; charset=utf-8")
+    );
+    assert!(
+        head.lines()
+            .any(|line| line == r#"content-disposition: attachment; filename="caskhead.csv""#)
+    );
     let mut reader = csv::Reader::from_reader(body.as_bytes());
     let mut rows = reader.records();
     let row = rows.next().unwrap().unwrap();
     assert_eq!(row[0].replace('-', ""), second);
     assert_eq!(
-        (&row[15], &row[16], &row[18]),
-        ("5100", "USD", r#"["gift"]"#)
+        (&row[13], &row[15], &row[16], &row[17], &row[18]),
+        ("sealed", "5100", "USD", "Shelf A", r#"["gift"]"#)
     );
     assert!(rows.next().is_none());
     body.to_owned()
@@ -70,7 +78,13 @@ async fn entered_purchases_survive_restart_and_independent_recovery() {
     let headers = format!("{}{cookie}", server.origin());
     // A filtered view must still produce an unfiltered backup.
     let zip = recovery_compare::owner_zip(&server, &headers, csrf_value(&page)).await;
-    stop(server, pool).await.close().unwrap();
+    let source = stop(server, pool).await;
+    let source_path = source.path().to_owned();
+    source.close().unwrap();
+    assert!(
+        !source_path.try_exists().unwrap(),
+        "restore must not use the source"
+    );
 
     let scratch = tempfile::tempdir().unwrap();
     let archive = scratch.path().join("owner.zip");

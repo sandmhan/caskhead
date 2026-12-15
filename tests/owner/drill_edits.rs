@@ -35,6 +35,10 @@ pub(super) async fn edit(server: &Server, cookie: &str, id: &str) -> Vec<u8> {
         .await;
     let empty = server.send("GET /owner/photo", &target, "", 204).await;
     assert!(empty.contains("x-caskhead-revision: 1\r\n"));
+    assert_eq!(
+        current_metadata(server, &target, 1).await,
+        json!({"tags": [], "fields": []})
+    );
 
     let fields = json!([["Mark", "text", "001"]]);
     let saved = server
@@ -57,20 +61,26 @@ pub(super) async fn edit(server: &Server, cookie: &str, id: &str) -> Vec<u8> {
     server
         .request(METADATA, &write, JSON, stale.to_string(), 409)
         .await;
-    let reply = server
-        .send(
-            "GET /owner/metadata",
-            &format!("{target}X-Caskhead-Revision: 3\r\n"),
-            "",
-            200,
-        )
-        .await;
-    let current: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
-    assert_eq!(current, json!({"tags": ["gift"], "fields": fields}));
+    assert_eq!(
+        current_metadata(server, &target, 3).await,
+        json!({"tags": ["gift"], "fields": fields})
+    );
 
     let expected = PhotoProcessor::default().prepare(png).await.unwrap();
     assert_current_png(server, &target, csrf, 3, expected.png()).await;
     expected.png().to_vec()
+}
+
+async fn current_metadata(server: &Server, target: &str, revision: i64) -> Value {
+    let reply = server
+        .send(
+            "GET /owner/metadata",
+            &format!("{target}X-Caskhead-Revision: {revision}\r\n"),
+            "",
+            200,
+        )
+        .await;
+    serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
 
 fn tiny_png() -> Vec<u8> {
