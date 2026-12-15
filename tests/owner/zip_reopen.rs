@@ -1,9 +1,55 @@
 //! F16, F03 (#8): edit a recovered purchase and verify it after reopening.
-use super::{Server, assert_current_png, csrf_value};
+use super::{
+    Server, assert_current_png, csrf_value, drill_edits, drill_purchases,
+    inventory_drill::{download_then_remove_source, gift_csv, stop},
+    lifecycle_history, zip_cli,
+};
+use caskhead::{storage, web::owner_router};
 use serde_json::{Value, json};
+use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+
+#[tokio::test]
+async fn downloaded_owner_zip_survives_cli_recovery_and_restart() {
+    let source = tempfile::tempdir().unwrap();
+    let pool = storage::open(source.path()).await.unwrap();
+    let server = Server::with_pool(source, pool.clone()).await;
+    let cookie = server.login().await;
+    let (first, second) = drill_purchases::enter(&server, &cookie).await;
+    let png = drill_edits::edit(&server, &cookie, &second).await;
+    let csv = gift_csv(&server, &cookie, &second).await;
+    let zip = download_then_remove_source(server, pool, &cookie).await;
+
+    let (root, destination) = tokio::task::spawn_blocking(move || {
+        let root = tempfile::Builder::new()
+            .permissions(Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        let destination = zip_cli::recover(root.path(), &zip);
+        (root, destination)
+    })
+    .await
+    .unwrap();
+
+    // Both the source and archives are gone; open the exact directory the CLI published.
+    let pool = storage::open(&destination).await.unwrap();
+    lifecycle_history::check(&pool, &first, &second, &png, 3).await;
+    let server = Server::with_router_at(root, &destination, pool.clone(), owner_router).await;
+    server.send("GET /owner/collection", &cookie, "", 401).await;
+    let cookie = server.login().await;
+    assert_eq!(gift_csv(&server, &cookie, &second).await, csv);
+    edit(&server, &cookie, &first, &second, &png).await;
+
+    let root = stop(server, pool).await;
+    let pool = storage::open(&destination).await.unwrap();
+    let server = Server::with_router_at(root, &destination, pool.clone(), owner_router).await;
+    server.send("GET /owner/collection", &cookie, "", 401).await;
+    let cookie = server.login().await;
+    check(&server, &cookie, &first, &second, &png).await;
+    stop(server, pool).await.close().unwrap();
+}
 
 /// On the recovered drill fixture, change only the second purchase's tag.
-pub(super) async fn edit(server: &Server, cookie: &str, first: &str, second: &str, png: &[u8]) {
+async fn edit(server: &Server, cookie: &str, first: &str, second: &str, png: &[u8]) {
     let page = server.send("GET /owner", cookie, "", 200).await;
     let csrf = csrf_value(&page);
     let loaded = assert_state(server, cookie, csrf, [first, second], png, 3, "gift").await;
@@ -24,7 +70,7 @@ pub(super) async fn edit(server: &Server, cookie: &str, first: &str, second: &st
 }
 
 /// With a fresh owner session after restart, verify the edit without writing.
-pub(super) async fn check(server: &Server, cookie: &str, first: &str, second: &str, png: &[u8]) {
+async fn check(server: &Server, cookie: &str, first: &str, second: &str, png: &[u8]) {
     let page = server.send("GET /owner", cookie, "", 200).await;
     let csrf = csrf_value(&page);
     assert_state(server, cookie, csrf, [first, second], png, 4, "recovered").await;

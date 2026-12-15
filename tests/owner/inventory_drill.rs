@@ -5,7 +5,7 @@ use super::{
 use caskhead::storage;
 use std::fs;
 
-async fn gift_csv(server: &Server, cookie: &str, second: &str) -> String {
+pub(super) async fn gift_csv(server: &Server, cookie: &str, second: &str) -> String {
     let page = server.send("GET /owner/collection", cookie, "", 200).await;
     assert_eq!(page.matches("data-bottle=\"").count(), 2);
     let csrf = csrf_value(&page);
@@ -93,6 +93,20 @@ pub(super) async fn recover(
     cookie: &str,
     scratch: &std::path::Path,
 ) -> tempfile::TempDir {
+    let zip = download_then_remove_source(server, pool, cookie).await;
+    let archive = scratch.join("owner.zip");
+    fs::write(&archive, zip).unwrap();
+    let restored = storage::restore_scratch(&archive, scratch).await.unwrap();
+    fs::remove_file(archive).unwrap();
+    restored
+}
+
+/// Download the full ZIP, then remove the stopped synthetic source before recovery.
+pub(super) async fn download_then_remove_source(
+    server: Server,
+    pool: sqlx::SqlitePool,
+    cookie: &str,
+) -> Vec<u8> {
     let page = server.send("GET /owner/collection", cookie, "", 200).await;
     let headers = format!("{}{cookie}", server.origin());
     let zip = recovery_compare::owner_zip(&server, &headers, csrf_value(&page)).await;
@@ -103,10 +117,5 @@ pub(super) async fn recover(
         !source_path.try_exists().unwrap(),
         "restore must not use the source"
     );
-
-    let archive = scratch.join("owner.zip");
-    fs::write(&archive, zip).unwrap();
-    let restored = storage::restore_scratch(&archive, scratch).await.unwrap();
-    fs::remove_file(archive).unwrap();
-    restored
+    zip
 }

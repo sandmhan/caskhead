@@ -890,6 +890,12 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 
 On `5e0a452`, the drill, `restart_filters::` and `recovery_compare::` passed together on isolated Linux loopback. The drill now also checks the empty metadata after rejected edits, the CSV response headers, the missing-revision errors and removal of the source before restore. This is a synthetic HTTP and storage regression, not a process crash, human browser session or supported-platform qualification.
 
+### Recovering a desktop ZIP with the CLI
+
+F03, F14, F16, N07 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). The [owner loopback regression](../tests/owner/zip_reopen.rs) specifies a byte-identical filtered CSV after recovering the full owner ZIP without the source, with both purchases, their histories, typed metadata and the canonical PNG intact. The [CLI checks](../tests/owner/zip_cli.rs) require rejection of a truncated download without publishing or leaving files, successful preview and new-directory recovery, and refusal to overwrite the recovered store on retry. The regression then removes the archives, saves a tag-only edit and requires a fresh owner session after restart to read the updated tag, unchanged typed field and photo, and untouched sibling metadata.
+
+Run `cargo test --locked --test owner zip_reopen::downloaded_owner_zip_survives_cli_recovery_and_restart -- --exact` on a supported local filesystem. The candidate regression and [manual desktop comparison](user/BACKUP_RESTORE.md#practice-desktop-zip-recovery) are both pending execution here. The loopback test does not run a browser or qualify other platforms, power-loss recovery or stopped collection replacement.
+
 ### Recovering a finished purchase
 
 [PR #188](https://github.com/sandmhan/caskhead/pull/188), reviewed `b041caca23ec1ab803036772f540289ad5f927ed` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49660261084)), integrated at `06aaea3`.
