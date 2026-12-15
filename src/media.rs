@@ -7,6 +7,8 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
+#[cfg(feature = "ocr")]
+pub mod ocr;
 mod scan;
 
 /// Maximum encoded photo size in bytes. Also enforce this while reading a body.

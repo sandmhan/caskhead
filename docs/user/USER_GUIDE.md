@@ -47,6 +47,8 @@ Under **Barcode image (optional)**, choose a still, non-interlaced PNG up to 10 
 
 A readable code fills the format and digits and checks your local catalog. Verify the digits against the label before using a match. Review the result as you would a [typed code](#check-a-barcode); scanning never saves a bottle. If scanning is unavailable, the image has no readable code, or the lookup fails, type the code or continue with manual entry.
 
+**Scan PNG** and **Scan JPEG** read barcodes, not printed label text. [Label OCR](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api) is an optional API, not a phone page control. You do not need to install Tesseract to scan a barcode, type bottle details or use the rest of the app.
+
 ## Add a sealed bottle
 
 1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, location, price or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.

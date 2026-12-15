@@ -129,7 +129,7 @@ pub(super) fn build_entry_with_ocr(
         .route(
             "/ocr",
             post(ocr::read_label)
-                .layer(Extension(transfers))
+                .layer::<_, std::convert::Infallible>(Extension(transfers))
                 .layer(Extension(engine)),
         )
         .with_state(Phone { address, sessions })
