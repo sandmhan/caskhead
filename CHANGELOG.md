@@ -96,6 +96,7 @@
 - If purchase, tags and fields, or shared release details fail to load, the desktop editor brings the error into focus instead of leaving it below a long bottle description. It keeps your place if you already moved on.
 - Desktop CSV downloads, previews and imports now explain when another CSV transfer or backup is busy. Wait for it to finish, then request a new download or preview the file again. Nothing retries automatically.
 
+- Desktop CSV downloads now distinguish a timeout from a file over 64 MiB and explain how to check a narrower selection before retrying.
 - Editing a purchase location or shared release now flags pasted Unicode whitespace alone before review, instead of letting the save fail. Clear an optional field completely to remove it.
 - If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
 - When adding a sealed bottle, Caskhead now points to invalid characters in the name, brand or location before review so you can correct the text.

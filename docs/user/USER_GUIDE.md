@@ -248,7 +248,11 @@ The download result reports a count of data records across all matching pages. T
 
 If the download reports a busy transfer, wait for the other CSV preview, import, download or backup to finish. Check the applied filters and request the download again. It defaults to spreadsheet-safe CSV, even after a blocked raw request.
 
-Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup. For larger collections, narrow the filters if preparation exceeds five seconds or 64 MiB. For a local file without a browser, use [command-line export](CLI_REFERENCE.md#export-bottles-as-csv). It supports spreadsheet-safe CSV with an optional tag filter and an option to include archived bottles. It does not use the filters set in your browser. The [local CSV preview](CLI_REFERENCE.md#preview-a-csv-import) checks raw Caskhead CSV against the current collection without importing anything.
+Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
+
+If export timed out, preparation took longer than five seconds. If the file was too large, it exceeded the 64 MiB limit. In either case, narrow the filters, choose **Apply filters**, then review **Applied filters** and the results before downloading again. The new file covers only that subset. A retry defaults to spreadsheet-safe CSV.
+
+For a local file without a browser, [command-line export](CLI_REFERENCE.md#export-bottles-as-csv) can filter by tag and optionally include archived bottles, but also has a 64 MiB limit. It does not use browser filters or offer raw CSV. The [local CSV preview](CLI_REFERENCE.md#preview-a-csv-import) checks raw Caskhead CSV against the current collection without importing anything.
 
 The normal `caskhead.csv` download is spreadsheet-safe: it prefixes formula-like text with an apostrophe, so it does not preserve that text exactly. **Never open raw CSV in a spreadsheet:** formulas could run. Only for a machine transfer requiring exact text, first settle and apply the filters, check **Applied filters** and the results, then select **Raw text for machine import only** and choose **Download raw CSV** for `caskhead-raw.csv`.
 
