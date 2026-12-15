@@ -61,6 +61,11 @@ fn command(name: &str) -> PathBuf {
         .unwrap_or_else(|| panic!("OCR fixture needs {name}"))
 }
 
+// Like tests/ocr.rs, keep script creation and execution together. A fork in
+// another test can inherit a writable script descriptor until exec (ETXTBSY).
+// This test binary has its own process, so it needs its own fixture lock.
+static ENGINE_FIXTURE: Mutex<()> = Mutex::const_new(());
+
 fn engine(dir: &Path, body: &str) -> Tesseract {
     let shell = if Path::new("/bin/sh").is_file() {
         PathBuf::from("/bin/sh")
@@ -119,6 +124,7 @@ async fn paired_ocr_returns_all_sourced_suggestions_without_writes() {
         .fetch_one(&mut *observer)
         .await
         .unwrap();
+    let _fixture = ENGINE_FIXTURE.lock().await;
     let engine = engine(
         dir.path(),
         "printf 'Name: First\\nName: Second\\n12 years 15 years\\n46%% 50%%\\n750 ml 1 l\\n'",
@@ -217,6 +223,7 @@ async fn revocation_during_ocr_suppresses_the_result_and_does_not_block() {
     let dir = tempfile::tempdir_in(env::temp_dir().canonicalize().unwrap()).unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
     std::os::unix::fs::symlink(command("sleep"), dir.path().join("sleep")).unwrap();
+    let _fixture = ENGINE_FIXTURE.lock().await;
     let engine = engine(
         dir.path(),
         r#"echo started > "$4/started"
@@ -267,9 +274,11 @@ async fn failed_engine_returns_empty_503_and_does_not_save() {
         .fetch_one(&mut *observer)
         .await
         .unwrap();
+    let _fixture = ENGINE_FIXTURE.lock().await;
     let engine = engine(
         dir.path(),
-        "printf 'Name: Partial\\n'; printf 'private diagnostic' >&2; exit 7",
+        r#"printf 'Name: Partial\n' && printf 'private diagnostic' >&2 && echo failed > "$4/failed"
+exit 7"#,
     );
     let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
     let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
@@ -285,6 +294,12 @@ async fn failed_engine_returns_empty_503_and_does_not_save() {
     let response = post_as(addr, "/ocr", &auth, "image/png", &image(1, 1, &[42]), 503).await;
     protected(&response);
     assert!(response.ends_with("\r\n\r\n"));
+    // An unavailable executable would also return 503, without ever sending
+    // partial output for the adapter to discard.
+    assert!(
+        dir.path().join("failed").is_file(),
+        "OCR double did not reach its failure path"
+    );
     let after: i64 = sqlx::query_scalar("PRAGMA data_version")
         .fetch_one(&mut *observer)
         .await

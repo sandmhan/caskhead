@@ -89,12 +89,18 @@ The copy keeps its original schema. Before opening it with a newer version, keep
 
 If interrupted, keep the ZIP. A `restore-*` staging folder can be incomplete; do not use it as a collection. If the requested destination appeared despite an error, it may be complete but not durably saved. Do not delete or reuse it automatically. Check it separately and retry with another new name if necessary.
 
-## Replace a stopped collection (library only)
+## Replace a stopped collection
 
-Use [`storage::restore_replace(zip, live, previous)`](../../src/storage/backup/restore/replace.rs) with a trusted ZIP outside the original data folder. `live` is the existing collection directory, not a symlink. `previous` must be an unused sibling name in the same stable, private local parent. Allow space for a complete copy. The CLI and browser do not offer replacement.
+Prefer [recovery to a new directory](#recover-to-a-new-directory) if you can start the server from a new location. To keep using the existing path, first make an independent backup of the current collection and [verify](#verify-a-backup) the trusted ZIP you want to restore. Keep both archives outside the data folder. Allow space for a complete copy.
 
 1. Shut down Caskhead cleanly, close and drop every library pool handle, and stop any other tools that write to the folder. Replacement refuses a locked collection or one with a nonempty SQLite WAL or rollback journal. Do not delete sidecars to force it; recover the original first if it did not shut down cleanly.
-2. The library verifies the backup before exchanging directories. On success, `live` contains the restored database at its archived schema and its photo history. `previous` contains the **entire original folder**, including files not in the ZIP. Keep both copies and the ZIP. Before starting the server, allow room for an upgrade snapshot if the restored schema is older. Verify counts, archived purchases and photos after reopening.
-3. To return to the original after a confirmed switch, stop the server and point it at `previous` using the matching build. Changes made in the restored copy do not transfer back.
+2. Check the paths carefully. `live` must be the existing collection directory, not a symlink. Choose a `previous` name that does not exist in the same stable, private parent folder. The [restore command](CLI_REFERENCE.md#replace-a-stopped-collection) ignores the configured data directory. Substitute your own paths before confirming:
+
+   ```sh
+   caskhead restore "/private/backups/cellar-01.zip" --replace "/private/live" --keep-original "/private/previous" --yes
+   ```
+
+3. The command uses [`storage::restore_replace(zip, live, previous)`](../../src/storage/backup/restore/replace.rs) to verify the backup again before exchanging directories. On success, `live` contains the restored database at its archived schema and its photo history. `previous` contains the **entire original folder**, including files not in the ZIP. Keep both copies and the ZIP. Before starting the server, allow room for an upgrade snapshot if the restored schema is older. Verify counts, archived purchases and photos after reopening.
+4. To return to the original after a confirmed switch, stop the server and point it at `previous` using the matching build. Changes made in the restored copy do not transfer back.
 
 If replacement fails or is interrupted, preserve both directories and the ZIP. A folder at `previous` can contain either the retained original or the verified incoming copy, depending on when the operation stopped. A `restore-*` folder may be incomplete. Identify both complete copies before reopening, moving or retrying; do not infer success from directory names alone. If the filesystem does not support both exclusive rename and atomic directory exchange, [recover to a new directory](#recover-to-a-new-directory) on a private local filesystem that supports exclusive rename, and point the stopped server at the verified recovered copy instead.
