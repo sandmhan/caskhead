@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Choose **Save and add next** after reviewing a sealed bottle on desktop. After a successful save, it opens a blank form for a new release, not another bottle of the same release.
 - Enter and review an optional purchase date and price when adding a sealed bottle to a new or existing release on desktop.
 - Enter and review an optional price and currency on a paired phone, with or without a barcode match. Leave the price unknown and add it on desktop if you don’t want to send it over unencrypted HTTP.
 - Print synthetic barcode and label cards and follow a [phone testing guide](docs/development/PHONE_CAPTURE.md) that checks camera capture separately from saved files. Android and iOS qualification is still pending.

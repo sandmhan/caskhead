@@ -75,7 +75,9 @@ This option appears in the paired manual draft only if the owner [enabled local 
 2. Enter the full capacity in whole mL (for example, `700`). Location and purchase date are optional. Use `YYYY-MM-DD` for the date (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each.
 3. To record a price, enter whole minor units and select the currency (for USD 12.50, enter `1250` and select USD). Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**.
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. If a warning appears, follow its link, correct the field and review again.
-5. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
+5. Choose **Edit** to correct the draft or **Return to collection** to discard it. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
+
+Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
 
