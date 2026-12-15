@@ -10,10 +10,11 @@ use crate::web::lan_address::LanAddress;
 
 mod export;
 mod import;
+mod import_output;
 mod preview_input;
 mod preview_report;
 pub use export::export_collection_csv;
-pub use import::preview_import_csv;
+pub use import::{confirm_import_csv, preview_import_csv};
 
 /// Local Caskhead commands.
 #[derive(Parser)]
