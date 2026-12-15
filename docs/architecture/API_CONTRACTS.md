@@ -19,7 +19,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
 | GET/POST /sets | owner (planned) |
 | GET /export.csv, /export.json | owner |
-| GET /owner/import | Native loopback owner only. Private CSV file picker and review page. |
+| GET /owner/import | Native loopback owner only. Private CSV file picker and review page. `/owner/import.js` is a public static asset without credentials. |
 | POST /owner/import/preview, /owner/import/commit | [Native owner CSV import](#import-raw-csv). No phone or Compose access. |
 | POST /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |

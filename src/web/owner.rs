@@ -180,6 +180,7 @@ pub(super) fn build_owner(
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
         .route("/owner/import", get(import::page))
+        .route("/owner/import.js", get(import::script))
         .route(
             import::PREVIEW,
             post(import::upload).layer(axum::Extension(downloads.clone())),

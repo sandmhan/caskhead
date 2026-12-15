@@ -42,6 +42,13 @@ impl Grant {
     }
 }
 
+pub(super) async fn script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("import.js"),
+    )
+}
+
 pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap) -> Reply {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
     let now = Instant::now();
