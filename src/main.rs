@@ -169,18 +169,11 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
         };
         arg = next;
     }
-    if arg == "serve" || (cfg!(feature = "container") && arg == "container-serve") {
-        // Redact both spellings even when the binary does not recognize the flags.
-        return args
-            .any(|arg| {
-                let arg = arg.as_encoded_bytes();
-                matches!(arg, b"--tesseract" | b"--tessdata")
-                    || arg.starts_with(b"--tesseract=")
-                    || arg.starts_with(b"--tessdata=")
-            })
-            .then_some("invalid OCR arguments; use serve --help");
-    }
+    // Even unexpected positionals and option names can contain private values.
     match arg.as_encoded_bytes() {
+        b"serve" => Some("invalid serve arguments; see serve --help for --port and other options"),
+        #[cfg(feature = "container")]
+        b"container-serve" => Some("invalid container-serve arguments; use container-serve --help"),
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
         b"collection" => Some("invalid collection arguments; use collection --help"),
         b"wishlist" => Some("invalid wishlist arguments; use wishlist list --help"),
