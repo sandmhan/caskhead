@@ -452,6 +452,10 @@ On isolated Linux loopback with WebKitGTK 2.52.6, submitted `00` then typed anot
 
 A second keyboard check kept warnings on February 30 and a spaces-only location. Changing `000` to `0` moved the price warning to the missing currency without moving focus from the amount. After corrections, review left every bottle unchanged. Only **Save changes** advanced one bottle to revision 2, with February 29, 2024, zero cost and the leading spaces in its location preserved. These automated checks do not establish screen-reader announcements or human qualification.
 
+## Server argument diagnostics
+
+F17, N03 (partial) — [#17](https://github.com/sandmhan/caskhead/issues/17). The [binary regression](../tests/serve.rs) reproduced a malformed `serve --port` value on stderr before the fix. On `27bcbc7`, `cargo test --locked --offline --test serve --test backup_preview_cli` passed 17 tests on isolated Linux. Repeating `--test serve` with `--features container` and `--features ocr` separately passed 11 each. Bad port, LAN, positional and option inputs returned 2 with a fixed help hint, empty stdout and no collection created. The container build also rejected a positional argument to `container-serve` without echoing it. The [CLI reference](user/CLI_REFERENCE.md#available-now) distinguishes these diagnostics from shell history and process listings.
+
 ## Command-line collection browsing
 
 F02, F17 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#17](https://github.com/sandmhan/caskhead/issues/17). [PR #153](https://github.com/sandmhan/caskhead/pull/153), `8c5c17800adc500ca3595e8cf77b6f8b7c730008`, integrated at `d32e766` ([eight checks passed](https://github.com/sandmhan/caskhead/actions/runs/49571505568)). [List and search](user/CLI_REFERENCE.md#list-and-search-bottles) use the existing read-only opener and `application::collection`. On `ae3795f` in an isolated Linux network namespace, `cargo test --locked --offline --lib cli::` passed 42 tests. With the same Cargo flags, `--test collection --test collection_cli_safety` passed 11 tests and `--test collection_cli --test export_cli --test json_export_cli` passed 14.
