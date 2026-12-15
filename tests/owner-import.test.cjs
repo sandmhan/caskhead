@@ -21,8 +21,10 @@ const template = () => readFileSync(join(root, 'src/web/owner/import.html'), 'ut
 function setup() {
   const html = template();
   const script = readFileSync(join(root, 'src/web/owner/import.js'), 'utf8');
-  let focused;
+  let focused, pageFocused = true;
+  const reveals = [];
   class Element extends EventTarget {
+    scrollIntoView({block}) { reveals.push([this, block]); }
     attrs = new Map();
     children = [];
     checked = false;
@@ -46,11 +48,14 @@ function setup() {
   }));
   const get = (id) => assertElement(elements, `import-${id}`);
   get('file').files = [];
+  assert.match(html, /<\/section>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
+  const returnLink = get('review').nextElementSibling = new Element();
   const window = new Element();
   const requests = [];
   runInNewContext(script, {
     document: {
       get activeElement() { return focused; },
+      hasFocus: () => pageFocused,
       getElementById: (id) => assertElement(elements, id),
       createElement: (tag) => {
         assert.equal(tag, 'li');
@@ -62,7 +67,7 @@ function setup() {
   }, {filename: 'import.js'});
   return {
     get, window, requests, focused: () => focused?.id,
-    returnLink: new Element(), activeElement: () => focused,
+    returnLink, reveals, activeElement: () => focused, blurPage() { pageFocused = false; },
     select(file) { get('file').files = file ? [file] : []; get('file').fire('change'); },
     choose(policy) {
       get('reject').checked = policy === 'reject';
@@ -524,6 +529,17 @@ test('preview failures restore controls; page exit discards late work without mo
   assert.equal(ui.requests.length, 3);
 });
 
+test('preview does not scroll the return link in an inactive tab', async () => {
+  const ui = setup();
+  ui.select(csv);
+  const request = ui.click('preview');
+  ui.returnLink.focus();
+  ui.blurPage();
+  await reply(request, response(report()));
+  assert.equal(ui.activeElement(), ui.returnLink);
+  assert.deepEqual(ui.reveals, []);
+});
+
 for (const action of ['preview', 'commit']) {
   test(`deferred ${action} JSON after pagehide cannot update or move focus`, async () => {
     const ui = setup();
@@ -533,6 +549,7 @@ for (const action of ['preview', 'commit']) {
     } else {
       ui.select(csv);
     }
+    ui.reveals.length = 0; // Ignore the completed preview that enables confirmation.
     const req = ui.click(action === 'commit' ? 'confirm' : 'preview');
     let finishJson;
     req.reply({status: 200, headers: new Headers({'Content-Type': 'application/json'}),
@@ -544,6 +561,7 @@ for (const action of ['preview', 'commit']) {
     finishJson(action === 'commit' ? {inserted: 3, skipped: 0} : report());
     await settle();
     assert.equal(ui.activeElement(), ui.returnLink);
+    assert.deepEqual(ui.reveals, []);
     assert.equal(ui.get('review').hidden, true);
     assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
     assert.equal(ui.requests.length, action === 'commit' ? 2 : 1);
@@ -563,6 +581,7 @@ for (const action of ['preview', 'commit']) {
         assertLocked(ui);
         assert.equal(ui.focused(), 'import-status');
         assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
+        ui.reveals.length = 0;
         if (moveAway) ui.returnLink.focus();
         await reply(req, outcome === 'error'
           ? response(null, {status: 409})
@@ -570,6 +589,7 @@ for (const action of ['preview', 'commit']) {
         assert.equal(ui.focused(), moveAway ? undefined : outcome === 'error' ? 'import-error'
           : action === 'commit' ? 'import-status' : 'import-review-title');
         if (moveAway) assert.equal(ui.returnLink, ui.activeElement());
+        assert.deepEqual(ui.reveals, [[ui.activeElement(), 'nearest']], 'reveal the focused target after reflow');
         assert.equal(ui.get('file').files[0], csv);
         if (action === 'commit') {
           ui.click('confirm');

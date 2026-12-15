@@ -28,7 +28,7 @@ a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac
 #results, #pages, .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
 /* Leave room for the 3px outline and its 4px offset when revealing transfer focus. */
 #photo-close, #photo-status, #backup-result, #csv-result,
-#import-status, #import-error, #import-review-title { scroll-margin-block: 7px; }
+#import-status, #import-error, #import-review-title, #import-review + a { scroll-margin-block: 7px; }
 /* Tab can align these links flush with the viewport or dialog edge. */
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],

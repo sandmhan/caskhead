@@ -184,7 +184,14 @@
       if (active && selection === startingSelection && file !== selectedFile()) changeFile();
       busy = undefined;
       if (active) controls();
-      if (current() && document.activeElement === status) focus?.focus();
+      if (current() && focus && document.hasFocus()) {
+        if (document.activeElement === status) focus.focus();
+        // A long issue list can push the focused Return link several screens down.
+        const activeElement = document.activeElement;
+        if (activeElement === focus || activeElement === review.nextElementSibling) {
+          activeElement.scrollIntoView({block: 'nearest'});
+        }
+      }
     }
   }
 
