@@ -2174,6 +2174,73 @@ async fn entry_purchase_details_reject_invalid_and_malformed_without_writes() {
 }
 
 #[tokio::test]
+async fn entry_text_rejects_nul_without_writes_and_roundtrips_at_byte_limit() {
+    use serde_json::json;
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    const RELEASE: &str = "00000000000040008000000000000001";
+    const FIRST: &str = "00000000000040008000000000000002";
+    const SECOND: &str = "00000000000040008000000000000003";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let form = server.send("GET /owner/new", &cookie, "", 200).await;
+    let csrf = csrf_value(&form);
+    let name = "🥃".repeat(128);
+    let brand = "🍒".repeat(128);
+    let first = "📍".repeat(128);
+    let second = "🌍".repeat(128);
+    for text in [&name, &brand, &first, &second] {
+        assert_eq!(text.len(), 512);
+    }
+
+    let read_text = || {
+        sqlx::query_as::<_, (String, Option<String>, Option<String>, i64)>(
+            "SELECT r.name, r.brand, b.location, r.revision FROM bottle b
+             JOIN release r ON r.id=b.release_id ORDER BY b.id",
+        )
+        .fetch_all(&pool)
+    };
+    let mut expected_text = Vec::new();
+    let mut counts = (0, 0, 0);
+    for (entry, fields, location) in [
+        (
+            json!({"csrf":csrf,"confirm":true,"draft":format!("{RELEASE}{FIRST}"),
+                "capacity_ml":700,"name":name,"brand":brand,"location":first}),
+            &["name", "brand", "location"][..],
+            first,
+        ),
+        (
+            json!({"csrf":csrf,"confirm":true,"draft":SECOND,"release":RELEASE,
+                "revision":"1","capacity_ml":700,"location":second}),
+            &["location"][..],
+            second,
+        ),
+    ] {
+        for &field in fields {
+            let mut invalid = entry.clone();
+            // Only the embedded NUL makes this short, single-line value invalid.
+            invalid[field] = json!("Before\0after");
+            server
+                .request(POST, &headers, JSON, invalid.to_string(), 422)
+                .await;
+            assert_eq!(entry_counts(&pool).await, counts, "{field}");
+            assert_eq!(read_text().await.unwrap(), expected_text, "{field}");
+        }
+        let saved = server
+            .request(POST, &headers, JSON, entry.to_string(), 303)
+            .await;
+        assert!(saved.contains("location: /owner/collection\r\n"));
+        counts = (1, counts.1 + 1, 0);
+        expected_text.push((name.clone(), Some(brand.clone()), Some(location), 1));
+        assert_eq!(entry_counts(&pool).await, counts);
+        assert_eq!(read_text().await.unwrap(), expected_text);
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
     const POST: &str = "POST /owner/archive";
     const JSON: &str = "application/json";

@@ -91,8 +91,13 @@ function check(field) {
     if (validity.valid && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295) return;
     return [field, 'enter whole mL from 1 to 4294967295 without leading zeros.'];
   }
-  if (validity.valid && value.length <= 512 && !/^\p{White_Space}+$/u.test(value)
-      && new TextEncoder().encode(value).length <= 512) return;
+  if (validity.valid && value.length <= 512 && !/^\p{White_Space}+$/u.test(value)) {
+    // FormData and TextEncoder replace lone surrogates. Unicode mode skips intact pairs.
+    if (/[\0\uD800-\uDFFF]/u.test(value)) {
+      return [field, 'this text contains a null or incomplete character. Clear and retype this field.'];
+    }
+    if (new TextEncoder().encode(value).length <= 512) return;
+  }
   return [field, field.required ? 'enter a name up to 512 UTF-8 bytes, not just spaces.'
     : 'enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.'];
 }
