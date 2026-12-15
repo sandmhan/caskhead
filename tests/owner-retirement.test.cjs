@@ -15,6 +15,12 @@ const settle = () => new Promise(setImmediate);
 const expired = 'Session expired. Restart Caskhead to sign in.';
 const changed = 'Release or purchase count changed. Return to the collection and review again.';
 const unavailable = 'Cannot check purchases. Return to the collection to try again.';
+const uncertain = 'Save not confirmed. Return to the collection and check the release before trying again.';
+
+test('retirement status is focusable and the review links back to the collection', () => {
+  assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1"/);
+  assert.match(template, /<a href="\/owner\/collection">Return to the collection<\/a>/);
+});
 
 function setup(action) {
   const label = action === 'retire' ? 'Retire shared release' : 'Restore shared release';
@@ -166,6 +172,23 @@ for (const action of ['retire', 'restore']) {
     await settle();
     assert.equal(ui.result.textContent, retired ? 'Release restored.' : 'Release retired.');
     assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.requests.length, 2);
+  });
+
+  test(`${action}: losing the save response reports uncertainty without sending another POST`, async () => {
+    const ui = setup(action);
+    ui.requests[0].resolve(reply('3'));
+    await settle();
+    assert.equal(ui.confirm.disabled, false);
+    ui.confirm.click();
+    assert.equal(ui.requests.length, 2);
+    assert.equal(ui.requests[1].options.method, 'POST');
+    ui.requests[1].reject(new Error('response lost'));
+    await settle();
+    assert.equal(ui.result.textContent, uncertain);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.confirm.disabled, true);
+    ui.confirm.click();
     assert.equal(ui.requests.length, 2);
   });
 }
