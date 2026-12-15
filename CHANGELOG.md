@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Added
-- From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags. The collection does not display saved tastings yet.
+- Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.
+- From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags.
 - Save and read private wishes in the library. A wish can refer to an active catalog release or a draft name, with optional target price, rarity, date, notes and manual references. Full ZIP backups include saved wishes. Caskhead does not open references or convert wishes to owned bottles yet.
 - Choose **Save and add next** after reviewing a sealed bottle on desktop. After a successful save, it opens a blank form for a new release, not another bottle of the same release.
 - Enter and review an optional purchase date and price when adding a sealed bottle to a new or existing release on desktop.

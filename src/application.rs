@@ -11,8 +11,8 @@ pub use bottles::{
     duplicate_bottle, set_bottle_photo,
 };
 pub use export::{CsvError, CsvMode, export_csv};
-pub(crate) use tastings::add_tasting_at_revision;
 pub use tastings::{add_tasting, tasting};
+pub(crate) use tastings::{add_tasting_at_revision, tasting_history};
 pub use wishlist::{add_wish, wish};
 
 use crate::{

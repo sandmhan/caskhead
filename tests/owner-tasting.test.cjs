@@ -327,7 +327,10 @@ for (const [description, response, message] of [
     ui.save.fire('click');
     await settle();
     assert.match(ui.result.textContent, message);
-    if (description !== 'expired session') assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
+    if (description !== 'expired session') {
+      assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
+      assert.match(ui.result.textContent, /Tasting history/);
+    }
     assert.equal(ui.focus(), ui.result);
     assert.equal(ui.edit.disabled, true);
     assert.equal(ui.save.disabled, true);

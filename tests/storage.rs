@@ -594,7 +594,7 @@ async fn rejects_newer_schema_without_checkpointing_wal() {
     let wal = dir.path().join("caskhead.sqlite3-wal");
     let main_bytes = std::fs::read(source.path().join("caskhead.sqlite3")).unwrap();
     let wal_bytes = std::fs::read(source.path().join("caskhead.sqlite3-wal")).unwrap();
-    assert_eq!(&main_bytes[60..64], &7_i32.to_be_bytes());
+    assert_eq!(&main_bytes[60..64], &8_i32.to_be_bytes());
     assert!(!wal_bytes.is_empty());
     std::fs::write(&file, &main_bytes).unwrap();
     std::fs::write(&wal, &wal_bytes).unwrap();

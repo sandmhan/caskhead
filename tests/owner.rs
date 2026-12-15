@@ -457,7 +457,7 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
             server.origin()
         );
-        for route in ["GET /owner", "GET /owner/collection"] {
+        for route in ["GET /owner", "GET /owner/collection", "GET /owner/tastings"] {
             let denied = server.send(route, &headers, "", 401).await;
             assert!(!denied.contains("Synthetic private sample"));
             assert!(!denied.contains(csrf));
@@ -2135,6 +2135,171 @@ async fn tasting_uses_reviewed_bottle_and_draft_once() {
 }
 
 #[tokio::test]
+async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase() {
+    use caskhead::{
+        application::add_tasting,
+        domain::{BottleId, Rating, TastingDraft, TastingId},
+    };
+    use serde_json::{Value, json};
+
+    const GET: &str = "GET /owner/tastings";
+    const REVISION: &str = "9007199254740993";
+    const NOTE: &str = "  <private> rye\n& tea  ";
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!empty.contains("tasting-history"));
+    let csrf = csrf_value(&empty);
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision,location) VALUES
+         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740992,'Shelf A'),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),700,700,'sealed',1,'Shelf B');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = BottleId([0; 16]);
+    let other = BottleId([255; 16]);
+    for n in 1..=12_u8 {
+        let tasting = TastingDraft {
+            date: if n == 1 { "2024-03-01" } else { "2024-02-29" }.into(),
+            rating: (n == 1).then(|| Rating::from_tenths(0).unwrap()),
+            nose: (n == 1).then(|| "Oak".into()),
+            palate: (n == 1).then(|| "Pepper".into()),
+            finish: (n == 1).then(|| "Dry".into()),
+            notes: (n == 1).then(|| NOTE.into()),
+            tags: if n == 1 { vec![" Rye ".into()] } else { vec![] },
+        }
+        .for_bottle(first)
+        .unwrap();
+        add_tasting(&pool, TastingId([n; 16]), tasting)
+            .await
+            .unwrap();
+    }
+    add_tasting(
+        &pool,
+        TastingId([42; 16]),
+        TastingDraft {
+            date: "2024-03-02".into(),
+            notes: Some("Other purchase".into()),
+            ..Default::default()
+        }
+        .for_bottle(other)
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE bottle SET archive_at = CURRENT_TIMESTAMP, revision = revision + 1 WHERE id = zeroblob(16)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let filters = json!({"csrf":csrf,"search":"","kind":"","location":"","tag":"","status":"opened","sort":"name","archived":true});
+    server
+        .filters(
+            &format!("{}{cookie}", server.origin()),
+            &filters.to_string(),
+            303,
+        )
+        .await;
+    let html = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(html.contains("Archived · Opened") && !html.contains("Shelf B"));
+    assert!(html.contains(r#"<script type="module" src="/owner/tasting-history.js"></script>"#));
+    assert!(html.contains(r#"<template id="tasting-history">"#));
+    assert!(html.contains(r#"aria-labelledby="tasting-history-0 release-0 details-0""#));
+    let bottle = "0".repeat(32);
+    assert!(html.contains(&format!(
+        r#"data-tasting-history="{bottle}" data-revision="{REVISION}""#
+    )));
+    assert!(!html.contains("&lt;private&gt;") && !html.contains("<private>"));
+    let script = server
+        .send("GET /owner/tasting-history.js", "", "", 200)
+        .await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+
+    let bottle_header = |id: &str| format!("X-Caskhead-Bottle: {id}\r\n");
+    let revision = |v: &str| format!("X-Caskhead-Revision: {v}\r\n");
+    let before = |id: &str| format!("X-Caskhead-Before: {id}\r\n");
+    let cursor = |n: u8| format!("{n:02x}").repeat(16);
+    let target = bottle_header(&bottle);
+    let selected = revision(REVISION);
+    let csrf_header = format!("X-Caskhead-Csrf: {csrf}\r\n");
+    let auth = format!("{cookie}{csrf_header}");
+    let read = format!("{auth}{target}{selected}");
+    for (headers, status) in [
+        (format!("{csrf_header}{target}{selected}"), 401),
+        (format!("{cookie}{target}{selected}"), 403),
+        (format!("{read}{csrf_header}"), 403),
+        (format!("{auth}{target}"), 400),
+        (format!("{auth}{target}{}", revision("01")), 422),
+        (
+            format!("{auth}{target}{}", revision("9007199254740992")),
+            409,
+        ),
+        (
+            format!("{auth}{}{selected}", bottle_header(&cursor(7))),
+            404,
+        ),
+        (format!("{read}{}", before("nope")), 422),
+        (format!("{read}{0}{0}", before(&cursor(4))), 400),
+        (format!("{read}{}", before(&cursor(42))), 404),
+        (format!("{read}{}", before(&cursor(99))), 404),
+    ] {
+        let reply = server.send(GET, &headers, "", status).await;
+        assert!(!reply.contains("<private>") && !reply.contains("Other purchase"));
+    }
+    server
+        .send("GET /owner/tastings?before=1", &read, "", 400)
+        .await;
+    let reply = server.send(GET, &read, "", 200).await;
+    let (headers, body) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(headers.contains("content-type: application/json"));
+    assert!(!body.contains("Other purchase"));
+    let first: Value = serde_json::from_str(body).unwrap();
+    let notes = first["notes"].as_array().unwrap();
+    assert_eq!(first["more"], true);
+    let expected: Vec<_> = std::iter::once(1)
+        .chain((4..=12).rev())
+        .map(cursor)
+        .collect();
+    assert_eq!(
+        notes
+            .iter()
+            .map(|note| note["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(
+        notes[0],
+        json!({"id":cursor(1),"date":"2024-03-01","rating":"0.0","nose":"Oak","palate":"Pepper","finish":"Dry","notes":NOTE,"tags":["rye"]})
+    );
+    assert_eq!(notes[1]["rating"], Value::Null);
+
+    for (last, expected) in [(4, vec![cursor(3), cursor(2)]), (2, vec![])] {
+        let older = format!("{read}{}", before(&cursor(last)));
+        let reply = server.send(GET, &older, "", 200).await;
+        let page: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(page["more"], false);
+        let notes = page["notes"].as_array().unwrap();
+        assert_eq!(
+            notes
+                .iter()
+                .map(|note| note["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn tasting_history_rechecks_logout_after_database_wait() {
+    logout_during_bottle_read("GET /owner/tastings", "X-Caskhead-Revision: 1\r\n").await;
+}
+
+#[tokio::test]
 async fn metadata_controls_only_target_active_bottles() {
     let server = Server::start().await;
     let cookie = server.login().await;
@@ -3301,6 +3466,7 @@ async fn logout_during_bottle_read(route: &str, extra: &str) {
     let (reply, ()) = tokio::join!(read, logout);
     assert!(!reply.contains("x-caskhead-revision") && !reply.contains(csrf));
     assert!(!reply.contains("purchase_date"));
+    assert!(!reply.contains("\"notes\""));
 }
 
 #[tokio::test]

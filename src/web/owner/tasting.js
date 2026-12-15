@@ -179,7 +179,8 @@ function openEditor(button) {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     save.disabled = edit.disabled = true;
     result.textContent = 'Saving…';
-    let message = `Save not confirmed. Do not resubmit. Keep this tasting ID: ${draft}`;
+    const checkHistory = `Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${draft}`;
+    let message = `Save not confirmed. ${checkHistory}`;
     try {
       const response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
@@ -191,7 +192,7 @@ function openEditor(button) {
       if (response.type === 'opaqueredirect') {
         message = 'Tasting saved.';
       } else if ([404, 409].includes(response.status)) {
-        message = `The bottle changed, is unavailable, or this tasting was already saved. Do not resubmit. Tasting ID: ${draft}`;
+        message = `The bottle changed, is unavailable, or this tasting was already saved. ${checkHistory}`;
       } else if (response.status === 401) message = 'Session expired. Restart Caskhead to sign in.';
     } catch {
       // A lost response does not establish that the write failed. Never retry it here.
