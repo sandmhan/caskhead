@@ -47,6 +47,7 @@ For the same health check without Docker, run `nix run . -- serve` or, with curr
 - **Host a blind flight:** [draw opened bottles](docs/user/USER_GUIDE.md#set-up-a-blind-flight) on native desktop, pour privately, show an anonymous score sheet and confirm scores before revealing the names.
 - **See collection totals:** choose [**View dashboard**](docs/user/USER_GUIDE.md#view-the-collection-dashboard) in the native desktop owner session for inventory, costs by currency, proof, catalog breakdowns and tasting summaries.
 - **Export a selection:** apply filters, then choose **Download CSV** to save all matching bottles across pages. Or [export spreadsheet-safe CSV from the command line](docs/user/CLI_REFERENCE.md#export-bottles-as-csv), with an optional tag filter. The file can include private costs, locations and release notes. Keep it private and never open the desktop’s optional raw CSV in a spreadsheet.
+- **Manage infinity bottles:** [review pours and withdrawals](docs/user/USER_GUIDE.md#manage-infinity-bottles) on native desktop and check the saved blend’s strength, composition and history.
 - **Print a catalog:** [print all matching bottles](docs/user/USER_GUIDE.md#print-a-catalog) from the native desktop collection, with release labels only and no costs or notes.
 - **Back up the whole collection:** on the **Owner session** page, confirm **I will keep this backup private**, then choose **Download full backup**. Save the unencrypted ZIP in a private folder. It includes archived bottles and photo history regardless of collection filters. [Verify the downloaded ZIP](docs/user/BACKUP_RESTORE.md#verify-a-backup) with `caskhead restore caskhead.zip --preview`. This checks a temporary copy without replacing your collection.
 
@@ -65,7 +66,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Roadmap
 
-Planned work includes real phone capture qualification, infinity bottles, and collectible sets. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
+Planned work includes real phone capture qualification and collectible sets. Import, full JSON export, and replacing a live collection from backup are also planned. Docker Desktop, broader browser and accessibility checks, and full platform qualification remain open. See the [phased roadmap](docs/ROADMAP.md) for scope and release gates.
 
 ## Contributing and license
 

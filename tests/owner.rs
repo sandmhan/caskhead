@@ -12,6 +12,8 @@ mod convert;
 mod dashboard;
 #[path = "owner/flights.rs"]
 mod flights;
+#[path = "owner/infinity.rs"]
+mod infinity;
 #[path = "support/phone_http.rs"]
 mod phone_http;
 #[path = "owner/print.rs"]
@@ -475,6 +477,10 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             "GET /owner/collection",
             "GET /owner/dashboard",
             "GET /owner/print/0",
+            "GET /owner/infinity",
+            "GET /owner/infinity/page/2",
+            "GET /owner/infinity/00112233445546778899aabbccddeeff",
+            "GET /owner/infinity/00112233445546778899aabbccddeeff/1/1/2",
             "GET /owner/flights",
             "GET /owner/flights/00112233445546778899aabbccddeeff",
             "GET /owner/flights/00112233445546778899aabbccddeeff/sheet",
@@ -487,7 +493,11 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             assert!(!denied.contains(csrf));
         }
         backup(&server, &headers, csrf, 401).await;
-        for route in ["POST /owner/flights", "POST /owner/flights/change"] {
+        for route in [
+            "POST /owner/infinity",
+            "POST /owner/flights",
+            "POST /owner/flights/change",
+        ] {
             server
                 .request(route, &headers, "application/json", "{}", 401)
                 .await;
