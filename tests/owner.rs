@@ -572,6 +572,78 @@ async fn collection_is_private_escaped_and_paged() {
 }
 
 #[tokio::test]
+async fn collection_card_identity_preserves_literal_whitespace_and_label_targets() {
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    for (id, name, brand, location) in [
+        (
+            1_i64,
+            "Rye  <Reserve>\nLine & two",
+            "Brand  & <Co>\nSecond line",
+            "Shelf  <A>\nUpper & lower",
+        ),
+        (2, "Other  <Release>\nLine", "Other & brand", "Shelf B"),
+    ] {
+        let release = id.to_be_bytes().repeat(2);
+        let bottle = (id + 10).to_be_bytes().repeat(2);
+        sqlx::query("INSERT INTO release(id, name, brand) VALUES(?, ?, ?)")
+            .bind(&release)
+            .bind(name)
+            .bind(brand)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status, location) VALUES(?, ?, 700, 700, 'sealed', ?)")
+            .bind(&bottle)
+            .bind(&release)
+            .bind(location)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    pool.close().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+
+    for (name, brand, location, release_id) in [
+        (
+            "Rye  &lt;Reserve&gt;\nLine &amp; two",
+            "Brand  &amp; &lt;Co&gt;\nSecond line",
+            "Shelf  &lt;A&gt;\nUpper &amp; lower",
+            "00000000000000010000000000000001",
+        ),
+        (
+            "Other  &lt;Release&gt;\nLine",
+            "Other &amp; brand",
+            "Shelf B",
+            "00000000000000020000000000000002",
+        ),
+    ] {
+        let heading = format!("<h2>{name}</h2><p>{brand}</p></div>");
+        let (before, after) = page.split_once(&heading).expect("escaped identity in card");
+        let index = before
+            .rsplit_once("<li><div id=\"release-")
+            .expect("card release wrapper")
+            .1
+            .strip_suffix("\">")
+            .expect("release wrapper ends at heading");
+        let card = after.split_once("</li>").expect("card end").0;
+        assert!(card.contains(&format!(
+            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining</p><p>Location: {location}</p></div>"#
+        )));
+        let button = format!(
+            r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release_id}" data-revision="1">Add another of this release</button>"#
+        );
+        assert_eq!(card.matches(&button).count(), 1);
+        assert_eq!(page.matches(&format!(r#"id="release-{index}""#)).count(), 1);
+        assert_eq!(page.matches(&format!(r#"id="another-{index}""#)).count(), 1);
+    }
+    assert!(!page.contains("<Reserve>"));
+    assert!(!page.contains("<Co>"));
+    assert!(!page.contains("<A>"));
+}
+
+#[tokio::test]
 async fn private_filters_combine_persist_across_pages_and_clear() {
     let server = Server::start().await;
     let cookie = server.login().await;
