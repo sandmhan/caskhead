@@ -143,10 +143,10 @@ async fn preview_is_read_only_and_exact_bytes_require_explicit_one_time_commit()
         .request(COMMIT, &unconfirmed, "text/csv", &bytes, 422)
         .await;
     assert_eq!(counts(&pool).await, (0, 0));
-    // Same logical CSV, different bytes: a hash mismatch must not authorize a write.
-    let mut altered = bytes.clone();
-    altered.push(b'\n');
-    commit(&server, &headers, &altered, grant, "reject", 409).await;
+    // The final record separator is optional. Both files are valid and contain
+    // the same records, but only the reviewed bytes may authorize a write.
+    let altered = bytes.strip_suffix(b"\r\n").unwrap();
+    commit(&server, &headers, altered, grant, "reject", 409).await;
     assert_eq!(counts(&pool).await, (0, 0));
     let response = commit(&server, &headers, &bytes, grant, "reject", 200).await;
     assert_eq!(json_body(&response), json!({"inserted": 2, "skipped": 0}));
