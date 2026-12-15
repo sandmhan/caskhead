@@ -1,0 +1,309 @@
+// Run with node --test tests/owner-tasting-history.test.cjs. No server or dependencies.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
+
+const scriptPath = resolve(__dirname, '../src/web/owner/tasting-history.js');
+const settle = () => new Promise(setImmediate);
+const bottle = '0000000000000000000000000000002a';
+const revision = '9007199254740993';
+const sample = (n, fields = {}) => ({
+  id: n.toString(16).padStart(32, '0'), date: '2026-01-04', rating: null,
+  nose: null, palate: null, finish: null, notes: null, tags: [], ...fields,
+});
+const page = (notes, more = false) => ({status: 200, json: async () => ({notes, more})});
+
+function fixture() {
+  let active;
+  let tree;
+  class Element extends EventTarget {
+    constructor(tag, id, text = '') {
+      super();
+      Object.assign(this, {tag, id, text, children: [], hidden: false, attributes: new Map()});
+    }
+    get isConnected() { return this === tree || !!this.parent?.isConnected; }
+    get textContent() { return this.text + this.children.map(node => node.textContent).join(''); }
+    set textContent(value) { this.replaceChildren(); this.text = String(value); }
+    set innerHTML(_) { assert.fail('untrusted values must only be rendered as text'); }
+    append(...nodes) {
+      for (const node of nodes) {
+        if (node.tag === 'fragment') {
+          this.append(...node.children);
+          node.children = [];
+        } else {
+          node.parent = this;
+          this.children.push(node);
+        }
+      }
+    }
+    replaceChildren(...nodes) {
+      for (const node of this.children) node.parent = null;
+      this.children = [];
+      this.text = '';
+      this.append(...nodes);
+    }
+    cloneNode(deep) {
+      const copy = Object.assign(new Element(this.tag, this.id, this.text), {hidden: this.hidden});
+      if (deep) copy.append(...this.children.map(node => node.cloneNode(true)));
+      return copy;
+    }
+    querySelectorAll(selector) {
+      const matches = node => selector.split(', ').some(part => part.startsWith('#')
+        ? node.id === part.slice(1) : node.tag === part);
+      return this.children.flatMap(node => [...(matches(node) ? [node] : []), ...node.querySelectorAll(selector)]);
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag); }
+    setAttribute(name, value) { this.attributes.set(name, String(value)); }
+    removeAttribute(name) { this.attributes.delete(name); }
+    focus() { active = this; }
+    click() { this.dispatchEvent(new Event('click')); }
+  }
+
+  tree = new Element('body');
+  const main = new Element('main');
+  const title = new Element('h1', '', 'Collection');
+  const card = new Element('li');
+  const cardName = 'Sample <Rye>\nReserve';
+  const button = Object.assign(new Element('button'), {dataset: {tastingHistory: bottle, revision}});
+  const unowned = new Element('button');
+  card.append(new Element('h2', '', cardName), new Element('p', '', 'Location: Shelf  A'), button, unowned);
+  const secondCard = new Element('li');
+  const second = Object.assign(new Element('button'), {
+    dataset: {tastingHistory: '0000000000000000000000000000002b', revision: '2'},
+  });
+  secondCard.append(new Element('h2', '', cardName), new Element('p', '', 'Location: Shelf B'), second);
+  main.append(title, card, secondCard);
+  tree.append(main);
+  const content = new Element('fragment');
+  content.append(new Element('h1', '', 'Tasting history'), new Element('strong', 'selected'),
+    new Element('p', 'history-status'), new Element('ol', 'history-notes'),
+    Object.assign(new Element('button', 'older', 'Older notes'), {hidden: true}),
+    new Element('a', 'return', 'Return to collection'));
+  const document = {
+    querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#tasting-history': {content}})[selector],
+    querySelectorAll: selector => selector === 'button[data-tasting-history]' ? [button, second] : [],
+    createElement: tag => new Element(tag),
+    get activeElement() { return active; },
+  };
+  const window = new EventTarget();
+  const requests = [];
+  const fetch = (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}));
+  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController});
+  const get = id => main.querySelector('#' + id);
+  return {main, title, cardName, button, second, unowned, requests, get, active: () => active,
+    leave: () => window.dispatchEvent(new Event('pagehide'))};
+}
+
+function fields(item) {
+  assert.equal(item.tag, 'li');
+  const data = item.querySelector('dl');
+  const result = {};
+  let term;
+  for (const row of data.children) {
+    if (row.tag === 'dt') {
+      term = row.textContent;
+      result[term] = [];
+    } else {
+      assert.equal(row.tag, 'dd');
+      assert.equal(row.children.length, 0, 'literal text, not parsed markup');
+      result[term].push(row.textContent);
+    }
+  }
+  return result;
+}
+
+function assertGet(request, before) {
+  assert.equal(request.url, '/owner/tastings');
+  assert.equal(request.options.method ?? 'GET', 'GET');
+  assert.equal(request.options.body, undefined);
+  assert.equal(request.options.mode, 'same-origin');
+  assert.equal(request.options.cache, 'no-store');
+  assert.equal(request.options.redirect, 'error');
+  assert.deepEqual({...request.options.headers}, {
+    'X-Caskhead-Csrf': 'csrf-token', 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision,
+    ...(before === undefined ? {} : {'X-Caskhead-Before': before}),
+  });
+}
+
+test('opens just the chosen bottle and renders exact note values, including ID and zero', async () => {
+  const ui = fixture();
+  ui.unowned.click();
+  assert.equal(ui.requests.length, 0);
+  ui.button.click();
+  assert.equal(ui.title.isConnected, false);
+  assert.equal(ui.active(), ui.main.querySelector('h1'));
+  assert.ok(ui.get('selected').textContent.includes(ui.cardName));
+  assert.ok(ui.get('selected').textContent.includes('Shelf  A'));
+  assert.ok(ui.get('selected').textContent.includes(bottle));
+  assert.match(ui.get('history-status').textContent, /loading/i);
+  assert.equal(ui.get('older').hidden, true);
+  assert.equal(ui.requests.length, 1);
+  assertGet(ui.requests[0]);
+
+  const notes = '<img src=x onerror=alert(1)>\n  exact & text';
+  const scored = sample(1, {rating: '0', nose: '  Oak\nOak', palate: '', finish: 'Tea & rye',
+    notes, tags: ['<dry>', 'A, B', 'two  spaces']});
+  const unscored = sample(2);
+  delete unscored.nose;
+  ui.requests[0].resolve(page([scored, unscored]));
+  await settle();
+  const list = ui.get('history-notes');
+  assert.equal(list.tag, 'ol');
+  assert.equal(list.children.length, 2, 'separate notes on the same date');
+  assert.deepEqual(fields(list.children[0]), {
+    ID: [scored.id], Date: ['2026-01-04'], Rating: ['0'], Nose: ['  Oak\nOak'], Palate: [''],
+    Finish: ['Tea & rye'], Notes: [notes], Tags: ['<dry>', 'A, B', 'two  spaces'],
+  });
+  assert.deepEqual(fields(list.children[1]), {
+    ID: [unscored.id], Date: ['2026-01-04'], Rating: ['Not specified'], Nose: ['Not specified'],
+    Palate: ['Not specified'], Finish: ['Not specified'], Notes: ['Not specified'], Tags: ['None'],
+  });
+  assert.match(ui.get('history-status').textContent, /2 tasting notes/i);
+  assert.equal(ui.get('older').hidden, true);
+  assert.equal(ui.active(), ui.main.querySelector('h1'));
+});
+
+test('two purchases of one release use the exact selection and a detached action cannot replace it', async () => {
+  const ui = fixture();
+  ui.second.click();
+  ui.button.click();
+  assert.equal(ui.requests.length, 1);
+  const {headers} = ui.requests[0].options;
+  assert.equal(headers['X-Caskhead-Bottle'], ui.second.dataset.tastingHistory);
+  assert.equal(headers['X-Caskhead-Revision'], '2');
+  assert.match(ui.get('selected').textContent, /Location: Shelf B/);
+  assert.doesNotMatch(ui.get('selected').textContent, /Shelf  A/);
+  ui.requests[0].resolve(page([]));
+  await settle();
+});
+
+test('older sends the last displayed ID once, replaces the page, and puts focus before the results', async () => {
+  const ui = fixture();
+  ui.button.click();
+  const first = Array.from({length: 11}, (_, index) => sample(42 - index));
+  ui.requests[0].resolve(page(first, true));
+  await settle();
+  const list = ui.get('history-notes');
+  assert.deepEqual(list.children.map(item => fields(item).ID[0]), first.slice(0, 10).map(note => note.id));
+  const older = ui.get('older');
+  assert.equal(older.hidden, false);
+  older.focus();
+  older.click();
+  older.click();
+  assert.equal(ui.requests.length, 2);
+  assertGet(ui.requests[1], first[9].id);
+  assert.match(ui.get('history-status').textContent, /loading/i);
+  assert.equal(list.children.length, 10);
+
+  const next = [first[10], sample(31, {rating: '7.0'})];
+  ui.requests[1].resolve(page(next, true));
+  await settle();
+  assert.deepEqual(list.children.map(item => fields(item).ID[0]), next.map(note => note.id));
+  assert.deepEqual(fields(list.children[1]).Rating, ['7.0']);
+  const status = ui.get('history-status');
+  assert.equal(ui.active(), status);
+  assert.equal(older.hidden, false);
+  older.focus();
+  older.click();
+  assertGet(ui.requests[2], next[1].id);
+  ui.requests[2].resolve(page([sample(30)]));
+  await settle();
+  assert.deepEqual(list.children.map(item => fields(item).ID[0]), [sample(30).id]);
+  assert.match(status.textContent, /1 tasting note\b/i);
+  assert.equal(older.hidden, true);
+  assert.equal(ui.active(), status);
+  older.click();
+  assert.equal(ui.requests.length, 3, 'the hidden pagination control cannot request a page');
+});
+
+for (const [name, response, message] of [
+  ['empty', page([]), /no tasting notes/i],
+  ['expired', {status: 401}, /session expired/i],
+  ['missing', {status: 404}, /bottle changed or unavailable/i],
+  ['stale', {status: 409}, /bottle changed or unavailable/i],
+  ['server error', {status: 500}, /cannot load/i],
+  ['incomplete page', {status: 200, json: async () => ({notes: []})}, /cannot load/i],
+  ['ill-typed note', page([sample(1), sample(2, {rating: 0})]), /cannot load/i],
+  ['ill-typed tags', page([sample(1, {tags: ['valid', {}]})]), /cannot load/i],
+]) {
+  test(`${name} shows feedback without a page cursor`, async () => {
+    const ui = fixture();
+    ui.button.click();
+    ui.requests[0].resolve(response);
+    await settle();
+    const status = ui.get('history-status');
+    assert.match(status.textContent, message);
+    assert.equal(ui.get('history-notes').children.length, 0);
+    assert.equal(ui.get('older').hidden, true);
+    assert.equal(ui.active(), name === 'empty' ? ui.main.querySelector('h1') : status);
+  });
+}
+
+test('expiry during pagination clears prior notes without stealing focus from the return link', async () => {
+  const ui = fixture();
+  ui.button.click();
+  ui.requests[0].resolve(page([sample(10)], true));
+  await settle();
+  ui.get('older').click();
+  const back = ui.get('return');
+  back.focus();
+  ui.requests[1].resolve({status: 401});
+  await settle();
+  assert.match(ui.get('history-status').textContent, /session expired/i);
+  assert.equal(ui.get('history-notes').children.length, 0);
+  assert.equal(ui.get('older').hidden, true);
+  assert.equal(ui.active(), back);
+});
+
+test('page exit aborts and ignores a late network response before reading its body', async () => {
+  const ui = fixture();
+  ui.button.click();
+  const status = ui.get('history-status');
+  const snapshot = status.textContent;
+  const back = ui.get('return');
+  back.focus();
+  ui.leave();
+  assert.equal(ui.requests[0].options.signal.aborted, true);
+  let parsed = false;
+  ui.requests[0].resolve({status: 200, json: async () => { parsed = true; return {notes: [sample(1)], more: false}; }});
+  await settle();
+  assert.equal(parsed, false);
+  assert.equal(status.textContent, snapshot);
+  assert.equal(ui.get('history-notes').children.length, 0);
+  assert.equal(ui.active(), back);
+});
+
+for (const exit of ['pagehide', 'main replacement']) {
+  test(`${exit} prevents late updates after JSON parsing has begun`, async () => {
+    const ui = fixture();
+    ui.button.click();
+    let finish;
+    ui.requests[0].resolve({status: 200, json: () => new Promise(resolve => { finish = resolve; })});
+    await settle();
+    assert.equal(typeof finish, 'function');
+    const status = ui.get('history-status');
+    const snapshot = status.textContent;
+    const list = ui.get('history-notes');
+    const focused = ui.active();
+    if (exit === 'pagehide') ui.leave();
+    else ui.main.replaceChildren(ui.title);
+    finish({notes: [sample(2)], more: true});
+    await settle();
+    assert.equal(list.children.length, 0);
+    assert.equal(status.textContent, snapshot);
+    assert.equal(ui.active(), focused);
+  });
+}
+
+test('a late abort rejection does not turn page exit into a displayed load error', async () => {
+  const ui = fixture();
+  ui.button.click();
+  const before = ui.get('history-status').textContent;
+  ui.leave();
+  ui.requests[0].reject(new Error('aborted'));
+  await settle();
+  assert.equal(ui.get('history-status').textContent, before);
+});
