@@ -59,5 +59,13 @@ Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the Z
 
 To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. There is no live replacement yet.
 
-## Full backup and restore (planned)
+### Recover to a new directory in the library
+
+Use [`storage::restore_new`](../../src/storage/backup/restore.rs) with a trusted ZIP and a **new** directory name in an existing private local folder outside any collection. Keep the folder stable and allow space for the entire database and photo history. The library verifies the same contents as preview, then publishes the complete folder without replacing even an empty directory. The filesystem must support exclusive rename. No running instance changes its data directory.
+
+The copy keeps its original schema. Before opening it with a newer version, keep the ZIP and allow space for an [upgrade snapshot](#upgrade-snapshots-available-now). Check counts, archived purchases and photos in the copy. Keep the original collection untouched.
+
+If interrupted, keep the ZIP. A `restore-*` staging folder can be incomplete; do not use it as a collection. If the requested destination appeared despite an error, it may be complete but not durably saved. Do not delete or reuse it automatically. Check it separately and retry with another new name if necessary. The command line still offers verification only.
+
+## Live replacement (planned)
 Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.

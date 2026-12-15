@@ -1,6 +1,6 @@
 # ADR 0010: Stored ZIP with a hashed file inventory
 
-Accepted for #8 (F16, N03, N07), writer, desktop download and scratch verification only.
+Accepted for #8 and #16 (F16, N03, N07): writer, desktop download, scratch verification and recovery to a new directory. No replacement of existing collections.
 
 ## Format 1
 
@@ -24,8 +24,14 @@ The desktop uses a Blob so it can send the required Origin from WebKit. Each att
 
 Stream into new private temporary storage. Use the locked `zip::unstable::stream` visitor (exact pin required) rather than building an index from unchecked entry counts. Require matching local and central headers, regular files, stored bytes, strict names, private exclusive creation and the ordered manifest. Charge up to 16 MiB for ZIP framing in addition to the payload and manifest limits. Do not interpret archive permissions as instructions. The scratch guard owns all files even on rejection. Only open SQLite after ZIP validation succeeds.
 
-Accept manifest schema versions from 5 (the photo migration) through the current migration count (10). Tasting notes, flavor tags, wishes, manual references, conversion links and private flight assignments are stored in the database, not in separate ZIP members. Open read-only with trusted schema disabled. First compare DDL with a replay of exactly the migration prefix specified by the validated manifest. Then check the application ID, require the SQLite `user_version` to match the manifest, and check integrity and foreign keys. Scratch verification does not migrate the database. A later call to `storage::open` on the verified copy is a separate operation that can upgrade it in place.
+Accept manifest schema versions from 5 (the photo migration) through the current migration count (12). Tasting notes, flavor tags, wishes, manual references, conversion links and private flight assignments are stored in the database, not in separate ZIP members. Open read-only with trusted schema disabled. First compare DDL with a replay of exactly the migration prefix specified by the validated manifest. Then check the application ID, require the SQLite `user_version` to match the manifest, and check integrity and foreign keys. Scratch verification does not migrate the database. A later call to `storage::open` on the verified copy is a separate operation that can upgrade it in place.
 
 Both snapshot staging and scratch restore check the frozen database for a real, unarchived bottle revision at each photo attachment, even if the bottle was archived later. This prevents publishing a ZIP that would fail this same check on restore. A foreign key only identifies the bottle; restoring a database does not rerun its insert triggers. Compare every photo row to the ordered inventory, then decode each PNG under the upload limits and require the same dimensions and hash after re-encoding. This intentionally rejects noncanonical bytes. Revisit encoder reproducibility and recheck supported historical schemas before changing codecs or migrations. See [scratch restore coverage](../../TRACEABILITY.md#scratch-restore); platform qualification and [live replacement](../DATA_PORTABILITY.md) are separate.
+
+## Retained recovery
+
+Use the same bounded verifier for temporary previews and [recovery to a new directory](../../user/BACKUP_RESTORE.md#recover-to-a-new-directory-in-the-library). Keep the original schema so upgrade and rollback remain separate. The owner supplies an existing stable, private parent. Stage inside that parent, sync every payload on its original write handle, finish verification and close SQLite, then sync the photo and staging directories. Only then publish the directory with `rustix` exclusive rename (`RENAME_NOREPLACE` on Linux, `RENAME_EXCL` on macOS). Do not fall back to check-then-rename: a competing process could create an empty directory between those operations. Do not copy directly into the destination: readers could see incomplete files.
+
+Sync the parent after rename. A failed final sync means the complete directory may be visible but its durability is uncertain. Preserve it rather than risk deleting a directory already opened by another process. Interruption before publication can leave a private staging directory. This design neither coordinates running instances nor switches a live collection. Exclusive rename support and recovery after interruption require separate qualification on each supported filesystem.
 
 `zip` 9.9.0 (MIT, defaults disabled), `serde` and `serde_json` (MIT option). New transitive packages offer MIT or MIT-0; preserve notices. The existing dev-only `chrono` warning remains.

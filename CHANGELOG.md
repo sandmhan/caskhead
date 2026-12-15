@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Recover a verified ZIP to a new directory with the library’s `storage::restore_new`. It preserves the backed-up schema and photo history without replacing any existing folder. The CLI still offers preview only.
 - Use `export --format json --output FILE` for a private, versioned snapshot with IDs, relationships and history. The unencrypted file includes blind flight assignments but no photos. The library can now import version 1 into an empty collection without replacing records. Use a full ZIP for recovery.
 - Preview raw CSV from the desktop collection, review record errors and choose whether to reject or skip existing bottle IDs. Confirmation requires the same file and a fresh preview. No phone import.
 - Confirm a raw CSV import with `import FILE --yes --duplicates reject` or `--duplicates skip`. The CLI and library import atomically without overwriting existing records and report inserted and skipped counts after commit.

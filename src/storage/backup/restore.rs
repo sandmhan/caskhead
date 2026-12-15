@@ -1,4 +1,4 @@
-//! Format 1 preview. No archive-selected target, live pool or replacement step.
+//! Format 1 recovery. No archive-selected target, live pool or replacement step.
 use super::{
     DATABASE, Entry, Error, MAX_DATABASE, MAX_MANIFEST, MAX_PAYLOAD, MAX_PHOTOS, MIGRATIONS,
     Manifest, hex,
@@ -39,11 +39,77 @@ use zip::{
 /// # Ok(()) }
 /// ```
 pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::TempDir, Error> {
+    stage_archive(archive, parent, Retention::Temporary).await
+}
+
+/// Verify a trusted backup as in [`restore_scratch`] and retain the complete
+/// collection at its original schema in a **new** directory. Choose a stable,
+/// private, existing parent outside all live collections. Never replaces even
+/// an empty directory. Requires filesystem support for exclusive rename.
+///
+/// Cancellation or failure to sync the parent after rename may leave the new
+/// directory in place. Keep the ZIP and check the destination before retrying.
+/// This does not switch a running instance or migrate the recovered database.
+///
+/// ```no_run
+/// # async fn example(zip: &std::path::Path) -> Result<(), caskhead::storage::Error> {
+/// caskhead::storage::restore_new(zip, std::path::Path::new("/private/recovered")).await?;
+/// # Ok(()) }
+/// ```
+pub async fn restore_new(archive: &Path, destination: &Path) -> Result<(), Error> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+    let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
+    let name = destination.file_name().ok_or_else(invalid)?;
+    let parent = destination.parent().ok_or_else(invalid)?;
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let parent = tokio::fs::canonicalize(parent).await?;
+    let target = parent.join(name);
+    // Avoid unpacking a potentially large archive for an occupied name. Only
+    // the exclusive rename below can decide a race with another restore.
+    match tokio::fs::symlink_metadata(&target).await {
+        Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let stage = stage_archive(archive, &parent, Retention::Permanent).await?;
+    tokio::task::spawn_blocking(move || {
+        // Payloads were synced on their original write handles. Persist the
+        // directory entries bottom up, then publish in one no-clobber step.
+        File::open(stage.path().join("photos"))?.sync_all()?;
+        File::open(stage.path())?.sync_all()?;
+        let directory = File::open(parent)?;
+        renameat_with(CWD, stage.path(), CWD, target, RenameFlags::NOREPLACE)
+            .map_err(io::Error::from)?;
+        // The old random name is free now. Never clean up its next occupant.
+        let _ = stage.keep();
+        directory.sync_all()
+    })
+    .await
+    .map_err(io::Error::from)??;
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Retention {
+    Temporary,
+    Permanent,
+}
+
+async fn stage_archive(
+    archive: &Path,
+    parent: &Path,
+    retention: Retention,
+) -> Result<tempfile::TempDir, Error> {
     let archive = archive.to_owned();
     let parent = tokio::fs::canonicalize(parent).await?;
     let (stage, (schema_version, files)) = tokio::task::spawn_blocking(move || {
         let stage = private_directory(&parent, "restore-")?;
-        let inventory = unpack(&archive, stage.path())?;
+        let inventory = unpack(&archive, stage.path(), retention)?;
         Ok::<_, Error>((stage, inventory))
     })
     .await
@@ -121,6 +187,7 @@ const MIN_SCHEMA: usize = 5;
 
 struct Restore<'a> {
     stage: &'a Path,
+    retention: Retention,
     left: &'a Cell<u64>,
     remaining: u64,
     files: Vec<Entry>,
@@ -128,7 +195,11 @@ struct Restore<'a> {
     central: usize,
 }
 
-fn unpack(archive: &Path, stage: &Path) -> Result<(usize, Vec<Entry>), Error> {
+fn unpack(
+    archive: &Path,
+    stage: &Path,
+    retention: Retention,
+) -> Result<(usize, Vec<Entry>), Error> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let input = File::from(open(archive, flags, Mode::empty()).map_err(io::Error::from)?);
     let meta = input.metadata()?;
@@ -139,6 +210,7 @@ fn unpack(archive: &Path, stage: &Path) -> Result<(usize, Vec<Entry>), Error> {
     let left = Cell::new(HEADERS);
     let mut restore = Restore {
         stage,
+        retention,
         left: &left,
         remaining: MAX_PAYLOAD,
         files: Vec::new(),
@@ -239,6 +311,9 @@ impl ZipStreamVisitor for Restore<'_> {
             out.write_all(&buffer[..n])?;
         }
         require(copied == size)?;
+        if matches!(self.retention, Retention::Permanent) {
+            out.sync_all()?;
+        }
         self.files.push(Entry {
             path,
             size,
@@ -301,14 +376,14 @@ mod tests {
             let archive = format_one(b"payload", version);
             let stage = tempfile::tempdir().unwrap();
             assert!(matches!(
-                unpack(archive.path(), stage.path()),
+                unpack(archive.path(), stage.path(), Retention::Temporary),
                 Err(Error::InvalidBackup)
             ));
         }
         for version in 5..=current {
             let archive = format_one(b"payload", version);
             let stage = tempfile::tempdir().unwrap();
-            let (accepted, _) = unpack(archive.path(), stage.path()).unwrap();
+            let (accepted, _) = unpack(archive.path(), stage.path(), Retention::Temporary).unwrap();
             assert_eq!(accepted, version);
         }
     }
