@@ -487,6 +487,66 @@
     assert.equal(await current, 201);
   });
 
+  test('paired scan posts only raw PNG, handles decode outcomes, and cannot reuse replacement credentials', async () => {
+    const requests = [];
+    let csrf = 'ca'.repeat(32);
+    const png = new Blob(['synthetic PNG'], {type: 'image/png'});
+    const decoded = {...code, gtin14};
+    let scan, finishFetch, finishBody;
+    const replies = [
+      {status: 200, json: async () => decoded},
+      ...[204, 403, 408, 413, 422, 429].map(status => ({status, json() { assert.fail('Read a non-200 scan body'); }})),
+      {status: 200, json: async () => { throw new Error('invalid JSON'); }},
+      new Promise(resolve => { finishFetch = resolve; }),
+      {status: 200, json: () => new Promise(resolve => { finishBody = resolve; })},
+    ];
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return {status: 200, text: async () => csrf};
+      requests.push({target, options});
+      return replies.shift();
+    }, (_save, _lookup, _mapped, readPng) => { scan = readPng; return () => {}; });
+    await page.submit('00012345');
+    assert.equal(requests.length, 0);
+    assert.deepEqual(structuredClone(await scan(png)), {status: 200, ...decoded});
+    for (const status of [204, 403, 408, 413, 422, 429, 502]) {
+      assert.deepEqual(structuredClone(await scan(png)), {status});
+    }
+    assert.equal(requests.length, 8);
+    for (const {target, options} of requests) {
+      assert.equal(target, '/scan/png');
+      assert.equal(options.body, png);
+      assert.deepEqual({...options.headers}, {'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf});
+      assert.equal(options.method, 'POST');
+      assert.equal(options.mode, 'same-origin');
+      assert.equal(options.credentials, 'same-origin');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.referrer, 'http://192.168.1.10:8080/');
+      assert.equal(options.referrerPolicy, 'same-origin');
+    }
+    const cancelled = new AbortController();
+    const staleFetch = scan(png, cancelled.signal);
+    assert.equal(requests.at(-1).options.signal, cancelled.signal);
+    cancelled.abort();
+    let cancelledReads = 0;
+    finishFetch({status: 200, json() { cancelledReads++; return decoded; }});
+    assert.deepEqual(structuredClone(await staleFetch), {status: 403});
+    assert.equal(cancelledReads, 0);
+    assert.deepEqual(structuredClone(await scan(png, cancelled.signal)), {status: 403});
+    assert.equal(requests.length, 9);
+    const stale = scan;
+    const pending = stale(png);
+    await new Promise(resolve => setImmediate(resolve));
+    page.pagehide();
+    assert.equal(requests.at(-1).options.signal.aborted, true);
+    csrf = 'cb'.repeat(32);
+    await page.submit('00012346');
+    finishBody(decoded);
+    assert.deepEqual(structuredClone(await pending), {status: 403});
+    assert.deepEqual(structuredClone(await stale(png)), {status: 403});
+    assert.equal(requests.length, 10);
+  });
+
   test('denial, malformed success, and network loss allow a manual retry only', async () => {
     const replies = [
       () => ({ status: 401, text: () => assert.fail('Read a rejection body') }),
