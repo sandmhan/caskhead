@@ -483,6 +483,8 @@ F10, F17 (partial) — [#12](https://github.com/sandmhan/caskhead/issues/12), [#
 - [Failure and read-only checks](../tests/stats_cli_safety.rs) covered invalid usage (2), missing, malformed, old and newer databases, invalid stored category and Linux `/dev/full` (1). Both report modes preserved database and active WAL bytes on success and when a newer schema appeared in the WAL. A read-only WAL open can still create SQLite coordination files.
 - A separate debug CLI drill on `ec5bcfc` imported 10,000 synthetic purchases via CSV. Added one synthetic tasting for each rating bin with a distinct flavor. Verified every bin, the top ten of 20 tied categories and 101 tied flavors, the tails of 5,000 bottles and 91 tag occurrences, and exact cost and proof sums. After ZIP backup, preview and restore to a new directory, text matched byte for byte and parsed JSON matched. Source database SHA-256 was unchanged; the restored database passed integrity and foreign-key checks. This is not a performance or platform qualification.
 
+[PR #155](https://github.com/sandmhan/caskhead/pull/155), reviewed `5f05f1ad68048ca99d979195e31390c33d8a1f00` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49576380180)). The final Linux run of the same two binary targets on `5375608` passed nine tests, including help without database access and refusal of browse options.
+
 ## Command-line wishlist browsing
 
 F09, F17 (partial) — [#11](https://github.com/sandmhan/caskhead/issues/11), [#17](https://github.com/sandmhan/caskhead/issues/17). [Wishlist list](user/CLI_REFERENCE.md#list-saved-wishes) uses the desktop `wish_page` snapshot with an exclusive cursor. In a loopback-only Linux namespace on `9c4323f`, `cargo test --locked --offline --test wishlist_cli --test wishlist_cli_safety --test add_cli --test stats_cli` passed 14 tests, including eight wishlist binary tests.
@@ -490,6 +492,8 @@ F09, F17 (partial) — [#11](https://github.com/sandmhan/caskhead/issues/11), [#
 - [Page comparisons](../tests/wishlist_cli.rs) covered an empty list, a timestamp tie across two full pages, end of list, the current name after a release edit, retirement and a converted wish whose bottle was later archived. They checked exact JSON, escaped text labels, omission of private fields and unchanged database and WAL bytes.
 - [Refusals](../tests/wishlist_cli_safety.rs) checked invalid flags and malformed or missing cursors (exit 2), incompatible or unavailable stores and Linux `/dev/full` (exit 1). The active WAL and database stayed unchanged on success and on refusal of a newer schema.
 - A separate debug CLI drill listed 101 synthetic wishes sharing a timestamp. After reading the first page, another connection added a higher ID at that timestamp. Following `next_before` returned all 101 original IDs exactly once. After ZIP backup and restore to a new directory, a fresh traversal returned all 102 IDs in descending order. Reading the recovered pages in both formats left the database SHA-256 unchanged. This does not establish platform qualification.
+
+On `07e2c9f`, the two wishlist binary targets passed nine tests, including `--help` at all three levels without creating storage. `cargo test --locked --offline --lib cli::` passed 62 tests including the singular one-wish heading. The interleaved insert and recovery drill also passed on this build.
 
 ## Desktop collection smoke
 
