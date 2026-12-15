@@ -19,11 +19,51 @@ mod import_output;
 mod preview_input;
 mod preview_report;
 mod stats;
+mod wishlist;
 pub use add::Add;
 pub use browse::Browse;
 pub use collection::{add_bottle, browse_collection, collection_stats};
 pub use export::{export_collection_csv, export_collection_json};
 pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
+pub use wishlist::list_wishes;
+
+// Accept only the lowercase hyphenated form printed by the CLI.
+fn parse_uuid(value: &str) -> Option<[u8; 16]> {
+    const HYPHENS: [usize; 4] = [8, 13, 18, 23];
+    let bytes = value.as_bytes();
+    if bytes.len() != 36 || HYPHENS.iter().any(|&i| bytes[i] != b'-') {
+        return None;
+    }
+    let mut id = [0; 16];
+    let digits = bytes
+        .iter()
+        .copied()
+        .enumerate()
+        .filter_map(|(i, byte)| (!HYPHENS.contains(&i)).then_some(byte));
+    for (i, byte) in digits.enumerate() {
+        let digit = match byte {
+            b'0'..=b'9' => byte - b'0',
+            b'a'..=b'f' => byte - b'a' + 10,
+            _ => return None,
+        };
+        id[i / 2] |= digit << if i.is_multiple_of(2) { 4 } else { 0 };
+    }
+    Some(id)
+}
+
+/// Read-only wishlist operations.
+#[derive(Clone, Subcommand)]
+pub enum Wishlist {
+    /// List up to ten wishes, newest first, including converted wishes.
+    List {
+        /// Continue after the last wish ID on the previous page.
+        #[arg(long, value_name = "UUID")]
+        before: Option<String>,
+        /// Print one JSON page with an optional continuation cursor.
+        #[arg(long)]
+        json: bool,
+    },
+}
 
 /// Collection operations on an existing current database.
 #[derive(Clone, Subcommand)]
@@ -218,6 +258,12 @@ pub enum Command {
         /// Select the collection operation.
         #[command(subcommand)]
         command: Collection,
+    },
+    /// Browse saved wishes in an existing collection.
+    Wishlist {
+        /// Select the wishlist operation.
+        #[command(subcommand)]
+        command: Wishlist,
     },
     /// Back up an existing, current collection without initializing or upgrading it.
     Backup {

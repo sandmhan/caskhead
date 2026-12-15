@@ -168,6 +168,8 @@ If confirmation fails or the response is lost, **do not resubmit**. Keep the wis
 
 ## View wishlist
 
+For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_REFERENCE.md#list-saved-wishes). Use the desktop view for prices, notes and references.
+
 From the signed-in desktop collection, choose **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.

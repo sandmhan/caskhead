@@ -94,8 +94,9 @@ impl Add {
                 Target::New(details)
             }
             (None, None, Some(id), Some(revision)) => {
-                let id =
-                    release_uuid(&id).ok_or("--release-id must be a lowercase hyphenated UUID")?;
+                let id = super::parse_uuid(&id)
+                    .map(ReleaseId)
+                    .ok_or("--release-id must be a lowercase hyphenated UUID")?;
                 let revision = decimal::<i64>(&revision)
                     .filter(|&n| n > 0)
                     .ok_or("--release-revision must be a positive 64-bit integer")?;
@@ -139,29 +140,6 @@ fn decimal<T: std::str::FromStr>(value: &str) -> Option<T> {
         return None;
     }
     value.parse().ok()
-}
-
-fn release_uuid(value: &str) -> Option<ReleaseId> {
-    const HYPHENS: [usize; 4] = [8, 13, 18, 23];
-    let bytes = value.as_bytes();
-    if bytes.len() != 36 || HYPHENS.iter().any(|&i| bytes[i] != b'-') {
-        return None;
-    }
-    let mut id = [0; 16];
-    let digits = bytes
-        .iter()
-        .copied()
-        .enumerate()
-        .filter_map(|(i, byte)| (!HYPHENS.contains(&i)).then_some(byte));
-    for (i, byte) in digits.enumerate() {
-        let digit = match byte {
-            b'0'..=b'9' => byte - b'0',
-            b'a'..=b'f' => byte - b'a' + 10,
-            _ => return None,
-        };
-        id[i / 2] |= digit << if i.is_multiple_of(2) { 4 } else { 0 };
-    }
-    Some(ReleaseId(id))
 }
 
 #[cfg(test)]

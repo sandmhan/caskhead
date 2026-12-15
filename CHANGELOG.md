@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Browse saved wishes with `wishlist list`. Continue to older wishes with `--before` or use `--json` for scripts. Prices, notes and references stay out of the summary.
 - Run `collection stats` for a private summary of stock, costs by currency, proof, categories, distilleries, ratings and flavors. Add `--json` for scripts. Missing values stay separate from zero.
 - Add a sealed bottle with `collection add --yes`, creating a release or reusing the active release and revision reviewed in `collection list --json` or `collection search TERM --json`. Each purchase has its own size, date, location and cost.
 - Recover a verified ZIP to a new directory with `restore FILE --to-new DIR --yes` or the library’s `storage::restore_new`. Both preserve the backed-up schema and photo history without replacing any existing folder. Use `--json` for a machine-readable confirmation or `restore FILE --preview` to verify without saving.
