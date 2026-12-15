@@ -10,6 +10,12 @@ use tokio::{
 mod convert;
 #[path = "owner/dashboard.rs"]
 mod dashboard;
+#[path = "owner/drill_edits.rs"]
+mod drill_edits;
+#[path = "owner/drill_purchases.rs"]
+mod drill_purchases;
+#[path = "owner/drill_restored.rs"]
+mod drill_restored;
 #[path = "owner/flights.rs"]
 mod flights;
 #[path = "owner/import.rs"]
@@ -22,6 +28,8 @@ mod import_guards;
 mod import_logout;
 #[path = "owner/infinity.rs"]
 mod infinity;
+#[path = "owner/inventory_drill.rs"]
+mod inventory_drill;
 #[path = "support/phone_http.rs"]
 mod phone_http;
 #[path = "owner/print.rs"]
