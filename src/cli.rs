@@ -1,6 +1,10 @@
 //! Command-line adapter.
 
-use std::path::PathBuf;
+use std::{
+    io::{self, Write},
+    path::PathBuf,
+    process::ExitCode,
+};
 
 #[cfg(feature = "ocr")]
 use clap::builder::{PathBufValueParser, TypedValueParser};
@@ -28,6 +32,20 @@ pub use export::{export_collection_csv, export_collection_json};
 pub use flight::generate_flight;
 pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
 pub use wishlist::list_wishes;
+
+/// Report a live collection open failure without exposing paths or database details.
+/// Use a fixed diagnostic for errors other than directory lock contention.
+pub fn report_collection_open_error(
+    error: &crate::storage::Error,
+    fallback: &'static str,
+) -> ExitCode {
+    let mut stderr = io::stderr().lock();
+    let _ = match error {
+        crate::storage::Error::Busy => writeln!(stderr, "caskhead: {error}"),
+        _ => writeln!(stderr, "caskhead: {fallback}"),
+    };
+    ExitCode::FAILURE
+}
 
 // Accept only the lowercase hyphenated form printed by the CLI.
 fn parse_uuid(value: &str) -> Option<[u8; 16]> {

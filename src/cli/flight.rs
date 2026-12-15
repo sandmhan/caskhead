@@ -24,11 +24,14 @@ pub async fn generate_flight(
     count: usize,
     json: bool,
 ) -> ExitCode {
-    let Ok(pool) = open_current_read_only(dir).await else {
-        return fail(
-            ExitCode::FAILURE,
-            "flight draw requires an existing, valid current database",
-        );
+    let pool = match open_current_read_only(dir).await {
+        Ok(pool) => pool,
+        Err(error) => {
+            return super::report_collection_open_error(
+                &error,
+                "flight draw requires an existing, valid current database",
+            );
+        }
     };
     let result = draw_flight(&pool, &query, count).await;
     pool.close().await;

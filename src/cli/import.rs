@@ -36,11 +36,11 @@ async fn read_input(file: PathBuf, format: ImportFormat) -> Result<Vec<u8>, Exit
 }
 
 async fn writer(dir: &Path) -> Result<sqlx::SqlitePool, ExitCode> {
-    storage::open_current_writer(dir).await.map_err(|_| {
-        eprintln!(
-            "caskhead: import requires an existing, valid current database; check --data-dir, permissions and the app version"
-        );
-        ExitCode::FAILURE
+    storage::open_current_writer(dir).await.map_err(|error| {
+        super::report_collection_open_error(
+            &error,
+            "import requires an existing, valid current database; check --data-dir, permissions and the app version",
+        )
     })
 }
 
@@ -156,11 +156,11 @@ pub async fn preview_import_csv(dir: &Path, file: PathBuf, json: bool) -> ExitCo
     };
     let pool = match storage::open_current_read_only(dir).await {
         Ok(pool) => pool,
-        Err(_) => {
-            eprintln!(
-                "caskhead: CSV preview requires an existing, valid current database; check --data-dir, permissions and the app version"
+        Err(error) => {
+            return super::report_collection_open_error(
+                &error,
+                "CSV preview requires an existing, valid current database; check --data-dir, permissions and the app version",
             );
-            return ExitCode::FAILURE;
         }
     };
     let result = preview_csv(&pool, &input).await;

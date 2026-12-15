@@ -109,11 +109,14 @@ pub async fn list_wishes(dir: &Path, before: Option<String>, json: bool) -> Exit
     } else {
         None
     };
-    let Ok(pool) = storage::open_current_read_only(dir).await else {
-        return error(
-            ExitCode::FAILURE,
-            "wishlist requires an existing, valid current database",
-        );
+    let pool = match storage::open_current_read_only(dir).await {
+        Ok(pool) => pool,
+        Err(error) => {
+            return super::report_collection_open_error(
+                &error,
+                "wishlist requires an existing, valid current database",
+            );
+        }
     };
     let result = application::wish_page(&pool, before).await;
     pool.close().await;
