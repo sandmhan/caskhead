@@ -193,6 +193,38 @@ async fn json_export_rejects_existing_symlinks_and_data_dir_aliases_without_debr
 }
 
 #[tokio::test]
+async fn invalid_utf8_in_a_late_record_never_publishes_a_lossy_snapshot() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-live");
+    let pool = storage::open(&live).await.unwrap();
+    // SQLite permits invalid UTF-8 in TEXT. Fail after staging earlier records,
+    // rather than silently substituting a replacement character in private notes.
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name, notes) VALUES(zeroblob(16), 'private-name', printf('%010000d', 0));
+         INSERT INTO wishlist(id, draft_name, priority, notes)
+         VALUES(zeroblob(16), 'private-wish', 'high', 'private-note' || CAST(x'ff' AS TEXT));",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    storage::open_current_read_only(&live)
+        .await
+        .unwrap()
+        .close()
+        .await;
+    let output = run(
+        root,
+        &live,
+        &["export", "--format=json", "--output=private-new.json"],
+    );
+    failed(root, &output, 1);
+    assert!(!root.join("private-new.json").exists());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+}
+
+#[tokio::test]
 async fn json_export_never_creates_or_upgrades_the_source() {
     let root = tempdir().unwrap();
     let root = root.path();
