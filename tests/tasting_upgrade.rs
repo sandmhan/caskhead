@@ -183,7 +183,16 @@ async fn tasting_tables_enforce_relations_and_value_constraints() {
         sqlx::query("INSERT INTO tasting(id,bottle_id,date,rating) VALUES (?,x'02020202020202020202020202020202','2024-02-29',?)")
             .bind(vec![id; 16]).bind(rating).execute(&pool).await.unwrap();
     }
-    let defaults: (i64, String, String, Option<String>, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+    type TastingDefaults = (
+        i64,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let defaults: TastingDefaults = sqlx::query_as(
         "SELECT revision,created_at,updated_at,nose,palate,finish,notes FROM tasting WHERE id=x'03030303030303030303030303030303'",
     ).fetch_one(&pool).await.unwrap();
     assert_eq!(defaults.0, 1);
