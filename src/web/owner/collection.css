@@ -58,6 +58,15 @@ h2 { font-size: 1.25rem; }
 ul { padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
 li { display: block; padding: 1rem; border-radius: 8px; background: var(--surface); }
 li button { margin: 0.25rem; max-width: calc(100% - 0.5rem); }
+/* Preserve the same identifying text on cards and when reviewing an action. */
+li > [id^="release-"],
+li > [id^="details-"] > p:last-child,
+#selected-name, #selected-brand, #review dd,
+#selected, #current-bottle, #purchase, #photo-details,
+#barcode-release, #barcode-proposed {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .applied-filters {
   display: flex;
   flex-wrap: wrap;
