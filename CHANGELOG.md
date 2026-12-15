@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Added
-- From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags. The collection does not display saved tastings yet.
+- Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.
+- From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags.
 - Validate wishlist drafts in the library. A wish can refer to a catalog release or a name, with optional target price, rarity, date, notes and manual references. Validation does not open links, save wishes or convert them to owned bottles.
 - Choose **Save and add next** after reviewing a sealed bottle on desktop. After a successful save, it opens a blank form for a new release, not another bottle of the same release.
 - Enter and review an optional purchase date and price when adding a sealed bottle to a new or existing release on desktop.

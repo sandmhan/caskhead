@@ -12,6 +12,7 @@ mod pair;
 mod photo;
 mod release;
 mod tasting;
+mod tasting_history;
 use crate::application::phone_credentials::PhoneSessions;
 use std::{
     io::{self, Write},
@@ -215,9 +216,12 @@ pub(super) fn build_owner(
         .route("/owner/tasting.js", get(tasting::script))
         .route(
             tasting::PATH,
-            post(tasting::save).layer(DefaultBodyLimit::max(tasting::BODY_LIMIT)),
+            post(tasting::save)
+                .layer(DefaultBodyLimit::max(tasting::BODY_LIMIT))
+                .get(tasting_history::page),
         )
         .route("/owner/photo.js", get(photo::script))
+        .route("/owner/tasting-history.js", get(tasting_history::script))
         .route(
             entry::PATH,
             get(entry::form)

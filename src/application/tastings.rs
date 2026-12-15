@@ -1,6 +1,6 @@
 use super::InventoryError;
 use crate::{
-    domain::{TastingId, TastingNote},
+    domain::{BottleId, TastingId, TastingNote},
     storage::{bottles, tastings},
 };
 use sqlx::SqlitePool;
@@ -72,4 +72,35 @@ pub async fn tasting(pool: &SqlitePool, id: TastingId) -> Result<TastingNote, In
         .ok_or(InventoryError::Missing)?;
     tx.commit().await?;
     Ok(note)
+}
+
+pub(crate) struct TastingHistoryPage {
+    pub(crate) notes: Vec<(TastingId, TastingNote)>,
+    pub(crate) more: bool,
+}
+
+/// Read one private history page at the selected current bottle revision.
+/// Archived bottles are readable. The bottle, cursor, notes and tags share
+/// one snapshot; a cursor from another bottle is indistinguishable from one
+/// that doesn't exist.
+pub(crate) async fn tasting_history(
+    pool: &SqlitePool,
+    bottle: BottleId,
+    revision: i64,
+    before: Option<TastingId>,
+) -> Result<TastingHistoryPage, InventoryError> {
+    let mut tx = pool.begin().await?;
+    let selected = bottles::get(&mut tx, bottle)
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    if selected.revision != revision {
+        return Err(InventoryError::Conflict);
+    }
+    let mut notes = tastings::page(&mut tx, bottle, before)
+        .await?
+        .ok_or(InventoryError::Missing)?;
+    tx.commit().await?;
+    let more = notes.len() > tastings::HISTORY_PAGE_SIZE;
+    notes.truncate(tastings::HISTORY_PAGE_SIZE);
+    Ok(TastingHistoryPage { notes, more })
 }
