@@ -135,6 +135,10 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     // Paired entry does not expose private owner views or their controls.
     for path in [
         "/owner/dashboard",
+        "/owner/flights",
+        "/owner/flights.js",
+        "/owner/flights/00112233445546778899aabbccddeeff",
+        "/owner/flights/00112233445546778899aabbccddeeff/sheet",
         "/owner/tastings",
         "/owner/tasting-history.js",
         "/owner/wishlist",
@@ -155,6 +159,7 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     }
     for path in [
         "/owner/tastings",
+        "/owner/flights",
         "/owner/wishlist",
         "/owner/wishlist/convert",
     ] {

@@ -36,7 +36,7 @@ impl Edit {
             return Err(INVALID);
         }
         let id = FlightId(entry::uuid(&self.draft)?);
-        if !(2..=24).contains(&self.count) {
+        if !crate::domain::FLIGHT_SLOTS.contains(&self.count) {
             return Err(INVALID);
         }
         let filters = CollectionQuery {

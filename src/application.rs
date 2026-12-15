@@ -3,7 +3,7 @@ pub mod analytics;
 mod bottles;
 mod conversions;
 mod export;
-/// Library-only preparation of private blind flight assignments.
+/// Host-authorized library draws, saved flights, anonymous scoring and reveal.
 pub mod flights;
 pub mod pairing;
 pub mod phone_credentials;

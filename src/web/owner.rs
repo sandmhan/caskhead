@@ -12,9 +12,9 @@ mod dashboard_tastings;
 mod entry;
 mod export;
 mod filters;
-// Exercise the anonymous renderer without registering a flight route yet.
-#[cfg(test)]
+mod flight_create;
 mod flight_sheet;
+mod flights;
 mod metadata;
 mod pair;
 mod photo;
@@ -168,6 +168,15 @@ pub(super) fn build_owner(
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
+        .route(
+            flights::PATH,
+            post(flight_create::save)
+                .layer(DefaultBodyLimit::max(flight_create::BODY_LIMIT))
+                .get(flights::setup),
+        )
+        .route("/owner/flights.js", get(flights::script))
+        .route("/owner/flights/{id}", get(flights::host))
+        .route("/owner/flights/{id}/sheet", get(flights::sheet))
         .route("/owner/collection.css", get(collection::style))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
@@ -350,6 +359,7 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | metadata::PATH
         | tasting::PATH
         | wish::PATH
+        | flights::PATH
         | convert::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",

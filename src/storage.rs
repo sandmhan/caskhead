@@ -9,9 +9,10 @@ pub(crate) mod catalog;
 pub(crate) mod catalog_groups;
 pub(crate) mod conversions;
 pub(crate) mod flight_eligibility;
-// Exercise the label lookup until the saved-flight host read is wired.
-#[cfg(test)]
-mod flight_labels;
+pub(crate) mod flight_insert;
+pub(crate) mod flight_labels;
+pub(crate) mod flight_read;
+pub(crate) mod flight_update;
 pub(crate) mod inventory_totals;
 pub(crate) mod metadata;
 pub(crate) mod photos;
@@ -38,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/007_tasting.sql"),
     include_str!("../migrations/008_wishlist.sql"),
     include_str!("../migrations/009_wishlist_conversion.sql"),
+    include_str!("../migrations/010_flight.sql"),
 ];
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.

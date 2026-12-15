@@ -4,7 +4,7 @@ Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). No CLI or phone wishlist is available yet.
 
-Blind flights are [library-only](../architecture/DATA_MODEL.md#data-model). Keep the bottle order private while pouring. Share only the anonymous scoring sheet until you choose to reveal the assignments and scores. Flights are not saved, and there is no desktop, phone or CLI flight interface yet.
+You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
 
 ## Desktop sign-in (native only)
 
@@ -14,6 +14,15 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
 3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles. If you see **Invalid page number** or **Collection timed out**, choose **Try the first page**. If timeouts or **Collection unavailable** persist, return to your owner session and sign out. Keep your data directory intact.
 4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
+
+## Set up a blind flight
+
+1. From the owner session or collection, choose **Set up a blind flight**. Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
+2. Select **Review draw**, then **Edit choices** or **Draw and save flight**. If there are too few matches, reduce the count or broaden the filters. Narrow the filters if more than 10,000 bottles qualify. If the save is uncertain, use **Check for this private flight** before starting another draw. Do not resubmit blindly.
+3. Keep the private page to yourself. Bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
+4. Choose **Show anonymous score sheet (new tab)**. Show only that tab, not your whole desktop. Keep control of the signed-in browser: other tabs and the session still have owner access. Do not send the link, give participants the keyboard or share backups, which contain the private order.
+
+The sheet shows slot numbers and any recorded scores. **Not scored** is different from 0.0. Entering scores and permanently closing scoring on reveal are still [library-only](../architecture/DATA_MODEL.md#data-model). There is no flight access by paired phone or CLI.
 
 ## View the collection dashboard
 
@@ -239,7 +248,7 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
-The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 9](../architecture/decisions/0002-sqlite-upgrades.md#schema-9-wishlist-conversion) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 10](../architecture/decisions/0002-sqlite-upgrades.md#schema-10-private-flight-storage) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 

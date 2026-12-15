@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Draw 2–24 distinct opened bottles in the library, score anonymous slots and reveal the assignments in slot order. Saved flights and desktop, phone and CLI interfaces are not available yet.
+- On native desktop, choose **Set up a blind flight** to filter opened bottles, review and save a draw of 2–24, check the private pouring order and show an anonymous score sheet in a separate tab. Scoring and reveal are still library-only. Upgrading to schema 10 retains a rollback snapshot.
 - Read private collection analytics in the library: bottle counts, recent entries, acquisition totals by currency, proof, catalog groups, ratings and flavor counts. Missing values stay separate from zero. No phone access or CLI command yet.
 - From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Choose **View wishlist** to check saved wishes by ID, including retired releases and wishes already converted to bottles. Manual references appear as text only.
 - Open **View dashboard** in the native desktop owner session to read bottle counts, recent entries, separate currency totals, proof, catalog groups, ratings and flavor tags. The dashboard shows unknown values without treating them as zero and ignores collection filters.
@@ -65,7 +65,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
-- Verify a format 1 backup from schemas 5 through 9 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
+- Verify a format 1 backup from schemas 5 through 10 with `caskhead restore FILE --preview`, without upgrading the copy or touching the live collection.
 - Choose a JPEG or PNG for **Read label** on paired phones when local OCR is enabled. The phone converts JPEGs locally and sends only a scaled PNG. Label reading still saves nothing.
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 

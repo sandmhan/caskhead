@@ -2,7 +2,11 @@ use crate::{
     domain::{BlindSheet, BottleId, CollectionQuery, Rating, flight_draw},
     storage::flight_eligibility,
 };
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
+
+mod saved;
+pub(crate) use saved::load_flight_in;
+pub use saved::{SavedFlight, create_flight, load_flight, reveal_flight, score_flight};
 
 /// In-memory host assignments and their anonymous scoring sheet. The host value
 /// is not serializable; pass only [`Self::blind_sheet`] to a participant renderer.
@@ -42,7 +46,7 @@ impl HostFlight {
     }
 }
 
-/// A draw failed without producing assignments or exposing private data.
+/// A flight operation failed without exposing private data.
 #[derive(Debug, thiserror::Error)]
 pub enum FlightError {
     /// Flights must have 2–24 slots.
@@ -60,8 +64,17 @@ pub enum FlightError {
     /// The random source failed or did not produce a sample within its retry budget.
     #[error("could not randomize the flight")]
     Entropy,
-    /// The candidate read failed or its identifiers were invalid.
-    #[error("could not read flight candidates")]
+    /// No saved flight with this ID.
+    #[error("flight not found")]
+    Missing,
+    /// Reused ID, stale revision or scoring already closed by reveal.
+    #[error("flight changed; reload before continuing")]
+    Conflict,
+    /// Not a one-based slot on this flight.
+    #[error("invalid flight slot")]
+    InvalidSlot,
+    /// Storage failed or stored data was invalid.
+    #[error("could not access flight data")]
     Storage,
 }
 
@@ -78,17 +91,29 @@ pub async fn draw_flight(
     filters: &CollectionQuery,
     count: usize,
 ) -> Result<HostFlight, FlightError> {
+    let sheet = validate(filters, count)?;
+    let mut db = pool.acquire().await.map_err(|_| FlightError::Storage)?;
+    draw(&mut db, filters, sheet).await
+}
+
+fn validate(filters: &CollectionQuery, count: usize) -> Result<BlindSheet, FlightError> {
     let sheet = BlindSheet::new(count).ok_or(FlightError::InvalidCount)?;
     filters
         .validate_filters()
         .map_err(FlightError::InvalidFilter)?;
-    let candidates = flight_eligibility::candidates(
-        &mut *pool.acquire().await.map_err(|_| FlightError::Storage)?,
-        filters,
-    )
-    .await
-    .map_err(|_| FlightError::Storage)?
-    .ok_or(FlightError::TooMany)?;
+    Ok(sheet)
+}
+
+async fn draw(
+    db: &mut SqliteConnection,
+    filters: &CollectionQuery,
+    sheet: BlindSheet,
+) -> Result<HostFlight, FlightError> {
+    let count = sheet.scores().len();
+    let candidates = flight_eligibility::candidates(db, filters)
+        .await
+        .map_err(|_| FlightError::Storage)?
+        .ok_or(FlightError::TooMany)?;
     let assignments = flight_draw::draw(candidates, count, || getrandom::u64().ok()).map_err(
         |error| match error {
             flight_draw::DrawError::InvalidCount => FlightError::InvalidCount,

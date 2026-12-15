@@ -15,7 +15,7 @@ pub(crate) async fn read(
     db: &mut SqliteConnection,
     order: &[BottleId],
 ) -> sqlx::Result<Vec<Label>> {
-    if !(2..=24).contains(&order.len()) {
+    if !crate::domain::FLIGHT_SLOTS.contains(&order.len()) {
         return Err(sqlx::Error::InvalidArgument(
             "flight must contain 2 to 24 bottles".into(),
         ));

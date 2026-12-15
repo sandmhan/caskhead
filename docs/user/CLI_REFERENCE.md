@@ -63,7 +63,7 @@ Errors go to stderr without echoing paths or collection values. Use `caskhead ex
 
 ### Verify a backup
 
-`caskhead restore FILE --preview` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 9 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
+`caskhead restore FILE --preview` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 10 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. `--preview` is required; there is no `--yes` or live replacement. Use `caskhead restore --help` for syntax.
 
 - **0**: verified and cleaned up; confirmation on stdout.
 - **1**: operational failure, such as a missing file, a database error or a problem with temporary storage.
