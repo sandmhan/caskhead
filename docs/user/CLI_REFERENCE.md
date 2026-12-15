@@ -38,15 +38,15 @@ caskhead collection list --status opened --sort remaining-least
 caskhead collection search 'single malt' --tag favorite --page-size 10 --json
 ```
 
-Both commands read one page from an existing current database. They never create or upgrade the collection. Leave SQLite’s coordination files alone. Keep results private: arguments such as search terms or locations may also appear in shell history or process listings.
+Both commands read one page from an existing database with the current schema. They use the same data directory precedence as `serve` and never create or upgrade the collection. SQLite may still use WAL coordination files; leave them alone. Keep results private: arguments such as search terms or locations may also appear in shell history or process listings.
 
 - `search TERM` matches a literal substring of a release name or brand. `%` and `_` are not wildcards. `list` has no search term.
-- Combine exact `--tag`, `--type`, `--location` and `--status sealed|opened|finished` filters. Text matches ignore ASCII case. Use nonblank text up to 512 UTF-8 bytes, or 64 bytes for tags (matched after trimming). Archived bottles are hidden unless you add `--include-archived`.
+- Combine exact `--tag`, `--type`, `--location` and `--status sealed|opened|finished` filters. Text matches ignore ASCII case. Search, type and location values must be nonblank and at most 512 UTF-8 bytes. A tag must be nonblank and at most 64 UTF-8 bytes before trimming. Archived bottles are hidden unless you add `--include-archived`.
 - Choose `--sort name` (default), `purchase-newest` (unknown dates last) or `remaining-least`. Bottle UUID breaks ties. `--page` starts at 1 and `--page-size` defaults to 25 (1–100). Concurrent edits can shift later pages. Run `collection list` without options to reset.
 
-Text shows bottle UUID, name, state, remaining and total mL, and any archive marker. `--json` prints one object with `page`, `page_size`, `has_more` and `items`. Each item has `bottle_id`, `release_id` (lowercase hyphenated UUIDs), `name`, `brand` and `kind` (null when unknown), `status`, `capacity_ml`, `remaining_ml` and `archived`. Neither format prints acquisition details or notes.
+Text shows bottle UUID, quoted name with control characters escaped, state, remaining and total mL, and any archive marker. `--json` prints one object with `page`, `page_size`, `has_more` and `items`. Each item has `bottle_id`, `release_id` (lowercase hyphenated UUIDs), `name`, `brand` and `kind` (`null` when unknown), `status`, `capacity_ml`, `remaining_ml` and `archived`. Neither format prints acquisition details or notes.
 
-Success, including an empty page, exits 0. Invalid arguments exit 2. Storage or output failures exit 1; discard partial output. Errors go to stderr.
+Success, including an empty page, exits 0. Invalid arguments or data directory configuration exit 2. Storage or output failures exit 1; discard partial output. Errors go to stderr without echoing paths or filter values. Use `caskhead collection list --help` or `caskhead collection search --help` for syntax.
 
 ### Create a backup
 

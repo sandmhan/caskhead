@@ -6,7 +6,10 @@ use std::{
 };
 
 use caskhead::{
-    application::{BottleChange, change_bottle, collection, create_bottle, create_release},
+    application::{
+        BottleChange, change_bottle, collection, create_bottle, create_release,
+        create_release_with_bottle,
+    },
     domain::{
         Acquisition, BottleContents, BottleId, BottleMetadata, BottleStatus, CollectionQuery,
         CollectionSort, Price, ReleaseDetails, ReleaseId,
@@ -314,6 +317,46 @@ async fn list_and_search_filter_sort_and_page_before_projecting() {
     )
     .await;
     assert_eq!(result["items"], json!([]));
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn text_keeps_a_control_character_label_on_one_line_and_json_round_trips_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let name = "Synthetic\n\x1b[31mLabel";
+    let bottle = BottleId(id(1));
+    create_release_with_bottle(
+        &pool,
+        ReleaseId(id(20)),
+        &ReleaseDetails {
+            name: name.into(),
+            ..Default::default()
+        },
+        bottle,
+        BottleContents::new(500, 500, BottleStatus::Sealed).unwrap(),
+        Acquisition::default(),
+    )
+    .await
+    .unwrap();
+    change_bottle(&pool, bottle, 1, BottleChange::Archive)
+        .await
+        .unwrap();
+
+    let args = ["search", "Synthetic", "--include-archived"];
+    let text = success(dir.path(), &args);
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text:?}");
+    assert!(!text.contains('\x1b'), "{text:?}");
+    assert!(lines[1].contains("Synthetic") && lines[1].contains("Label"));
+    assert!(lines[1].ends_with("sealed  500/500 mL  [archived]"));
+    let query = CollectionQuery {
+        search: "Synthetic".into(),
+        include_archived: true,
+        ..Default::default()
+    };
+    let report = assert_json(dir.path(), &pool, &args, &query).await;
+    assert_eq!(report["items"][0]["name"], name);
     pool.close().await;
 }
 
