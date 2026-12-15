@@ -43,6 +43,38 @@ fn failure(root: &Path, out: &Output, code: i32) {
 }
 
 #[test]
+fn flight_help_marks_the_command_private_without_opening_storage() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let live = root.join("private-missing");
+    for (args, expected) in [
+        (&["--help"][..], &["tasting", "private flight"][..]),
+        (&["tasting", "--help"][..], &["generate"][..]),
+        (
+            &["tasting", "generate", "--help"][..],
+            &[
+                "Host only",
+                "--count",
+                "--search",
+                "--type",
+                "--location",
+                "--tag",
+                "--json",
+            ][..],
+        ),
+    ] {
+        let out = run(root, &live, args);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        let help = String::from_utf8(out.stdout).unwrap();
+        for needle in expected {
+            assert!(help.contains(needle), "missing {needle} in {help}");
+        }
+        assert!(!live.exists());
+    }
+}
+
+#[test]
 fn invalid_arguments_are_usage_errors_before_storage_and_are_redacted() {
     let dir = tempdir().unwrap();
     let root = dir.path();
@@ -57,6 +89,9 @@ fn invalid_arguments_are_usage_errors_before_storage_and_are_redacted() {
         &["tasting", "generate", "--count", "2", "--private-unknown"],
         &["tasting", "generate", "--count", "2", "--count", "3"],
         &["tasting", "generate", "--count", "2", "--json", "--json"],
+        &["tasting", "generate", "--count", "2", "--page", "2"],
+        &["tasting", "generate", "--count", "2", "--status", "sealed"],
+        &["tasting", "generate", "--count", "2", "--include-archived"],
         &["tasting", "generate", "--count", "2", "--search", ""],
         &["tasting", "generate", "--count", "2", "--type", "  "],
         &["tasting", "generate", "--count", "2", "--location", "\t"],

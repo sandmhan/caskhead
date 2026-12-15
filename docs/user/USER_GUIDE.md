@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). No CLI or phone wishlist is available yet.
+On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.
 
 You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
 
@@ -25,7 +25,7 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Refresh the anonymous tab to show saved changes.
 6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores (new tab)** to show the current release names in slot order. The original sheet stays anonymous.
 
-If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. There is no flight access by paired phone or CLI.
+If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
 
 ## Manage collectible sets
 
