@@ -1,6 +1,11 @@
-//! Partial #8 (F16, N07): verify photo history in a format 1, schema 5 ZIP
-//! without migrating the copy until it is explicitly opened.
-use std::{fs, path::Path};
+//! Partial #8/#16/#17 (F16, F17, N07): verify and replace from a format 1,
+//! schema 5 ZIP without migrating photo history until an explicit open.
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use caskhead::{
     application::{
@@ -22,6 +27,10 @@ use tempfile::tempdir;
 
 #[path = "support/archive.rs"]
 mod fixture;
+#[path = "restore_legacy_photo/refusal.rs"]
+mod refusal;
+#[path = "support/snapshot.rs"]
+mod snapshot;
 use fixture::{DB, archive};
 
 #[tokio::test]
@@ -82,6 +91,146 @@ async fn rejects_schema_5_zip_with_photo_mismatching_the_database() {
     assert_eq!(fs::read(&input).unwrap(), bytes);
     assert_eq!(fs::read(&control).unwrap(), control_bytes);
     assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 2);
+}
+
+#[tokio::test]
+async fn cli_replace_keeps_schema_five_photo_history_until_explicit_upgrade() {
+    let legacy = legacy_photo().await;
+    let parent = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()
+        .unwrap();
+    let root = parent.path();
+    let input = root.join("schema-5.zip");
+    let live = root.join("live");
+    let previous = root.join("previous");
+    let bytes = legacy.zip(&legacy.png);
+    fs::write(&input, &bytes).unwrap();
+
+    // Give the stopped collection a distinct database and a file outside the ZIP.
+    let original = storage::open(&live).await.unwrap();
+    close_original(original, &live).await;
+    fs::create_dir(live.join("local-notes")).unwrap();
+    fs::write(
+        live.join("local-notes/original.txt"),
+        b"synthetic file from the stopped collection\n",
+    )
+    .unwrap();
+    let original_tree = snapshot::tree(&live);
+
+    let out = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .current_dir(root)
+        .env("TMPDIR", root)
+        .env("CASKHEAD_DATA_DIR", root.join("unused-configured-dir"))
+        .args([
+            "restore",
+            "schema-5.zip",
+            "--replace",
+            "live",
+            "--keep-original",
+            "previous",
+            "--yes",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report, json!({"replaced": true}));
+
+    assert!(
+        fs::read(live.join(DB)).unwrap() == legacy.db,
+        "restored database bytes changed"
+    );
+    assert!(!live.join("local-notes").exists());
+    let mut names: Vec<_> = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["live", "previous", "schema-5.zip"]);
+    assert!(
+        upgrade_snapshots(&live).is_empty(),
+        "replacement must not create an upgrade snapshot"
+    );
+    let read_only = async |dir: &Path| {
+        SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(database_options(dir).read_only(true).immutable(true))
+            .await
+            .unwrap()
+    };
+    let old = read_only(&live).await;
+    assert_schema(&old, 5).await;
+    legacy.assert_history(&old).await;
+    old.close().await;
+
+    let upgraded = storage::open(&live).await.unwrap();
+    assert_schema(&upgraded, 12).await;
+    legacy.assert_history(&upgraded).await;
+    upgraded.close().await;
+
+    // A completed upgrade snapshot is database-only. Reconstruct a private
+    // schema 5 copy with the retained PNG, not the upgraded database or ZIP.
+    let snapshots = upgrade_snapshots(&live);
+    assert_eq!(snapshots.len(), 1, "expected one upgrade snapshot");
+    let rollback = tempfile::tempdir_in(root).unwrap();
+    fs::copy(
+        snapshots[0].join("snapshot.sqlite3"),
+        rollback.path().join(DB),
+    )
+    .expect("the completed upgrade snapshot must be present");
+    fs::create_dir(rollback.path().join("photos")).unwrap();
+    fs::copy(
+        live.join(&legacy.photo_path),
+        rollback.path().join(&legacy.photo_path),
+    )
+    .unwrap();
+    let rolled_back = read_only(rollback.path()).await;
+    assert_schema(&rolled_back, 5).await;
+    legacy.assert_history(&rolled_back).await;
+    rolled_back.close().await;
+
+    assert!(
+        snapshot::tree(&previous) == original_tree,
+        "retained original tree changed during replacement or the later upgrade"
+    );
+    assert!(fs::read(&input).unwrap() == bytes, "input ZIP changed");
+}
+
+// SQLx background tasks can retain the shared directory lease after close.
+async fn close_original(pool: SqlitePool, live: &Path) {
+    use std::{fs::TryLockError, time::Duration};
+    pool.close().await;
+    drop(pool);
+    let dir = fs::File::open(live).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match dir.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await
+                }
+                Err(error) => panic!("failed to probe original collection lease: {error}"),
+            }
+        }
+    })
+    .await
+    .expect("stopped collection still held a shared lease");
+}
+
+fn upgrade_snapshots(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("pre-upgrade-")
+        })
+        .collect()
 }
 
 struct LegacyPhoto {
