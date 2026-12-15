@@ -2,6 +2,7 @@
 use std::{
     collections::BTreeMap,
     fs,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Command, Output},
 };
@@ -24,7 +25,15 @@ fn tree(dir: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
                 entries.insert(name, None);
                 visit(base, &path, entries);
             } else {
-                entries.insert(name, Some(fs::read(path).unwrap()));
+                let bytes = fs::read(path).unwrap();
+                // SQLite may create or update -shm even on read-only opens. An
+                // empty -wal is also coordination state; compare any WAL data.
+                if name == Path::new("caskhead.sqlite3-shm")
+                    || (name == Path::new("caskhead.sqlite3-wal") && bytes.is_empty())
+                {
+                    continue;
+                }
+                entries.insert(name, Some(bytes));
             }
         }
     }
@@ -50,10 +59,9 @@ fn redacted(root: &Path, output: &Output) {
             !text.contains(root.to_str().unwrap()),
             "path disclosed: {text}"
         );
-        assert!(
-            !text.contains("private-"),
-            "private value disclosed: {text}"
-        );
+        for value in ["private-", "00000000-0000-0000-0000-00000000000"] {
+            assert!(!text.contains(value), "private value disclosed: {text}");
+        }
     }
 }
 
@@ -80,6 +88,13 @@ async fn valid_and_repeated_rows_produce_json_without_writing_collection() {
             format!("{HEADER}{ROW}"),
             0,
             json!({"data_records": 1, "issues": []}),
+        ),
+        (
+            format!("{HEADER}{}", ROW.replace(",750,750,", ",750,900,")),
+            2,
+            json!({"data_records": 1, "issues": [
+                {"record": 2, "kind": "invalid_field", "field": "remaining_ml"}
+            ]}),
         ),
         (
             format!("{HEADER}{ROW}{ROW}"),
@@ -119,7 +134,7 @@ async fn valid_and_repeated_rows_produce_json_without_writing_collection() {
     fs::write(&input, format!("{HEADER}{ROW}")).unwrap();
     let output = run(root, &live, &["import", "private-input.csv", "--preview"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert!(!output.stdout.is_empty());
+    assert_eq!(output.stdout, b"CSV preview: 1 data record, 0 issues\n");
     assert!(output.stderr.is_empty());
     redacted(root, &output);
     assert_eq!(tree(&live), before);
@@ -133,9 +148,15 @@ async fn malformed_csv_is_fatal_and_never_leaks_or_writes() {
     storage::open(&live).await.unwrap().close().await;
     let before = tree(&live);
     let input = root.join("private-input.csv");
-    // Invalid UTF-8 is not a valid UTF-8 CSV, regardless of quote recovery policy.
-    let mut contents = format!("{HEADER}{ROW}").into_bytes();
-    contents.extend_from_slice(b"private-invalid-utf8,\xff\r\n");
+    // A quoted multiline cell counts as one record. Keep all 20 fields in
+    // the next record so it fails on encoding, not on the column count.
+    let multiline = ROW.replace("private-note", "\"private-note\r\nsecond line\"");
+    let mut contents = format!(
+        "{HEADER}{multiline}{}",
+        ROW.split_once("private-note").unwrap().0
+    )
+    .into_bytes();
+    contents.extend_from_slice(b"private-invalid-utf8-\xff\r\n");
     fs::write(&input, &contents).unwrap();
     let output = run(
         root,
@@ -143,29 +164,73 @@ async fn malformed_csv_is_fatal_and_never_leaks_or_writes() {
         &["import", "private-input.csv", "--preview", "--json"],
     );
     failed(root, &output, 2);
+    assert_eq!(output.stderr, b"caskhead: CSV record 3: invalid UTF-8\n");
     assert_eq!(tree(&live), before);
     assert_eq!(fs::read(input).unwrap(), contents);
 }
 
-#[tokio::test]
-async fn explicit_preview_is_required_and_yes_is_refused() {
+#[test]
+fn explicit_preview_is_required_and_yes_is_refused() {
     let root = tempdir().unwrap();
     let root = root.path();
     let live = root.join("private-collection");
-    storage::open(&live).await.unwrap().close().await;
-    let before = tree(&live);
-    let input = root.join("private-input.csv");
-    let contents = format!("{HEADER}{ROW}");
-    fs::write(&input, &contents).unwrap();
+    let help = run(root, &live, &["import", "--help"]);
+    assert!(help.status.success(), "{help:?}");
+    let usage = String::from_utf8_lossy(&help.stdout);
+    assert!(usage.contains("<FILE>") && usage.contains("--preview") && usage.contains("--json"));
+    assert!(!usage.contains("--yes"));
     for args in [
         &["import", "private-input.csv"][..],
         &["import", "private-input.csv", "--yes"][..],
         &["import", "private-input.csv", "--preview", "--yes"][..],
+        &[
+            "import",
+            "private-input.csv",
+            "--preview",
+            "--yes=private-value",
+        ][..],
+        &[
+            "--data-dir",
+            "private-collection",
+            "import",
+            "private-input.csv",
+            "--preview",
+            "private-stray",
+        ][..],
     ] {
         failed(root, &run(root, &live, args), 2);
-        assert_eq!(tree(&live), before);
-        assert_eq!(fs::read(&input).unwrap(), contents.as_bytes());
     }
+    assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+}
+
+#[test]
+fn rejects_symlink_and_oversize_input_before_opening_collection() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-collection");
+    let file = root.join("private-input.csv");
+    let link = root.join("private-link.csv");
+    fs::write(&file, HEADER).unwrap();
+    symlink(&file, &link).unwrap();
+    let preview = |name| run(root, &live, &["import", name, "--preview", "--json"]);
+    let output = preview("private-link.csv");
+    failed(root, &output, 1);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("regular CSV file"));
+    assert_eq!(fs::read(&file).unwrap(), HEADER.as_bytes());
+    assert_eq!(fs::read_link(&link).unwrap(), file);
+
+    const SIZE: u64 = 64 * 1024 * 1024 + 1;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_len(SIZE)
+        .unwrap();
+    let output = preview("private-input.csv");
+    failed(root, &output, 2);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("64 MiB"));
+    assert_eq!(fs::metadata(file).unwrap().len(), SIZE);
+    assert!(!live.exists());
 }
 
 #[tokio::test]

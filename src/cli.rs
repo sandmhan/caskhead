@@ -9,7 +9,11 @@ use clap::{Parser, Subcommand, ValueEnum};
 use crate::web::lan_address::LanAddress;
 
 mod export;
+mod import;
+mod preview_input;
+mod preview_report;
 pub use export::export_collection_csv;
+pub use import::preview_import_csv;
 
 /// Local Caskhead commands.
 #[derive(Parser)]
@@ -86,6 +90,18 @@ pub enum Command {
         /// Include archived bottles as well as active bottles.
         #[arg(long)]
         include_archived: bool,
+    },
+    /// Check a raw Caskhead CSV against an existing, current collection without importing it.
+    Import {
+        /// Regular local CSV file (up to 64 MiB); no final symlink.
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
+        /// Required: report problems without saving changes.
+        #[arg(long, required = true)]
+        preview: bool,
+        /// Print a JSON report instead of text.
+        #[arg(long)]
+        json: bool,
     },
     /// Verify a backup in temporary storage without replacing live data.
     Restore {

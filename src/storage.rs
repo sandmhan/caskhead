@@ -8,6 +8,7 @@ pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod catalog_groups;
 pub(crate) mod conversions;
+pub(crate) mod csv_preview;
 pub(crate) mod flight_eligibility;
 pub(crate) mod flight_insert;
 pub(crate) mod flight_labels;
@@ -122,9 +123,9 @@ pub async fn open(dir: &Path) -> Result<SqlitePool, Error> {
         .await?)
 }
 
-/// Open only an existing, current collection for [`backup_zip`]. Never create
-/// the database, run migrations or recover a hot journal. SQLite may still
-/// create WAL coordination files beside a WAL-mode database.
+/// Open only an existing, current collection for read-only operations such as
+/// [`backup_zip`]. Never create the database, run migrations or recover a hot
+/// journal. SQLite may still create coordination files beside a WAL-mode database.
 ///
 /// ```no_run
 /// # async fn example(dir: &std::path::Path) -> Result<(), caskhead::storage::Error> {

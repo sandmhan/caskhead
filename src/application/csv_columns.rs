@@ -1,0 +1,23 @@
+// The stable CSV contract is shared by export and import preview.
+pub(super) const COLUMNS: [&str; 20] = [
+    "bottle_id",
+    "release_id",
+    "brand",
+    "name",
+    "type",
+    "distillery",
+    "country",
+    "region",
+    "age_years",
+    "abv_percent",
+    "batch",
+    "capacity_ml",
+    "remaining_ml",
+    "status",
+    "purchase_date",
+    "cost_minor",
+    "currency",
+    "location",
+    "tags",
+    "notes",
+];

@@ -8,7 +8,7 @@ use std::{
 
 use rustix::fs::{Mode, OFlags, open};
 
-const LIMIT: usize = 64 * 1024 * 1024;
+use crate::application::MAX_CSV_INPUT_BYTES as LIMIT;
 
 /// Read up to 64 MiB from a regular file in a trusted local directory.
 /// Do not follow a final symlink. The owner should keep the file stable while
