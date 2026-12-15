@@ -214,7 +214,7 @@ Confirmation errors go to stderr. A rejected batch produces no stdout report. CS
 
 ### Verify a backup
 
-`caskhead restore FILE --preview [--json]` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. Do not combine `--preview` with `--to-new` or `--yes`. Use `caskhead restore --help` for syntax.
+`caskhead restore FILE --preview [--json]` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. Do not combine `--preview` with `--to-new`, `--replace`, `--keep-original` or `--yes`. Use `caskhead restore --help` for syntax.
 
 - **0**: verified and cleaned up; stdout confirms in text or, with `--json`, `{"verified":true}`.
 - **1**: operational or reporting failure, such as a missing file, a database error or a problem with temporary storage or stdout.
@@ -232,6 +232,10 @@ Errors go to stderr. A failed check is not a usable restore.
 
 Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
-## Replacement (not available on the CLI)
+### Replace a stopped collection
 
-The CLI offers preview and recovery to a new directory only. [Replacement of a stopped collection](BACKUP_RESTORE.md#replace-a-stopped-collection-library-only) is a library operation. The planned CLI replacement will require explicit `--yes` and backup verification.
+`caskhead restore FILE --replace LIVE --keep-original PREVIOUS --yes [--json]` verifies a trusted ZIP and exchanges it with a **stopped** collection. Specify both paths explicitly. `LIVE` must be the existing collection directory, not a link. `PREVIOUS` must be an unused sibling name. Neither `--data-dir` nor `CASKHEAD_DATA_DIR` selects the target. Do not combine with `--preview` or `--to-new`.
+
+- **0**: `Backup restored; original collection retained.` or `{"replaced":true}` on stdout. The original folder is now at `PREVIOUS`.
+- **1**: operational failure, including an unavailable path, busy collection, occupied sibling name, database error, unsupported exchange, uncertain rollback or lost confirmation. The switch may have completed. Check stderr and [inspect both directories](BACKUP_RESTORE.md#replace-a-stopped-collection) before retrying.
+- **2**: invalid arguments or a backup or collection that fails validation, including a nonempty WAL or rollback journal. No switch was performed. Never delete those files to make the check pass.

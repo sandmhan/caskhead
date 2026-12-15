@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- Replace a stopped collection from a verified ZIP with the library’s `storage::restore_replace`. On filesystems that support atomic directory exchange, the operation keeps the entire original folder under an unused sibling name. No CLI or browser replacement.
+- Replace a stopped collection from a verified ZIP with `restore FILE --replace LIVE --keep-original PREVIOUS --yes` or the library’s `storage::restore_replace`. On filesystems that support atomic directory exchange, both keep the entire original folder under an unused sibling name. Add `--json` for a machine-readable confirmation.
 - Add `--json` to `backup`, `restore FILE --preview` or either `export` format for a machine-readable confirmation. Only the selected file receives backup or export data. If confirmation fails, check for a completed file before retrying.
 - Draw a private, unsaved pouring order with `tasting generate --count 3`. Filter opened bottles by name or brand, type, location and tag. Text and `--json` both reveal bottle IDs to the host.
 - Browse saved wishes with `wishlist list`. Continue to older wishes with `--before` or use `--json` for scripts. Prices, notes and references stay out of the summary.

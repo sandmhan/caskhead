@@ -31,18 +31,23 @@ async fn main() -> ExitCode {
             error.exit();
         }
     };
-    // Recovery never opens or initializes the configured collection.
+    // Recovery uses only explicit paths. Never infer a replacement target.
     if let Command::Restore {
         file,
         preview,
         to_new,
+        replace,
+        keep_original,
         yes,
         json,
     } = &cli.command
     {
-        return match (*preview, to_new, *yes) {
-            (true, None, false) => preview_restore(file, *json).await,
-            (false, Some(destination), true) => recover(file, destination, *json).await,
+        return match (*preview, to_new, replace, keep_original, *yes) {
+            (true, None, None, None, false) => preview_restore(file, *json).await,
+            (false, Some(destination), None, None, true) => recover(file, destination, *json).await,
+            (false, None, Some(live), Some(previous), true) => {
+                replace_collection(file, live, previous, *json).await
+            }
             _ => {
                 eprintln!("caskhead: invalid restore arguments; use restore --help");
                 ExitCode::from(2)
@@ -192,7 +197,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     }
 }
 
-// A lost confirmation does not undo a published backup or recovered directory.
+// A lost confirmation does not undo a backup, recovery or replacement.
 fn confirmation(report: &str, lost: &str) -> ExitCode {
     use std::io::Write;
 
@@ -261,6 +266,38 @@ async fn recover(file: &Path, destination: &Path, json: bool) -> ExitCode {
         }
         Err(_) => {
             eprintln!("caskhead: invalid or unsupported backup; keep the original");
+            ExitCode::from(2)
+        }
+    }
+}
+
+async fn replace_collection(file: &Path, live: &Path, previous: &Path, json: bool) -> ExitCode {
+    use storage::Error;
+
+    match storage::restore_replace(file, live, previous).await {
+        Ok(()) => confirmation(
+            if json {
+                r#"{"replaced":true}"#
+            } else {
+                "Backup restored; original collection retained."
+            },
+            "collection replaced but confirmation failed; keep both directories and check before retrying",
+        ),
+        Err(error @ (Error::Busy | Error::ReplacementUncertain)) => {
+            eprintln!("caskhead: {error}");
+            ExitCode::FAILURE
+        }
+        Err(Error::Filesystem(_) | Error::Database(_)) => {
+            // The verified incoming directory may already have been published.
+            eprintln!(
+                "caskhead: replacement failed; keep the ZIP and both directories, check paths, space and filesystem support before retrying"
+            );
+            ExitCode::FAILURE
+        }
+        Err(_) => {
+            eprintln!(
+                "caskhead: replacement refused; check the backup and stopped collection, preserve all files including recovery journals"
+            );
             ExitCode::from(2)
         }
     }
