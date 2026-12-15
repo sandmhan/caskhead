@@ -92,8 +92,10 @@ mod snapshot_photos;
 mod snapshot_writer;
 #[path = "owner/wish.rs"]
 mod wish;
+#[cfg(unix)]
 #[path = "owner/zip_cli.rs"]
 mod zip_cli;
+#[cfg(unix)]
 #[path = "owner/zip_reopen.rs"]
 mod zip_reopen;
 
