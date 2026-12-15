@@ -242,11 +242,13 @@ In the native owner collection, choose **Apply filters** and check **Applied fil
 
 The download result reports a count of data records across all matching pages. The count excludes the header; it is not a count of physical lines, because a quoted record can contain line breaks. A result with more than 10,000 records still downloads in full, but shows a warning: CSV import accepts at most 10,000 data records. To prepare a smaller file, narrow the filters, choose **Apply filters**, check **Applied filters**, then start a new download. The count alone does not prove the file can be imported: import also limits the file to 64 MiB and each encoded record to 128 KiB, and checks fields and conflicts. See [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview) and [Desktop CSV import](#desktop-csv-import).
 
+If the download reports a busy transfer, wait for the other CSV preview, import, download or backup to finish. Check the applied filters and request the download again. It defaults to spreadsheet-safe CSV, even after a blocked raw request.
+
 Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
 
 If export timed out, preparation took longer than five seconds. If the file was too large, it exceeded the 64 MiB limit. In either case, narrow the filters, choose **Apply filters**, then review **Applied filters** and the results before downloading again. The new file covers only that subset. A retry defaults to spreadsheet-safe CSV.
 
-For a local file without a browser, [command-line export](CLI_REFERENCE.md#export-bottles-as-csv) can filter by tag, but also has a 64 MiB limit. It does not use browser filters or offer raw CSV. The [local CSV preview](CLI_REFERENCE.md#preview-a-csv-import) checks raw Caskhead CSV against the current collection without importing anything.
+For a local file without a browser, [command-line export](CLI_REFERENCE.md#export-bottles-as-csv) can filter by tag and optionally include archived bottles, but also has a 64 MiB limit. It does not use browser filters or offer raw CSV. The [local CSV preview](CLI_REFERENCE.md#preview-a-csv-import) checks raw Caskhead CSV against the current collection without importing anything.
 
 The normal `caskhead.csv` download is spreadsheet-safe: it prefixes formula-like text with an apostrophe, so it does not preserve that text exactly. **Never open raw CSV in a spreadsheet:** formulas could run. Only for a machine transfer requiring exact text, first settle and apply the filters, check **Applied filters** and the results, then select **Raw text for machine import only** and choose **Download raw CSV** for `caskhead-raw.csv`.
 
@@ -263,6 +265,8 @@ When ready, [confirm in the CLI](CLI_REFERENCE.md#confirm-a-csv-import) with `ca
 ### Desktop CSV import
 
 Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) first. CSV does not restore photos, custom fields, archive state or history. Use only raw Caskhead CSV. The spreadsheet-safe download can introduce extra apostrophes in imported text.
+
+If **Preview** or **Confirm import** reports a busy transfer, this attempt did not import anything. Wait for the other CSV transfer or backup to finish, then choose **Preview** again and review the duplicate policy before confirming. A busy message cannot tell you whether an earlier import succeeded. If you lost an earlier confirmation, check the collection as described below before deciding whether to import.
 
 On the native owner collection page, choose **Import CSV**, select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
 

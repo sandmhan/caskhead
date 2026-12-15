@@ -364,6 +364,57 @@ test('commit conflict consumes the preview and instructs manual re-preview and c
   assert.equal(ui.click('confirm').options.headers['X-Caskhead-Preview'], 'b'.repeat(64));
 });
 
+for (const button of ['preview', 'confirm']) {
+  test(`busy ${button} (429) focuses wait guidance and requires a fresh Preview and choice`, async () => {
+    const ui = setup();
+    await preview(ui, report([{record: 2, kind: 'existing_bottle'}]));
+    ui.choose('skip');
+    const req = ui.click(button);
+    assertPost(req, button === 'preview' ? 'preview' : 'commit', csv, button === 'preview' ? {} : {
+      'X-Caskhead-Preview': token, 'X-Caskhead-Duplicates': 'skip', 'X-Caskhead-Confirm': 'import',
+    });
+    await reply(req, {
+      status: 429,
+      get headers() { assert.fail('Busy guidance must not depend on response headers'); },
+      json() { assert.fail('Busy guidance must not read a response body'); },
+    });
+
+    const message = ui.get('error').textContent;
+    assert.match(message, /busy with another CSV preview, import, export, or backup/i);
+    assert.match(message, /did not read the CSV or change the collection for this request/i);
+    assert.match(message, /wait for the transfer to finish, then choose Preview again/i);
+    assert.doesNotMatch(message, /not confirmed|check the collection|try another file/i);
+    assert.equal(ui.focused(), 'import-error');
+    assert.equal(ui.get('status').textContent, '');
+    assert.equal(ui.get('file').files[0], csv);
+    for (const id of ['file', 'preview']) assert.equal(ui.get(id).disabled, false, id);
+    for (const id of ['review', 'issue-details', 'policy']) assert.equal(ui.get(id).hidden, true, id);
+    for (const id of ['policy', 'confirm']) assert.equal(ui.get(id).disabled, true, id);
+    for (const id of ['reject', 'skip']) assert.equal(ui.get(id).checked, false, id);
+    assert.equal(ui.get('total').textContent, '');
+    assert.equal(ui.get('issues').children.length, 0);
+    assert.equal(ui.requests.length, 2, 'a busy reply never retries automatically');
+    ui.choose('skip');
+    ui.click('confirm');
+    assert.equal(ui.requests.length, 2, 'a busy reply does not allow replaying an earlier confirmation');
+
+    const freshToken = 'b'.repeat(64);
+    const freshPreview = ui.click('preview');
+    assertPost(freshPreview, 'preview', csv);
+    await reply(freshPreview, response({...report(), token: freshToken}));
+    assert.equal(ui.get('error').textContent, '');
+    assert.equal(ui.focused(), 'import-review-title');
+    assert.equal(ui.get('confirm').disabled, true);
+    ui.click('confirm');
+    assert.equal(ui.requests.length, 3, 'the fresh preview requires a fresh policy choice');
+    ui.choose('reject');
+    assert.equal(ui.requests.length, 3, 'choosing a policy does not confirm the import');
+    assertPost(ui.click('confirm'), 'commit', csv, {
+      'X-Caskhead-Preview': freshToken, 'X-Caskhead-Duplicates': 'reject', 'X-Caskhead-Confirm': 'import',
+    });
+  });
+}
+
 test('malformed previews never show partial reports or enable confirmation', async () => {
   const existing = {record: 2, kind: 'existing_bottle'};
   const cases = [

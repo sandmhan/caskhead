@@ -210,9 +210,11 @@ download.addEventListener('click', async () => {
     else if ([408, 413].includes(response.status)) {
       const reason = response.status === 408 ? 'CSV preparation timed out.' : 'CSV file is too large (64 MiB limit).';
       result.textContent = `${reason} Narrow the filters, choose Apply filters, check Applied filters, then download again.`;
-    }
-    else if (response.status === 429) result.textContent = 'Another download is in progress. Try again when it finishes.';
-    else if (response.status === 200) {
+    } else if (response.status === 429) {
+      result.textContent = 'A CSV preview, CSV import, CSV download, or full backup is in progress. ' +
+        'Wait for it to finish, then choose Download CSV again.' +
+        (machine ? ' To retry in raw mode, select Raw text for machine import only again before downloading.' : '');
+    } else if (response.status === 200) {
       const filename = machine ? 'caskhead-raw.csv' : 'caskhead.csv';
       if (response.headers.get('Content-Type') !== 'text/csv; charset=utf-8' ||
           response.headers.get('Content-Disposition') !== `attachment; filename="${filename}"`) throw new Error();
