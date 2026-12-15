@@ -65,7 +65,7 @@ Preview does not upgrade the temporary copy, open the configured live collection
 
 Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. Verification returns the temporary copy at its original schema. If you then call `storage::open` to check counts, prices and tags, it upgrades an older supported copy and creates a pre-upgrade database snapshot **inside the temporary directory**. Neither step changes the ZIP or your live collection.
 
-To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. Preview never switches a collection.
+CSV and ZIP downloads are separate snapshots. A change saved between them can make both downloads correct but different. For a direct comparison, avoid edits during both downloads, then export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. Preview never switches a collection.
 
 ## Recover to a new directory
 
