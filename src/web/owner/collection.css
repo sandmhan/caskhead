@@ -25,7 +25,7 @@ body {
 header, nav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-#results, #pages { scroll-margin-block: 1rem; }
+#results, #pages, .session #result { scroll-margin-block: 1rem; }
 .dashboard section { margin-block: 1.5rem; }
 .dashboard { max-inline-size: 48rem; margin: auto; }
 .dashboard table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); margin-block: 0.75rem; }
