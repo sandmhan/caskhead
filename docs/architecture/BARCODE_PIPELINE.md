@@ -20,9 +20,9 @@ Only the opt-in phone entry router exposes [`POST /scan/png`](API_CONTRACTS.md#d
 
 ## Paired JPEG preview
 
-The paired form offers a JPEG file input with `capture="environment"` as a browser hint; it does not use live `getUserMedia`. Picking a file does not read or send it. **Scan JPEG** checks the MIME type and limits the source to 10 MiB and 20 million pixels. [JPEG preflight](../../src/web/mobile-jpeg.js) checks the framing of a single 8-bit baseline or progressive image with up to four components and 64 scans. It does not establish decodability. The [browser conversion](../../src/web/mobile-convert.js) uses `createImageBitmap` and a canvas, checks the decoded dimensions (allowing an orientation swap), and scales the longest side to at most 2048 pixels. Only the resulting PNG blob of at most 10 MiB is sent to the existing paired decoder. No original JPEG, filename or original JPEG metadata is sent.
+The [phone form](../user/USER_GUIDE.md#scan-a-jpeg) uses `capture="environment"` as a browser hint, not a live camera stream. Selection alone sends nothing. **Scan JPEG** requires `image/jpeg` and at most 10 MiB. [Preflight](../../src/web/mobile-jpeg.js) checks single-image framing, 8-bit baseline or progressive coding, at most four components, 64 scans and 20 million pixels. This is not a pixel decoder. [Local conversion](../../src/web/mobile-convert.js) admits one conversion at a time, uses `createImageBitmap` on those same bytes, checks dimensions (allowing an orientation swap) and draws onto a canvas with longest side at most 2048 pixels. Only the resulting PNG of at most 10 MiB goes to the paired decoder, not the original JPEG or its filename. The server still validates the PNG independently.
 
-Successful decoding fills the editable format and digit fields without looking up the code. **Check barcode** then reads catalog choices; **Save bottle** still requires a reviewed draft. Cancelled or superseded scans cannot update the draft. The browser may finish a local conversion after cancellation, but the page does not send that result. A request already sent may finish server-side; the API does not save the image. No automatic retry, HEIC conversion, or external lookup. See [preview coverage and pending checks](../TRACEABILITY.md#paired-jpeg-preview).
+The page discards stale conversions before upload. An upload already started may reach the server even after cancellation. Both pickers use the same scan and automatic lookup flow, with no automatic save. Unsupported files or browser APIs leave manual entry available. See [preview coverage](../TRACEABILITY.md#paired-jpeg-preview).
 
 ## Catalog lookup
 
@@ -34,7 +34,7 @@ The [SQLite mapping API](../../src/storage/barcodes.rs) stores a validated barco
 
 The paired entry router exposes `entry_choices` through [POST /scan/choices](API_CONTRACTS.md). The [paired phone form](../user/USER_GUIDE.md#check-a-barcode) prefills one match, requires a decision for multiple choices and keeps manual entry available even if lookup fails. Changing the code discards the selection and restores the manual release fields. The lookup returns no notes or purchase details and cannot change a release, bottle or mapping.
 
-A barcode identifies a product; it does not supply product metadata. There is no remote lookup. Later lookups can reuse a saved mapping; multiple physical bottles may share one code. No scan or lookup creates or overwrites a catalog entry.
+A barcode is an identifier, not product metadata. There is no remote lookup. The paired phone client sends an existing PNG only on **Scan PNG**, or a converted image on **Scan JPEG**. The [bounded decoder](#paired-png-decoding-api) runs on the Caskhead server. The client sends only the decoded format and digits for lookup and checks for the same GTIN-14. Qualify the decoder against real captures before advertising camera support. Known mappings fill the release and package size; multiple matches prompt a choice. Unknown codes keep manual entry available without creating or overwriting catalog data. Multiple physical bottles may share a code.
 
 ## Desktop barcode confirmation
 
@@ -50,7 +50,7 @@ The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) send
 
 A match contains the format, original digits and GTIN-14. A valid PNG with no readable code or conflicting codes on sampled lines returns `Ok(None)`; invalid or oversized PNGs and busy or timed-out workers return errors instead. The scan shares one worker slot with photo processing on the same processor and its clones. The five-second deadline includes blocking-executor queue time. A synchronous call can outlive cancellation or timeout; it retains the slot until it exits.
 
-The library neither stores the scan image nor looks up or writes catalog data. The [paired PNG route](#paired-png-decoding-api) uses this library; the [JPEG preview](#paired-jpeg-preview) is a separate browser adapter. Keep typed entry available. See [synthetic coverage and remaining checks](../TRACEABILITY.md#offline-png-scan).
+The library neither stores the scan image nor looks up or writes catalog data. The [paired PNG route](#paired-png-decoding-api) uses this library for scans from the [phone form](../user/USER_GUIDE.md#check-a-saved-png). Keep typed entry available. See [synthetic coverage and remaining checks](../TRACEABILITY.md#offline-png-scan).
 
 ## Label text review
 

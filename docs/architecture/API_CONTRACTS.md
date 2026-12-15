@@ -14,7 +14,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | GET /mobile; GET /mobile-pair.js | Public PIN page and script on the separate phone router. No collection data or write access. |
 | GET /mobile-entry.js; GET /mobile-entry.css; GET /mobile-jpeg.js; GET /mobile-convert.js | Public static assets on `phone_router_with_entry` only. Same Host and target restrictions as the PIN page. |
 | POST /scan | Paired phone only on the opt-in entry router. Check a typed retail barcode; no image decoding or catalog lookup. |
-| POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed code and read active local catalog choices for that exact GTIN-14. |
+| POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | paired or owner (planned) |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
@@ -89,7 +89,7 @@ The `gtin14` is a 14-digit string; no match is `choices: []`. Each item is one a
 
 Success is `200 application/json`, for example `{"format":"UPC_E","digits":"01234505","gtin14":"00012000003455"}`. The format and digits are the decoded representation; retain leading zeros. The reader reports the bars shared by UPC-A and zero-prefixed EAN-13 as UPC-A. A valid raster without a consistent detected code returns empty 204. No image or catalog data is returned; nothing is saved or looked up. To look up a decoded code separately, send only its `format` and `digits` to `/scan/choices` and review before saving any purchase.
 
-Empty protected responses: 400 invalid target, length or unreadable body; 403 denied; 408 body or processing deadline; 413 encoded or raster limit; 415 unsupported media type or encoding; 422 invalid or unsupported PNG; 429 busy; 500 internal failure. `Cache-Control: no-store` applies. Desktop photo transfers and phone scans share one slot in the native server. The native listener can close the socket at its overall deadline before sending a timeout response. Do not retry automatically. The [phone JPEG preview](BARCODE_PIPELINE.md#paired-jpeg-preview) calls this API only after **Scan JPEG**. It fills the format and digits on success; **Check barcode** separately calls `/scan/choices`. The API still accepts PNG only.
+Empty protected responses: 400 invalid target, length or unreadable body; 403 denied; 408 body or processing deadline; 413 encoded or raster limit; 415 unsupported media type or encoding; 422 invalid or unsupported PNG; 429 busy; 500 internal failure. `Cache-Control: no-store` applies. Desktop photo transfers and phone scans share one slot in the native server. The native listener can close the socket at its overall deadline before sending a timeout response. Do not retry automatically. The phone form calls this API on **Scan PNG** or after [local conversion](BARCODE_PIPELINE.md#paired-jpeg-preview) on **Scan JPEG**, never on file selection. The API does not accept JPEG. On 200 it sends the decoded format and digits separately to `/scan/choices`, accepting choices only if the GTIN-14 agrees. Neither request saves a bottle.
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 

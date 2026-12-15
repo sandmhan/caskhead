@@ -1,6 +1,6 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). In the optional [paired phone preview](#pair-a-phone-native-preview), [scan a JPEG](#scan-a-jpeg) or [type a barcode](#check-a-barcode) to look up a release in your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection.
+Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
 ## Desktop sign-in (native only)
 
@@ -26,8 +26,8 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 ### Scan a JPEG
 
 1. Under **Check a barcode (optional)**, choose **JPEG barcode photo**. The browser may open the rear camera or offer a file picker. Choose a JPEG up to 10 MiB and 20 million pixels; HEIC is not supported. If capture or conversion is unavailable on your phone, [type the barcode](#check-a-barcode) or enter the bottle manually. The feature is a preview, not yet qualified on Android or iOS.
-2. Choose **Scan JPEG** to send a scaled PNG to your computer over unencrypted HTTP. Starting a scan clears any previous barcode match but keeps your manual release details. Choosing a file alone sends nothing. Caskhead does not send the original JPEG or save the scan. Your phone may keep its own camera copy.
-3. If a barcode is read, verify its format and digits and choose **Check barcode** to look it up. Scanning alone does not look up a release or save a bottle. If no code is found, choose another JPEG or type the code manually.
+2. Choose **Scan JPEG** to send a scaled PNG to your computer over unencrypted HTTP. The entire photo is visible in the PNG. Crop out private details first. Choosing a file alone sends nothing. Caskhead does not send the original JPEG or save the scan. Your phone may keep its own camera copy.
+3. A readable code fills in the format and digits and checks your local catalog. Verify the digits against the label and review the result as for a [typed code](#check-a-barcode). A failed scan can leave a previous match on screen. Check the selected release and size before saving. If no code is found, try a clearer photo or type the code manually.
 
 ### Check a barcode
 
@@ -38,6 +38,14 @@ Under **Check a barcode (optional)**, verify the scanned code or choose the form
 - **No match or lookup unavailable:** You can continue with manual entry. If the code is invalid, use the linked error to return to the field and correct it before checking again. If access is denied, reload and ask the owner for a fresh PIN before saving.
 
 Editing the format or digits clears the selection and restores any manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
+
+### Check a saved PNG
+
+Under **Barcode image (optional)**, choose a still, non-interlaced PNG up to 10 MiB and 20 million pixels. Use one clear barcode with horizontal or vertical bars and space around it. For JPEG, use [Scan JPEG](#scan-a-jpeg). For HEIC, convert a copy locally or type the code instead. Choosing a file does not send it.
+
+**Scan PNG** sends the whole file, including any embedded metadata, to your computer over unencrypted HTTP. Use only trusted private Wi-Fi. Crop out private details and remove sensitive metadata first. Caskhead does not save the image or attach it to a bottle.
+
+A readable code fills the format and digits and checks your local catalog. Verify the digits against the label before using a match. Review the result as you would a [typed code](#check-a-barcode); scanning never saves a bottle. If scanning is unavailable, the image has no readable code, or the lookup fails, type the code or continue with manual entry.
 
 ## Add a sealed bottle
 
