@@ -1,5 +1,7 @@
 //! Phase 01: use owner requests, not seed SQL, from first entry to recovered download.
-use super::{Server, csrf_value, drill_edits, drill_purchases, drill_restored, recovery_compare};
+use super::{
+    Server, csrf_value, drill_edits, drill_purchases, lifecycle_history, recovery_compare,
+};
 use caskhead::storage;
 use std::fs;
 
@@ -74,9 +76,25 @@ async fn entered_purchases_survive_restart_and_independent_recovery() {
     let server = Server::with_pool(dir, pool.clone()).await;
     let cookie = server.login().await;
     assert_eq!(gift_csv(&server, &cookie, &second).await, before);
-    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let scratch = tempfile::tempdir().unwrap();
+    let restored = recover(server, pool, &cookie, scratch.path()).await;
+    let pool = storage::open(restored.path()).await.unwrap();
+    lifecycle_history::check(&pool, &first, &second, &png, 3).await;
+    let server = Server::with_pool(restored, pool.clone()).await;
+    let cookie = server.login().await;
+    assert_eq!(gift_csv(&server, &cookie, &second).await, before);
+    stop(server, pool).await.close().unwrap();
+}
+
+/// A filtered view must still produce an unfiltered, self-contained backup.
+pub(super) async fn recover(
+    server: Server,
+    pool: sqlx::SqlitePool,
+    cookie: &str,
+    scratch: &std::path::Path,
+) -> tempfile::TempDir {
+    let page = server.send("GET /owner/collection", cookie, "", 200).await;
     let headers = format!("{}{cookie}", server.origin());
-    // A filtered view must still produce an unfiltered backup.
     let zip = recovery_compare::owner_zip(&server, &headers, csrf_value(&page)).await;
     let source = stop(server, pool).await;
     let source_path = source.path().to_owned();
@@ -86,17 +104,9 @@ async fn entered_purchases_survive_restart_and_independent_recovery() {
         "restore must not use the source"
     );
 
-    let scratch = tempfile::tempdir().unwrap();
-    let archive = scratch.path().join("owner.zip");
+    let archive = scratch.join("owner.zip");
     fs::write(&archive, zip).unwrap();
-    let restored = storage::restore_scratch(&archive, scratch.path())
-        .await
-        .unwrap();
+    let restored = storage::restore_scratch(&archive, scratch).await.unwrap();
     fs::remove_file(archive).unwrap();
-    let pool = storage::open(restored.path()).await.unwrap();
-    drill_restored::check(&pool, &first, &second, &png).await;
-    let server = Server::with_pool(restored, pool.clone()).await;
-    let cookie = server.login().await;
-    assert_eq!(gift_csv(&server, &cookie, &second).await, before);
-    stop(server, pool).await.close().unwrap();
+    restored
 }
