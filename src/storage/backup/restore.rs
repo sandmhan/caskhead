@@ -1,4 +1,5 @@
-//! Format 1 recovery. No archive-selected target, live pool or replacement step.
+//! Format 1 recovery. No archive-selected target or live pool.
+mod replace;
 use super::{
     DATABASE, Entry, Error, MAX_DATABASE, MAX_MANIFEST, MAX_PAYLOAD, MAX_PHOTOS, MIGRATIONS,
     Manifest, hex,
@@ -7,6 +8,7 @@ use crate::{
     media::{MAX_PHOTO_BYTES, PhotoProcessor},
     storage::{check_integrity, check_schema, photos, private_directory},
 };
+pub use replace::restore_replace;
 use rustix::fs::{Mode, OFlags, open};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
@@ -107,10 +109,20 @@ async fn stage_archive(
     parent: &Path,
     retention: Retention,
 ) -> Result<tempfile::TempDir, Error> {
-    let archive = archive.to_owned();
     let parent = tokio::fs::canonicalize(parent).await?;
+    let stage = tokio::task::spawn_blocking(move || private_directory(&parent, "restore-"))
+        .await
+        .map_err(io::Error::from)??;
+    verify_stage(archive, stage, retention).await
+}
+
+async fn verify_stage(
+    archive: &Path,
+    stage: tempfile::TempDir,
+    retention: Retention,
+) -> Result<tempfile::TempDir, Error> {
+    let archive = archive.to_owned();
     let (stage, (schema_version, files)) = tokio::task::spawn_blocking(move || {
-        let stage = private_directory(&parent, "restore-")?;
         let inventory = unpack(&archive, stage.path(), retention)?;
         Ok::<_, Error>((stage, inventory))
     })
