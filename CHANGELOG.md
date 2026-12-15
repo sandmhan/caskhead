@@ -46,7 +46,7 @@
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.
-- Extract tentative name, age, alcohol percentage and package size from label text. Library callers can opt in to reading a prepared PNG with a locally installed Tesseract and English language data. The result keeps conflicting readings for review and does not save anything. OCR is not available in the app.
+- Extract tentative name, age, alcohol percentage and package size from label text in the library. An explicitly configured native OCR build also offers a paired PNG label API using a locally installed Tesseract and English model. The API returns conflicting readings with their sources and saves nothing. On a paired phone, compare the suggestions and choose a name or capacity to copy into the editable draft. Reading a label never saves a bottle.
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed

@@ -17,7 +17,7 @@ const controls = [
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, labelMarkup = false} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, labelMarkup = false, labelEnabled = false} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -70,6 +70,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   }
 
   const template = {
+    hasAttribute: name => labelEnabled && name === 'data-label-reader',
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
@@ -896,12 +897,14 @@ test('label OCR shows exact text and every sourced proposal; Use edits just one 
   buttons.find(button => button.textContent.includes('Élan')).fire('click');
   assert.equal(state.focused, nodes.name);
   assert.equal(nodes.name.readOnly, false);
+  assert.match(photo.status.textContent, /name.*draft.*not saved/i);
   assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Élan <img src=x>', 'Keep brand', '375', 'Keep shelf']);
   nodes.name.value = 'Edited name';
   nodes.form.fire('input', nodes.name);
   buttons.find(button => button.textContent.includes('75 cl')).fire('click');
   assert.equal(state.focused, nodes.capacity);
   assert.equal(nodes.capacity.readOnly, false);
+  assert.match(photo.status.textContent, /capacity.*draft.*not saved/i);
   assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Edited name', 'Keep brand', '750', 'Keep shelf']);
   nodes.capacity.value = '751';
   nodes.form.fire('input', nodes.capacity);
@@ -951,6 +954,7 @@ test('label OCR validates the selected PNG and leaves a usable manual draft on d
     [{status: 401, text: 'private details'}, /pair again/i],
     [{status: 403, text: 'private details'}, /pair again/i],
     [{status: 404}, /not available/i],
+    [{status: 503}, /not available/i],
     [{status: 204}, /no readable.*text/i],
     [{...labelReply, volume_ml: [{value: 1.5, source: 'private details'}]}, /not be confirmed/i],
     [new Error('private details'), /not be confirmed/i],
@@ -1063,6 +1067,43 @@ test('label OCR drops superseded results across file, draft, barcode, review and
   assert.equal(label(state.mounted.nodes).results.hidden, true);
   assert.equal(state.focused, state.mounted.nodes.title);
   nextCleanup();
+});
+
+test('paired scripts enable label reading only for the advertised reader and never save on a read', async () => {
+  const file = new File(['synthetic PNG'], 'label.png', {type: 'image/png'});
+  const csrf = 'ca'.repeat(32);
+  for (const labelEnabled of [false, true]) {
+    const requests = [];
+    const {state, pairPhone} = setup({labelMarkup: true, labelEnabled, async fetch(path, options) {
+      requests.push(path);
+      if (path === '/pair/redeem') return {status: 200, text: async () => csrf};
+      assert.equal(path, '/ocr');
+      assert.equal(options.body, file);
+      assert.equal(options.headers['X-Caskhead-Csrf'], csrf);
+      const {status, ...body} = labelReply;
+      return Response.json(body, {status});
+    }});
+    pairPhone();
+    await turn();
+    const {nodes} = state.mounted;
+    const photo = label(nodes);
+    assert.equal(photo.panel.hidden, !labelEnabled);
+    fill(nodes, {name: 'Unchanged draft'});
+    photo.choose(file);
+    assert.deepEqual(requests, ['/pair/redeem']);
+    photo.read();
+    await turn();
+    if (labelEnabled) {
+      assert.equal(photo.text.textContent, labelReply.text);
+      assert.deepEqual(requests, ['/pair/redeem', '/ocr']);
+    } else {
+      assert.equal(photo.results.hidden, true);
+      assert.deepEqual(requests, ['/pair/redeem']);
+    }
+    assert.equal(nodes.name.value, 'Unchanged draft');
+    review(nodes);
+    assert.ok(requests.every(path => !path.startsWith('/bottles')));
+  }
 });
 
 test('paired scripts wire Scan to the phone API and leave typed Check available when the route is missing', async () => {

@@ -76,7 +76,7 @@ async fn scan(
     ))
 }
 
-async fn authorize<'a>(
+pub(super) async fn authorize<'a>(
     phone: &'a Phone,
     headers: &HeaderMap,
 ) -> Result<MutexGuard<'a, PhoneSessions>, StatusCode> {
@@ -88,7 +88,7 @@ async fn authorize<'a>(
     }
 }
 
-fn decode_status(error: PhotoError) -> StatusCode {
+pub(super) fn decode_status(error: PhotoError) -> StatusCode {
     match error {
         PhotoError::Invalid => StatusCode::UNPROCESSABLE_ENTITY,
         PhotoError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,

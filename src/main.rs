@@ -85,13 +85,21 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
         };
         arg = next;
     }
+    if arg == "serve" || (cfg!(feature = "container") && arg == "container-serve") {
+        // Redact both spellings even when the binary does not recognize the flags.
+        return args
+            .any(|arg| {
+                let arg = arg.as_encoded_bytes();
+                matches!(arg, b"--tesseract" | b"--tessdata")
+                    || arg.starts_with(b"--tesseract=")
+                    || arg.starts_with(b"--tessdata=")
+            })
+            .then_some("invalid OCR arguments; use serve --help");
+    }
     match arg.as_encoded_bytes() {
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
         b"export" => Some("invalid export arguments; use export --help"),
         b"restore" => Some("invalid restore arguments; use restore FILE --preview"),
-        b"serve" => None,
-        #[cfg(feature = "container")]
-        b"container-serve" => None,
         _ => general,
     }
 }
@@ -165,12 +173,34 @@ async fn preview_restore(file: &Path) -> ExitCode {
 }
 
 async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
+    #[cfg(feature = "ocr")]
+    let ocr = match &command {
+        Command::Serve {
+            tesseract: None,
+            tessdata: None,
+            ..
+        } => None,
+        Command::Serve {
+            owner: true,
+            lan: Some(_),
+            accept_plaintext: true,
+            tesseract: Some(executable),
+            tessdata: Some(tessdata),
+            ..
+        } => Some(
+            caskhead::media::ocr::Tesseract::new(executable.clone(), tessdata.clone())
+                .map_err(io::Error::other)?,
+        ),
+        Command::Serve { .. } => return Err(io::Error::other("incomplete label OCR opt-in")),
+        _ => None,
+    };
     let (listener, owner, lan) = match command {
         Command::Serve {
             port,
             owner,
             lan,
             accept_plaintext,
+            ..
         } => {
             if lan.is_some() != accept_plaintext || (lan.is_some() && !owner) {
                 return Err(io::Error::other("incomplete phone access opt-in"));
@@ -213,6 +243,12 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
         // back to another interface if the configured private address fails.
         let socket = tokio::net::TcpListener::bind(endpoint.socket_addr()).await?;
         let url = format!("{}/mobile", endpoint.origin());
+        #[cfg(feature = "ocr")]
+        let (desktop, mobile) = match ocr {
+            Some(engine) => web::paired_routers_with_ocr(port, endpoint, pool, engine)?,
+            None => web::paired_routers(port, endpoint, pool)?,
+        };
+        #[cfg(not(feature = "ocr"))]
         let (desktop, mobile) = web::paired_routers(port, endpoint, pool)?;
         eprintln!("Open {url} on the phone. Generate a PIN on the desktop account page.");
         (desktop, Some((socket, mobile)))

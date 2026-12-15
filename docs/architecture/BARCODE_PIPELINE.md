@@ -60,11 +60,17 @@ Each proposal includes a byte range in the original text. Keep the original unch
 
 ## Local label OCR (library only)
 
-The opt-in `ocr` Cargo feature exposes [`media::ocr::Tesseract`](../../src/media/ocr.rs). It bundles no OCR engine or models. A library caller must supply trusted absolute paths to the local Tesseract executable and a directory with `eng.traineddata`. Configuration does not probe those paths or download data. A missing executable is reported as unavailable; a nonzero engine exit (including missing language data) fails without showing engine diagnostics. There is no `serve` flag, upload endpoint or browser control for OCR.
+The opt-in `ocr` Cargo feature exposes [`media::ocr::Tesseract`](../../src/media/ocr.rs). It bundles no OCR engine or models. A library caller must supply trusted absolute paths to the local Tesseract executable and a directory with `eng.traineddata`. Configuration does not probe those paths or download data. A missing executable is reported as unavailable; a nonzero engine exit (including missing language data) fails without showing engine diagnostics.
 
 Pass the `Photo` from `PhotoProcessor::prepare`, not the original upload. The adapter passes only the freshly re-encoded PNG to the executable on stdin, reads stdout concurrently and discards stderr. It launches the executable directly with literal arguments and clears the inherited environment, setting `OMP_THREAD_LIMIT=1`. The exchange has a five-second budget and accepts at most 16 KiB of strict UTF-8 output, never a truncated result. On failure or timeout it kills and reaps the direct child before returning; this is not a sandbox or a process-tree limit. Configure the trusted engine itself, not a wrapper.
 
-Share one adapter by cloning it. While its worker is active, another call returns `Busy` without queuing. Dropping a call leaves the worker and its slot active through cleanup. The result preserves exact text and source-linked proposals; nothing is selected, saved or applied to a draft. A future UI must render the text as untrusted text, allow edits and explicit confirmation, and keep manual entry available. See [synthetic checks and open evidence](../TRACEABILITY.md#local-label-ocr-library-only).
+Share one adapter by cloning it. While its worker is active, another call returns `Busy` without queuing. Dropping a call leaves the worker and its slot active through cleanup. The result preserves exact text and source-linked proposals; nothing is selected, saved or applied to a draft. See [synthetic checks and open evidence](../TRACEABILITY.md#local-label-ocr-library-only).
+
+## Paired label OCR API
+
+With [explicit native configuration](../user/CLI_REFERENCE.md#enable-the-optional-paired-ocr-api), [`POST /ocr`](API_CONTRACTS.md#read-a-paired-label) prepares the PNG in memory, then passes only the re-encoded image to the local adapter. It holds the shared media transfer slot during upload, preparation and recognition without holding the session lock across those stages. If the caller disconnects, the adapter keeps its own worker slot through subprocess cleanup. The response preserves exact text and all sourced proposals; nothing is saved. See [integration checks](../TRACEABILITY.md#paired-label-ocr).
+
+The paired [manual draft](../user/USER_GUIDE.md#read-a-label-optional) renders text and source excerpts as plain text. Only **Use** copies a proposed name or capacity to an editable field. Age and ABV are for reference only. Choosing or reading a file does not look up a barcode, select a release or save. A read never replaces bottle review and confirmation. See [phone checks](../TRACEABILITY.md#phone-label-review).
 
 ## Capture requirements
 

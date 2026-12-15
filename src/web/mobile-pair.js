@@ -89,6 +89,7 @@
     }
 
     function startEntry() {
+      const labelEnabled = doc.getElementById('mobile-entry')?.hasAttribute('data-label-reader');
       const controller = new AbortController();
       entryRequest = controller;
       async function postJson(path, payload) {
@@ -143,7 +144,7 @@
         },
         (file, signal) => postPng('/scan/png', isPngScan, file, signal),
         // Read-only suggestions for review; this callback never applies them or saves a draft.
-        (file, signal) => postPng('/ocr', isLabelRead, file, signal),
+        labelEnabled ? (file, signal) => postPng('/ocr', isLabelRead, file, signal) : undefined,
       );
     }
 

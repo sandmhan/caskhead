@@ -9,18 +9,23 @@ mod phone_headers;
 mod phone_response;
 pub use listener::serve;
 pub use owner::{owner_router, owner_router_with_pairing};
+#[cfg(feature = "ocr")]
+pub use phone::phone_router_with_ocr;
 pub use phone::{phone_router, phone_router_with_entry};
 
+#[cfg(feature = "ocr")]
+use crate::media::ocr::Tesseract;
+use crate::{application::phone_credentials::PhoneSessions, media::PhotoProcessor};
 use axum::{
     Router,
     http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
     routing::get,
 };
-use std::{io, net::Ipv4Addr};
-use tokio::net::TcpListener;
+use std::{io, net::Ipv4Addr, sync::Arc};
+use tokio::{net::TcpListener, sync::Mutex};
 
-type MediaTransfers = std::sync::Arc<tokio::sync::Mutex<crate::media::PhotoProcessor>>;
+type MediaTransfers = Arc<Mutex<PhotoProcessor>>;
 
 /// Construct the native desktop and phone entry routers as a pair, sharing
 /// pairing state and a single media transfer/processing slot. Serve the first
@@ -38,7 +43,40 @@ pub fn paired_routers(
     address: lan_address::LanAddress,
     pool: &sqlx::SqlitePool,
 ) -> io::Result<(Router, Router)> {
-    let sessions = std::sync::Arc::new(tokio::sync::Mutex::new(Default::default()));
+    build_paired_routers(desktop_port, address, pool, phone::build_entry)
+}
+
+/// Like [`paired_routers`], with `POST /ocr` only on the phone router.
+/// Desktop photos, phone PNG scans and label OCR share media admission.
+#[cfg(feature = "ocr")]
+pub fn paired_routers_with_ocr(
+    desktop_port: u16,
+    address: lan_address::LanAddress,
+    pool: &sqlx::SqlitePool,
+    engine: Tesseract,
+) -> io::Result<(Router, Router)> {
+    build_paired_routers(
+        desktop_port,
+        address,
+        pool,
+        |address, sessions, pool, transfers| {
+            phone::build_entry_with_ocr(address, sessions, pool, transfers, engine)
+        },
+    )
+}
+
+fn build_paired_routers(
+    desktop_port: u16,
+    address: lan_address::LanAddress,
+    pool: &sqlx::SqlitePool,
+    build_phone: impl FnOnce(
+        lan_address::LanAddress,
+        Arc<Mutex<PhoneSessions>>,
+        &sqlx::SqlitePool,
+        MediaTransfers,
+    ) -> Router,
+) -> io::Result<(Router, Router)> {
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
     let transfers = MediaTransfers::default();
     let desktop = owner::build_owner(
         desktop_port,
@@ -46,7 +84,7 @@ pub fn paired_routers(
         Some(sessions.clone()),
         transfers.clone(),
     )?;
-    let mobile = phone::build_entry(address, sessions, pool, transfers);
+    let mobile = build_phone(address, sessions, pool, transfers);
     Ok((desktop, mobile))
 }
 

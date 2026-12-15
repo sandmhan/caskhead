@@ -16,7 +16,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /scan | Paired phone only on the opt-in entry router. Check a typed retail barcode; no image decoding or catalog lookup. |
 | POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
-| POST /ocr | paired or owner (planned) |
+| POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
 | GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
@@ -90,6 +90,14 @@ The `gtin14` is a 14-digit string; no match is `choices: []`. Each item is one a
 Success is `200 application/json`, for example `{"format":"UPC_E","digits":"01234505","gtin14":"00012000003455"}`. The format and digits are the decoded representation; retain leading zeros. The reader reports the bars shared by UPC-A and zero-prefixed EAN-13 as UPC-A. A valid raster without a consistent detected code returns empty 204. No image or catalog data is returned; nothing is saved or looked up. To look up a decoded code separately, send only its `format` and `digits` to `/scan/choices` and review before saving any purchase.
 
 Empty protected responses: 400 invalid target, length or unreadable body; 403 denied; 408 body or processing deadline; 413 encoded or raster limit; 415 unsupported media type or encoding; 422 invalid or unsupported PNG; 429 busy; 500 internal failure. `Cache-Control: no-store` applies. Desktop photo transfers and phone scans share one slot in the native server. The native listener can close the socket at its overall deadline before sending a timeout response. Do not retry automatically. The phone form calls this API on **Scan PNG** or after [local conversion](BARCODE_PIPELINE.md#paired-jpeg-preview) on **Scan JPEG**, never on file selection. The API does not accept JPEG. On 200 it sends the decoded format and digits separately to `/scan/choices`, accepting choices only if the GTIN-14 agrees. Neither request saves a bottle.
+
+### Read a paired label
+
+`POST /ocr` is available only on the configured phone router ([native CLI opt-in](../user/CLI_REFERENCE.md#enable-the-optional-paired-ocr-api)). It uses the same target, peer, Host, Origin, phone cookie, CSRF, media type and upload limits as [`POST /scan/png`](#decode-a-paired-png). The transfer shares admission with phone PNG scans and, in the native server, desktop photo transfers. The service checks pairing before reading the body and again after upload, PNG preparation and recognition before using or returning results, including errors. The original PNG, including any metadata, crosses the trusted LAN over plaintext HTTP. Only the re-encoded PNG goes to the trusted local engine. Neither the image nor the result is saved.
+
+Success is `200 application/json` with the exact UTF-8 engine `text` and four arrays of `{ "value": ..., "source": "..." }`: `names` (strings), `age_years` (whole years), `abv` (integer basis points, e.g. `4625` for 46.25%) and `volume_ml` (whole mL). `source` is the exact substring from `text`. Absent fields have empty arrays; repeated or conflicting candidates stay separate and in source order within each field. Treat all text as untrusted and all readings as tentative. The endpoint does not select a value, modify a draft or write to the collection.
+
+The handler uses the same empty, protected errors as `/scan/png` and adds 503 for unavailable, failed or invalid engine output. A stopped or replaced pairing returns 403 if it wins before the last authorization check. The native listener can close the connection at its overall deadline. Do not retry automatically. Without OCR opt-in there is no route or reader control. Only the configured entry router marks the inert form template with `data-label-reader`. The paired page submits one PNG on **Read label**, never on file selection. See [editable review](../user/USER_GUIDE.md#read-a-label-optional).
 
 [Native owner routes](decisions/0011-desktop-owner.md) reject queries, noncanonical Hosts and missing or mismatched POST Origin. Login/logout POST exactly `application/x-www-form-urlencoded`, e.g. `token=<code>`, at most 128 bytes. Do not send secrets in URLs.
 

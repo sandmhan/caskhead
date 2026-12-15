@@ -6,7 +6,7 @@
   const test = require('node:test');
   const assert = require('node:assert/strict');
 
-  function fixture(fetch, mountPhoneEntry) {
+  function fixture(fetch, mountPhoneEntry, labelEnabled = false) {
     const events = {};
     const attributes = new Map([['aria-describedby', 'pairing-hint']]);
     const pin = {
@@ -31,6 +31,7 @@
         replaceWith: (element) => assert.equal(element, form),
       },
       'pairing-status': status,
+      'mobile-entry': { hasAttribute: name => labelEnabled && name === 'data-label-reader' },
     };
     runInNewContext(script, {
       AbortController, TextEncoder, mountPhoneEntry,
@@ -581,7 +582,7 @@
       }
       requests.push({ target, options });
       return replies.shift();
-    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; });
+    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; }, true);
 
     assert.equal(readLabel, undefined);
     await page.submit('00012345');
@@ -645,7 +646,7 @@
     const page = fixture(async target => {
       if (target === '/pair/redeem') return { status: 200, text: async () => 'ca'.repeat(32) };
       return replies[requests.push(target) - 1]();
-    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; });
+    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; }, true);
     await page.submit('00012345');
     for (let i = 0; i < replies.length; i++) {
       assert.deepEqual(structuredClone(await readLabel(png)), { status: 502 }, `reply ${i}`);
@@ -668,7 +669,7 @@
     const page = fixture(async (target, options) => {
       if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
       return replies[requests.push({ target, options }) - 1]();
-    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; });
+    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; }, true);
     await page.submit('00012345');
     const staleRead = readLabel;
     const cancelled = new AbortController();

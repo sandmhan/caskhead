@@ -326,7 +326,9 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
           use.type = 'button';
           use.textContent = `Use ${description}`;
           use.addEventListener('click', () => {
-            if (!panel.hidden && displayed === request && input.files[0] === request.file) apply(key, value);
+            if (panel.hidden || displayed !== request || input.files[0] !== request.file) return;
+            status.textContent = `${key === 'names' ? 'Name' : 'Capacity'} applied to the draft. Not saved yet.`;
+            apply(key, value);
           });
           row.append(use);
         } else {
@@ -337,7 +339,7 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
       }
     }
     results.hidden = false;
-    if (hasSuggestions) status.textContent = 'Check the label text and suggestions. No fields have changed.';
+    if (hasSuggestions) status.textContent = 'Check the label text and suggestions. Nothing is applied automatically.';
     else feedback('No suggestions were found.');
   }, {signal});
 

@@ -132,7 +132,7 @@ jobs:
           cargo clippy --locked --all-targets --features container -- -D warnings
           cargo test --locked --features container --test serve
           cargo clippy --locked --all-targets --features ocr -- -D warnings
-          cargo test --locked --features ocr --lib --test ocr
+          cargo test --locked --features ocr --lib --test ocr --test phone_ocr --test serve
           cargo build --locked
       - name: Check binary startup, CLI precedence and shutdown
         timeout-minutes: 1
