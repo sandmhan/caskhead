@@ -161,6 +161,30 @@ async fn schema_five_is_upgraded_only_on_explicit_open_and_snapshot_preserves_da
 }
 
 #[tokio::test]
+async fn restores_a_checkpointed_wal_database_without_publishing_sidecars() {
+    let root = tempdir().unwrap();
+    // Closing the only writer checkpoints this database. The WAL header
+    // remains, but the main file contains all committed data.
+    let db = database(5, "PRAGMA journal_mode=WAL").await;
+    assert_eq!(&db[18..20], &[2, 2], "expected a WAL-mode database");
+    let bytes = fixture::archive(&db, None, |m| m["schema_version"] = json!(5));
+    let input = root.path().join("checkpointed.zip");
+    let dest = root.path().join("recovered");
+    fs::write(&input, &bytes).unwrap();
+
+    storage::restore_new(&input, &dest).await.unwrap();
+
+    let mut names: Vec<_> = fs::read_dir(&dest)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, [fixture::DB, "photos"]);
+    assert_eq!(fs::read(dest.join(fixture::DB)).unwrap(), db);
+    assert_eq!(fs::read(&input).unwrap(), bytes);
+}
+
+#[tokio::test]
 async fn rejects_unsupported_versions_and_disagreeing_headers_without_publishing() {
     let root = tempdir().unwrap();
     for (i, (schema, alteration, manifest)) in [

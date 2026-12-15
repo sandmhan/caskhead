@@ -57,8 +57,6 @@ pub async fn restore_scratch(archive: &Path, parent: &Path) -> Result<tempfile::
 /// # Ok(()) }
 /// ```
 pub async fn restore_new(archive: &Path, destination: &Path) -> Result<(), Error> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-
     let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
     let name = destination.file_name().ok_or_else(invalid)?;
     let parent = destination.parent().ok_or_else(invalid)?;
@@ -77,21 +75,25 @@ pub async fn restore_new(archive: &Path, destination: &Path) -> Result<(), Error
         Err(error) => return Err(error.into()),
     }
     let stage = stage_archive(archive, &parent, Retention::Permanent).await?;
-    tokio::task::spawn_blocking(move || {
-        // Payloads were synced on their original write handles. Persist the
-        // directory entries bottom up, then publish in one no-clobber step.
-        File::open(stage.path().join("photos"))?.sync_all()?;
-        File::open(stage.path())?.sync_all()?;
-        let directory = File::open(parent)?;
-        renameat_with(CWD, stage.path(), CWD, target, RenameFlags::NOREPLACE)
-            .map_err(io::Error::from)?;
-        // The old random name is free now. Never clean up its next occupant.
-        let _ = stage.keep();
-        directory.sync_all()
-    })
-    .await
-    .map_err(io::Error::from)??;
+    tokio::task::spawn_blocking(move || publish_new_directory(stage, &parent, &target))
+        .await
+        .map_err(io::Error::from)??;
     Ok(())
+}
+
+fn publish_new_directory(stage: tempfile::TempDir, parent: &Path, target: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+    // Payloads were synced on their original write handles. Persist the
+    // directory entries bottom up, then publish in one no-clobber step.
+    File::open(stage.path().join("photos"))?.sync_all()?;
+    File::open(stage.path())?.sync_all()?;
+    let directory = File::open(parent)?;
+    renameat_with(CWD, stage.path(), CWD, target, RenameFlags::NOREPLACE)
+        .map_err(io::Error::from)?;
+    // The old random name is free now. Never clean up its next occupant.
+    let _ = stage.keep();
+    directory.sync_all()
 }
 
 #[derive(Clone, Copy)]
@@ -115,9 +117,13 @@ async fn stage_archive(
     .await
     .map_err(io::Error::from)??;
 
+    // The private staged database is frozen and the ZIP cannot supply
+    // sidecars. Even a WAL-mode header must not create -wal or -shm files
+    // that would be published along with the verified payload.
     let options = SqliteConnectOptions::new()
         .filename(stage.path().join(DATABASE))
         .read_only(true)
+        .immutable(true)
         .pragma("trusted_schema", "OFF");
     let mut db = SqliteConnection::connect_with(&options).await?;
     // Use the validated manifest, not the unverified database header. Reject
@@ -367,6 +373,24 @@ mod tests {
         .unwrap();
         zip.finish().unwrap();
         archive
+    }
+
+    #[test]
+    fn publication_refuses_an_empty_directory_created_after_staging() {
+        let parent = tempfile::tempdir().unwrap();
+        let target = parent.path().join("recovered");
+        let stage = private_directory(parent.path(), "restore-").unwrap();
+        std::fs::create_dir(stage.path().join("photos")).unwrap();
+        let staged_path = stage.path().to_owned();
+        assert!(!target.exists());
+        // Model another process taking the name after preflight. Ordinary
+        // rename could replace this empty directory despite the earlier check.
+        std::fs::create_dir(&target).unwrap();
+
+        let error = publish_new_directory(stage, parent.path(), &target).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(target.read_dir().unwrap().count(), 0);
+        assert!(!staged_path.exists());
     }
 
     #[test]
