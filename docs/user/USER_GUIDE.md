@@ -226,7 +226,7 @@ If an **Apply filters** or **Clear filters** request succeeds after you open an 
 ## Tags and custom fields
 
 1. Choose **Edit tags and fields** on an active bottle. Check its size and location. Only that purchase will change.
-2. Choose **Add tag** or **Add field** for each new row. Keep up to 32 of each. Tags and field names can each use 64 UTF-8 bytes. Spaces at the ends are trimmed. `Gift` and `gift` become one tag, `gift`. Field names are case-sensitive and must be unique.
+2. Choose **Add tag** or **Add field** for each new row. Match the number in each label to the row and its **Remove** button. Removing a row leaves the other numbers unchanged while you edit. These numbers are not part of the saved data. Keep up to 32 tags and 32 fields. Tags and field names can each use 64 UTF-8 bytes. Spaces at the ends are trimmed. `Gift` and `gift` become one tag, `gift`. Field names are case-sensitive and must be unique.
 3. Choose **text** for values like `001` (up to 1024 UTF-8 bytes), **integer** for a signed whole number without leading zeros, or **flag** for `true` or `false`. Remove unwanted rows rather than leaving them blank. Adding a row focuses its first field. Removing one focuses the next row in that list, or the corresponding **Add** button if there is no next row.
 4. Choose **Review changes**. If an entry is invalid, follow the linked message to the field. Correct it or remove the row, then review again. Compare the current and proposed sets, then **Edit**, **Save changes** or **Return to collection** without saving. Saving with no rows clears both lists. If a tag filter hides the bottle, clear filters. If the result is uncertain, reopen the editor to check the saved values before making another change.
 

@@ -38,6 +38,8 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 
 ## Offline owner assets
 
+[PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.
+
 N01 (partial) — [#18](https://github.com/sandmhan/caskhead/issues/18), [#7](https://github.com/sandmhan/caskhead/issues/7). On `3b31ba4` in a loopback-only Linux network namespace, `cargo test --locked --offline --test owner offline_ -- --test-threads=1` passed three checks; the full `--test owner` target passed 91. The [asset check](../tests/owner/offline_assets.rs) rejects nonlocal and noncanonical file names, fetches the declared scripts and styles, and checks MIME and nonempty bodies. The expected dependencies cover [empty, active and archived-only collections](../tests/owner/offline_inventory.rs) and [six other owner pages](../tests/owner/offline_pages.rs).
 
 A separate automated check used the native debug build at that revision, only loopback, temporary storage and an ephemeral WebKitGTK 2.52.6 context at 200% zoom. With 26 synthetic purchases, the browser signed in, opened the collection, applied newest-first sorting, reopened the results and checked a bottle with no saved photo. It also opened the filtered print view, entry form, import page and dashboard. WebKit resource callbacks observed 61 loads and 62 requests including the sign-in redirect, all to the server's exact loopback origin. All loads finished; 21 distinct scripts and styles had the expected MIME types. The filter POST intentionally ended at a manual 303 to `/owner/collection`, followed by the application's navigation. No failed loads or external requests were observed.
@@ -273,6 +275,16 @@ F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 In isolated Linux WebKitGTK at 320 CSS px, **Edit shared release** included name, brand, volume and location in its computed label. One filtered card led to two affected purchases. A stale load blocked editing. Adding an archived third purchase after review caused a conflict. Reopening showed three purchases both before editing and beside Save. A linked error rejected 100.01% ABV. Review and re-edit made no write. Saving 45.20% preserved CRLF notes and both original purchases. A simulated lost response after setting 0% issued one POST and directed the owner to check the result. Filters persisted; Back after sign-out showed no private collection. Not screen-reader or platform qualification.
 
 ## Desktop tags and fields
+
+### Distinguishing metadata controls
+
+F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In a Linux loopback-only WebKitGTK 2.52.6 session at 200% page zoom (320 CSS px), three tags and three custom fields originally yielded just four individual accessible names across twelve controls (`Tag`, `Name`, `Type`, `Value`). The editor now includes each row’s stable number in the visible labels. On `74ecb66` axe-core 4.10.3 computed twelve distinct names, both before and after removing the middle field and adding another. Removal focused the next field’s name. Reviewing blank tags focused the first tag and marked it invalid. The duplicate-name error link returned focus to the conflicting name. Correcting it cleared the error; review showed the normalized tags and typed values, and **Edit** kept the corrected name and focused the first tag. No horizontal page overflow was observed at the editor and review checkpoints.
+
+Three strengthened label simulations failed before the fix. On `74ecb66`, `node --test tests/owner-metadata.test.cjs` passed all nine, including loaded and new controls, removal, correction and explicit save. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 467 tests, and `cargo test --locked --offline --test owner --test collection --test json_inventory` passed 98 tests, including metadata limits, restart filters and JSON round trip. These historical checks do not establish spoken output or human keyboard usability. The [manual regression](design/ACCESSIBILITY.md#desktop-tags-and-custom-fields-regression) is pending.
+
+After [PR #172](https://github.com/sandmhan/caskhead/pull/172), the combined tree at `f569f45` passed the same three Rust targets (103 tests) and 467 Node tests. The isolated WebKitGTK check at 200% zoom again found twelve distinct names before and after removing and adding a field. Focus moved to the next field after removal and to the invalid control on review. Correcting the duplicate name allowed review and editing without losing the correction. A separate [offline resource check](#offline-owner-assets) observed all 61 loads finish, 62 requests to the exact local origin and 21 distinct scripts and styles, with no failed or external requests observed.
+
+### Metadata persistence and editing
 
 Tags and typed fields: [PR #51](https://github.com/sandmhan/caskhead/pull/51), `6cac8a10e439733777ecf9902bfd1a2cde44a4f3` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49298795373)).
 
