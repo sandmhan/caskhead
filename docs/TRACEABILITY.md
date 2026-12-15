@@ -391,6 +391,19 @@ Additional debug-build drills used synthetic CSV on isolated Linux loopback. Int
 
 A valid 64 MiB CSV preview succeeded, but desktop confirmation returned 408 even though all 4,096 purchases and releases persisted. After checking the store, CLI `import` with `--yes --duplicates skip --json` skipped all 4,096; all formula-leading notes matched byte for byte. A timeout is not evidence of rollback. See [desktop CSV recovery guidance](user/USER_GUIDE.md#desktop-csv-import).
 
+### Checking an uncertain CSV import
+
+F14 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15). On `22e1680`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 455 checks. The [desktop tests](../tests/owner-import.test.cjs) exercise lost, timed-out and malformed confirmations. None retries automatically. The owner can [preview the unchanged file](user/USER_GUIDE.md#desktop-csv-import) without saving. When all IDs already exist, the message distinguishes that observation from proof of success or matching fields.
+
+On Linux loopback, `cargo test --locked --offline --test owner -- import::explicit_repreview` passed. The [HTTP regression](../tests/owner/import.rs) discards the body of a successful response, then previews the same three records, including a multiline note. It checks existing IDs in file order, byte-identical raw CSV and an unchanged SQLite data version on one observer connection. It does not simulate a timeout.
+
+Two additional isolated Linux loopback checks used the pre-message-change `c2f76ab` debug build, fresh tmpfs stores and identical 64 MiB synthetic CSV files with 4,096 distinct purchases and releases. Neither sent a second confirmation:
+
+- With the confirmation body ignored (HTTP 200, 4.236 s), explicit preview reported every ID as existing. Purchase and release counts, summed bottle revisions, total note length and number of formula-leading notes were unchanged across the preview.
+- With another connection holding `BEGIN IMMEDIATE` during confirmation, the request timed out (HTTP 408, 5.003 s). After releasing the writer, preview reported no issues. Both tables were empty before and after that preview.
+
+Together with the earlier 408 **with** persisted purchases, this shows why a timeout alone cannot determine the outcome. These checks do not establish a performance guarantee or change the five-second deadline.
+
 ## Desktop bottle entry
 
 Add another bottle of an existing release: [PR #44](https://github.com/sandmhan/caskhead/pull/44), `2b05eb60391ab3dcd69be78ec193c4c613d698e1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49264579317)).
