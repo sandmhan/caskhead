@@ -270,8 +270,13 @@ test('collection renders the filter script and accessible targets used by its ha
     assert.match(field[1], /\sdata-max-bytes="512"(?=[\s>])/);
     assert.doesNotMatch(field[1], /\bmaxlength\b/i);
   }
-  assert.match(form, /<p\b[^>]*id="filter-error"[^>]*role="alert"/);
-  assert.match(form, /<button\b[^>]*name="clear"[^>]*formnovalidate/);
+  const controls = form.slice(0, form.lastIndexOf('</fieldset>'));
+  const feedback = form.slice(controls.length);
+  assert.match(controls, /<button\b[^>]*name="clear"[^>]*formnovalidate/);
+  for (const [id, role] of [['filter-progress', 'status'], ['filter-error', 'alert']]) {
+    assert.match(feedback, new RegExp(`<p id="${id}" role="${role}" tabindex="-1"></p>`));
+    assert.equal(form.match(new RegExp(`id="${id}"`, 'g'))?.length, 1);
+  }
   assert.match(collection, /<label[^>]*><input[^>]*id="csv-raw"[^>]*>[^<]*Never open raw CSV in a spreadsheet[^<]*<\/label>/);
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
@@ -734,12 +739,19 @@ for (const [action, submitter, pending] of filterActions) {
     const ui = setup();
     ui.editSearch('Rye');
     ui.field('search').focus();
+    const progressAtFocus = [];
+    ui.document.addEventListener('focusin', ({target}) => {
+      if (target === ui.progress) progressAtFocus.push([ui.progress.textContent, ui.fields.disabled]);
+    });
     ui.apply(submitter);
     assert.equal(ui.requests.length, 1);
     assert.deepEqual(ui.navigations, [], 'wait for the POST response');
     assert.equal(ui.fields.disabled, true);
-    assert.equal(ui.progress.textContent, pending);
+    assert.deepEqual(progressAtFocus, [[pending, false]], 'show and focus progress before disabling the controls');
     assert.equal(ui.document.activeElement, ui.progress);
+    ui.apply(submitter ? '' : 'clear');
+    assert.equal(ui.requests.length, 1, 'a pending request blocks another submission');
+    assert.equal(ui.progress.textContent, pending);
     ui.requests[0].reply({type: 'opaqueredirect'});
     await settle();
     assert.deepEqual(ui.navigations, ['/owner/collection']);
@@ -798,6 +810,7 @@ for (const [action, submitter, pending] of filterActions) {
       assert.equal(ui.reload.hidden, transition !== 'opening a modal');
       if (transition === 'opening a modal') {
         assert.equal(ui.progress.textContent, '', 'clear progress while deferring reload');
+        assert.equal(ui.fields.disabled, false, 'restore controls while deferring reload');
       }
     });
   }
@@ -850,6 +863,18 @@ for (const [action, submitter] of filterActions) {
     }
   }
 }
+
+test('a lost filter reply after leaving the collection leaves the editor untouched', async () => {
+  const ui = setup();
+  ui.apply();
+  const editor = ui.openEditor();
+  ui.requests[0].reject(new Error('Network error'));
+  await settle();
+  assert.equal(ui.document.activeElement, editor);
+  assert.equal(ui.alert.textContent, '', 'do not publish a failure on the detached form');
+  assert.deepEqual(ui.navigations, []);
+  assert.equal(ui.requests.length, 1);
+});
 
 test('CSV blocks a restored Tag even when it differs from the applied Tag only by LF', () => {
   for (const tag of ['', 'OakRye']) assertCsvBlocked(setup({restored: {tag}}));
