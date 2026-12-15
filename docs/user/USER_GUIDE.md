@@ -193,10 +193,16 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 3. Choose **Review changes**. If a warning appears, follow its link to the field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
-The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 6](../architecture/decisions/0002-sqlite-upgrades.md#schema-6-barcode-mappings) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
+The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 7](../architecture/decisions/0002-sqlite-upgrades.md#schema-7-tasting-notes) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
 For a new release, use [`create_release_with_bottle`](../../src/application/bottles.rs) to save the catalog details and first bottle together. Assign a fresh release ID and bottle ID once per draft. If you lose the response, check those IDs before retrying. Reusing either ID cannot overwrite an entry. For another bottle of a release selected from a collection page, pass the displayed item's release ID and `release_revision` to `create_bottle_at_revision` with a new bottle ID. If the release changed, reload and check the selection again.
 
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
+
+## Tasting notes in the library
+
+Use [`TastingDraft::for_bottle`](../../src/domain/tasting.rs) to validate a dated note for a physical bottle, then [`add_tasting`](../../src/application/tastings.rs) with a fresh tasting ID. You can save multiple notes on the same day for the same bottle. Nose, palate, finish, general notes, flavor tags and a 0–10 rating are optional; leaving the rating blank is not a score of zero.
+
+Read a saved note by ID with `tasting`. Archiving a bottle keeps its notes readable but prevents new notes until you restore it. Saving a note does not log a pour or change the bottle’s tags or history. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes; collection CSV does not. The desktop [entry form](#add-a-tasting) saves notes. There is no history screen, phone workflow or CLI command yet.

@@ -26,7 +26,7 @@ pub fn archive(
         files.push(json!({"path": name, "size": bytes.len(), "sha256": hash}));
     }
     let mut manifest =
-        json!({"format_version": 1, "app_version": "0.1.0", "schema_version": 6, "files": files});
+        json!({"format_version": 1, "app_version": "0.1.0", "schema_version": 7, "files": files});
     edit(&mut manifest);
     zip.start_file("manifest.json", options).unwrap();
     serde_json::to_writer(&mut zip, &manifest).unwrap();

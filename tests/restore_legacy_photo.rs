@@ -46,7 +46,7 @@ async fn verifies_schema_5_photo_history_before_explicit_scratch_upgrade() {
     old.close().await;
 
     let upgraded = storage::open(scratch.path()).await.unwrap();
-    assert_schema(&upgraded, 6).await;
+    assert_schema(&upgraded, 7).await;
     legacy.assert_history(&upgraded).await;
     upgraded.close().await;
     scratch.close().unwrap();
@@ -204,5 +204,12 @@ async fn assert_schema(pool: &SqlitePool, expected: i64) {
     .fetch_one(pool)
     .await
     .unwrap();
-    assert_eq!(has_barcode, expected == 6, "barcode table");
+    assert_eq!(has_barcode, expected >= 6, "barcode table");
+    let has_tasting: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'tasting')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(has_tasting, expected >= 7, "tasting table");
 }

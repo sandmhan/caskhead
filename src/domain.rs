@@ -102,6 +102,10 @@ pub struct Release {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BottleId(pub [u8; 16]);
 
+/// Stable UUID of one tasting note, independent of the bottle and date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TastingId(pub [u8; 16]);
+
 /// Snapshot of a physical bottle. A duplicate has its own ID and revisions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bottle {
