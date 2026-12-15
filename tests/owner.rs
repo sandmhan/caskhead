@@ -12,6 +12,12 @@ mod convert;
 mod dashboard;
 #[path = "owner/flights.rs"]
 mod flights;
+#[path = "owner/import.rs"]
+mod import;
+#[path = "owner/import_guards.rs"]
+mod import_guards;
+#[path = "owner/import_logout.rs"]
+mod import_logout;
 #[path = "owner/infinity.rs"]
 mod infinity;
 #[path = "support/phone_http.rs"]
