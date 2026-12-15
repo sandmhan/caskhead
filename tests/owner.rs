@@ -715,7 +715,7 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
             "000000000000000c000000000000000c",
         ),
     ] {
-        let heading = format!("<h2>{name}</h2><p>{brand}</p></div>");
+        let heading = format!("<h2>{name}</h2><p>{brand}</p><p>Release ID: {release_id}</p></div>");
         let (before, after) = page.split_once(&heading).expect("escaped identity in card");
         let index = before
             .rsplit_once("<li><div id=\"release-")
@@ -737,6 +737,68 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
     assert!(!page.contains("<Reserve>"));
     assert!(!page.contains("<Co>"));
     assert!(!page.contains("<A>"));
+}
+
+#[tokio::test]
+async fn collection_card_release_ids_distinguish_identical_labels() {
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name, brand) VALUES
+         (x'0000000000000000000000000000abcd', 'Twin <Rye>', 'A & B'),
+         (x'0000000000000000000000000000fedc', 'Twin <Rye>', 'A & B');
+         INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status, location) VALUES
+         (zeroblob(16), x'0000000000000000000000000000fedc', 700, 700, 'sealed', 'Shelf'),
+         (x'ffffffffffffffffffffffffffffffff', x'0000000000000000000000000000abcd', 700, 700, 'sealed', 'Shelf');",
+    ).execute(&pool).await.unwrap();
+    pool.close().await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_distinct_release_card_actions(&page);
+}
+
+fn assert_distinct_release_card_actions(page: &str) {
+    let mut cards = page.split("<li>").skip(1);
+    // The names tie, so the collection sorts the two cards by bottle ID.
+    for (index, (release_id, bottle_id)) in [
+        (
+            "0000000000000000000000000000fedc",
+            "00000000000000000000000000000000",
+        ),
+        (
+            "0000000000000000000000000000abcd",
+            "ffffffffffffffffffffffffffffffff",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let card = cards.next().unwrap().split_once("</li>").unwrap().0;
+        assert!(card.starts_with(&format!(
+            r#"<div id="release-{index}"><h2>Twin &lt;Rye&gt;</h2><p>A &amp; B</p><p>Release ID: {release_id}</p></div>"#
+        )), "card {index} should disambiguate its release after the brand");
+        assert!(card.contains(&format!(r#"<p>Bottle ID: {bottle_id}</p>"#)));
+        assert_eq!(page.matches(&format!(r#"id="release-{index}""#)).count(), 1);
+        for (action, data, label) in [
+            ("another", "release", "Add another of this release"),
+            ("barcode", "barcode", "Save barcode"),
+            ("wish", "wish", "Add wish for this release"),
+        ] {
+            let attrs = format!(
+                r#"id="{action}-{index}" aria-labelledby="{action}-{index} release-{index}" data-{data}="{release_id}" data-revision="1""#
+            );
+            let (_, after_attrs) = card
+                .split_once(&attrs)
+                .expect("action labels and targets its own release");
+            let (_, caption) = after_attrs.split_once('>').unwrap();
+            assert!(caption.starts_with(&format!("{label}</button>")));
+            assert_eq!(
+                page.matches(&format!(r#"id="{action}-{index}""#)).count(),
+                1
+            );
+        }
+    }
+    assert!(cards.next().is_none());
 }
 
 #[tokio::test]
@@ -1693,7 +1755,9 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
     assert!(page.contains(&format!(r#"data-release="{ID}" data-revision="1""#)));
     assert!(page.contains("Add another") && page.contains("/owner/new.js"));
     assert_entry_currency_choices(&page);
-    assert!(page.contains(r#"<div id="release-0"><h2>&lt;Rye&gt;</h2><p>A &amp; B</p></div>"#));
+    assert!(page.contains(&format!(
+        r#"<div id="release-0"><h2>&lt;Rye&gt;</h2><p>A &amp; B</p><p>Release ID: {ID}</p></div>"#
+    )));
     assert!(page.contains(r#"id="another-0" aria-labelledby="another-0 release-0""#));
     let draft = page
         .split_once("name=\"draft\" value=\"")
@@ -3684,7 +3748,7 @@ fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool)
         let prefix = if archived { "Archived · " } else { "" };
         let location = "&lt;Shelf&gt;  A\nUpper &amp; lower";
         assert!(card.starts_with(&format!(
-            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining</p><p>Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
+            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p>Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining</p><p>Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
         )), "card {index} should show its own bottle ID before Location");
         assert!(card.contains(&format!(
             r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#

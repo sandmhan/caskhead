@@ -1,6 +1,7 @@
 <template id="another">
 <h1 tabindex="-1">Add another sealed bottle</h1>
 <p>Existing release: <strong id="selected-name"></strong> · <span id="selected-brand"></span></p>
+<p>Release ID: <span id="selected-release-id"></span></p>
 <form method="post" action="/owner/new" autocomplete="off">
 <input type="hidden" name="csrf" value="{csrf}">
 <input type="hidden" name="draft" value="{draft}">
@@ -19,7 +20,7 @@
 </fieldset></form>
 <section id="review" hidden>
 <h2 tabindex="-1">Confirm sealed bottle for this existing release</h2>
-<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
+<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Release ID:</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
 <button id="edit">Edit</button> <button id="save">Save bottle</button>
 <button type="button" id="save-next" aria-describedby="save-next-hint">Save and add next</button>
 <p id="save-next-hint">After a successful save, start a blank new release, not another bottle of the same release.</p>
