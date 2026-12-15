@@ -37,6 +37,24 @@ pub(crate) async fn purchases(db: &mut SqliteConnection, id: ReleaseId) -> sqlx:
         .await
 }
 
+// CSV carries names but not distillery identities. Never edit a namesake.
+pub(crate) async fn insert_distillery(
+    db: &mut SqliteConnection,
+    id: [u8; 16],
+    name: &str,
+    country: Option<&str>,
+    region: Option<&str>,
+) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO distillery (id, name, country, region) VALUES (?, ?, ?, ?)")
+        .bind(id)
+        .bind(name)
+        .bind(country)
+        .bind(region)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 // A missing expected revision means insert only. Never replace an existing ID.
 pub(crate) async fn save(
     db: &mut SqliteConnection,

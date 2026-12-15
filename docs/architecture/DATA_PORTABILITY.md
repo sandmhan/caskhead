@@ -10,7 +10,22 @@ CSV UTF-8 RFC4180, header row, stable documented columns: bottle_id,release_id,b
 
 Bad CSV structure stops preview. Otherwise the report contains a count and at most one fixed diagnostic per rejected data record, in file order. Record numbers count the header as 1 and each multiline record once. Diagnostics do not include submitted values. After field validation, all field-valid rows with a repeated bottle ID or inconsistent fields for the same release ID are flagged. Remaining rows are checked against one SQLite read snapshot: a stored bottle ID (including archived), a retired release ID, or differing CSV fields for a stored release is a conflict. Different bottles may share a matching active release. Fields not represented in CSV are not compared. For new releases, origin names are validated but not resolved to catalog IDs.
 
-The [local CLI](../user/CLI_REFERENCE.md#preview-a-csv-import) uses the same preview. Preview does not save anything, make a duplicate-policy choice, or guarantee a later commit. Arbitrary column mapping, explicit skip/update/create choices, and separately confirmed atomic import remain pending. There is no desktop or phone preview.
+The [local CLI](../user/CLI_REFERENCE.md#preview-a-csv-import) uses the same preview. Preview does not save anything, make a duplicate-policy choice, or guarantee a later commit. There is no desktop or phone preview.
+
+### Atomic raw CSV import (library)
+
+A trusted owner adapter can pass the confirmed bytes to [`application::import_csv`](../../src/application/csv_import.rs). Use raw Caskhead CSV, not a spreadsheet-safe export: protection apostrophes would become part of the data. The same header, limits, field validation and in-file conflict checks apply as in preview. A policy is required; neither policy overwrites existing data or assigns a new bottle ID to a duplicate. Arbitrary field mapping and update or create-another behavior for duplicates are outside this slice.
+
+- `CsvDuplicatePolicy::Reject` rejects the entire file if any bottle ID is already stored, including archived bottles.
+- `CsvDuplicatePolicy::Skip` leaves each existing bottle untouched and ignores that row’s purchase and release, even if the stored purchase has changed. It never creates an orphan release or origin for a skipped row. Invalid fields, repeated bottle IDs within the file and conflicting release rows still reject the whole file.
+
+Import checks stored IDs again inside one `BEGIN IMMEDIATE` transaction. New bottles may share an active release only when the represented release fields match. Existing releases and their private fields are never updated. Each new release keeps its CSV ID. CSV carries origin text but no distillery identity: use one fresh distillery per distinct nonempty (name, country, region) triple among new releases in this file. Never infer a link to a namesake in the database.
+
+Bottles retain their IDs, start active at revision one and include current tags. CSV does not restore archive state, custom fields, photos or history. Validation or insert failure rolls back the batch. Success reports inserted and skipped bottle counts only after commit. If the response is lost, check the collection before retrying.
+
+### Confirmed local CLI import
+
+The [CLI](../user/CLI_REFERENCE.md#confirm-a-csv-import) requires `--yes` with either `--duplicates reject` or `--duplicates skip`. It reads the regular file once, applies the same validation and duplicate rules as the library, and does not use preview as authorization. It preflights the collection read-only before opening a writer with database creation disabled and no migration path. It rechecks the complete current schema under the same writer reservation used for the import. SQLite may still use WAL coordination files. If stdout fails after commit, the command returns exit 1 and reports that the import committed. No desktop or phone import is available.
 
 ### Desktop import markup (not served)
 

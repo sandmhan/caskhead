@@ -3,6 +3,7 @@ pub mod analytics;
 mod bottles;
 mod conversions;
 mod csv_columns;
+mod csv_import;
 mod csv_preview;
 mod csv_records;
 mod csv_row;
@@ -24,6 +25,8 @@ pub use bottles::{
     duplicate_bottle, set_bottle_photo,
 };
 pub use conversions::{ConversionTarget, convert_wish, converted_bottle};
+pub(crate) use csv_import::import_current_csv;
+pub use csv_import::{CsvDuplicatePolicy, CsvImport, CsvImportError, import_csv};
 pub use csv_preview::{
     CsvPreview, CsvPreviewError, CsvPreviewIssue, CsvPreviewIssueKind, preview_csv,
 };

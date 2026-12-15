@@ -1,7 +1,9 @@
 use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
-    cli::{Cli, Command, ExportFormat, export_collection_csv, preview_import_csv},
+    cli::{
+        Cli, Command, ExportFormat, confirm_import_csv, export_collection_csv, preview_import_csv,
+    },
     config, storage, web,
 };
 use clap::Parser;
@@ -50,8 +52,22 @@ async fn main() -> ExitCode {
     {
         return export_collection_csv(&dir, &output, tag, include_archived).await;
     }
-    if let Command::Import { file, json, .. } = cli.command {
-        return preview_import_csv(&dir, file, json).await;
+    if let Command::Import {
+        file,
+        preview,
+        yes,
+        duplicates,
+        json,
+    } = cli.command
+    {
+        return match (preview, yes, duplicates) {
+            (true, false, None) => preview_import_csv(&dir, file, json).await,
+            (false, true, Some(policy)) => confirm_import_csv(&dir, file, policy, json).await,
+            _ => {
+                eprintln!("caskhead: invalid import arguments; use import --help");
+                ExitCode::from(2)
+            }
+        };
     }
     let pool = match storage::open(&dir).await {
         Ok(pool) => pool,
