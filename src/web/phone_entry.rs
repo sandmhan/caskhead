@@ -6,8 +6,8 @@ use crate::{
         phone_credentials::PhoneSessions,
     },
     domain::{
-        Acquisition, Barcode, Bottle, BottleContents, BottleId, BottleStatus, ReleaseDetails,
-        ReleaseId, Symbology,
+        Acquisition, Barcode, Bottle, BottleContents, BottleId, BottleStatus, Price,
+        ReleaseDetails, ReleaseId, Symbology,
         catalog_matches::{CatalogChoice, CatalogMapping},
     },
 };
@@ -33,6 +33,8 @@ struct Entry {
     capacity_ml: u32,
     purchase_date: Option<String>,
     location: String,
+    cost_minor: Option<String>,
+    currency: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +50,8 @@ struct MappedEntry {
     package_ml: Number,
     purchase_date: Option<String>,
     location: String,
+    cost_minor: Option<String>,
+    currency: Option<String>,
 }
 
 fn identifier(hex: &str) -> Option<[u8; 16]> {
@@ -97,12 +101,42 @@ fn optional_u16(number: Option<Number>) -> Result<Option<u16>, StatusCode> {
         .transpose()
 }
 
+fn acquisition(
+    purchase_date: Option<String>,
+    location: String,
+    cost_minor: Option<String>,
+    currency: Option<String>,
+) -> Result<Acquisition, StatusCode> {
+    const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
+    let cost = match (cost_minor, currency) {
+        (None, None) => None,
+        (Some(amount), Some(currency)) => {
+            let minor = amount.parse::<i64>().map_err(|_| INVALID)?;
+            if minor.to_string() != amount {
+                return Err(INVALID);
+            }
+            Some(Price { minor, currency })
+        }
+        _ => return Err(INVALID),
+    };
+    let acquisition = Acquisition {
+        purchase_date,
+        cost,
+        location: (!location.is_empty()).then_some(location),
+    };
+    acquisition.validate().map_err(|_| INVALID)?;
+    Ok(acquisition)
+}
+
 /// Save a confirmed manual entry. `age_years` is a JSON integer in 0..=65535
 /// and `abv_bp` is a JSON integer in 0..=10000 (4625 means 46.25% ABV).
 /// Omitted or null values stay unknown; zero is stored as zero.
 /// `purchase_date` is a Gregorian YYYY-MM-DD string, or omitted/null for unknown.
 /// Invalid date strings return 422; mistyped or duplicate fields return 400.
-/// The caller must enforce the route, request framing, media type and response policy.
+/// For cost, send both strings: canonical nonnegative i64 `cost_minor` (to
+/// preserve precision) and a supported uppercase `currency` code. Omit the
+/// pair or send nulls for unknown cost. Zero is stored as zero. The caller
+/// must enforce the route, request framing, media type and response policy.
 pub(super) async fn save(
     address: &LanAddress,
     sessions: &Arc<Mutex<PhoneSessions>>,
@@ -143,14 +177,18 @@ pub(super) async fn save(
         abv_bp,
         ..Default::default()
     };
-    let acquisition = Acquisition {
-        purchase_date: entry.purchase_date,
-        location: (!entry.location.is_empty()).then_some(entry.location),
-        ..Default::default()
-    };
-    if details.validate().is_err() || acquisition.validate().is_err() {
+    if details.validate().is_err() {
         return StatusCode::UNPROCESSABLE_ENTITY;
     }
+    let acquisition = match acquisition(
+        entry.purchase_date,
+        entry.location,
+        entry.cost_minor,
+        entry.currency,
+    ) {
+        Ok(acquisition) => acquisition,
+        Err(status) => return status,
+    };
     let sessions = match admit(address, sessions, headers).await {
         Ok(sessions) => sessions,
         Err(status) => return status,
@@ -194,12 +232,12 @@ fn mapped_entry(body: &[u8]) -> Result<(BottleId, CatalogMapping, i64, Acquisiti
         .and_then(|ml| u32::try_from(ml).ok())
         .and_then(NonZeroU32::new)
         .ok_or(INVALID)?;
-    let acquisition = Acquisition {
-        purchase_date: entry.purchase_date,
-        location: (!entry.location.is_empty()).then_some(entry.location),
-        ..Default::default()
-    };
-    acquisition.validate().map_err(|_| INVALID)?;
+    let acquisition = acquisition(
+        entry.purchase_date,
+        entry.location,
+        entry.cost_minor,
+        entry.currency,
+    )?;
     let choice = CatalogChoice {
         release_id,
         package_ml,
@@ -213,9 +251,8 @@ fn mapped_entry(body: &[u8]) -> Result<(BottleId, CatalogMapping, i64, Acquisiti
 }
 
 /// Confirm one sealed purchase for the exact reviewed barcode, release, size
-/// and release revision. The optional `purchase_date` follows the same contract
-/// as in [`save`], as do request and response controls. Neither the catalog nor
-/// its mappings are edited.
+/// and release revision. Date and cost follow the same rules as for [`save`], as do
+/// request and response controls. Neither the catalog nor its mappings are edited.
 pub(super) async fn save_mapped(
     address: &LanAddress,
     sessions: &Arc<Mutex<PhoneSessions>>,

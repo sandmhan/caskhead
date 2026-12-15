@@ -1,4 +1,4 @@
-//! Paired purchases, including confirmation of an exact reviewed barcode choice.
+//! Paired purchases of new releases and exact, previously reviewed barcode choices.
 #[path = "support/phone_http.rs"]
 mod phone_http;
 
@@ -26,7 +26,7 @@ const OTHER: ReleaseId = ReleaseId([2; 16]);
 const VALID: &str = r#"{"draft":"00000000000040008000000000000003","confirm":true,"release":"01010101010101010101010101010101","revision":"1","format":"EAN_13","digits":"0012000003455","package_ml":750,"location":"Shelf A"}"#;
 const MANUAL: &str = r#"{"draft":"0000000000004000800000000000000100000000000040008000000000000003","confirm":true,"name":"Synthetic release","brand":"","capacity_ml":750,"location":"Shelf A"}"#;
 
-async fn pair(addr: SocketAddr, sessions: &Mutex<PhoneSessions>) -> (String, String) {
+async fn redeem(addr: SocketAddr, sessions: &Mutex<PhoneSessions>) -> (String, String) {
     let pin = sessions.lock().await.challenge().unwrap();
     let response = post(addr, "/pair/redeem", ORIGIN, pin.digits(), 200).await;
     let (head, csrf) = response.split_once("\r\n\r\n").unwrap();
@@ -37,7 +37,7 @@ async fn pair(addr: SocketAddr, sessions: &Mutex<PhoneSessions>) -> (String, Str
         .split_once(';')
         .unwrap()
         .0;
-    (cookie.to_owned(), csrf.to_owned())
+    (cookie.into(), csrf.into())
 }
 
 #[tokio::test]
@@ -96,7 +96,7 @@ async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
     let server = tokio::spawn(web::serve(listener, router, async {
         stopped.await.unwrap()
     }));
-    let (cookie, csrf) = pair(addr, &sessions).await;
+    let (cookie, csrf) = redeem(addr, &sessions).await;
     let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
     let save = async |headers: &str, body: &str, status| {
         post_as(
@@ -295,6 +295,203 @@ async fn paired_mapped_purchase_requires_the_exact_live_reviewed_choice() {
 }
 
 #[tokio::test]
+async fn manual_phone_purchase_price() {
+    exercise_phone_purchase_price(false).await;
+}
+
+#[tokio::test]
+async fn mapped_phone_purchase_price() {
+    exercise_phone_purchase_price(true).await;
+}
+
+fn with_fields(body: &str, fields: &str) -> String {
+    format!("{}{fields}}}", body.strip_suffix('}').unwrap())
+}
+
+async fn exercise_phone_purchase_price(mapped: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let (path, base) = if mapped {
+        sqlx::query("INSERT INTO release (id, name) VALUES (?, 'Reviewed')")
+            .bind(RELEASE.0)
+            .execute(&pool)
+            .await
+            .unwrap();
+        save_mapping(
+            &pool,
+            &CatalogMapping {
+                barcode: Barcode::new(Symbology::Ean13, "0012000003455").unwrap(),
+                choice: CatalogChoice {
+                    release_id: RELEASE,
+                    package_ml: NonZeroU32::new(750).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+        ("/bottles/mapped", VALID)
+    } else {
+        ("/bottles", MANUAL)
+    };
+
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let router = web::phone_router_with_entry(
+        LanAddress::parse("192.168.1.10", 8080).unwrap(),
+        sessions.clone(),
+        &pool,
+    );
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let (cookie, csrf) = redeem(addr, &sessions).await;
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    let submit = async |headers: &str, body: &str, status| {
+        let response = post_as(
+            addr,
+            path,
+            headers,
+            "application/json",
+            body.as_bytes(),
+            status,
+        )
+        .await;
+        let (head, data) = response.split_once("\r\n\r\n").unwrap();
+        assert!(data.is_empty());
+        for private in [
+            "cost_minor",
+            "currency",
+            "9007199254740993",
+            "9223372036854775807",
+            "JPY",
+            "KWD",
+            "USD",
+            "Shelf A",
+        ] {
+            assert!(!head.contains(private));
+        }
+    };
+
+    let priced = with_fields(
+        base,
+        r#", "cost_minor":"9007199254740993", "currency":"JPY""#,
+    );
+    submit(ORIGIN, &priced, 403).await;
+    // All rejected drafts use the same unused IDs as the first success below.
+    for fields in [
+        r#", "cost_minor":"0""#,
+        r#", "currency":"USD""#,
+        r#", "cost_minor":null, "currency":"USD""#,
+        r#", "cost_minor":"0", "currency":null"#,
+        r#", "cost_minor":"", "currency":"""#,
+    ] {
+        submit(&auth, &with_fields(base, fields), 422).await;
+    }
+    for amount in [
+        "",
+        "00",
+        "+1",
+        "-0",
+        "-1",
+        " 1",
+        "1 ",
+        "1.0",
+        "1e0",
+        "١",
+        "9223372036854775808",
+    ] {
+        let fields = format!(r#", "cost_minor":"{amount}", "currency":"USD""#);
+        submit(&auth, &with_fields(base, &fields), 422).await;
+    }
+    for currency in ["", "usd", "USD ", "XXX", "ZZZ"] {
+        let fields = format!(r#", "cost_minor":"1", "currency":"{currency}""#);
+        submit(&auth, &with_fields(base, &fields), 422).await;
+    }
+    for (field, value, other, other_value) in [
+        ("cost_minor", "0", "currency", "USD"),
+        ("currency", "USD", "cost_minor", "0"),
+    ] {
+        for wrong in ["0", "false", "[]", "{}"] {
+            let fields = format!(r#", "{field}":{wrong}, "{other}":"{other_value}""#);
+            submit(&auth, &with_fields(base, &fields), 400).await;
+        }
+        for duplicate in [
+            format!(r#"null, "{field}":"{value}""#),
+            format!(r#""{value}", "{field}":null"#),
+        ] {
+            let fields = format!(r#", "{field}":{duplicate}, "{other}":"{other_value}""#);
+            submit(&auth, &with_fields(base, &fields), 400).await;
+        }
+    }
+    let unconfirmed = priced.replace("\"confirm\":true", "\"confirm\":false");
+    submit(&auth, &unconfirmed, 422).await;
+    let unknown = with_fields(&priced, r#", "purchaseDate":"2026-01-01""#);
+    submit(&auth, &unknown, 400).await;
+    let invalid = with_fields(&priced, r#", "purchase_date":"2026-02-29""#);
+    submit(&auth, &invalid, 422).await;
+    let no_writes: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM barcode),
+                (SELECT count(*) FROM bottle), (SELECT count(*) FROM bottle_history)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(no_writes, (i64::from(mapped), i64::from(mapped), 0, 0));
+
+    let dated = with_fields(&priced, r#", "purchase_date":"2026-01-01""#);
+    submit(&auth, &dated, 201).await;
+    let zero = r#", "cost_minor":"0", "currency":"USD""#;
+    submit(&auth, &with_fields(base, zero), 409).await;
+    let mut expected = vec![(
+        Some(9_007_199_254_740_993),
+        Some("JPY".into()),
+        Some("2026-01-01".into()),
+    )];
+    for (i, (fields, cost, currency)) in [
+        (zero, Some(0), Some("USD")),
+        (
+            r#", "cost_minor":"9223372036854775807", "currency":"KWD""#,
+            Some(i64::MAX),
+            Some("KWD"),
+        ),
+        ("", None, None),
+        (r#", "cost_minor":null, "currency":null"#, None, None),
+        (r#", "cost_minor":null"#, None, None),
+        (r#", "currency":null"#, None, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Give each purchase distinct UUIDv4s while keeping the reviewed mapping unchanged.
+        let base = base
+            .replace(
+                "00000000000040008000000000000003",
+                &format!("000000000000400080000000000000{:02x}", i + 4),
+            )
+            .replace(
+                "00000000000040008000000000000001",
+                &format!("000000000000400080000000000000{:02x}", i + 20),
+            );
+        submit(&auth, &with_fields(&base, fields), 201).await;
+        expected.push((cost, currency.map(str::to_owned), None));
+    }
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    pool.close().await;
+
+    let reopened = storage::open(dir.path()).await.unwrap();
+    let prices: Vec<(Option<i64>, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT cost_minor, currency, purchase_date FROM bottle ORDER BY id")
+            .fetch_all(&reopened)
+            .await
+            .unwrap();
+    assert_eq!(prices, expected);
+    reopened.close().await;
+}
+
+#[tokio::test]
 async fn paired_manual_purchase_date_contract() {
     assert_purchase_date_contract(false).await;
 }
@@ -346,7 +543,7 @@ async fn assert_purchase_date_contract(mapped: bool) {
     let server = tokio::spawn(web::serve(listener, router, async {
         stopped.await.unwrap()
     }));
-    let (cookie, csrf) = pair(addr, &sessions).await;
+    let (cookie, csrf) = redeem(addr, &sessions).await;
     let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
     let template: serde_json::Value = serde_json::from_str(sample).unwrap();
     let submit = async |slot: u8, fields: &str, status| {
