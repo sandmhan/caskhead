@@ -46,6 +46,14 @@ mod scale_paging;
 mod scale_timing;
 #[path = "owner/sets.rs"]
 mod sets;
+#[path = "owner/snapshot.rs"]
+mod snapshot;
+#[path = "owner/snapshot_csv.rs"]
+mod snapshot_csv;
+#[path = "owner/snapshot_photos.rs"]
+mod snapshot_photos;
+#[path = "owner/snapshot_writer.rs"]
+mod snapshot_writer;
 #[path = "owner/wish.rs"]
 mod wish;
 
