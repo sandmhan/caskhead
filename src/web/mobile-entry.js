@@ -314,6 +314,13 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
     status.textContent = `${message} You can enter the bottle manually.`;
   }
 
+  function current(request) {
+    if (signal.aborted || pending !== request) return false;
+    if (!panel.hidden && input.files[0] === request.file) return true;
+    clear();
+    return false;
+  }
+
   function validResponse(response) {
     const value = response.text;
     return typeof value === 'string' && value.length <= maxTextBytes && encoder.encode(value).length <= maxTextBytes
@@ -328,21 +335,54 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
     if (panel.hidden || pending) return;
     clear();
     const file = input.files[0];
-    if (file?.type !== 'image/png' || !inRange(file.size, 1, maxImageBytes)) {
-      feedback('Choose a nonempty PNG up to 10 MiB.');
+    const jpeg = file?.type === 'image/jpeg';
+    if ((!jpeg && file?.type !== 'image/png') || !inRange(file.size, 1, maxImageBytes)) {
+      feedback('Choose a nonempty PNG or JPEG up to 10 MiB.');
       return;
     }
     const request = {controller: new AbortController(), file};
     pending = request;
+    let upload;
+    if (jpeg) {
+      status.textContent = 'Preparing JPEG on this phone…';
+      try {
+        upload = await phoneJpegPng(file);
+      } catch {
+        // Never use the original JPEG as a fallback.
+      }
+      // Local conversion may finish after the read was cancelled.
+      if (!current(request)) return;
+      if (upload?.type !== 'image/png' || !(upload instanceof Blob) || !inRange(upload.size, 1, maxImageBytes)) {
+        pending = undefined;
+        feedback('Could not prepare this JPEG. Choose a supported JPEG up to 10 MiB and 20 MP, or choose a PNG.');
+        return;
+      }
+    } else {
+      // File.type can follow the extension. Never send a renamed JPEG as an
+      // original PNG; the server still validates the complete image.
+      const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+      status.textContent = 'Checking PNG on this phone…';
+      try {
+        const header = new Uint8Array(await file.slice(0, signature.length).arrayBuffer());
+        if (signature.every((byte, i) => header[i] === byte)) upload = file;
+      } catch {
+        // An unreadable header is not permission to upload the file.
+      }
+      if (!current(request)) return;
+      if (!upload) {
+        pending = undefined;
+        feedback('Could not verify the PNG signature. Choose a PNG or JPEG.');
+        return;
+      }
+    }
     status.textContent = 'Reading label…';
     let response;
     try {
-      response = await readLabel(file, request.controller.signal);
+      response = await readLabel(upload, request.controller.signal);
     } catch {
       // Keep the draft usable and never retry or display internal errors.
     }
-    if (signal.aborted || pending !== request) return;
-    if (panel.hidden || input.files[0] !== file) return clear();
+    if (!current(request)) return;
     pending = undefined;
     if (response?.status !== 200 || !validResponse(response)) {
       feedback(readErrors.get(response?.status) ?? 'Label reading could not be confirmed.');
