@@ -555,7 +555,10 @@ F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7) linke
 
 ### Unicode text in purchase and release edits
 
-F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [domain](../src/domain.rs) tests for nonblank text using Unicode `White_Space`. JavaScript `trim()` disagrees on NEXT LINE (U+0085) and U+FEFF. In isolated Linux WebKitGTK at 200% zoom (320 CSS px), the pre-fix purchase location, shared name and release notes editors each opened review for a space, U+0085 and a tab, without linking a correction to the field. See [purchase details](user/USER_GUIDE.md#purchase-details) and [shared releases](user/USER_GUIDE.md#edit-a-shared-release).
+F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [domain](../src/domain.rs) rejects whitespace-only text using Unicode `White_Space`. JavaScript `trim()` disagrees on NEXT LINE (U+0085) and U+FEFF. In isolated Linux WebKitGTK at 200% zoom (320 CSS px), the pre-fix purchase location, shared name and release notes editors each opened review for a space, U+0085 and a tab, without linking a correction to the field. See [purchase details](user/USER_GUIDE.md#purchase-details) and [shared releases](user/USER_GUIDE.md#edit-a-shared-release).
+
+- On candidate `5ed77e3`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 503 tests on Node 24.20.0. Four targeted cases (location U+0085 rejection, location U+FEFF acceptance, and shared name and notes warnings) failed with the editor scripts from base `8fe77d3` and passed with the candidate scripts. The [purchase](../tests/owner-acquisition.test.cjs) and [shared release](../tests/owner-entry.test.cjs) simulations cover linked feedback until correction, byte limits, exact confirmed payloads and clearing optional fields. They do not run a browser.
+- The [owner HTTP tests](../tests/owner.rs) `shared_release_requires_reviewed_revision_and_purchase_count` and `acquisition_is_private_lossless_and_revision_checked` assert 422 and unchanged readback for rejected edits, and exact readback after saving mixed Unicode text. These tests and a post-fix browser rerun are pending on the candidate. Human accessibility qualification remains separate.
 
 ### Desktop editor warnings
 
