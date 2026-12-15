@@ -47,6 +47,7 @@ download.addEventListener('click', async () => {
   confirmed.checked = false;
   download.disabled = backup.disabled = true;
   result.textContent = 'Preparing full backup…';
+  result.focus();
   try {
     const response = await fetch('/owner/backup.zip', {
       method: 'POST', mode: 'same-origin', redirect: 'error',
@@ -88,6 +89,9 @@ download.addEventListener('click', async () => {
     confirmed.checked = false;
     download.disabled = true;
     backup.disabled = false;
-    if (active) result.focus();
+    // The final message can wrap onto more lines. Reveal it only if the owner is still there.
+    if (active && document.activeElement === result && document.hasFocus()) {
+      result.scrollIntoView({block: 'nearest'});
+    }
   }
 });
