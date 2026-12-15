@@ -54,7 +54,7 @@ async fn pool_enforces_foreign_keys_and_survives_restart() {
     let mut held = Vec::new();
     for _ in 0..4 {
         let mut db = pool.acquire().await.unwrap();
-        assert_eq!(version(&mut db).await, 9);
+        assert_eq!(version(&mut db).await, 10);
         let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
             .fetch_one(&mut *db)
             .await
@@ -121,7 +121,7 @@ async fn upgrade_preserves_wal_data_and_recoverable_snapshot() {
             .await
             .unwrap();
     assert_eq!(row, ("Fixture".into(), 7, None));
-    assert_eq!(version(&mut old).await, 9);
+    assert_eq!(version(&mut old).await, 10);
     pool.close().await;
     old.close().await.unwrap();
     let snapshots: Vec<_> = std::fs::read_dir(dir.path())
@@ -425,7 +425,7 @@ async fn serve_migrates_before_listening_and_refuses_downgrade() {
             "{message}"
         );
         let mut db = connect(&dir.path().join("caskhead.sqlite3")).await;
-        assert_eq!(version(&mut db).await, 9);
+        assert_eq!(version(&mut db).await, 10);
         let name: String = sqlx::query_scalar("SELECT name FROM distillery")
             .fetch_one(&mut db)
             .await

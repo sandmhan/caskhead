@@ -48,7 +48,7 @@ pub(crate) async fn insert(
 
 #[cfg(test)]
 mod tests {
-    use super::insert;
+    use super::{super::flight_read::read, insert};
     use crate::domain::BottleId;
     use sqlx::{Connection, SqliteConnection};
 
@@ -60,29 +60,18 @@ mod tests {
 
     async fn database() -> SqliteConnection {
         let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
-        // Scratch schema for the insert contract; migration coverage lives separately.
+        // Use the real flight DDL with a minimal parent table.
         sqlx::raw_sql(
             "PRAGMA foreign_keys = ON;
-             CREATE TABLE bottle (id BLOB PRIMARY KEY CHECK(length(id) = 16)) STRICT;
-             CREATE TABLE flight (
-                 id BLOB PRIMARY KEY CHECK(length(id) = 16),
-                 slot_count INTEGER NOT NULL CHECK(slot_count BETWEEN 2 AND 24),
-                 revealed INTEGER NOT NULL DEFAULT 0 CHECK(revealed IN (0, 1)),
-                 revision INTEGER NOT NULL DEFAULT 1,
-                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-             ) STRICT;
-             CREATE TABLE flight_item (
-                 flight_id BLOB NOT NULL REFERENCES flight(id),
-                 slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 24),
-                 bottle_id BLOB NOT NULL REFERENCES bottle(id),
-                 rating INTEGER CHECK(rating BETWEEN 0 AND 100),
-                 PRIMARY KEY (flight_id, slot),
-                 UNIQUE (flight_id, bottle_id)
-             ) STRICT;",
+             CREATE TABLE bottle (id BLOB PRIMARY KEY CHECK(length(id) = 16)) STRICT;",
         )
         .execute(&mut db)
         .await
         .unwrap();
+        sqlx::raw_sql(include_str!("../../migrations/010_flight.sql"))
+            .execute(&mut db)
+            .await
+            .unwrap();
         for n in 1..=25 {
             sqlx::query("INSERT INTO bottle (id) VALUES (?)")
                 .bind(bottle(n).0)
@@ -129,12 +118,11 @@ mod tests {
         insert(&mut tx, FLIGHT, &order).await.unwrap();
         tx.commit().await.unwrap();
 
-        assert_eq!(header(&mut db).await, (24, 0, 1));
-        let expected: Vec<_> = (1..=24)
-            .zip(order)
-            .map(|(slot, id)| (slot, id.0, None))
-            .collect();
-        assert_eq!(items(&mut db).await, expected);
+        let stored = read(&mut db, FLIGHT).await.unwrap().unwrap();
+        assert_eq!(stored.revision, 1);
+        assert!(!stored.revealed);
+        let expected: Vec<_> = order.into_iter().map(|id| (id, None)).collect();
+        assert_eq!(stored.items, expected);
     }
 
     #[tokio::test]

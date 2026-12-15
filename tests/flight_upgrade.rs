@@ -1,4 +1,4 @@
-//! #13 (F11/F16): real schema 9 upgrade, flight constraints and rollback snapshot.
+//! #13 (F11/F16): schema 9 → 10, flight constraints, rollback and ZIP recovery.
 
 use std::{fs, path::Path};
 
@@ -94,7 +94,7 @@ async fn assert_existing_data(pool: &SqlitePool) {
 }
 
 #[tokio::test]
-async fn schema_nine_upgrade_reopen_and_snapshot_rollback_preserve_data() {
+async fn schema_nine_upgrade_reopen_snapshot_and_zip_preserve_data() {
     let live = tempdir().unwrap();
     let old = create_v9(live.path()).await;
     assert_eq!(version(&old).await, 9);
@@ -156,27 +156,43 @@ async fn schema_nine_upgrade_reopen_and_snapshot_rollback_preserve_data() {
     restored.close().await;
 
     let reopened = storage::open(live.path()).await.unwrap();
-    assert_eq!(version(&reopened).await, 10);
-    assert_existing_data(&reopened).await;
+    assert_current_data(&reopened).await;
+
+    let backups = tempdir().unwrap();
+    let zip = backups.path().join("flight.zip");
+    storage::backup_zip(&reopened, &zip).await.unwrap();
+    reopened.close().await;
+    drop(live);
+
+    let copy = storage::restore_scratch(&zip, backups.path())
+        .await
+        .unwrap();
+    let recovered = storage::open_current_read_only(copy.path()).await.unwrap();
+    assert_current_data(&recovered).await;
+    recovered.close().await;
+}
+
+async fn assert_current_data(pool: &SqlitePool) {
+    assert_eq!(version(pool).await, 10);
+    assert_existing_data(pool).await;
     let flight: (i64, i64, i64, String) = sqlx::query_as("SELECT slot_count,revealed,revision,created_at FROM flight WHERE id=x'06060606060606060606060606060606'")
-        .fetch_one(&reopened).await.unwrap();
+        .fetch_one(pool).await.unwrap();
     assert_eq!((flight.0, flight.1, flight.2), (2, 0, 1));
     let valid_timestamp: i64 = sqlx::query_scalar("SELECT julianday(?) IS NOT NULL")
         .bind(&flight.3)
-        .fetch_one(&reopened)
+        .fetch_one(pool)
         .await
         .unwrap();
     assert_eq!(valid_timestamp, 1);
     let items: Vec<(i64, Vec<u8>, Option<i64>)> =
         sqlx::query_as("SELECT slot,bottle_id,rating FROM flight_item ORDER BY slot")
-            .fetch_all(&reopened)
+            .fetch_all(pool)
             .await
             .unwrap();
     assert_eq!(
         items,
         vec![(1, vec![2; 16], Some(0)), (2, vec![3; 16], Some(100))]
     );
-    reopened.close().await;
 }
 
 #[tokio::test]
@@ -204,6 +220,7 @@ async fn upgraded_flight_schema_enforces_strict_constraints_and_foreign_keys() {
         "INSERT INTO flight(id,slot_count) VALUES (x'08080808080808080808080808080808','invalid')",
         "INSERT INTO flight(id,slot_count,revealed) VALUES (x'08080808080808080808080808080808',2,-1)",
         "INSERT INTO flight(id,slot_count,revealed) VALUES (x'08080808080808080808080808080808',2,2)",
+        "INSERT INTO flight(id,slot_count,revision) VALUES (x'08080808080808080808080808080808',2,0)",
         "INSERT INTO flight(id,slot_count) VALUES (x'06060606060606060606060606060606',2)",
         "INSERT INTO flight_item(flight_id,slot,bottle_id) VALUES (x'ffffffffffffffffffffffffffffffff',1,x'02020202020202020202020202020202')",
         "INSERT INTO flight_item(flight_id,slot,bottle_id) VALUES (x'06060606060606060606060606060606',2,x'ffffffffffffffffffffffffffffffff')",
