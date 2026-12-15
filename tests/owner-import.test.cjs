@@ -27,7 +27,7 @@ function setup() {
     children = [];
     checked = false;
     textContent = '';
-    focus() { focused = this.id; }
+    focus() { focused = this; }
     fire(event) { this.dispatchEvent(new Event(event)); }
     setAttribute(name, value) { this.attrs.set(name, value); }
     getAttribute(name) { return this.attrs.get(name) ?? null; }
@@ -50,6 +50,7 @@ function setup() {
   const requests = [];
   runInNewContext(script, {
     document: {
+      get activeElement() { return focused; },
       getElementById: (id) => assertElement(elements, id),
       createElement: (tag) => {
         assert.equal(tag, 'li');
@@ -60,7 +61,8 @@ function setup() {
     fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
   }, {filename: 'import.js'});
   return {
-    get, window, requests, focused: () => focused,
+    get, window, requests, focused: () => focused?.id,
+    returnLink: new Element(), activeElement: () => focused,
     select(file) { get('file').files = file ? [file] : []; get('file').fire('change'); },
     choose(policy) {
       get('reject').checked = policy === 'reject';
@@ -311,7 +313,7 @@ test('a changed selection ignores late preview JSON and cannot start another req
   await settle();
   assert.equal(ui.get('review').hidden, true);
   assert.equal(ui.get('confirm').disabled, true);
-  assert.equal(ui.focused(), undefined);
+  assert.equal(ui.focused(), 'import-status');
   assertPost(ui.click('preview'), 'preview', other);
 });
 
@@ -336,7 +338,7 @@ test('a changed selection does not present a late commit result as belonging to 
   await reply(commit, response({inserted: 3, skipped: 0}));
   assert.match(ui.get('error').textContent, /previous file.*check the collection/i);
   assert.doesNotMatch(ui.get('status').textContent, /inserted/i);
-  assert.equal(ui.focused(), 'import-review-title');
+  assert.equal(ui.focused(), 'import-status');
   assert.equal(ui.requests.length, 2);
   assertPost(ui.click('preview'), 'preview', other);
 });
@@ -516,8 +518,64 @@ test('preview failures restore controls; page exit discards late work without mo
   ui.window.fire('pagehide');
   await reply(req, response(report()));
   assert.equal(ui.get('review').hidden, true);
-  assert.equal(ui.focused(), 'import-error');
+  assert.equal(ui.focused(), 'import-status');
   ui.click('preview');
   ui.click('confirm');
   assert.equal(ui.requests.length, 3);
 });
+
+for (const action of ['preview', 'commit']) {
+  test(`deferred ${action} JSON after pagehide cannot update or move focus`, async () => {
+    const ui = setup();
+    if (action === 'commit') {
+      await preview(ui);
+      ui.choose('skip');
+    } else {
+      ui.select(csv);
+    }
+    const req = ui.click(action === 'commit' ? 'confirm' : 'preview');
+    let finishJson;
+    req.reply({status: 200, headers: new Headers({'Content-Type': 'application/json'}),
+      json: () => new Promise(resolve => { finishJson = resolve; })});
+    await settle();
+    assert.equal(typeof finishJson, 'function');
+    ui.returnLink.focus();
+    ui.window.fire('pagehide');
+    finishJson(action === 'commit' ? {inserted: 3, skipped: 0} : report());
+    await settle();
+    assert.equal(ui.activeElement(), ui.returnLink);
+    assert.equal(ui.get('review').hidden, true);
+    assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
+    assert.equal(ui.requests.length, action === 'commit' ? 2 : 1);
+  });
+
+  for (const outcome of ['success', 'error']) {
+    for (const moveAway of [false, true]) {
+      test(`deferred ${action} ${outcome}: busy focus ${moveAway ? 'does not reclaim return link' : 'moves to result'}`, async () => {
+        const ui = setup();
+        if (action === 'commit') {
+          await preview(ui);
+          ui.choose('skip');
+        } else {
+          ui.select(csv);
+        }
+        const req = ui.click(action === 'commit' ? 'confirm' : 'preview');
+        assertLocked(ui);
+        assert.equal(ui.focused(), 'import-status');
+        assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
+        if (moveAway) ui.returnLink.focus();
+        await reply(req, outcome === 'error'
+          ? response(null, {status: 409})
+          : response(action === 'commit' ? {inserted: 3, skipped: 0} : report()));
+        assert.equal(ui.focused(), moveAway ? undefined : outcome === 'error' ? 'import-error'
+          : action === 'commit' ? 'import-status' : 'import-review-title');
+        if (moveAway) assert.equal(ui.returnLink, ui.activeElement());
+        assert.equal(ui.get('file').files[0], csv);
+        if (action === 'commit') {
+          ui.click('confirm');
+          assert.equal(ui.requests.length, 2, 'confirmation remains one-use');
+        }
+      });
+    }
+  }
+}

@@ -144,7 +144,7 @@
     busy = action;
     clearReview(); // Confirmation consumes this review, even if the reply is lost.
     controls();
-    feedback(committing ? 'Importing…' : 'Preparing preview…');
+    feedback(committing ? 'Importing…' : 'Preparing preview…').focus();
     let focus;
     try {
       const response = await post(action, file, headers);
@@ -184,7 +184,7 @@
       if (active && selection === startingSelection && file !== selectedFile()) changeFile();
       busy = undefined;
       if (active) controls();
-      if (current()) focus?.focus();
+      if (current() && document.activeElement === status) focus?.focus();
     }
   }
 
