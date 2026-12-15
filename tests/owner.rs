@@ -475,6 +475,7 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             "GET /owner/flights",
             "GET /owner/flights/00112233445546778899aabbccddeeff",
             "GET /owner/flights/00112233445546778899aabbccddeeff/sheet",
+            "GET /owner/flights/00112233445546778899aabbccddeeff/results",
             "GET /owner/tastings",
             "GET /owner/wishlist",
         ] {
@@ -483,15 +484,11 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
             assert!(!denied.contains(csrf));
         }
         backup(&server, &headers, csrf, 401).await;
-        server
-            .request(
-                "POST /owner/flights",
-                &headers,
-                "application/json",
-                "{}",
-                401,
-            )
-            .await;
+        for route in ["POST /owner/flights", "POST /owner/flights/change"] {
+            server
+                .request(route, &headers, "application/json", "{}", 401)
+                .await;
+        }
         server
             .request(
                 "POST /owner/barcode",
