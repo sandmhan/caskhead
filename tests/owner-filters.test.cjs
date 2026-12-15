@@ -19,10 +19,18 @@ const multilineFilters = [
 ];
 
 function setup({ rendered = {}, restored = {} } = {}) {
-  const document = Object.assign(new EventTarget(), {activeElement: null, documentElement: {clientHeight: 682}});
+  let pageFocused = true;
+  const document = Object.assign(new EventTarget(), {
+    activeElement: null, documentElement: {clientHeight: 682}, hasFocus: () => pageFocused,
+  });
   const frames = [];
   const scrolls = [];
+  const focuses = [];
   let scrollTop = 0;
+  function bounds() {
+    const top = this.top - scrollTop;
+    return {top, bottom: top + this.height, height: this.height};
+  }
   function fire(target, type, props) {
     const event = new Event(type, {cancelable: true});
     for (const [name, value] of Object.entries(props ?? {})) {
@@ -48,6 +56,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     append(child) { this.children.push(child); }
     replaceChildren() { this.children = []; this.textContent = ''; }
     focus() {
+      focuses.push(this);
       if (document.activeElement === this) return;
       document.activeElement = this;
       fire(document, 'focusin', {target: this});
@@ -58,11 +67,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
   const textarea = (name, label, maxBytes, fallback = '') => input(name, rendered[name] ?? fallback, {
     localName: 'textarea', id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
-    top: 100, height: 64,
-    getBoundingClientRect() {
-      const top = this.top - scrollTop;
-      return {top, bottom: top + this.height, height: this.height};
-    },
+    top: 100, height: 64, getBoundingClientRect: bounds,
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
@@ -98,7 +103,8 @@ function setup({ rendered = {}, restored = {} } = {}) {
   }
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
-  const result = element({id: 'csv-result'});
+  const result = element({id: 'csv-result', top: 640, height: 24, getBoundingClientRect: bounds});
+  const print = element({href: '/owner/print/17'});
   const csv = element({
     dataset: {filterVersion: '17'},
     querySelector: (selector) => ({'#csv-raw': raw, '#csv-download': download, '#csv-result': result})[selector],
@@ -106,6 +112,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const reload = element({id: 'filter-reload', hidden: true});
   const main = element();
   main.append(filters);
+  main.append(print);
   main.append(csv);
   main.append(reload);
   document.body = element();
@@ -116,6 +123,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
       get: () => document.body.children.includes(main) && main.children.includes(node),
     });
   }
+  Object.defineProperty(result, 'isConnected', {get: () => csv.isConnected});
   document.querySelector = (selector) => {
     if (selector === 'dialog' || selector === 'dialog[open]') {
       return document.body.children.find((node) => node.localName === 'dialog' && (selector === 'dialog' || node.open)) ?? null;
@@ -172,8 +180,8 @@ function setup({ rendered = {}, restored = {} } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, filters, reload, tag, status, archived, fields, alert, csv, raw, download, result,
-    requests, navigations, files, clicks, revoked, timeouts, scrolls,
+    document, window, filters, reload, tag, status, archived, fields, alert, csv, raw, download, result, print,
+    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -182,6 +190,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     },
     pointerDown() { fire(document, 'pointerdown'); },
     nativeScrollTo(top) { scrollTop = top; },
+    blurPage() { pageFocused = false; window.fire('blur'); },
     paint() { for (const frame of frames.splice(0)) frame(); },
     openEditor() {
       const input = element({localName: 'input'});
@@ -845,6 +854,125 @@ const csvResponse = ({raw = false, size = csvFile.size, records} = {}) => ({
   blob: async () => csvFile,
 });
 
+function deferCsvBody(request) {
+  let read = false;
+  let resolveBody;
+  const pending = new Promise((resolve) => { resolveBody = resolve; });
+  request.reply({...csvResponse(), blob() { read = true; return pending; }});
+  return {get read() { return read; }, resolve: resolveBody};
+}
+
+for (const success of [true, false]) {
+  test(`CSV focuses preparation and reveals the focused ${success ? 'success' : 'error'} after it grows`, async () => {
+    const ui = setup();
+    ui.download.focus();
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.fields.disabled, true);
+    assert.equal(ui.csv.disabled, true);
+    assert.equal(ui.result.textContent, 'Preparing CSV…');
+    assert.equal(ui.document.activeElement, ui.result, 'focus the status while the download button is disabled');
+    ui.paint();
+    assert.deepEqual(ui.scrolls, [], 'the progress text and outline already fit');
+
+    if (success) {
+      const body = deferCsvBody(ui.requests[0]);
+      await settle();
+      assert.equal(body.read, true);
+      assert.equal(ui.csv.disabled, true);
+      assert.equal(ui.fields.disabled, true);
+      assert.equal(ui.result.textContent, 'Preparing CSV…');
+      assert.equal(ui.document.activeElement, ui.result);
+      assert.deepEqual(ui.clicks, [], 'wait for the complete body');
+      body.resolve(csvFile);
+    } else {
+      ui.requests[0].reply(new Response(null, {status: 413}));
+    }
+    await settle();
+    ui.result.height = 72; // Model final text wrapping into more lines at narrow zoom.
+    assert.ok(ui.result.getBoundingClientRect().bottom > ui.document.documentElement.clientHeight);
+    ui.paint();
+
+    assert.match(ui.result.textContent, success ? /check your downloads/i : /CSV file is too large/i);
+    assert.deepEqual(ui.clicks.map(({filename}) => filename), success ? ['caskhead.csv'] : []);
+    assert.equal(ui.csv.disabled, false);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.deepEqual(ui.focuses, [ui.download, ui.result], 'do not refocus an already focused status');
+    assert.equal(ui.result.getBoundingClientRect().bottom + 8, ui.document.documentElement.clientHeight,
+      'leave one pixel beyond the outline for fractional scroll rounding at zoom');
+  });
+}
+
+test('CSV still reveals the entire outline when there is no room for a rounding margin', async () => {
+  const ui = setup();
+  ui.download.fire('click');
+  ui.paint();
+  ui.requests[0].reply(new Response(null, {status: 429}));
+  await settle();
+  ui.result.height = ui.document.documentElement.clientHeight - 14;
+  ui.paint();
+  assert.equal(ui.result.getBoundingClientRect().top, 7);
+  assert.equal(ui.result.getBoundingClientRect().bottom + 7, ui.document.documentElement.clientHeight);
+});
+
+for (const transition of ['Print catalog during body read', 'photo dialog before error', 'Print catalog before completion paint']) {
+  test(`CSV completion does not pull focus or scroll away from ${transition}`, async () => {
+    const ui = setup();
+    ui.download.focus();
+    ui.download.fire('click');
+    ui.paint();
+    const [request] = ui.requests;
+    const success = transition !== 'photo dialog before error';
+    let target;
+    if (success) {
+      const body = deferCsvBody(request);
+      await settle();
+      assert.equal(body.read, true);
+      target = ui.print;
+      if (transition === 'Print catalog during body read') ui.tabTo(target, true);
+      body.resolve(csvFile);
+    } else {
+      target = ui.openDialog();
+      request.reject(new Error('Network error'));
+    }
+    await settle();
+    if (transition === 'Print catalog before completion paint') ui.tabTo(target, true);
+    ui.result.height = 72;
+    ui.paint();
+
+    assert.match(ui.result.textContent, success ? /check your downloads/i : /could not download CSV/i);
+    assert.deepEqual(ui.clicks.map(({filename}) => filename), success ? ['caskhead.csv'] : []);
+    assert.equal(ui.document.activeElement, target);
+    assert.equal(ui.focuses.filter((node) => node === ui.result).length, 1, 'only focus the progress message');
+    assert.deepEqual(ui.scrolls, [], 'do not reveal an unfocused result');
+    assert.equal(ui.csv.disabled, false);
+    assert.equal(ui.fields.disabled, false);
+  });
+}
+
+for (const when of ['before completion', 'after completion, before paint']) {
+  test(`CSV completion does not scroll when the browser loses page focus ${when}`, async () => {
+    const ui = setup();
+    ui.download.focus();
+    ui.download.fire('click');
+    ui.paint();
+    if (when === 'before completion') ui.blurPage();
+
+    ui.requests[0].reply(new Response(null, {status: 413}));
+    await settle();
+    if (when !== 'before completion') ui.blurPage();
+    ui.result.height = 72;
+    ui.paint();
+
+    assert.match(ui.result.textContent, /CSV file is too large/i);
+    assert.equal(ui.document.activeElement, ui.result, 'page blur can leave the active element unchanged');
+    assert.deepEqual(ui.focuses, [ui.download, ui.result]);
+    assert.deepEqual(ui.scrolls, []);
+    assert.equal(ui.csv.disabled, false);
+  });
+}
+
 function selectRaw(ui) {
   ui.raw.checked = true;
   ui.raw.fire('change');
@@ -1192,19 +1320,42 @@ test('pagehide clears the body, releases the previous URL and prevents a late CS
   assert.deepEqual(ui.revoked, []);
 
   ui.download.fire('click');
-  let finishBody;
-  ui.requests[1].reply({
-    ...csvResponse(),
-    blob: () => new Promise((resolve) => { finishBody = resolve; }),
-  });
+  const body = deferCsvBody(ui.requests[1]);
   await settle();
-  assert.equal(typeof finishBody, 'function', 'start reading the body before leaving');
+  assert.equal(body.read, true, 'start reading the body before leaving');
+  ui.result.top = 680; // A queued progress correction must not scroll the departing page.
   ui.window.fire('pagehide', {persisted: true});
   assert.deepEqual(ui.document.body.children, []);
   assert.deepEqual(ui.revoked, [ui.clicks[0].url]);
+  const focusCount = ui.focuses.length;
 
-  finishBody(csvFile);
+  body.resolve(csvFile);
   await settle();
+  ui.paint();
   assert.equal(ui.files.length, 1, 'do not allocate a URL for the late body');
   assert.equal(ui.clicks.length, 1, 'do not click another download link');
+  assert.equal(ui.focuses.length, focusCount, 'do not focus the detached status');
+  assert.deepEqual(ui.scrolls, []);
 });
+
+for (const failure of [false, true]) {
+  test(`pagehide ignores ${failure ? 'a late CSV failure' : 'late CSV headers'}`, async () => {
+    const ui = setup();
+    ui.download.fire('click');
+    ui.window.fire('pagehide', {persisted: true});
+    const focusCount = ui.focuses.length;
+    const message = ui.result.textContent;
+    const request = ui.requests[0];
+    const body = failure ? null : deferCsvBody(request);
+    if (failure) request.reject(new Error('Network error'));
+    await settle();
+    ui.paint();
+
+    if (body) assert.equal(body.read, false, 'do not begin a body read after pagehide');
+    assert.equal(ui.result.textContent, message, 'do not update a departed page');
+    assert.equal(ui.focuses.length, focusCount);
+    assert.deepEqual(ui.scrolls, []);
+    assert.deepEqual(ui.files, []);
+    assert.deepEqual(ui.clicks, []);
+  });
+}

@@ -47,6 +47,7 @@ download.addEventListener('click', async () => {
   confirmed.checked = false;
   download.disabled = backup.disabled = true;
   result.textContent = 'Preparing full backup…';
+  result.focus();
   try {
     const response = await fetch('/owner/backup.zip', {
       method: 'POST', mode: 'same-origin', redirect: 'error',
@@ -85,9 +86,14 @@ download.addEventListener('click', async () => {
   } catch {
     if (active) result.textContent = 'Cannot download a full backup. Keep previous copies. Check the server, free space and original photos.';
   } finally {
-    confirmed.checked = false;
-    download.disabled = true;
-    backup.disabled = false;
-    if (active) result.focus();
+    if (active) {
+      confirmed.checked = false;
+      download.disabled = true;
+      backup.disabled = false;
+      // The final message can wrap onto more lines. Reveal it only if the owner is still there.
+      if (document.activeElement === result && document.hasFocus()) {
+        result.scrollIntoView({block: 'nearest'});
+      }
+    }
   }
 });

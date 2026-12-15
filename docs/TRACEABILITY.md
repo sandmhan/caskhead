@@ -50,6 +50,8 @@ This sample did not verify cache provenance for every response, perform every wr
 
 ### Owner HTTP workflow companion
 
+[PR #193](https://github.com/sandmhan/caskhead/pull/193), reviewed `2e4c4ec78e47420dec9a4ce4c0f5682dc6da0a61` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49672678448)), integrated at `a82dd1d`.
+
 [#7](https://github.com/sandmhan/caskhead/issues/7) — partial coverage for N01, F03, F14 and F18. On `d1f4f64` in a Linux network namespace with only loopback, `cargo test --locked --offline --test owner offline_ -- --test-threads=1` passed seven checks. The additions cover:
 
 - [Confirmed purchases](../tests/owner/offline_purchases.rs): create two distinct sealed purchases through owner HTTP requests and verify separate acquisition details and release notes.
@@ -389,6 +391,24 @@ On isolated Linux loopback, WebKitGTK 2.52.6 requested a safe export of a synthe
 F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, checked actual files in a temporary download directory. Applied a location filter to 28 synthetic purchases, then saved a 2 × 1 canvas PNG through the photo dialog. With the same forced mismatch, the previous client wrote a CSV to disk; the fixed client focused the error and wrote none. Explicit raw and subsequent default downloads each contained 26 distinct matching bottles across two pages. Their bytes differed only in the formula protection for `=Sample`.
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
+
+### Desktop download preparation focus
+
+F14, F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). On the download-only candidate `e7bfb8b`, Node 24.20.0 passed all 111 checks in `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs` and all 724 in `TZ=Pacific/Honolulu node --test tests/*.test.cjs`. The [CSV](../tests/owner-filters.test.cjs) and [ZIP](../tests/owner-backup.test.cjs) simulations check focus on pending status, reveal of the still-focused final message, no corrective scroll when focus moves within or outside the page, and no late download after page exit. Before the integration edits, two focused checks reproduced a CSV scroll after page focus was lost and ZIP controls being re-enabled after page exit.
+
+[CSV preview and confirmation](../tests/owner-import.test.cjs) also cover delayed replies, selection changes, leaving the page and one-use confirmation ([#15](https://github.com/sandmhan/caskhead/issues/15)). On `1157784`, `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/owner-{import*,backup,filters,save-focus-markup}.test.cjs` passed 156 checks.
+
+In isolated Linux WebKitGTK at 200% zoom (320 × 360 CSS px), the original desktop lost focus to the page body during all four transfers. Each delayed reply then took focus away from a link. On `9c1325c` the link kept focus, but 26 preview issues pushed **Return to collection** below the viewport (top 3,344 CSS px). The confirmation message also pushed its bottom edge to 368 CSS px.
+
+On `1157784`, native Enter started each action twice. All eight HTTP 200 responses were delayed before delivery to the scripts. Moving to a link during preparation kept it focused and visible, including native Tab to **Return to collection** during both import steps (final bounds approximately 309–353 CSS px). Without moving away, the result or preview heading was visible. Both raw downloads contained 26 records, both ZIPs passed entry CRC checks and both duplicate skips reported zero inserted and 26 skipped. This run predates the additional page blur and exit guards in the joined candidate. CRC checks do not establish restore integrity.
+
+The joined candidate `87f92c9` passed the delayed successes but twice clipped the focused CSV error outline during a busy transfer. At 200% zoom WebKitGTK moved the result by 52.5 CSS px for a 53 px scroll. Its bottom edge at 353.5 plus the 7 px outline and offset exceeded the 360 px viewport. On `7d1e713` the same check measured 352.5 after a 54 px request. The [filter simulations](../tests/owner-filters.test.cjs) also cover a result that fits only without the extra margin.
+
+On `7d1e713`, isolated Linux loopback, sandboxed WebKitGTK 2.52.6 at 200% (320 × 360 CSS px), repeated the eight delayed successes above and eight delayed HTTP 429 replies. A separate CSV preview held the transfer slot for each rejection. CSV, ZIP, preview and confirmation all kept the focused message or link visible, including the outline. The busy attempts downloaded nothing, cleared raw and ZIP consent, required a new preview after confirmation and left the bottle count at 26. Repeated the [offline restart observation](#owner-http-workflow-companion) with 249 completed loads and no observed faults; the same cache provenance limitation applies.
+
+`TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 737 checks on Node 24.20.0. `cargo test --locked --offline --test owner --test collection --test photos --test csv_import --test csv_preview --test restore -- --test-threads=2` passed 132 checks on Rust 1.98.1. All-target Clippy with warnings denied and the locked offline build passed.
+
+The [desktop keyboard and screen-reader procedure](design/ACCESSIBILITY.md#desktop-download-focus-regression) remains pending. Neither simulated controls nor these automated observations establish accessibility or platform qualification.
 
 ### CSV preparation timeout and size limit
 
@@ -1049,6 +1069,8 @@ N01, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #38](https
 N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db68e29cc0e96d6f8e46e7dfda4a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49245579351)). The [listener tests](../src/web/listener.rs) cover saturation, incomplete headers and stalled responses. [Loopback tests](../tests/serve.rs) cover header limits, socket closure and pipelining.
 
 ## Desktop backup
+
+See also [desktop download preparation focus](#desktop-download-preparation-focus) for the shared CSV/ZIP keyboard regressions.
 
 ### Backup beyond the browser limit
 
