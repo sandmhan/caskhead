@@ -462,3 +462,102 @@ async fn malformed_input_fails_before_storage_and_empty_input_needs_no_lookup() 
         Err(CsvPreviewError::Storage)
     ));
 }
+
+const LONG_NOTE_MARKER: &str = "synthetic private note";
+
+fn long_notes() -> String {
+    let mut notes = format!(" {LONG_NOTE_MARKER},\"café\"\r\n{}", "é".repeat(8_000));
+    let suffix = ",\"雪\" 🥃 ";
+    notes.extend(std::iter::repeat_n(
+        'x',
+        16_384 - notes.len() - suffix.len(),
+    ));
+    notes.push_str(suffix);
+    notes
+}
+
+#[tokio::test]
+async fn long_notes_survive_raw_preview_and_import_at_the_byte_limit() {
+    use caskhead::application::{CsvDuplicatePolicy, CsvImport, import_csv, release};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let notes = long_notes();
+    assert_eq!(notes.len(), 16_384);
+    let mut cells = row(1, 10, "Rye");
+    cells[19] = notes.clone();
+    let input = csv([cells]);
+
+    // CSV quoting makes the encoded cell longer than the decoded notes limit.
+    let preview = preview_csv(&pool, &input).await.unwrap();
+    assert_eq!(preview.data_records, 1);
+    assert!(preview.issues.is_empty());
+    assert_eq!(
+        import_csv(&pool, &input, CsvDuplicatePolicy::Reject)
+            .await
+            .unwrap(),
+        CsvImport {
+            inserted: 1,
+            skipped: 0
+        }
+    );
+    pool.close().await;
+
+    let reader = storage::open_current_read_only(dir.path()).await.unwrap();
+    let saved = release(&reader, ReleaseId(10u128.to_be_bytes()))
+        .await
+        .unwrap();
+    assert_eq!(saved.details.notes.as_deref(), Some(notes.as_str()));
+}
+
+#[tokio::test]
+async fn long_notes_with_late_syntax_errors_report_logical_record_without_leaks_or_writes() {
+    use caskhead::application::{CsvDuplicatePolicy, CsvImportError, import_csv};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let mut first = row(1, 10, "Rye");
+    first[5] = "Synthetic distillery".into();
+    first[18] = "[\"oak\"]".into();
+    first[19] = long_notes();
+    let mut last = row(2, 20, "Malt");
+    last[19] = long_notes();
+    let raw = csv([first, last]);
+    let end = b"\"\r\n";
+    assert!(raw.ends_with(end));
+
+    for (byte, reason) in [(0, "NUL byte in CSV"), (b'"', "unterminated quoted field")] {
+        let mut input = raw.clone();
+        // Inject near the end of record 3, after embedded CRLFs in both records.
+        // An extra quote here escapes the final quote instead of closing the cell.
+        input.insert(raw.len() - end.len(), byte);
+        let expected = format!("CSV record 3: {reason}");
+
+        let preview = preview_csv(&pool, &input).await.unwrap_err();
+        assert!(matches!(
+            preview,
+            CsvPreviewError::InvalidCsv { record: 3, reason: actual } if actual == reason
+        ));
+        assert_eq!(preview.to_string(), expected);
+        assert!(!format!("{preview:?}").contains(LONG_NOTE_MARKER));
+
+        let import = import_csv(&pool, &input, CsvDuplicatePolicy::Reject)
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            import,
+            CsvImportError::Preview(CsvPreviewError::InvalidCsv { record: 3, reason: actual })
+                if actual == reason
+        ));
+        assert_eq!(import.to_string(), expected);
+        assert!(!format!("{import:?}").contains(LONG_NOTE_MARKER));
+    }
+
+    let counts: (i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM distillery), (SELECT count(*) FROM release),
+                (SELECT count(*) FROM bottle), (SELECT count(*) FROM bottle_history),
+                (SELECT count(*) FROM bottle_metadata), (SELECT count(*) FROM bottle_tag)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0, 0, 0, 0, 0));
+}
