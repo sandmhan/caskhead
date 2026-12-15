@@ -328,6 +328,8 @@ In isolated Linux WebKitGTK at 200% zoom (320 CSS px), an explicit raw download 
 
 `cargo test --locked --offline --test owner --test collection --test csv_import --test csv_preview --test export_cli` passed 123 tests on Linux with only loopback. `cargo clippy --locked --offline --all-targets -- -D warnings` and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (479 tests, including [advisory header checks](../tests/owner-filters.test.cjs)) passed.
 
+After integrating #175, `50dafde` passed `cargo test --locked --offline --test owner -- csv_download_ json_roundtrip::` (seven tests), including a [10,001-record regression](../tests/owner/export_count.rs) comparing every ID. The five integration targets above plus `--test json_inventory --test json_export_cli --test json_import_cli` passed 136 tests. All-target Clippy, the 479 Node checks and `cargo build --locked --offline` passed. The isolated loopback and WebKitGTK drills above passed again with that build: both download modes reported 0, 10,000 and 10,001, raw preview returned 200 at the limit and 422 beyond it, and the browser saved both complete files with the warning only above the limit.
+
 ### Raw CSV after a blocked attempt
 
 F14 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8), [#15](https://github.com/sandmhan/caskhead/issues/15). On `ae72a5a`, choosing raw, editing Tag, trying a blocked download and reverting Tag left the old selection active in the filter simulation. With the same application sources on `ad0f1a9`, the next browser download produced `caskhead-raw.csv` without a fresh opt-in.
