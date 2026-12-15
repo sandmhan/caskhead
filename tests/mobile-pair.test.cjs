@@ -6,7 +6,7 @@
   const test = require('node:test');
   const assert = require('node:assert/strict');
 
-  function fixture(fetch, mountPhoneEntry) {
+  function fixture(fetch, mountPhoneEntry, labelEnabled = false) {
     const events = {};
     const attributes = new Map([['aria-describedby', 'pairing-hint']]);
     const pin = {
@@ -31,9 +31,10 @@
         replaceWith: (element) => assert.equal(element, form),
       },
       'pairing-status': status,
+      'mobile-entry': { hasAttribute: name => labelEnabled && name === 'data-label-reader' },
     };
     runInNewContext(script, {
-      AbortController, mountPhoneEntry,
+      AbortController, TextEncoder, mountPhoneEntry,
       document: { getElementById: (id) => elements[id] },
       window: {
         location: { origin: 'http://192.168.1.10:8080' },
@@ -545,6 +546,158 @@
     assert.deepEqual(structuredClone(await pending), {status: 403});
     assert.deepEqual(structuredClone(await stale(png)), {status: 403});
     assert.equal(requests.length, 10);
+  });
+
+  const label = {
+    text: '🥃\nName: Édition <Rye>\nName: Reserve\n0 years / 65535 years\n0% / 100% / 0%\n1 ml / 4294967295 ml',
+    names: [
+      { value: 'Édition <Rye>', source: 'Name: Édition <Rye>' },
+      { value: 'Reserve', source: 'Name: Reserve' },
+    ],
+    age_years: [{ value: 0, source: '0 years' }, { value: 65535, source: '65535 years' }],
+    abv: [{ value: 0, source: '0%' }, { value: 10000, source: '100%' }, { value: 0, source: '0%' }],
+    volume_ml: [{ value: 1, source: '1 ml' }, { value: 4294967295, source: '4294967295 ml' }],
+  };
+  const emptyLabel = { text: '', names: [], age_years: [], abv: [], volume_ml: [] };
+
+  test('only a requested paired label read posts raw PNG; all conflicting suggestions survive for review', async () => {
+    const csrf = 'ca'.repeat(32);
+    const requests = [];
+    const name = 'é'.repeat(256);
+    const source = `Name: ${name}`;
+    const boundary = {
+      ...emptyLabel, text: `${source}\n${'a'.repeat(16384 - Buffer.byteLength(source) - 1)}`,
+      names: [{ value: name, source }],
+    };
+    const statuses = [204, 403, 404, 408, 413, 415, 422, 429, 500, 503];
+    let non200BodyReads = 0;
+    const replies = [
+      ...[label, emptyLabel, boundary].map(body => Response.json(body)),
+      ...statuses.map(status => ({ status, json() { non200BodyReads++; } })),
+    ];
+    let readLabel;
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') {
+        return options.body === '00012345' ? { status: 401 } : { status: 200, text: async () => csrf };
+      }
+      requests.push({ target, options });
+      return replies.shift();
+    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; }, true);
+
+    assert.equal(readLabel, undefined);
+    await page.submit('00012345');
+    assert.equal(readLabel, undefined, 'a denied PIN cannot mount a read callback');
+    await page.submit('00012346');
+    assert.equal(typeof readLabel, 'function');
+    assert.equal(requests.length, 0, 'pairing alone sends no image or save');
+
+    const signal = new AbortController().signal;
+    for (const expected of [
+      ...[label, emptyLabel, boundary].map(body => ({ status: 200, ...body })),
+      ...statuses.map(status => ({ status })),
+    ]) {
+      const before = requests.length;
+      assert.deepEqual(structuredClone(await readLabel(png, signal)), expected);
+      assert.equal(requests.length, before + 1, 'read never retries, looks up a barcode or saves');
+      const options = assertSameOriginPost(requests[before], '/ocr');
+      assert.deepEqual({ ...options.headers }, { 'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf });
+      assert.equal(options.body, png, 'the raw file is sent without a multipart filename');
+      assert.equal(options.signal, signal);
+    }
+    assert.equal(non200BodyReads, 0);
+  });
+
+  test('malformed or out-of-bounds OCR successes and a lost response return only 502 without retry', async () => {
+    const longName = 'é'.repeat(257);
+    const missingVolume = { ...label };
+    delete missingVolume.volume_ml;
+    const replies = [
+      () => { throw new Error('network lost'); },
+      () => new Response('{', { status: 200 }),
+      ...[
+        null, [], missingVolume, { ...label, filename: png.name }, { ...label, text: 1 },
+        { ...emptyLabel, text: 'é'.repeat(8192) + 'a' },
+        { ...emptyLabel, text: '\uD800' },
+        { ...label, names: {} },
+        { ...label, age_years: [null] },
+        { ...label, abv: [{ value: 10000 }] },
+        { ...label, abv: [{ value: 10000, source: '100%', unit: '%' }] },
+        { ...label, abv: [{ value: 0, source: '' }] },
+        { ...label, abv: [{ value: 0, source: '40%' }] },
+        { ...label, abv: [{ value: 0, source: '\uD83E' }] }, // A code unit, not a UTF-8 slice of 🥃.
+        { ...label, abv: [{ value: 0, source: [0, 2] }] },
+        { ...label, names: [{ value: 1, source: 'Name: Reserve' }] },
+        { ...label, names: [{ value: ' ', source: 'Name: Reserve' }] },
+        { ...label, names: [{ value: 'Bad\u0000name', source: 'Name: Reserve' }] },
+        { ...label, names: [{ value: '\uD800', source: 'Name: Reserve' }] },
+        { ...emptyLabel, text: `Name: ${longName}`, names: [{ value: longName, source: `Name: ${longName}` }] },
+        ...[-1, 2.5, 65536, '0'].map(value => ({ ...label, age_years: [{ value, source: '0 years' }] })),
+        ...[-1, 0.5, 10001, '0'].map(value => ({ ...label, abv: [{ value, source: '0%' }] })),
+        ...[0, 1.5, 4294967296, '1'].map(value => ({ ...label, volume_ml: [{ value, source: '1 ml' }] })),
+        { ...emptyLabel, text: '0%', abv: Array(3).fill({ value: 0, source: '0%' }) },
+        { ...label, names: [label.names[0], label.names[0]] }, // Only one such span.
+        { ...label, volume_ml: [...label.volume_ml].reverse() },
+        { ...label, names: [{ value: 'Reserve', source: 'Name: Édition <Rye>' }] },
+        { ...label, abv: [...label.abv, { value: 0, source: 'Not in the label' }] },
+      ].map(body => () => Response.json(body)),
+    ];
+    const requests = [];
+    let readLabel;
+    const page = fixture(async target => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => 'ca'.repeat(32) };
+      return replies[requests.push(target) - 1]();
+    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; }, true);
+    await page.submit('00012345');
+    for (let i = 0; i < replies.length; i++) {
+      assert.deepEqual(structuredClone(await readLabel(png)), { status: 502 }, `reply ${i}`);
+      assert.equal(requests.length, i + 1);
+      assert.equal(requests[i], '/ocr');
+    }
+  });
+
+  test('caller abort and pagehide ignore late OCR replies; old reads cannot reuse a new pairing', async () => {
+    const requests = [];
+    let csrf = 'ca'.repeat(32);
+    let readLabel;
+    let finishFetch;
+    let finishBody;
+    const replies = [
+      () => new Promise(resolve => { finishFetch = resolve; }),
+      () => ({ status: 200, json: () => new Promise(resolve => { finishBody = resolve; }) }),
+      () => Response.json(label),
+    ];
+    const page = fixture(async (target, options) => {
+      if (target === '/pair/redeem') return { status: 200, text: async () => csrf };
+      return replies[requests.push({ target, options }) - 1]();
+    }, (_save, _lookup, _saveMapped, _scan, read) => { readLabel = read; }, true);
+    await page.submit('00012345');
+    const staleRead = readLabel;
+    const cancelled = new AbortController();
+    const waitingForFetch = staleRead(png, cancelled.signal);
+    const waitingForJson = staleRead(png);
+    await new Promise(resolve => setImmediate(resolve));
+    cancelled.abort();
+    assert.equal(requests[0].options.signal, cancelled.signal);
+    let lateReads = 0;
+    finishFetch({ status: 200, json() { lateReads++; return label; } });
+    assert.deepEqual(structuredClone(await waitingForFetch), { status: 403 });
+    assert.equal(lateReads, 0);
+    assert.deepEqual(structuredClone(await staleRead(png, cancelled.signal)), { status: 403 });
+    assert.equal(requests.length, 2);
+
+    page.pagehide();
+    assert.equal(requests[1].options.signal.aborted, true);
+    csrf = 'cb'.repeat(32);
+    await page.submit('00012346');
+    assert.notEqual(readLabel, staleRead);
+    finishBody(label);
+    assert.deepEqual(structuredClone(await waitingForJson), { status: 403 });
+    assert.deepEqual(structuredClone(await staleRead(png, new AbortController().signal)), { status: 403 });
+    assert.equal(requests.length, 2);
+
+    assert.deepEqual(structuredClone(await readLabel(png)), { status: 200, ...label });
+    assert.deepEqual(requests.map(request => request.target), ['/ocr', '/ocr', '/ocr']);
+    assert.equal(assertSameOriginPost(requests[2], '/ocr').headers['X-Caskhead-Csrf'], csrf);
   });
 
   test('denial, malformed success, and network loss allow a manual retry only', async () => {

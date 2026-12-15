@@ -119,6 +119,16 @@ async fn paired_ocr_returns_all_sourced_suggestions_without_writes() {
     let server = tokio::spawn(web::serve(listener, router, async {
         stopped.await.unwrap()
     }));
+    let mut page = TcpStream::connect(addr).await.unwrap();
+    page.write_all(format!("GET /mobile HTTP/1.1\r\nHost: {HOST}\r\n\r\n").as_bytes())
+        .await
+        .unwrap();
+    let mut response = String::new();
+    page.read_to_string(&mut response).await.unwrap();
+    protected(&response);
+    assert!(response.contains(r#"<template id="mobile-entry" data-label-reader>"#));
+    assert!(!response.contains("ocr double"));
+
     let (cookie, csrf) = paired(addr, &sessions).await;
     let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
     let png = image(1, 1, &[42]);
