@@ -14,22 +14,28 @@ const csrf = 'a'.repeat(64);
 const zip = Buffer.from('UEsDBBQAAAAAAG53jl3uQOUFBwAAAAcAAAAFAAAAeC50eHRmaXh0dXJlUEsBAhQDFAAAAAAAbneOXe5A5QUHAAAABwAAAAUAAAAAAAAAAAAAAIABAAAAAHgudHh0UEsFBgAAAAABAAEAMwAAACoAAAAAAA==', 'base64');
 
 class Element extends EventTarget {
+  constructor(document) { super(); this.document = document; }
   fire(type) { this.dispatchEvent(new Event(type)); }
-  focus() { this.focused = true; }
+  focus() {
+    if (this.disabled) return;
+    this.document.activeElement = this;
+    this.focusCalls++;
+  }
+  scrollIntoView({block}) { this.reveals.push({block, text: this.textContent}); }
+  focusCalls = 0;
+  reveals = [];
   textContent = '';
 }
 
 function setup() {
   const html = readFileSync(resolve(root, 'src/web/account.html'), 'utf8');
   const script = readFileSync(resolve(root, 'src/web/owner/backup.js'), 'utf8');
-  const elements = new Map(Array.from(html.matchAll(/<[^>]+\bid="([\w-]+)"[^>]*>/g), ([tag, id]) => [
-    `#${id}`, Object.assign(new Element(), {checked: false, disabled: /\sdisabled\b/.test(tag)}),
-  ]));
-  const get = (selector) => elements.get(selector);
-  const window = new Element();
   const requests = [], links = [], revoked = [], timers = new Map();
   let nextTimer = 0;
+  let pageFocused = true;
   const document = {
+    activeElement: null,
+    hasFocus: () => pageFocused,
     querySelector: (selector) => selector === '[name=csrf]' ? {value: csrf} : get(selector),
     createElement: (tag) => {
       assert.equal(tag, 'a');
@@ -37,6 +43,11 @@ function setup() {
       return link;
     },
   };
+  const elements = new Map(Array.from(html.matchAll(/<[^>]+\bid="([\w-]+)"[^>]*>/g), ([tag, id]) => [
+    `#${id}`, Object.assign(new Element(document), {checked: false, disabled: /\sdisabled\b/.test(tag)}),
+  ]));
+  const get = (selector) => elements.get(selector);
+  const window = new Element(document);
   runInNewContext(script, {
     document, window, location: {origin}, URLSearchParams, Uint8Array, DataView,
     URL: {createObjectURL: () => 'blob:backup', revokeObjectURL: (url) => revoked.push(url)},
@@ -45,10 +56,16 @@ function setup() {
     fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
   }, {filename: 'backup.js'});
   return {
-    html, get, window, requests, links, revoked, timers,
+    html, get, document, window, requests, links, revoked, timers,
+    blurPage() { pageFocused = false; },
     confirm() { get('#backup-confirm').checked = true; get('#backup-confirm').fire('change'); },
     click() { get('#backup-download').fire('click'); },
-    start() { this.confirm(); this.click(); return requests.at(-1); },
+    start() {
+      this.confirm();
+      get('#backup-download').focus();
+      this.click();
+      return requests.at(-1);
+    },
   };
 }
 function response(bytes, {length = bytes.length, status = 200, type = 'application/zip', blob} = {}) {
@@ -56,6 +73,54 @@ function response(bytes, {length = bytes.length, status = 200, type = 'applicati
     blob: () => blob ?? Promise.resolve(new Blob([bytes]))};
 }
 async function reply(request, value) { request.reply(value); await settle(); }
+
+test('the disabled download hands focus to Preparing full backup while the request is pending', async () => {
+  const ui = setup();
+  const request = ui.start();
+  const status = ui.get('#backup-result');
+  assert.match(ui.html, /id="backup-result" role="status" tabindex="-1"/);
+  assert.equal(ui.get('#backup').disabled, true);
+  assert.equal(ui.get('#backup-download').disabled, true);
+  assert.equal(status.textContent, 'Preparing full backup…');
+  assert.equal(ui.document.activeElement, status, 'focus should reach the status before the response');
+  await reply(request, response(zip));
+});
+
+for (const [outcome, bytes, message, downloads] of [
+  ['success', zip, /check your downloads for caskhead\.zip/i, 1],
+  ['failure', zip.subarray(0, -1), /cannot download a full backup/i, 0],
+]) {
+  for (const [focus, expected] of [
+    ['status', 'reveals the still-focused result'],
+    ['elsewhere', 'leaves focus and scroll elsewhere'],
+    ['outside page', 'does not scroll a page that no longer has focus'],
+  ]) {
+    test(`deferred ZIP ${outcome} ${expected}`, async () => {
+      const ui = setup();
+      const status = ui.get('#backup-result');
+      const elsewhere = new Element(ui.document);
+      let finish;
+      const blob = new Promise((resolve) => { finish = resolve; });
+      await reply(ui.start(), response(bytes, {blob}));
+      assert.equal(status.textContent, 'Preparing full backup…');
+      assert.equal(ui.links.length, 0);
+      if (focus === 'elsewhere') elsewhere.focus();
+      if (focus === 'outside page') ui.blurPage();
+      const {focusCalls} = status;
+      const reveals = status.reveals.length;
+
+      finish(new Blob([bytes]));
+      await settle();
+
+      assert.match(status.textContent, message);
+      assert.equal(ui.links.length, downloads);
+      assert.equal(status.focusCalls, focusCalls, 'completion must not focus again');
+      assert.equal(ui.document.activeElement, focus === 'elsewhere' ? elsewhere : status);
+      assert.deepEqual(status.reveals.slice(reveals), focus === 'status' ? [{block: 'nearest', text: status.textContent}] : []);
+      assert.deepEqual(elsewhere.reveals, []);
+    });
+  }
+}
 
 test('explicit confirmation is consumed once and pending requests cannot be duplicated', async () => {
   const ui = setup();
@@ -99,7 +164,7 @@ async function receiveBackupError(ui, status) {
   assert.equal(ui.links.length, 0);
   assert.equal(ui.timers.size, 0);
   assert.equal(ui.requests.length, 1, 'failure must not retry automatically');
-  assert.equal(ui.get('#backup-result').focused, true);
+  assert.equal(ui.document.activeElement, ui.get('#backup-result'));
   assert.equal(ui.get('#backup').disabled, false);
   assert.equal(ui.get('#backup-confirm').checked, false);
   assert.equal(ui.get('#backup-download').disabled, true);
@@ -156,7 +221,7 @@ test('rejects empty, truncated and non-ZIP bodies without offering a download', 
     assert.equal(ui.links.length, 0, label);
     assert.equal(ui.timers.size, 0, label);
     assert.match(ui.get('#backup-result').textContent, /keep previous/i, label);
-    assert.equal(ui.get('#backup-result').focused, true, label);
+    assert.equal(ui.document.activeElement, ui.get('#backup-result'), label);
     assert.equal(ui.get('#backup').disabled, false, label);
     assert.equal(ui.get('#backup-download').disabled, true, label);
   }
@@ -183,14 +248,19 @@ test('pagehide during blob read cannot trigger a late download or focus', async 
   let finish;
   const pendingBlob = new Promise((resolve) => { finish = resolve; });
   const req = ui.start();
-  req.reply(response(zip, {blob: pendingBlob}));
-  await settle();
+  await reply(req, response(zip, {blob: pendingBlob}));
+  const status = ui.get('#backup-result');
+  const {focusCalls, textContent} = status;
+  const reveals = status.reveals.length;
   ui.window.fire('pagehide');
   finish(new Blob([zip]));
   await settle();
   assert.equal(ui.links.length, 0);
   assert.equal(ui.timers.size, 0);
-  assert.notEqual(ui.get('#backup-result').focused, true);
+  assert.equal(status.focusCalls, focusCalls);
+  assert.equal(status.reveals.length, reveals);
+  assert.equal(status.textContent, textContent);
+  assert.equal(ui.get('#backup').disabled, true, 'do not restore controls on a departed page');
 });
 
 test('pagehide during ZIP framing read discards the completed body', async () => {
@@ -206,21 +276,26 @@ test('pagehide during ZIP framing read discards the completed body', async () =>
   }};
   await reply(ui.start(), response(zip, {blob: Promise.resolve(blocked)}));
   assert.equal(typeof finish, 'function');
+  const status = ui.get('#backup-result');
+  const {focusCalls, textContent} = status;
+  const reveals = status.reveals.length;
   ui.window.fire('pagehide');
   await finish();
   await settle();
   assert.equal(ui.links.length, 0);
   assert.equal(ui.timers.size, 0);
-  assert.notEqual(ui.get('#backup-result').focused, true);
+  assert.equal(status.focusCalls, focusCalls);
+  assert.equal(status.reveals.length, reveals);
+  assert.equal(status.textContent, textContent);
 });
 
-test('failure restores controls and focus; download URL is released on timeout or pagehide', async () => {
+test('failure restores controls without moving focus; download URL is released on timeout or pagehide', async () => {
   const ui = setup();
   const failed = ui.start();
   failed.reject(new Error('offline'));
   await settle();
   assert.match(ui.get('#backup-result').textContent, /keep previous/i);
-  assert.equal(ui.get('#backup-result').focused, true);
+  assert.equal(ui.document.activeElement, ui.get('#backup-result'));
   assert.equal(ui.get('#backup').disabled, false);
   assert.equal(ui.get('#backup-download').disabled, true);
   await reply(ui.start(), response(zip));

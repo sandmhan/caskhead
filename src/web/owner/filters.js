@@ -4,27 +4,31 @@ const filterProgress = filters.querySelector('#filter-progress');
 const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
 
-function queueReveal(input, tabEvent) {
-  const reveal = {input, tabEvent};
+function queueReveal(target, tabEvent) {
+  const reveal = {target, tabEvent};
   pendingReveal = reveal;
-  // Measure after native focus scrolling. WebKit can leave a textarea partly
-  // clipped on Tab even when the field's scroll margin is set.
+  // Measure after native focus scrolling and layout changes. WebKit can leave
+  // a textarea partly clipped on Tab even when its scroll margin is set.
   requestAnimationFrame(() => {
     if (pendingReveal !== reveal) return;
     pendingReveal = undefined;
-    const field = reveal.input;
-    if (tabEvent?.defaultPrevented || !field?.isConnected || document.activeElement !== field) return;
+    const {target} = reveal;
+    if (tabEvent?.defaultPrevented || !target?.isConnected || document.activeElement !== target) return;
 
-    // The collection scrolls the document, not the filter fieldset.
-    const {top, bottom, height} = field.getBoundingClientRect();
+    // The collection scrolls the document, not the fieldsets.
+    const {top, bottom, height} = target.getBoundingClientRect();
     const viewportHeight = document.documentElement.clientHeight;
-    const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(field);
+    const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(target);
     const outset = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
     if (!height || height + 2 * outset > viewportHeight) return;
     const above = top - outset;
     const below = bottom + outset - viewportHeight;
     const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
-    if (delta) window.scrollBy({top: delta, behavior: 'instant'});
+    if (!delta) return;
+    // At 200% zoom WebKit can move the wrapped CSV result half a CSS pixel
+    // less than requested. Leave a spare pixel when the viewport permits.
+    const extra = target === result && height + 2 * outset + 2 <= viewportHeight ? Math.sign(delta) : 0;
+    window.scrollBy({top: delta + extra, behavior: 'instant'});
   });
 }
 
@@ -38,8 +42,8 @@ document.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('focusin', event => {
-  if (pendingReveal?.tabEvent && !pendingReveal.input && textareas.has(event.target)) {
-    pendingReveal.input = event.target;
+  if (pendingReveal?.tabEvent && !pendingReveal.target && textareas.has(event.target)) {
+    pendingReveal.target = event.target;
   } else {
     pendingReveal = undefined;
   }
@@ -93,11 +97,8 @@ filters.addEventListener('input', event => {
 });
 filters.addEventListener('change', resetRawConsent);
 
-let filterPageLeft = false;
-window.addEventListener('pagehide', () => { filterPageLeft = true; });
-
 function filterFormIsLive() {
-  return !filterPageLeft && filters.isConnected;
+  return !pageLeft && filters.isConnected;
 }
 
 filters.addEventListener('submit', async event => {
@@ -191,7 +192,16 @@ const raw = csv.querySelector('#csv-raw');
 const download = csv.querySelector('#csv-download');
 const result = csv.querySelector('#csv-result');
 let releaseFile = () => {};
-window.addEventListener('pagehide', () => releaseFile());
+let pageLeft = false;
+window.addEventListener('pagehide', () => {
+  pageLeft = true;
+  cancelReveal();
+  releaseFile();
+});
+
+function csvIsActive() {
+  return !pageLeft && csv.isConnected;
+}
 
 function updateDownloadLabel() {
   download.textContent = raw.checked ? 'Download raw CSV' : 'Download CSV';
@@ -206,6 +216,7 @@ resetRawConsent();
 raw.addEventListener('change', updateDownloadLabel);
 
 download.addEventListener('click', async () => {
+  if (!csvIsActive()) return;
   const machine = raw.checked;
   // A blocked attempt must consume the opt-in too.
   resetRawConsent();
@@ -222,10 +233,13 @@ download.addEventListener('click', async () => {
   if (machine) headers['X-Caskhead-Csv'] = 'raw-confirmed';
   fields.disabled = csv.disabled = true;
   result.textContent = 'Preparing CSV…';
+  result.focus();
+  queueReveal(result);
   try {
     const response = await fetch('/owner/export.csv', {
       mode: 'same-origin', redirect: 'error', headers,
     });
+    if (!csvIsActive()) return;
     if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
     else if (response.status === 409) result.textContent = 'Filters changed. Reload the collection and check the filters.';
     else if ([408, 413].includes(response.status)) {
@@ -240,7 +254,7 @@ download.addEventListener('click', async () => {
       if (response.headers.get('Content-Type') !== 'text/csv; charset=utf-8' ||
           response.headers.get('Content-Disposition') !== `attachment; filename="${filename}"`) throw new Error();
       const file = await response.blob();
-      if (!csv.isConnected) return;
+      if (!csvIsActive()) return;
       if (!file.size || file.size !== Number(response.headers.get('Content-Length'))) throw new Error();
       const link = document.createElement('a');
       link.download = filename;
@@ -266,9 +280,12 @@ download.addEventListener('click', async () => {
       result.textContent = status;
     } else throw new Error();
   } catch {
-    result.textContent = 'Could not download CSV. Check that Caskhead is running and reload.';
+    if (csvIsActive()) result.textContent = 'Could not download CSV. Check that Caskhead is running and reload.';
   } finally {
-    fields.disabled = csv.disabled = false;
-    result.focus();
+    if (csvIsActive()) {
+      fields.disabled = csv.disabled = false;
+      // A longer result may now be clipped. Only scroll if focus is still on the status.
+      if (document.activeElement === result && document.hasFocus()) queueReveal(result);
+    }
   }
 });
