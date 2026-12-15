@@ -282,6 +282,8 @@ F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In a
 
 Three strengthened label simulations failed before the fix. On `74ecb66`, `node --test tests/owner-metadata.test.cjs` passed all nine, including loaded and new controls, removal, correction and explicit save. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 467 tests, and `cargo test --locked --offline --test owner --test collection --test json_inventory` passed 98 tests, including metadata limits, restart filters and JSON round trip. These historical checks do not establish spoken output or human keyboard usability. The [manual regression](design/ACCESSIBILITY.md#desktop-tags-and-custom-fields-regression) is pending.
 
+After [PR #172](https://github.com/sandmhan/caskhead/pull/172), the combined tree at `f569f45` passed the same three Rust targets (103 tests) and 467 Node tests. The isolated WebKitGTK check at 200% zoom again found twelve distinct names before and after removing and adding a field. Focus moved to the next field after removal and to the invalid control on review. Correcting the duplicate name allowed review and editing without losing the correction. A separate [offline resource check](#offline-owner-assets) observed all 61 loads finish, 62 requests to the exact local origin and 21 distinct scripts and styles, with no failed or external requests observed.
+
 ### Metadata persistence and editing
 
 Tags and typed fields: [PR #51](https://github.com/sandmhan/caskhead/pull/51), `6cac8a10e439733777ecf9902bfd1a2cde44a4f3` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49298795373)).
