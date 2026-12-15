@@ -1,6 +1,8 @@
 mod acquisition;
+mod blind_sheet;
 pub mod catalog_matches;
 mod collection;
+pub(crate) mod flight_draw;
 mod gtin;
 pub mod infinity;
 /// Tentative, source-linked candidates from optional offline label text.
@@ -13,12 +15,15 @@ mod tasting;
 mod wishlist;
 mod wishlist_links;
 pub use acquisition::{Acquisition, Price};
+pub use blind_sheet::BlindSheet;
 pub use collection::{CollectionItem, CollectionPage, CollectionQuery, CollectionSort};
 pub use gtin::{Barcode, BarcodeError, Symbology};
 pub use metadata::{BottleMetadata, FieldValue};
 pub use rating::{Rating, RatingError};
 pub use tasting::{TastingDraft, TastingNote};
 pub use wishlist::{WishPriority, WishTarget, WishlistDraft};
+
+const FLIGHT_SLOTS: std::ops::RangeInclusive<usize> = 2..=24;
 
 /// Stable catalog UUID in network byte order, distinct from a bottle ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

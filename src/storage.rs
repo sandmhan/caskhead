@@ -8,6 +8,7 @@ pub(crate) mod bottles;
 pub(crate) mod catalog;
 pub(crate) mod catalog_groups;
 pub(crate) mod conversions;
+pub(crate) mod flight_eligibility;
 pub(crate) mod inventory_totals;
 pub(crate) mod metadata;
 pub(crate) mod photos;
