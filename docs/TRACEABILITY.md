@@ -241,6 +241,10 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In isolated Linux WebKitGTK at 200% zoom (320 CSS px wide) on `00d49af`, replacing a saved 7 × 3 photo with nine bytes of invalid data returned 422. A valid 5,000 × 4,001 monochrome PNG (2,506 bytes, over 20 million pixels) returned 413. Both links incorrectly gave the same advice to choose a smaller file. The picker received focus, the original preview stayed visible, and neither rejection changed the stored photo digest or purchase revision. Selecting an 11 × 3 PNG cleared the error without uploading. Explicit replacement returned 303 and advanced the purchase revision from 2 to 3.
 
+On candidate `0638bf5`, `node --test tests/owner-photo.test.cjs` passed all 20 [simulated dialog tests](../tests/owner-photo.test.cjs) on Node 24.20.0. Against the base script (`823e336`), the same tests failed the four response-specific guidance checks. The simulations cover first uploads and replacements: 413 asks for resizing, 422 asks for re-exporting, the linked error focuses the picker, and any saved preview is restored. Selecting a correction clears the error without uploading; an explicit save is still required. See the [bottle photo guide](user/USER_GUIDE.md#bottle-photos).
+
+The [owner HTTP regression](../tests/owner/photo_rejection.rs) is registered in the owner suite. It checks that a truncated PNG and an over-pixel-limit PNG leave the saved bytes and revision unchanged, then verifies that an explicit replacement advances one revision and retains the previous photo. Running this regression and repeating the native browser drill on the assembled fix are pending. Simulated focus is not native picker or screen-reader qualification.
+
 #### Busy photo transfers
 
 [PR #178](https://github.com/sandmhan/caskhead/pull/178), reviewed `c5e994232b4dd78c07bf953b544dfc8bbd1e3838` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49634954055)), integrated at `8fe77d3`.
