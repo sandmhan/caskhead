@@ -3,8 +3,8 @@ use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 use caskhead::{
     cli::{
         Cli, Collection, Command, ExportFormat, ImportFormat, add_bottle, browse_collection,
-        confirm_import_csv, confirm_import_json, export_collection_csv, export_collection_json,
-        preview_import_csv,
+        collection_stats, confirm_import_csv, confirm_import_json, export_collection_csv,
+        export_collection_json, preview_import_csv,
     },
     config, storage, web,
 };
@@ -61,6 +61,7 @@ async fn main() -> ExitCode {
         return match command {
             Collection::Browse(query) => browse_collection(&dir, query).await,
             Collection::Add(add) => add_bottle(&dir, add).await,
+            Collection::Stats { json } => collection_stats(&dir, json).await,
         };
     }
     if let Command::Backup { output } = cli.command {

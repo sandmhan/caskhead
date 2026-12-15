@@ -115,6 +115,25 @@ pub async fn browse_collection(dir: &Path, command: Browse) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Print private aggregates from one read-only snapshot, without recent purchases.
+pub async fn collection_stats(dir: &Path, json: bool) -> ExitCode {
+    let Ok(pool) = storage::open_current_read_only(dir).await else {
+        eprintln!("caskhead: collection requires an existing, valid current database");
+        return ExitCode::FAILURE;
+    };
+    let result = application::analytics::analytics_snapshot(&pool).await;
+    pool.close().await;
+    let Ok(snapshot) = result else {
+        eprintln!("caskhead: could not read collection statistics");
+        return ExitCode::FAILURE;
+    };
+    if super::stats::write_report(io::stdout().lock(), &snapshot, json).is_err() {
+        eprintln!("caskhead: could not write collection statistics");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
 fn new_id() -> Result<[u8; 16], getrandom::Error> {
     let mut id = [0; 16];
     getrandom::fill(&mut id)?;
