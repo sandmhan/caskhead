@@ -247,6 +247,8 @@ On `1491bc7`, `cargo test --locked --offline --test owner -- photo_busy:: photo_
 
 The first automated browser run reached the expected assertions but exited abnormally during teardown. After adding explicit dialog closure, reload and shutdown checks, the isolated Linux WebKitGTK drill at 200% (320 CSS px) exited cleanly. The busy status received focus, the saved 7 × 3 image stayed visible, the synthetic file remained selected and no second photo row appeared before explicit retry. **Replace photo** saved the 11 × 3 image, which reappeared after reloading and reopening the dialog. This was a scripted file selection, not a native picker or human accessibility qualification.
 
+After integrating #177, `599ad14` passed `cargo test --locked --offline --test owner -- photo_busy:: photo_upload_ photo_read_ photo_controls multiline_filters_roundtrip multiline_tag_filter` (nine tests), the owner, photos and collection suites (110 tests), all-target Clippy with warnings denied, the offline debug build and 492 Node tests. Isolated WebKitGTK at 200% recorded upload responses 303 then 429, with a third POST (303) only after **Replace photo** was chosen again. The replacement persisted across reload. A separate run on the same build checked all four linked filter errors and recorded just one filter POST, after correction.
+
 #### Dialog and picker checks
 
 Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
