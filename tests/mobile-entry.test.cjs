@@ -728,12 +728,19 @@ test('single match fills locked fields, edits location, and saves only the exact
   cleanup();
 });
 
-test('purchase date stays editable across barcode choices and is reviewed for a matched purchase', async () => {
-  const {mount, state} = setup();
+test('purchase date stays editable across barcode choices and the paired request sends the reviewed date', async () => {
   const saves = [];
-  const cleanup = mount(() => assert.fail('wrong save route'),
-    async () => matches({...single, package_ml: 700}, single),
-    async draft => { saves.push(structuredClone(draft)); return 201; });
+  const csrf = 'ca'.repeat(32);
+  const {state, pairPhone} = setup({async fetch(path, options) {
+    if (path === '/pair/redeem') return new Response(csrf);
+    if (path === '/scan/choices') {
+      return Response.json({gtin14: GTIN, choices: [{...single, package_ml: 700}, single]});
+    }
+    saves.push({path, csrf: options.headers['X-Caskhead-Csrf'], body: JSON.parse(options.body)});
+    return new Response(null, {status: 201});
+  }});
+  pairPhone();
+  await turn();
   const {nodes} = state.mounted;
   const date = nodes.purchased;
   const value = nodes['purchased-value'];
@@ -779,7 +786,8 @@ test('purchase date stays editable across barcode choices and is reviewed for a 
     draft: 'c0c1c2c3c4c546c788c9cacbcccdcecf', confirm: true,
     release: single.release, revision: single.revision, ...originalCode, package_ml: 750, location: '',
   };
-  assert.deepEqual(saves, [{...expected, purchase_date: '2024-02-29'}]);
+  const datedSave = {path: '/bottles/mapped', csrf, body: {...expected, purchase_date: '2024-02-29'}};
+  assert.deepEqual(saves, [datedSave]);
   assert.match(nodes.result.textContent, /bottle saved/i);
   assert.equal(date.value, '');
   assert.equal(value.textContent, '');
@@ -791,8 +799,7 @@ test('purchase date stays editable across barcode choices and is reviewed for a 
   assert.equal(saves.length, 1);
   nodes.save.fire('click');
   await turn();
-  assert.deepEqual(saves, [{...expected, purchase_date: '2024-02-29'}, expected]);
-  cleanup();
+  assert.deepEqual(saves, [datedSave, {path: '/bottles/mapped', csrf, body: expected}]);
 });
 
 test('identically labelled releases can be distinguished at selection and confirmation', async () => {

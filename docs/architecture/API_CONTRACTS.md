@@ -59,16 +59,18 @@ For manual `POST /bottles` entry, use the same target, Host, Origin and encoding
 - `confirm`: `true` after review. `capacity_ml`: integer 1–4294967295.
 - `name`, `brand`, `location`: single-line nonblank strings, up to 512 UTF-8 bytes each, no NUL. Use the empty string for absent brand or location.
 - Optional `age_years`: JSON integer from 0 to 65535. Optional `abv_bp`: JSON integer from 0 to 10000 in hundredths of an ABV percent (e.g. `4625` for 46.25% ABV). Omit either field or send `null` for unknown. Zero is stored as zero, not unknown. These values belong to the new release, not the bottle. Do not use quoted numbers, decimal points or exponent notation.
+- Optional `purchase_date`: a real Gregorian calendar date as an exact `YYYY-MM-DD` string (years `0001`–`9999`), stored on the bottle, not the release. Omit it or send `null` for unknown. A non-string other than `null` or a duplicate field returns 400; an invalid string (including `""`) returns 422.
 
 Empty responses: 201 created, 400 malformed object or target, 403 request or credentials denied, 409 ID conflict (including replay), 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid field value or `confirm: false`. Missing required fields, duplicate fields and nonnumeric, non-null age or ABV values are malformed (400). Parsed age or ABV numbers outside their ranges or written with a decimal point or exponent return 422. If the outcome is uncertain, check the desktop collection before creating another draft. Do not retry automatically.
 
-For `POST /bottles/mapped`, use the same target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. The router reads at most 12 KiB, then checks phone credentials and CSRF before parsing. Send one object with exactly these fields:
+For `POST /bottles/mapped`, use the same target, peer, Host, Origin, phone cookie, `X-Caskhead-Csrf`, JSON media type and encoding rules as for `POST /bottles`. The router reads at most 12 KiB, then checks phone credentials and CSRF before parsing. Send one object with each required field exactly once and the optional `purchase_date` at most once. No other fields:
 
 - `draft`: one fresh bottle UUIDv4 as 32 lowercase hex digits without hyphens. Keep it for the same purchase.
 - `confirm`: `true` only after reviewing the selected release and package size.
 - `release`: selected release ID as 32 lowercase hex digits without hyphens. `revision`: reviewed positive i64 revision as a decimal **string** without leading zeros.
 - `format`: `UPC_A`, `UPC_E`, `EAN_8` or `EAN_13`. `digits`: original ASCII digits with leading zeros. `package_ml`: reviewed package size as a JSON integer from 1 to 4294967295.
 - `location`: optional value; send `""` for unknown, otherwise a nonblank single-line string of at most 512 UTF-8 bytes with no NUL.
+- Optional `purchase_date`: same format, unknown values and rejection rules as manual entry. The date is stored on the new bottle only.
 
 The server checks the exact `(GTIN-14, release, package size)` mapping and active release revision in the transaction that adds the full sealed bottle. It does not create or change a release or mapping, or return any catalog data. It does not accept `age_years` or `abv_bp`. Empty no-store responses: 201 created, 400 invalid target or malformed shape (including duplicate, missing, extra or mistyped fields), 403 denied, 409 missing mapping or release, changed or retired release, or reused bottle ID, 413 oversized or unreadable, 415 unsupported media type or encoding, 422 invalid fields or unconfirmed draft, 500 storage or internal failure. After an uncertain outcome, check desktop before entering the purchase again; never retry automatically.
 
