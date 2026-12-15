@@ -131,6 +131,10 @@ async fn preview_is_read_only_and_exact_bytes_require_explicit_one_time_commit()
         csrf_value(&page)
     );
     let bytes = csv([row(1, 10, "Synthetic rye"), row(2, 20, "Synthetic malt")]);
+    let altered = bytes.strip_suffix(b"\r\n").unwrap();
+    let alternate = preview(&server, &headers, altered).await;
+    assert_eq!(alternate["data_records"], 2);
+    assert_eq!(alternate["issues"], json!([]));
     let report = preview(&server, &headers, &bytes).await;
     assert_eq!(report["data_records"], 2);
     assert_eq!(report["issues"], json!([]));
@@ -145,8 +149,10 @@ async fn preview_is_read_only_and_exact_bytes_require_explicit_one_time_commit()
     assert_eq!(counts(&pool).await, (0, 0));
     // The final record separator is optional. Both files are valid and contain
     // the same records, but only the reviewed bytes may authorize a write.
-    let altered = bytes.strip_suffix(b"\r\n").unwrap();
     commit(&server, &headers, altered, grant, "reject", 409).await;
+    let mut extra_line = bytes.clone();
+    extra_line.push(b'\n');
+    commit(&server, &headers, &extra_line, grant, "reject", 409).await;
     assert_eq!(counts(&pool).await, (0, 0));
     let response = commit(&server, &headers, &bytes, grant, "reject", 200).await;
     assert_eq!(json_body(&response), json!({"inserted": 2, "skipped": 0}));
