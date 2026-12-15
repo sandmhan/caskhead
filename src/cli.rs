@@ -207,23 +207,22 @@ impl TryFrom<CliArgs> for Cli {
             preview,
             ref to_new,
             yes,
-            json,
             ..
         } = args.command
         {
             use ErrorKind::{ArgumentConflict, MissingRequiredArgument};
 
-            let error = match (preview, to_new, yes, json) {
-                (true, None, false, _) | (false, Some(_), true, _) => None,
-                (true, _, _, _) => Some((
+            let error = match (preview, to_new, yes) {
+                (true, None, false) | (false, Some(_), true) => None,
+                (true, _, _) => Some((
                     ArgumentConflict,
                     "--preview cannot be combined with --to-new or --yes",
                 )),
-                (false, Some(_), false, _) => Some((
+                (false, Some(_), false) => Some((
                     MissingRequiredArgument,
                     "recovery with --to-new requires --yes",
                 )),
-                (false, None, _, _) => Some((
+                (false, None, _) => Some((
                     MissingRequiredArgument,
                     "choose --preview or --to-new DIR --yes",
                 )),

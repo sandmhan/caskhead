@@ -40,9 +40,9 @@ async fn main() -> ExitCode {
         json,
     } = &cli.command
     {
-        return match (*preview, to_new, *yes, *json) {
-            (true, None, false, json) => preview_restore(file, json).await,
-            (false, Some(destination), true, json) => recover(file, destination, json).await,
+        return match (*preview, to_new, *yes) {
+            (true, None, false) => preview_restore(file, *json).await,
+            (false, Some(destination), true) => recover(file, destination, *json).await,
             _ => {
                 eprintln!("caskhead: invalid restore arguments; use restore --help");
                 ExitCode::from(2)
