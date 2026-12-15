@@ -423,8 +423,20 @@ for (const [failure, answer] of [
     ui.choose('skip');
     ui.click('confirm');
     assert.equal(ui.requests.length, 2);
-    assertPost(ui.click('preview'), 'preview', csv);
+    const recheck = ui.click('preview');
+    assertPost(recheck, 'preview', csv);
     assert.equal(ui.requests.length, 3);
+    await reply(recheck, response({
+      ...report([2, 3, 4].map(record => ({record, kind: 'existing_bottle'}))),
+      token: 'ab'.repeat(32),
+    }));
+    assert.match(ui.get('status').textContent, /all bottle IDs already exist/i);
+    assert.match(ui.get('status').textContent, /does not prove.*earlier import succeeded.*stored fields match/i);
+    assert.equal(ui.get('error').textContent, '');
+    assert.equal(ui.focused(), 'import-review-title');
+    assert.equal(ui.get('confirm').disabled, true);
+    ui.click('confirm');
+    assert.equal(ui.requests.length, 3, 're-preview requires a fresh explicit choice before any confirmation');
   });
 }
 

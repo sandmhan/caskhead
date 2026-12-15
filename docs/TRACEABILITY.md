@@ -391,6 +391,10 @@ Additional debug-build drills used synthetic CSV on isolated Linux loopback. Int
 
 A valid 64 MiB CSV preview succeeded, but desktop confirmation returned 408 even though all 4,096 purchases and releases persisted. After checking the store, CLI `import` with `--yes --duplicates skip --json` skipped all 4,096; all formula-leading notes matched byte for byte. A timeout is not evidence of rollback. See [desktop CSV recovery guidance](user/USER_GUIDE.md#desktop-csv-import).
 
+F14 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15), uncertain desktop confirmation. On the integration candidate (`eac058e` with the re-preview assertions), `TZ=Pacific/Honolulu node --test tests/owner-import*.test.cjs` passed 29 tests and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 455 on Linux with Node 24.20.0. The [client simulations](../tests/owner-import.test.cjs) check that a lost reply, HTTP 408 or another unusable response does not automatically send another request. An explicit preview sends the original file without confirmation headers. A report with all IDs present does not claim the earlier import succeeded or that saved fields match, and confirmation still requires a new duplicate choice.
+
+The [loopback regression](../tests/owner/import.rs) `explicit_repreview_after_discarded_commit_reply_finds_all_existing_without_writing` is pending execution on this candidate. It discards a successful confirmation body, then checks file-order diagnostics, unchanged SQLite `data_version` on the same observer connection and byte-identical raw CSV readback before and after preview. It does not induce a real timeout. This recovery path does not resolve or requalify the 64 MiB desktop deadline, and the Node results are not browser or platform evidence.
+
 ## Desktop bottle entry
 
 Add another bottle of an existing release: [PR #44](https://github.com/sandmhan/caskhead/pull/44), `2b05eb60391ab3dcd69be78ec193c4c613d698e1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49264579317)).
