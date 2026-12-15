@@ -45,6 +45,33 @@ fn rejected(root: &Path, out: &Output, code: i32) {
 }
 
 #[test]
+fn wishlist_help_is_discoverable_without_opening_storage() {
+    let dir = tempdir().unwrap();
+    let live = dir.path().join("private-missing-store");
+    for (args, expected) in [
+        (&["--help"][..], &["wishlist"][..]),
+        (&["wishlist", "--help"][..], &["list"][..]),
+        (
+            &["wishlist", "list", "--help"][..],
+            &["--before", "--json"][..],
+        ),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+            .env("CASKHEAD_DATA_DIR", &live)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert!(out.stderr.is_empty(), "{out:?}");
+        let help = String::from_utf8(out.stdout).unwrap();
+        for needle in expected {
+            assert!(help.contains(needle), "missing {needle} in {help}");
+        }
+        assert!(!live.exists());
+    }
+}
+
+#[test]
 fn bad_flags_and_malformed_cursor_fail_before_access_with_fixed_errors() {
     let dir = tempdir().unwrap();
     let root = dir.path();

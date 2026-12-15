@@ -71,7 +71,7 @@ Replace the example UUID with the continuation ID from the preceding page. `--js
 
 Each item includes `wish_id`, `name`, `priority` (`low`, `normal` or `high`), `converted` (boolean), `release_id` and `release_archived`. Catalog wishes show the current release name and retirement state. Draft wishes use the saved name and `null` for both release fields. IDs are lowercase hyphenated UUIDs.
 
-Like `collection stats`, the command reads an existing, current database and never initializes or upgrades it. Success, including an empty page, exits 0. Invalid arguments, bad data directory configuration or a cursor that does not identify a saved wish exit 2. Storage or output failures exit 1. Errors go to stderr; discard partial output on failure.
+Like `collection stats`, the command uses the same data directory precedence as `serve`, reads an existing, current database, and never initializes or upgrades it. SQLite may still use WAL coordination files. Success, including an empty page, exits 0. Invalid arguments, bad data directory configuration or a cursor that does not identify a saved wish exit 2. Storage or output failures exit 1. Errors go to stderr; discard partial output on failure. Use `caskhead wishlist list --help` for syntax.
 
 ### Add a bottle
 
