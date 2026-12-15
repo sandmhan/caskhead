@@ -6,6 +6,13 @@ use tokio::{
     net::TcpStream,
 };
 
+const ENTRY_ASSETS: [&str; 4] = [
+    "/mobile-entry.css",
+    "/mobile-jpeg.js",
+    "/mobile-convert.js",
+    "/mobile-entry.js",
+];
+
 async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
     let mut stream = TcpStream::connect(addr).await.unwrap();
     let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
@@ -78,7 +85,8 @@ async fn pairing_assets_are_host_bound_and_public_without_granting_access() {
     assert!(page.contains("<template id=\"pairing-template\">"));
     assert!(!page.contains("/owner"));
     assert!(!page.contains("mobile-entry"));
-    for path in ["/mobile-entry.js", "/mobile-entry.css"] {
+    for path in ENTRY_ASSETS {
+        assert!(!page.contains(path));
         get(addr, path, host, 404).await;
     }
     let script = get(addr, "/mobile-pair.js", host, 200).await;
@@ -103,10 +111,20 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     }));
     let page = get(addr, "/mobile", host, 200).await;
     assert!(page.contains("<template id=\"mobile-entry\">"));
-    assert!(page.contains("src=\"/mobile-entry.js\""));
+    assert!(page.contains("id=\"phone-entry-camera-file\""));
     assert!(page.contains("href=\"/mobile-entry.css\""));
     assert!(!page.contains("/owner"));
-    for path in ["/mobile-entry.js", "/mobile-entry.css"] {
+    let mut remaining = page.as_str();
+    for path in [
+        "/mobile-jpeg.js",
+        "/mobile-convert.js",
+        "/mobile-entry.js",
+        "/mobile-pair.js",
+    ] {
+        let tag = format!("<script defer src=\"{path}\"></script>");
+        remaining = remaining.split_once(tag.as_str()).unwrap().1;
+    }
+    for path in ENTRY_ASSETS {
         get(addr, path, "untrusted.invalid", 403).await;
         get(addr, &format!("{path}?draft=x"), host, 400).await;
         assert!(!get(addr, path, host, 200).await.is_empty());

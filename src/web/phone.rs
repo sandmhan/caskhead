@@ -117,6 +117,8 @@ fn pairing_routes(entry: bool) -> Router<Phone> {
     if entry {
         router
             .route("/mobile-entry.js", assets.clone())
+            .route("/mobile-jpeg.js", assets.clone())
+            .route("/mobile-convert.js", assets.clone())
             .route("/mobile-entry.css", assets)
     } else {
         router
@@ -127,7 +129,15 @@ fn mobile_page(entry: bool) -> Response {
     let template = include_str!("mobile-pair.html");
     let (html, policy) = if entry {
         let html = template
-            .replace("<!--entry-assets-->", r#"<link rel="stylesheet" href="/mobile-entry.css"><script defer src="/mobile-entry.js"></script>"#)
+            .replace(
+                "<!--entry-assets-->",
+                concat!(
+                    r#"<link rel="stylesheet" href="/mobile-entry.css">"#,
+                    r#"<script defer src="/mobile-jpeg.js"></script>"#,
+                    r#"<script defer src="/mobile-convert.js"></script>"#,
+                    r#"<script defer src="/mobile-entry.js"></script>"#,
+                ),
+            )
             .replace("<!--entry-form-->", include_str!("mobile-entry.html"));
         (
             html,
@@ -163,6 +173,8 @@ async fn asset(State(phone): State<Phone>, request: Request, entry: bool) -> Res
         "/mobile" => mobile_page(entry),
         "/mobile-pair.js" => script(include_str!("mobile-pair.js")),
         "/mobile-entry.js" if entry => script(include_str!("mobile-entry.js")),
+        "/mobile-jpeg.js" if entry => script(include_str!("mobile-jpeg.js")),
+        "/mobile-convert.js" if entry => script(include_str!("mobile-convert.js")),
         "/mobile-entry.css" if entry => protect(
             (
                 [(header::CONTENT_TYPE, "text/css; charset=utf-8")],

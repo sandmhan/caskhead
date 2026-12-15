@@ -68,24 +68,25 @@
           if (!controller.signal.aborted) throw error;
         }
       }
-      async function scanPng(file) {
-        if (controller.signal.aborted || !csrf) return {status: 403};
+      async function scanPng(file, signal = controller.signal) {
+        const inactive = () => controller.signal.aborted || signal.aborted || !csrf;
+        if (inactive()) return {status: 403};
         try {
           // Send only PNG bytes, not a multipart filename or metadata fields.
           const response = await post('/scan/png', {
             'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf,
-          }, file, controller.signal);
-          if (controller.signal.aborted) return {status: 403};
+          }, file, signal);
+          if (inactive()) return {status: 403};
           if (response.status !== 200) return {status: response.status};
           const result = await response.json();
-          if (!controller.signal.aborted && isPngScan(result)) {
+          if (!inactive() && isPngScan(result)) {
             const {format, digits, gtin14} = result;
             return {status: 200, format, digits, gtin14};
           }
         } catch {
           // A lost response or invalid JSON is not a scan with no code.
         }
-        return {status: controller.signal.aborted ? 403 : 502};
+        return {status: inactive() ? 403 : 502};
       }
       unmount = mountPhoneEntry(
         async draft => (await postJson('/bottles', draft))?.status ?? 403,

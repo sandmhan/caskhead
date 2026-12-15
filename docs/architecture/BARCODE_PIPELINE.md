@@ -1,6 +1,6 @@
 # Barcode and OCR
 
-Phase 00: the [dev-only decoder comparison](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. Camera capture is not available in the phone form.
+The Phase 00 [dev-only decoder comparison](decisions/0004-retail-decoder.md) uses [synthetic fixtures](../../fixtures/README.md) only. See the [paired JPEG preview](#paired-jpeg-preview) for the phone form.
 
 The library validates a reported symbology and its original ASCII digits with `Barcode::new`. It checks the length and check digit, expands UPC-E, and keeps the original representation alongside the GTIN-14 key. Eight digits alone do not identify a symbology: `00000116` is valid as both UPC-E and EAN-8, with different keys. A manual caller must ask which format it is, not guess. The offline decoder experiment uses this same validator. The validation-only [`POST /scan`](API_CONTRACTS.md) accepts a typed code and returns its GTIN-14. The phone form uses the separate catalog lookup below.
 
@@ -18,6 +18,12 @@ Only the opt-in phone entry router exposes [`POST /scan/png`](API_CONTRACTS.md#d
 
 [PNG validation](decisions/0007-photo-validation.md) supplies the encoded size, dimensions, CRC, still-image and complete-file checks. Normalize rows to 8-bit samples, composite alpha over white and collect only a bounded grayscale plane. No re-encoding, file retention, catalog lookup or writes. See [API coverage](../TRACEABILITY.md#paired-png-decoding).
 
+## Paired JPEG preview
+
+The [phone form](../user/USER_GUIDE.md#scan-a-jpeg) uses `capture="environment"` as a browser hint, not a live camera stream. Selection alone sends nothing. **Scan JPEG** requires `image/jpeg` and at most 10 MiB. [Preflight](../../src/web/mobile-jpeg.js) checks single-image framing, 8-bit baseline or progressive coding, at most four components, 64 scans and 20 million pixels. This is not a pixel decoder. [Local conversion](../../src/web/mobile-convert.js) admits one conversion at a time, uses `createImageBitmap` on those same bytes, checks dimensions (allowing an orientation swap) and draws onto a canvas with longest side at most 2048 pixels. Only the resulting PNG of at most 10 MiB goes to the paired decoder, not the original JPEG or its filename. The server still validates the PNG independently.
+
+The page discards stale conversions before upload. An upload already started may reach the server even after cancellation. Both pickers use the same scan and automatic lookup flow, with no automatic save. Unsupported files or browser APIs leave manual entry available. See [preview coverage](../TRACEABILITY.md#paired-jpeg-preview).
+
 ## Catalog lookup
 
 [`match_catalog`](../../src/domain/catalog_matches.rs) compares a validated scan with caller-supplied mappings by GTIN-14. It keeps the original scan even if there is no match. Each distinct release ID and positive package volume in mL is one choice. An equivalent code for the same pair adds no choice; two sizes of the same release require a decision. Results are ordered by release ID bytes, then ascending volume. The caller must supply all relevant mappings, not just one page of results. The function neither loads nor writes the catalog.
@@ -28,7 +34,7 @@ The [SQLite mapping API](../../src/storage/barcodes.rs) stores a validated barco
 
 The paired entry router exposes `entry_choices` through [POST /scan/choices](API_CONTRACTS.md). The [paired phone form](../user/USER_GUIDE.md#check-a-barcode) prefills one match, requires a decision for multiple choices and keeps manual entry available even if lookup fails. Changing the code discards the selection and restores the manual release fields. The lookup returns no notes or purchase details and cannot change a release, bottle or mapping.
 
-A barcode is an identifier, not product metadata. There is no remote lookup. The paired phone client accepts an existing PNG through a file picker and sends it only on **Scan PNG**; it does not request a live camera. The [bounded decoder](#paired-png-decoding-api) runs on the Caskhead server. The client sends only the decoded format and digits for lookup and checks for the same GTIN-14. Qualify the decoder against real captures before advertising camera support. Known mappings fill the release and package size; multiple matches prompt a choice. Unknown codes keep manual entry available without creating or overwriting catalog data. Multiple physical bottles may share a code.
+A barcode is an identifier, not product metadata. There is no remote lookup. The paired phone client sends an existing PNG only on **Scan PNG**, or a converted image on **Scan JPEG**. The [bounded decoder](#paired-png-decoding-api) runs on the Caskhead server. The client sends only the decoded format and digits for lookup and checks for the same GTIN-14. Qualify the decoder against real captures before advertising camera support. Known mappings fill the release and package size; multiple matches prompt a choice. Unknown codes keep manual entry available without creating or overwriting catalog data. Multiple physical bottles may share a code.
 
 ## Desktop barcode confirmation
 
@@ -60,4 +66,6 @@ Pass the `Photo` from `PhotoProcessor::prepare`, not the original upload. The ad
 
 Share one adapter by cloning it. While its worker is active, another call returns `Busy` without queuing. Dropping a call leaves the worker and its slot active through cleanup. The result preserves exact text and source-linked proposals; nothing is selected, saved or applied to a draft. A future UI must render the text as untrusted text, allow edits and explicit confirmation, and keep manual entry available. See [synthetic checks and open evidence](../TRACEABILITY.md#local-label-ocr-library-only).
 
-The scan API currently supports PNG only. JPEG capture and HEIC fallback remain future work. Keep manual entry available for unknown or ambiguous results. Use synthetic or licensed fixtures for degraded, invalid, oversized and malformed inputs. Phase 02 must demonstrate real Android and iOS capture or record an explicit blocker.
+## Capture requirements
+
+Never infer missing fields as facts. Barcode/OCR failures leave manual entry available. Strip EXIF from retained images, discard temporary captures unless the user elects to save. The scan API accepts PNG only. For the optional JPEG preview, HEIC sources must be replaced with JPEG or typed digits. Test rotated, blurry, glare, invalid checksum, unknown, ambiguous, oversized and malformed inputs with synthetic/licensed fixtures. Phase 02 must demonstrate real Android and iOS capture or record an explicit blocker.
