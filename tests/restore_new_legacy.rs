@@ -1,6 +1,10 @@
-//! #16 (F16/N07): restoring a verified legacy archive to a new folder must
-//! not silently migrate it. The upgrade and its rollback snapshot are separate.
-use std::{fs, path::Path};
+//! #16 #17 (F16/F17/N07): neither recovery to a new folder nor replacement
+//! may silently migrate a legacy archive. Upgrade and rollback snapshots are separate.
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
 
 use caskhead::storage;
 use serde_json::json;
@@ -92,6 +96,108 @@ async fn assert_data(pool: &SqlitePool) {
             "USD".into()
         )
     );
+}
+
+#[path = "support/snapshot.rs"]
+mod snapshot;
+use snapshot::tree;
+
+fn replace(root: &Path, input: &Path, live: &Path, previous: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .current_dir(root)
+        .env("TMPDIR", root)
+        .env("CASKHEAD_DATA_DIR", root.join("unused-config"))
+        .arg("restore")
+        .arg(input)
+        .arg("--replace")
+        .arg(live)
+        .arg("--keep-original")
+        .arg(previous)
+        .arg("--yes")
+        .output()
+        .unwrap()
+}
+
+async fn original(root: &Path) -> (PathBuf, Vec<u8>) {
+    let live = root.join("live");
+    fs::create_dir(&live).unwrap();
+    let db = database(
+        12,
+        "UPDATE release SET name='distinct current collection', revision=revision+1",
+    )
+    .await;
+    fs::write(live.join(fixture::DB), &db).unwrap();
+    fs::create_dir(live.join("photos")).unwrap();
+    fs::write(live.join("local-note"), b"retain original data").unwrap();
+    (live, db)
+}
+
+#[tokio::test]
+async fn cli_replaces_with_each_supported_schema_and_retains_the_original() {
+    for schema in 5..=12 {
+        let root = tempdir().unwrap();
+        let (live, original_db) = original(root.path()).await;
+        let original_tree = tree(&live);
+        let incoming = database(schema, "").await;
+        assert_ne!(incoming, original_db);
+        let bytes = fixture::archive(&incoming, None, |m| m["schema_version"] = json!(schema));
+        let input = root.path().join("backup.zip");
+        let previous = root.path().join("previous");
+        fs::write(&input, &bytes).unwrap();
+
+        let out = replace(root.path(), &input, &live, &previous);
+        assert_eq!(out.status.code(), Some(0), "schema {schema}: {out:?}");
+        assert_eq!(
+            out.stdout,
+            b"Backup restored; original collection retained.\n"
+        );
+        assert!(out.stderr.is_empty(), "schema {schema}: {out:?}");
+        assert_eq!(tree(&previous), original_tree, "schema {schema}");
+        assert_eq!(fs::read(previous.join(fixture::DB)).unwrap(), original_db);
+        assert_eq!(fs::read(live.join(fixture::DB)).unwrap(), incoming);
+        assert_eq!(fs::read(&input).unwrap(), bytes);
+        assert!(!live.join("local-note").exists());
+        assert!(!fs::read_dir(&live).unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("pre-upgrade-")
+        }));
+        let restored = read_only(&live.join(fixture::DB)).await;
+        assert_eq!(version(&restored).await, schema as i64);
+        assert_data(&restored).await;
+        restored.close().await;
+    }
+}
+
+#[tokio::test]
+async fn cli_rejects_future_and_mismatched_schemas_without_replacing() {
+    for (schema, alteration, manifest) in [
+        (12, "PRAGMA user_version=13", 13),
+        (5, "", 6),
+        (5, "PRAGMA user_version=6", 6),
+    ] {
+        let root = tempdir().unwrap();
+        let (live, _) = original(root.path()).await;
+        let db = database(schema, alteration).await;
+        let bytes = fixture::archive(&db, None, |m| m["schema_version"] = json!(manifest));
+        let input = root.path().join("backup.zip");
+        let previous = root.path().join("previous");
+        fs::write(&input, &bytes).unwrap();
+        let before = tree(root.path());
+
+        let out = replace(root.path(), &input, &live, &previous);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(out.stdout.is_empty(), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("replacement refused"),
+            "{out:?}"
+        );
+        assert!(
+            tree(root.path()) == before,
+            "refusal changed files or left staging debris"
+        );
+    }
 }
 
 #[tokio::test]
