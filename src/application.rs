@@ -34,6 +34,7 @@ pub use csv_preview::{
     CsvPreview, CsvPreviewError, CsvPreviewIssue, CsvPreviewIssueKind, preview_csv,
 };
 pub(crate) use csv_records::MAX_INPUT_BYTES as MAX_CSV_INPUT_BYTES;
+pub(crate) use export::uuid;
 pub use export::{CsvError, CsvMode, export_csv};
 pub use json_export::{JsonExportError, export_json};
 pub use json_import::{JsonImportError, import_json};

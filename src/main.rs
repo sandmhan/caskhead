@@ -2,8 +2,8 @@ use std::{env, ffi::OsString, io, path::Path, process::ExitCode};
 
 use caskhead::{
     cli::{
-        Cli, Command, ExportFormat, ImportFormat, confirm_import_csv, confirm_import_json,
-        export_collection_csv, export_collection_json, preview_import_csv,
+        Cli, Command, ExportFormat, ImportFormat, browse_collection, confirm_import_csv,
+        confirm_import_json, export_collection_csv, export_collection_json, preview_import_csv,
     },
     config, storage, web,
 };
@@ -56,6 +56,9 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Command::Collection { command } = cli.command {
+        return browse_collection(&dir, command).await;
+    }
     if let Command::Backup { output } = cli.command {
         return backup(&dir, &output).await;
     }
@@ -145,6 +148,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     }
     match arg.as_encoded_bytes() {
         b"backup" => Some("invalid backup arguments; use backup --output FILE"),
+        b"collection" => Some("invalid collection arguments; use collection --help"),
         b"export" => Some("invalid export arguments; use export --help"),
         b"import" => Some("invalid import arguments; use import --help"),
         b"restore" => Some("invalid restore arguments; use restore --help"),
@@ -292,6 +296,7 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             (web::bind(port).await?, owner, lan)
         }
         Command::Backup { .. }
+        | Command::Collection { .. }
         | Command::Export { .. }
         | Command::Import { .. }
         | Command::Restore { .. } => {
