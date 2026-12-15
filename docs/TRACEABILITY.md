@@ -667,7 +667,11 @@ F01, F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7).
 
 On the assembled candidate at `8e487cc` plus the retirement markup assertion, Node 24.20.0 passed 171 focused checks (`TZ=Pacific/Honolulu node --test tests/owner-{editor-load-markup,entry,metadata,retirement}.test.cjs`) and all 651 checks (`TZ=Pacific/Honolulu node --test tests/*.test.cjs`). All 44 delayed-save simulations passed on the candidate and failed in a temporary copy when only the three shipped scripts were replaced with those from base `06aaea3`. Simulations check focus on **Saving…** at confirmation, no refocus on success, conflict or a lost reply, corrective scrolling only for the focused status or return link in the live editor, and no repeat POST. The [editor markup](../tests/owner-editor-load-markup.test.cjs) and [retirement markup](../tests/owner-retirement.test.cjs) checks verify that the status can receive focus and is followed by the collection link.
 
-These are source and simulated event checks, not evidence of native focus visibility, scrolling or spoken announcements. The [delayed-save browser and keyboard procedure](design/ACCESSIBILITY.md#desktop-catalog-save-focus-regression) and human screen-reader checks remain pending.
+On `8e487cc`, `cargo test --locked --offline --test owner --test collection --test inventory` passed 112 tests on isolated Linux loopback. Formatting, all-target Clippy with warnings denied and the locked offline build passed. The assembled `be7b365` has the same application sources and passed the 171 focused and 651 total Node checks again.
+
+In WebKitGTK at 200% zoom (320 × 360 CSS px), the previous scripts took focus from the return link when a delayed reply arrived. With `8e487cc`, automated native Enter confirmed edits to a tag and shared notes, retirement and restoration. Each action ran twice per scenario: once waiting on **Saving…** and once tabbing to the return link. One scenario delayed delivery of eight real 303 responses; the other simulated a lost reply to the page after each of eight real 303s. Each confirmation sent one POST. The pending status had a visible outline. The final success or **Save not confirmed** message did not move focus. The status or focused link remained in view, including the link’s 3 px inset outline at the bottom edge.
+
+These checks do not establish spoken announcements. [Human keyboard and screen-reader checks](design/ACCESSIBILITY.md#desktop-catalog-save-focus-regression) remain pending.
 
 ## Native CLI matrix
 
