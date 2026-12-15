@@ -16,7 +16,7 @@ const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0) {
-  const state = {focused: null, focusCalls: 0, requests: [], navigation: []};
+  const state = {focused: null, focusCalls: 0, formDataCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -110,7 +110,12 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0)
     FormData: function (submittedForm) {
       assert.equal(submittedForm, form);
       assert.equal(fields.disabled, false);
-      return Object.entries({csrf, draft}).concat(inputs.map(input => [input.name, input.value]));
+      state.formDataCalls++;
+      // Model FormData's USVString conversion, which replaces lone surrogates.
+      const data = new FormData();
+      for (const [name, value] of Object.entries({csrf, draft})) data.append(name, value);
+      for (const input of inputs) data.append(input.name, input.value);
+      return data;
     },
     TextEncoder,
     location: {
@@ -134,11 +139,13 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0)
 
 function exerciseError(ui, input, values, corrected, other) {
   const {state, form, fields, review, error, nodes} = ui;
+  const {formDataCalls} = state;
   const requestCount = state.requests.length;
   const hint = input.getAttribute('aria-describedby');
   const change = (field, value) => { field.value = value; form.fire('input', field); };
   input.value = values[0];
   assert.equal(form.fire('submit'), true, 'prevent native submit');
+  assert.equal(state.formDataCalls, formDataCalls, 'reject invalid input before FormData');
   assert.equal(state.focused, input);
   assert.equal(review.hidden, true);
   const [link] = error.children;
@@ -178,6 +185,8 @@ function exerciseError(ui, input, values, corrected, other) {
   assert.equal(fields.disabled || fields.hidden, false);
   nodes.save.fire('click');
   assert.equal(state.requests.length, requestCount, 'typing must not trigger a request or enable saving');
+  assert.equal(state.formDataCalls, formDataCalls, 'correction must not serialize the draft');
+  return message;
 }
 
 for (const mode of ['new', 'another']) {
@@ -589,6 +598,51 @@ test('Add new: the required name stays linked through whitespace and over-limit 
   ui.nodes.capacity.value = '700';
   exerciseError(ui, ui.nodes['release-name'], ['', '\u2003', 'é'.repeat(257)], 'é'.repeat(256), ui.nodes.brand);
 });
+
+for (const [mode, ids] of [['new', ['release-name', 'brand', 'location']], ['another', ['location']]]) {
+  for (const id of ids) {
+    for (const [kind, invalid] of [
+      ['embedded NUL', ['A\0B', '🪵\0🪵']],
+      ['unpaired surrogate', ['A\uD800B', '🪵\uDC00🪵', 'A\uDBFF']],
+    ]) {
+      test(`Add ${mode}: ${id} rejects ${kind} before FormData and saves only corrected text`, async () => {
+        const ui = setup(mode);
+        const {state, nodes, form, review, heading, values, csrf, draft} = ui;
+        if (mode === 'new') nodes['release-name'].value = original.name;
+        nodes.capacity.value = '700';
+        const input = nodes[id], other = nodes['entry-date'];
+        // Exercise preservation of any existing description on the invalid field.
+        input.setAttribute('aria-describedby', `${id}-hint`);
+        // 512 UTF-8 bytes, including intact pairs and a literal replacement character.
+        const corrected = input.required || kind === 'embedded NUL' ? '🪵'.repeat(127) + '\uFFFDA' : '';
+        assert.match(exerciseError(ui, input, invalid, corrected, other), /clear and retype/i);
+        other.value = ''; // Undo the unrelated edit made by exerciseError.
+
+        const name = id === 'release-name' ? corrected : original.name;
+        const brand = id === 'brand' ? corrected : mode === 'another' ? original.brand : '';
+        const location = id === 'location' ? corrected : '';
+        assert.equal(form.fire('submit'), true);
+        assert.equal(review.hidden, false);
+        assert.equal(state.focused, heading);
+        assert.deepEqual(values.map(value => value.textContent), [
+          name, brand || 'Unknown', ...(mode === 'another' ? [releaseId] : []),
+          '700 mL', 'Unknown', 'Unknown', location || 'Unknown',
+        ]);
+        assert.equal(state.requests.length, 0, 'review alone must not write');
+        nodes.save.fire('click');
+        await settle();
+        assert.equal(state.requests.length, 1);
+        const [{url, options}] = state.requests;
+        assert.equal(url, '/owner/new');
+        assert.equal(options.method, 'POST');
+        assert.deepEqual(JSON.parse(options.body), {
+          csrf, draft, confirm: true, capacity_ml: 700, location,
+          ...(mode === 'new' ? {name, brand} : {release: releaseId, revision}),
+        });
+      });
+    }
+  }
+}
 
 const maxReleaseNotes = '🥃'.repeat(4095) + '  \n ';
 for (const [field, invalidValues, corrected] of [
