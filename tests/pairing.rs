@@ -137,6 +137,8 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         "/owner/dashboard",
         "/owner/flights",
         "/owner/flights.js",
+        "/owner/flight-actions.js",
+        "/owner/flights/00112233445546778899aabbccddeeff/results",
         "/owner/flights/00112233445546778899aabbccddeeff",
         "/owner/flights/00112233445546778899aabbccddeeff/sheet",
         "/owner/tastings",
@@ -160,6 +162,7 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     for path in [
         "/owner/tastings",
         "/owner/flights",
+        "/owner/flights/change",
         "/owner/wishlist",
         "/owner/wishlist/convert",
     ] {

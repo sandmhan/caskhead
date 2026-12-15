@@ -60,6 +60,9 @@ legend { font-weight: bold; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
 .fields input, .fields textarea, select { display: block; width: 100%; padding: 0.25rem; }
 .fields textarea { min-width: 0; resize: vertical; }
+#flight-reload[hidden] { display: none; }
+#scoring { display: grid; gap: 0.5rem; }
+#scoring input { min-width: 0; width: 100%; }
 #flight textarea { color: var(--text); background: var(--surface); }
 .sort { margin-top: 1rem; padding: 0; border: 0; }
 .sort label { display: inline-flex; gap: 0.5rem; align-items: center; max-width: 100%; }

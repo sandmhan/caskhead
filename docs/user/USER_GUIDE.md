@@ -22,7 +22,10 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 3. Keep the private page to yourself. Bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
 4. Choose **Show anonymous score sheet (new tab)**. Show only that tab, not your whole desktop. Keep control of the signed-in browser: other tabs and the session still have owner access. Do not send the link, give participants the keyboard or share backups, which contain the private order.
 
-The sheet shows slot numbers and any recorded scores. **Not scored** is different from 0.0. Entering scores and permanently closing scoring on reveal are still [library-only](../architecture/DATA_MODEL.md#data-model). There is no flight access by paired phone or CLI.
+5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Refresh the anonymous tab to show saved changes.
+6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores (new tab)** to show the current release names in slot order. The original sheet stays anonymous.
+
+If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. There is no flight access by paired phone or CLI.
 
 ## View the collection dashboard
 

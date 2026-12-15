@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- On native desktop, choose **Set up a blind flight** to filter opened bottles, review and save a draw of 2–24, check the private pouring order and show an anonymous score sheet in a separate tab. Scoring and reveal are still library-only. Upgrading to schema 10 retains a rollback snapshot.
+- On native desktop, choose **Set up a blind flight** to filter opened bottles, review and save a draw of 2–24, check the private pouring order and show an anonymous score sheet in a separate tab. Record or clear scores privately. Confirming reveal closes scoring and unlocks a separate display of names and scores. Upgrading to schema 10 retains a rollback snapshot.
 - Read private collection analytics in the library: bottle counts, recent entries, acquisition totals by currency, proof, catalog groups, ratings and flavor counts. Missing values stay separate from zero. No phone access or CLI command yet.
 - From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Choose **View wishlist** to check saved wishes by ID, including retired releases and wishes already converted to bottles. Manual references appear as text only.
 - Open **View dashboard** in the native desktop owner session to read bottle counts, recent entries, separate currency totals, proof, catalog groups, ratings and flavor tags. The dashboard shows unknown values without treating them as zero and ignores collection filters.
