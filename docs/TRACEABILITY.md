@@ -215,6 +215,12 @@ F03, N03 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `car
 
 In the same isolated WebKit session, fetched the current photo from the collection with the CSRF and bottle headers. The response had `no-store`, revision `2`, and `createImageBitmap` decoded a 2 × 1 image. The other bottle of that release returned 204 and revision `1`. This tests the API, not browser controls.
 
+### Identifying matching purchases
+
+F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the change, two sealed bottles on the same shelf with the same release and volume had different photo request targets but identical label text. On `11ceca8`, `cargo test --locked --offline --test owner -- photo_controls_distinguish collection_card_identity` passed both [regressions](../tests/owner.rs), including escaped multiline locations, distinct labels and archiving one purchase. A separate authenticated loopback check found both IDs in the corresponding card details. `node --test tests/*.test.cjs` passed 446 checks, including [changing the selected photo](../tests/owner-photo.test.cjs) and [tasting history](../tests/owner-tasting-history.test.cjs) with ID-like brand text.
+
+On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% page zoom (320 CSS px) displayed 25 of 26 synthetic purchases sharing the same release, status, contents and location. Axe-core 4.10.3 computed 25 distinct **Bottle photo** names, each including the matching full ID. Opening and closing the first two dialogs showed the respective ID and returned focus to each opener. The second purchase’s tasting history showed its ID once, without the first purchase’s ID. No horizontal page overflow was measured. This automated check does not establish actual speech or [human qualification](design/ACCESSIBILITY.md#desktop-bottle-identity-regression).
+
 ### Bottle photo dialog
 
 Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
