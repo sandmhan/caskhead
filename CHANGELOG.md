@@ -84,6 +84,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- If a full backup times out or exceeds the browser’s download limit, the owner page now explains how to try a command-line backup and verify it.
 - Scan long CSV fields in blocks during preview and import. The desktop timeout is unchanged; check the collection before retrying an unconfirmed import.
 - After an uncertain desktop CSV import, check the collection and preview the unchanged file without saving. The preview now flags when every bottle ID already exists. This does not verify field values or prove the earlier import succeeded.
 - The server and collection commands now require a shared lock on the data directory. They refuse to open a collection under an exclusive directory lock.

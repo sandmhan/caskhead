@@ -250,6 +250,83 @@ mod tests {
         pool.close().await;
     }
 
+    #[tokio::test]
+    async fn backup_zip_recovers_purchase_after_download_budget_rejection() {
+        use crate::{
+            application::{bottle, bottle_photo, create_release_with_bottle, set_bottle_photo},
+            domain::{
+                Acquisition, BottleContents, BottleId, BottleStatus, Price, ReleaseDetails,
+                ReleaseId,
+            },
+            media::PhotoProcessor,
+            storage,
+        };
+        #[cfg(unix)]
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let live = storage::private_directory(root.path(), "live-").unwrap();
+        let backups = storage::private_directory(root.path(), "backups-").unwrap();
+        let pool = storage::open(live.path()).await.unwrap();
+        let id = BottleId(0x3216a803_f80e_46b1_8b70_f45356a22101_u128.to_be_bytes());
+        let purchase = create_release_with_bottle(
+            &pool,
+            ReleaseId(0x4216a803_f80e_46b1_8b70_f45356a22103_u128.to_be_bytes()),
+            &ReleaseDetails {
+                name: "Sample rye".into(),
+                ..Default::default()
+            },
+            id,
+            BottleContents::new(750, 625, BottleStatus::Opened).unwrap(),
+            Acquisition {
+                purchase_date: Some("2024-02-29".into()),
+                cost: Some(Price {
+                    minor: 3400,
+                    currency: "USD".into(),
+                }),
+                location: Some("Shelf A".into()),
+            },
+        )
+        .await
+        .unwrap();
+        let mut input = Vec::new();
+        let mut writer = png::Encoder::new(&mut input, 2, 1).write_header().unwrap();
+        writer.write_image_data(&[0, 42]).unwrap();
+        writer.finish().unwrap();
+        let photo = PhotoProcessor::default().prepare(input).await.unwrap();
+        let png = photo.png().to_vec();
+        let saved = set_bottle_photo(&pool, id, purchase.revision, photo)
+            .await
+            .unwrap();
+
+        // Use a budget that fits the compact database but not its referenced PNG.
+        let snapshot = storage::stage_snapshot(&pool, backups.path())
+            .await
+            .unwrap();
+        let limit = snapshot.path().join(DATABASE).metadata().unwrap().len();
+        snapshot.close().unwrap();
+        assert!(matches!(
+            backup_download(&pool, limit).await,
+            Err(Error::BackupLimit)
+        ));
+
+        let archive = backups.path().join("cellar.zip");
+        backup_zip(&pool, &archive).await.unwrap();
+        #[cfg(unix)]
+        assert_eq!(archive.metadata().unwrap().permissions().mode() & 0o077, 0);
+        pool.close().await;
+        live.close().unwrap();
+
+        let copy = restore_scratch(&archive, backups.path()).await.unwrap();
+        let restored = storage::open(copy.path()).await.unwrap();
+        assert_eq!(bottle(&restored, id).await.unwrap(), saved);
+        assert_eq!(
+            bottle_photo(&restored, id, saved.revision).await.unwrap(),
+            Some(png)
+        );
+        restored.close().await;
+    }
+
     #[test]
     fn rejects_size_overruns_and_changed_staging_bytes() {
         let dir = tempfile::tempdir().unwrap();

@@ -239,6 +239,8 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 #### Busy photo transfers
 
+[PR #178](https://github.com/sandmhan/caskhead/pull/178), reviewed `c5e994232b4dd78c07bf953b544dfc8bbd1e3838` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49634954055)), integrated at `8fe77d3`.
+
 F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the fix, the dialog treated HTTP 429 on upload like a lost response. In an isolated Linux WebKitGTK session at 200% zoom (320 CSS px), a second synthetic transfer held the media slot after HTTP 100 Continue. Replacing a saved 7 × 3 PNG with an 11 × 3 PNG showed **Save not confirmed** and hid both the picker and the existing image. The [upload handler](../src/web/owner/photo.rs) rejects busy requests before writing. A busy confirmation read after a successful upload is a different case; see [Bottle photos](user/USER_GUIDE.md#bottle-photos).
 
 On the candidate, `node --test tests/owner-photo.test.cjs` passed all 16 [simulated dialog tests](../tests/owner-photo.test.cjs) on Node 24.20.0. The same tests against the pre-fix script failed the four busy-response cases. The tests check that a busy POST preserves the selection and any existing preview, focuses the status, and sends the same file and revision only on explicit retry. An initial busy GET or a busy confirmation GET does not expose the picker. A timeout or lost response still leaves the save unconfirmed. These simulations do not qualify native picker behavior or screen-reader output.
@@ -846,6 +848,20 @@ N01, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #38](https
 N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db68e29cc0e96d6f8e46e7dfda4a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49245579351)). The [listener tests](../src/web/listener.rs) cover saturation, incomplete headers and stalled responses. [Loopback tests](../tests/serve.rs) cover header limits, socket closure and pipelining.
 
 ## Desktop backup
+
+### Backup beyond the browser limit
+
+[PR #179](https://github.com/sandmhan/caskhead/pull/179), reviewed `6d5b07747586810e07fbb60739dd5ba6071479f9` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49637521232)), integrated at `d9945ed`.
+
+F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). Before the guidance change, a full backup in isolated Linux WebKitGTK at 200% zoom (320 CSS px) reported the 64 MiB browser limit without suggesting how to make a larger backup. The synthetic collection contained 26 purchases plus 4,096 additional releases with 16 KiB notes each. No download started. After server shutdown, `caskhead backup` produced a 69,603,752-byte ZIP outside the collection. `caskhead restore FILE --preview` and `caskhead restore FILE --to-new NEW --yes` succeeded. A read-only check of the new database confirmed SQLite integrity, the purchase count and each additional release ID, name and note. This exercises the [command-line fallback](user/BACKUP_RESTORE.md#create-a-backup-from-the-command-line), not a way around [archive limits](architecture/decisions/0010-backup-zip.md#format-1).
+
+On `87e58e7`, `cargo test --locked --offline --lib storage::backup::tests::backup_zip_recovers_purchase_after_download_budget_rejection -- --exact` passed. The [storage regression](../src/storage/backup.rs) sets a small download budget equal to the compact database size, so it cannot also fit the PNG. After the refusal, the file writer created a private archive. The test removed the original synthetic collection and recovered the purchase and exact PNG bytes in scratch storage. The ten [simulated browser tests](../tests/owner-backup.test.cjs) passed, including 408 and 413 guidance, busy and expired sessions, focus and fresh confirmation. The two new guidance checks failed against the pre-change script.
+
+The isolated Linux drill on `87e58e7` also included two revisions of one photo. At 200% zoom (320 CSS px), WebKitGTK recorded one backup POST (413), no download, a focused result with local backup and preview commands, and a cleared confirmation. After shutdown the CLI made a 69,604,614-byte ZIP. With the source moved aside, preview and restore to a new directory succeeded. In addition to the database checks above, the restored 7 × 3 and 11 × 3 PNGs at revisions 2 and 3 matched the original paths, hashes and bytes. This does not qualify human accessibility, power-loss behavior or other platforms.
+
+After merging `8fe77d3`, on `b6300a9` the same two-revision WebKitGTK and CLI drill passed again with the same archive size. A separate browser session also passed the [busy photo retry](#busy-photo-transfers) through reload. The exact storage regression above and `cargo test --locked --offline --lib --test owner -- backup_download photo_busy::` passed (one plus four checks). `cargo test --locked --offline --test owner --test photos --test backup_cli --test backup_preview_cli --test restore` passed 121 tests. All-target Clippy with warnings denied, the locked offline build and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (496 tests) passed.
+
+### Desktop download and confirmation
 
 [PR #57](https://github.com/sandmhan/caskhead/pull/57), `12bac7d0b0a6e9f425cf7694399cc70b208cabce` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49329582207)).
 

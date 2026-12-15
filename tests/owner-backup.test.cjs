@@ -87,6 +87,63 @@ test('explicit confirmation is consumed once and pending requests cannot be dupl
   assert.equal(ui.requests.length, 2);
 });
 
+async function receiveBackupError(ui, status) {
+  // Even a ZIP-shaped error response must not be read or offered for download.
+  const req = ui.start();
+  const error = response(zip, {status});
+  const blob = error.blob;
+  let reads = 0;
+  error.blob = () => { reads++; return blob(); };
+  await reply(req, error);
+  assert.equal(reads, 0);
+  assert.equal(ui.links.length, 0);
+  assert.equal(ui.timers.size, 0);
+  assert.equal(ui.requests.length, 1, 'failure must not retry automatically');
+  assert.equal(ui.get('#backup-result').focused, true);
+  assert.equal(ui.get('#backup').disabled, false);
+  assert.equal(ui.get('#backup-confirm').checked, false);
+  assert.equal(ui.get('#backup-download').disabled, true);
+  ui.click();
+  assert.equal(ui.requests.length, 1, 'another attempt needs fresh confirmation');
+  return ui.get('#backup-result').textContent;
+}
+
+for (const [status, reason] of [[413, 'size limit'], [408, 'timeout']]) {
+  test(`${status} explains the ${reason} and how to create and verify a local backup`, async () => {
+    const ui = setup();
+    const message = await receiveBackupError(ui, status);
+    if (status === 413) {
+      assert.match(message, /64 MiB[^.]*browser|browser[^.]*64 MiB/i);
+      assert.match(message, /\b(?:another|other) (?:request or )?archive limits?/i);
+      assert.doesNotMatch(message, /timed out/i);
+    } else {
+      assert.match(message, /timed out/i);
+      assert.match(message, /preparation may still be running.*wait before trying again/i);
+      assert.doesNotMatch(message, /64 MiB/i);
+    }
+    assert.match(message, /no (?:partial )?backup was downloaded/i);
+    assert.match(message, /keep earlier backups/i);
+    assert.match(message, /try caskhead backup --data-dir PATH --output NEW_ZIP/i);
+    assert.match(message, /private folder outside/i);
+    assert.match(message, /archive limits still apply/i);
+    assert.match(message, /if a ZIP is created, verify it with caskhead restore NEW_ZIP --preview/i);
+    ui.start();
+    assert.equal(ui.requests.length, 2, 'fresh confirmation permits a manual attempt');
+  });
+}
+
+test('429 tells the owner to wait, not to switch to the CLI or sign in', async () => {
+  const message = await receiveBackupError(setup(), 429);
+  assert.match(message, /CSV import, CSV download or backup is still in progress.*wait/i);
+  assert.doesNotMatch(message, /timed out|64 MiB|caskhead backup|session expired/i);
+});
+
+test('401 tells the owner to sign in again, not to wait or switch to the CLI', async () => {
+  const message = await receiveBackupError(setup(), 401);
+  assert.match(message, /session expired.*sign in/i);
+  assert.doesNotMatch(message, /timed out|64 MiB|caskhead backup|wait/i);
+});
+
 test('rejects empty, truncated and non-ZIP bodies without offering a download', async () => {
   for (const [label, bytes, length] of [
     ['empty', Buffer.alloc(0), 0],
