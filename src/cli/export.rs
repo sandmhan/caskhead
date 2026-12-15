@@ -103,13 +103,12 @@ pub async fn export_collection_json(dir: &Path, output: &Path, report_json: bool
 
 async fn open_export_source(dir: &Path) -> Result<SqlitePool, ExitCode> {
     // The server opener may create or upgrade a collection.
-    let Ok(pool) = storage::open_current_read_only(dir).await else {
-        eprintln!(
-            "caskhead: export requires an existing, valid current database; check --data-dir, permissions and the app version"
-        );
-        return Err(ExitCode::FAILURE);
-    };
-    Ok(pool)
+    storage::open_current_read_only(dir).await.map_err(|error| {
+        super::report_collection_open_error(
+            &error,
+            "export requires an existing, valid current database; check --data-dir, permissions and the app version",
+        )
+    })
 }
 
 fn announce_success(

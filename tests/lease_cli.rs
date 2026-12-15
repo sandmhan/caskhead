@@ -3,7 +3,7 @@
 
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
@@ -33,8 +33,11 @@ impl Fixture {
             .args(args);
         cmd
     }
+    fn directory(&self) -> File {
+        File::open(self.0.path().join("private-live")).unwrap()
+    }
     fn lock(&self) -> File {
-        let dir = File::open(self.0.path().join("private-live")).unwrap();
+        let dir = self.directory();
         dir.try_lock().unwrap();
         dir
     }
@@ -102,7 +105,8 @@ fn refused(fixture: &Fixture, args: &[&str]) {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(out.stdout.is_empty(), "{out:?}");
     let stderr = std::str::from_utf8(&out.stderr).unwrap();
-    assert!(!stderr.is_empty());
+    assert!(stderr.contains("data directory is locked"), "{out:?}");
+    assert!(stderr.contains("retry"), "{out:?}");
     assert!(!stderr.contains("private-"), "{out:?}");
     assert!(
         !stderr.contains(fixture.0.path().to_str().unwrap()),
@@ -154,22 +158,48 @@ fn exclusive_directory_lease_stops_serve_before_initialization_and_allows_retry(
     );
     drop(lock);
     let server = start_initialized(&fixture);
+    assert!(matches!(
+        fixture.directory().try_lock(),
+        Err(TryLockError::WouldBlock)
+    ));
     drop(server);
+    drop(fixture.lock());
     success(run(&fixture, &["collection", "list"]));
 }
 
 #[test]
-fn exclusive_directory_lease_refuses_live_commands_but_not_restore_preview() {
+fn exclusive_directory_lease_refuses_live_commands_but_not_restore() {
     let fixture = Fixture::new();
     drop(start_initialized(&fixture));
     success(run(
         &fixture,
         &["backup", "--output", "private-existing.zip"],
     ));
+    success(run(
+        &fixture,
+        &["export", "--format=csv", "--output=private-input.csv"],
+    ));
     let lock = fixture.lock();
     for args in [
         &["collection", "list"][..],
-        &["backup", "--output", "private-refused.zip"],
+        &["collection", "stats", "--json"],
+        &["wishlist", "list"],
+        &["tasting", "generate", "--count=2"],
+        &["backup", "--output=private-refused.zip", "--json"],
+        &[
+            "export",
+            "--format=json",
+            "--output=private-refused.json",
+            "--json",
+        ],
+        &["import", "private-input.csv", "--format=csv", "--preview"],
+        &[
+            "import",
+            "private-input.csv",
+            "--format=csv",
+            "--duplicates=reject",
+            "--yes",
+        ],
         &[
             "collection",
             "add",
@@ -190,6 +220,29 @@ fn exclusive_directory_lease_refuses_live_commands_but_not_restore_preview() {
     );
     success(preview);
     assert_eq!(snapshot(&fixture.0), before, "preview changed files");
+
+    let recovery = run(
+        &fixture,
+        &[
+            "restore",
+            "private-existing.zip",
+            "--to-new=private-recovered",
+            "--yes",
+            "--json",
+        ],
+    );
+    assert_eq!(recovery.stdout, b"{\"restored\":true}\n");
+    success(recovery);
+    success(run(
+        &fixture,
+        &["--data-dir=private-recovered", "collection", "list"],
+    ));
+    let mut after = snapshot(&fixture.0);
+    after.retain(|path, _| !path.starts_with("private-recovered"));
+    assert_eq!(
+        after, before,
+        "recovery changed files outside the new directory"
+    );
     drop(lock);
     success(run(&fixture, &["collection", "list"]));
     success(run(

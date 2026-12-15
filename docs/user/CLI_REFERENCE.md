@@ -12,6 +12,8 @@ The first available setting wins:
 
 An empty override or missing default without an override is a usage error (exit 2). The server creates missing directories and `caskhead.sqlite3`. Use the same private, writable local directory on each launch. Changing the working directory can change where relative paths point. Keep data and snapshots outside version control; existing directory permissions are not changed. Leave SQLite's `-wal` and `-shm` files alone. Do not edit the schema manually: even extra tables or indexes can prevent startup. Before listening, the server checks the schema and database integrity and [backs up before upgrading](BACKUP_RESTORE.md). A storage error, including an unsupported newer schema, stops startup (exit 1); check the selected folder, permissions and disk space before retrying.
 
+The server and commands that open a collection use a [shared directory lock](BACKUP_RESTORE.md#concurrent-access). If an exclusive lock is held, they exit 1 with a retry diagnostic on stderr. `restore --preview` and `restore --to-new` do not open the configured collection.
+
 By default `serve` binds only `127.0.0.1` (port 8080). If the port is occupied (exit 1 on bind failure), use `--port 0` to select a free port automatically or choose one explicitly, e.g. `--port 18080`. The server prints its health URL to stderr. Stop with Ctrl+C (exit 0).
 
 Optional native `--owner` also enables [one-time sign-in](USER_GUIDE.md#desktop-sign-in-native-only). Use a private data folder, never a checkout or shared location. The printed URL contains no code; keep `owner-PORT-*.txt` secret. Neither sign-in nor collection access is enabled by default.

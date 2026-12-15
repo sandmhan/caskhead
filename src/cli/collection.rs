@@ -68,9 +68,9 @@ impl Report {
 /// Print one page from an existing current collection. Never initialize or migrate it.
 pub async fn browse_collection(dir: &Path, command: Browse) -> ExitCode {
     let (query, json) = command.into_query();
-    let Ok(pool) = storage::open_current_read_only(dir).await else {
-        eprintln!("caskhead: collection requires an existing, valid current database");
-        return ExitCode::FAILURE;
+    let pool = match open_collection_reader(dir).await {
+        Ok(pool) => pool,
+        Err(code) => return code,
     };
     let result = application::collection(&pool, &query).await;
     pool.close().await;
@@ -115,11 +115,20 @@ pub async fn browse_collection(dir: &Path, command: Browse) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+async fn open_collection_reader(dir: &Path) -> Result<sqlx::SqlitePool, ExitCode> {
+    storage::open_current_read_only(dir).await.map_err(|error| {
+        super::report_collection_open_error(
+            &error,
+            "collection requires an existing, valid current database",
+        )
+    })
+}
+
 /// Print private aggregates from one read-only snapshot, without recent purchases.
 pub async fn collection_stats(dir: &Path, json: bool) -> ExitCode {
-    let Ok(pool) = storage::open_current_read_only(dir).await else {
-        eprintln!("caskhead: collection requires an existing, valid current database");
-        return ExitCode::FAILURE;
+    let pool = match open_collection_reader(dir).await {
+        Ok(pool) => pool,
+        Err(code) => return code,
     };
     let result = application::analytics::analytics_snapshot(&pool).await;
     pool.close().await;
@@ -177,9 +186,14 @@ pub async fn add_bottle(dir: &Path, add: Add) -> ExitCode {
         eprintln!("caskhead: could not allocate identifiers");
         return ExitCode::FAILURE;
     };
-    let Ok(pool) = storage::open_current_writer(dir).await else {
-        eprintln!("caskhead: add requires an existing, valid current database");
-        return ExitCode::FAILURE;
+    let pool = match storage::open_current_writer(dir).await {
+        Ok(pool) => pool,
+        Err(error) => {
+            return super::report_collection_open_error(
+                &error,
+                "add requires an existing, valid current database",
+            );
+        }
     };
     // The schema could have changed since the read-only preflight.
     let Ok(tx) = storage::begin_current_write(&pool).await else {

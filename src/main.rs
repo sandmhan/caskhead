@@ -5,7 +5,7 @@ use caskhead::{
         Cli, Collection, Command, ExportFormat, ImportFormat, Tasting, Wishlist, add_bottle,
         browse_collection, collection_stats, confirm_import_csv, confirm_import_json,
         export_collection_csv, export_collection_json, generate_flight, list_wishes,
-        preview_import_csv,
+        preview_import_csv, report_collection_open_error,
     },
     config,
     domain::CollectionQuery,
@@ -211,11 +211,11 @@ async fn backup(dir: &Path, output: &Path, json: bool) -> ExitCode {
     // Do not use the serving opener: it may initialize or upgrade the source.
     let pool = match storage::open_current_read_only(dir).await {
         Ok(pool) => pool,
-        Err(_) => {
-            eprintln!(
-                "caskhead: backup requires an existing, valid current database; check --data-dir, permissions and the app version"
+        Err(error) => {
+            return report_collection_open_error(
+                &error,
+                "backup requires an existing, valid current database; check --data-dir, permissions and the app version",
             );
-            return ExitCode::FAILURE;
         }
     };
     let result = storage::backup_zip(&pool, output).await;
