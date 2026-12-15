@@ -86,6 +86,11 @@ async fn conversion_uses_owner_admission_and_bounded_json_even_on_an_empty_colle
     server
         .request(POST, &headers, JSON, unconfirmed.to_string(), 422)
         .await;
+    let mut injected = body.clone();
+    injected["status"] = json!("opened");
+    server
+        .request(POST, &headers, JSON, injected.to_string(), 400)
+        .await;
     server
         .request(POST, &headers, JSON, body.to_string(), 404)
         .await;
@@ -125,7 +130,7 @@ async fn conversion_links_one_sealed_bottle_without_copying_wish_details_or_reta
         "cost_minor": "0", "currency": "JPY"
     });
     sqlx::query(
-        "UPDATE release SET revision=revision+1 WHERE id=x'00000000000000000000000000000003'",
+        "UPDATE release SET name='Revised rye', revision=revision+1 WHERE id=x'00000000000000000000000000000003'",
     )
     .execute(&pool)
     .await
@@ -180,7 +185,7 @@ async fn conversion_links_one_sealed_bottle_without_copying_wish_details_or_reta
             ),
             (
                 CATALOG.into(),
-                "Catalog rye".into(),
+                "Revised rye".into(),
                 "sealed".into(),
                 750,
                 750,

@@ -138,6 +138,7 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         "/owner/tasting-history.js",
         "/owner/wishlist",
         "/owner/wish.js",
+        "/owner/wishlist.js",
         "/owner/wishlist/convert",
         "/owner/convert.js",
     ] {

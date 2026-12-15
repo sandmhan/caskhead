@@ -361,7 +361,7 @@ for (const [description, reply, message] of [
   ['missing release', async () => ({status: 404}), /unavailable/i],
   ['expired owner session', async () => ({status: 401}), /session expired/i],
 ]) {
-  test(`${description} keeps the wish ID without offering a retry or inventing a wishlist view`, async () => {
+  test(`${description} keeps the wish ID and points to the wishlist without offering a retry`, async () => {
     const ui = setup({dataset: catalogDraft, reply});
     ui.button.fire('click');
     submit(ui);
@@ -370,7 +370,8 @@ for (const [description, reply, message] of [
     assert.match(ui.result.textContent, message);
     assert.match(ui.result.textContent, /do not resubmit/i);
     assert.ok(ui.result.textContent.includes(draft));
-    assert.doesNotMatch(ui.result.textContent, /view|history/i);
+    assert.match(ui.result.textContent, /return to collection.*wishlist/i);
+    assert.doesNotMatch(ui.result.textContent, /history/i);
     focusIs(ui, ui.result);
     assert.equal(ui.save.disabled, true);
     assert.equal(ui.edit.disabled, true);

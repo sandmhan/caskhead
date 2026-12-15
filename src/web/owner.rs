@@ -15,6 +15,7 @@ mod release;
 mod tasting;
 mod tasting_history;
 mod wish;
+mod wishlist;
 use crate::application::phone_credentials::PhoneSessions;
 use std::{
     io::{self, Write},
@@ -225,7 +226,9 @@ pub(super) fn build_owner(
         .route("/owner/wish.js", get(wish::script))
         .route(
             wish::PATH,
-            post(wish::save).layer(DefaultBodyLimit::max(wish::BODY_LIMIT)),
+            post(wish::save)
+                .layer(DefaultBodyLimit::max(wish::BODY_LIMIT))
+                .get(wishlist::page),
         )
         .route("/owner/convert.js", get(convert::script))
         .route(
@@ -234,6 +237,7 @@ pub(super) fn build_owner(
         )
         .route("/owner/photo.js", get(photo::script))
         .route("/owner/tasting-history.js", get(tasting_history::script))
+        .route("/owner/wishlist.js", get(wishlist::script))
         .route(
             entry::PATH,
             get(entry::form)
@@ -290,18 +294,21 @@ fn selector(
     headers: &HeaderMap,
     key: &'static str,
 ) -> Result<[u8; 16], StatusCode> {
-    let field = |name| unique(headers, HeaderName::from_static(name));
-    {
-        let mut access = state
-            .lock()
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        let owner = authenticate(&mut access, headers, Instant::now())?;
-        let csrf = field("x-caskhead-csrf").ok_or(StatusCode::FORBIDDEN)?;
-        if !constant_time_eq(csrf.as_bytes(), owner.csrf.as_bytes()) {
-            return Err(StatusCode::FORBIDDEN);
-        }
+    authorize_read(state, headers)?;
+    entry::identifier(unique(headers, HeaderName::from_static(key)).ok_or(StatusCode::BAD_REQUEST)?)
+}
+
+fn authorize_read(state: &Shared, headers: &HeaderMap) -> Result<(), StatusCode> {
+    let mut access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let owner = authenticate(&mut access, headers, Instant::now())?;
+    let csrf =
+        unique(headers, HeaderName::from_static("x-caskhead-csrf")).ok_or(StatusCode::FORBIDDEN)?;
+    if !constant_time_eq(csrf.as_bytes(), owner.csrf.as_bytes()) {
+        return Err(StatusCode::FORBIDDEN);
     }
-    entry::identifier(field(key).ok_or(StatusCode::BAD_REQUEST)?)
+    Ok(())
 }
 
 fn target_revision(headers: &HeaderMap) -> Result<i64, StatusCode> {

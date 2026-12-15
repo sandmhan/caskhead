@@ -43,6 +43,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/photo | Native owner only. Attach or replace the selected bottle’s photo with a raw `image/png` body. Success: 303 `/owner/collection`. |
 | GET /owner/photo | Native owner only. Current verified `image/png` (200) or no photo (204). Both include `X-Caskhead-Revision`. |
 | GET /owner/tastings | [Native owner only](#read-tasting-history). Read one page of private notes for the selected active or archived bottle. Public static script `/owner/tasting-history.js`. |
+| GET /owner/wishlist | [Native owner only](#read-wishlist). Read one page of private saved wishes. Public static script `/owner/wishlist.js`. |
 | GET /owner/export.csv | Native owner only. Download all matches for the applied filters in collection order, not only the visible page. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
 | POST /owner/backup.zip | Native owner only. Confirm a full unencrypted backup independent of filters. No server destination or restore option. |
@@ -171,7 +172,7 @@ To upload a photo, send one each of `X-Caskhead-Csrf` (current form token), `X-C
 - Optional `rarity` and `notes`: nonblank NUL-free text up to 512 and 16,384 UTF-8 bytes respectively. Optional `date`: Gregorian `YYYY-MM-DD`, years `0001`–`9999`. Omit these fields or send `null` for unknown.
 - `links`: required array of up to 16 inert text references, or `[]` for none. Each is at most 2048 UTF-8 bytes with a lowercase `http://` or `https://` prefix and a nonempty authority, no whitespace or control characters, and no `@` or backslash in the authority. No fetching, normalization, sorting or deduplication.
 
-Success redirects to `/owner/collection` with 303, without returning the wish. A catalog target must still be active at the reviewed release revision in the same transaction that saves the wish. This write never creates or edits a release or bottle. Invalid request URI or JSON shape: 400. Missing or expired owner session: 401. Invalid Origin or CSRF: 403. Missing catalog release: 404. Stale or retired release, or a reused draft ID: 409. Oversized body: 413. Wrong media type: 415. Invalid values, ambiguous wish target or unconfirmed draft: 422. Responses are no-store. There is no wish read route or phone route. If the response is lost, keep the draft ID and do not resubmit.
+Success redirects to `/owner/collection` with 303, without returning the wish. A catalog target must still be active at the reviewed release revision in the same transaction that saves the wish. This write never creates or edits a release or bottle. Invalid request URI or JSON shape: 400. Missing or expired owner session: 401. Invalid Origin or CSRF: 403. Missing catalog release: 404. Stale or retired release, or a reused draft ID: 409. Oversized body: 413. Wrong media type: 415. Invalid values, ambiguous wish target or unconfirmed draft: 422. Responses are no-store. There is no phone route. If the response is lost, keep the draft ID and [check the wishlist](#read-wishlist). Do not resubmit.
 
 ### Convert a wish
 
@@ -184,7 +185,7 @@ Send `capacity_ml` as a positive u32 JSON integer and `location` as `""` for unk
 
 Malformed URI or JSON shape, including extra, repeated, missing required or mistyped fields: 400. Missing or expired owner session: 401. Invalid Origin or CSRF: 403. Unknown wish or missing release: 404. Wrong target, retired or changed release, reused ID or already converted wish: 409. Timeout: 408. Oversized: 413. Wrong media type: 415. Invalid values or false confirmation: 422. Internal failure: 500. No phone or Compose route. A timeout or lost response does not establish rollback; keep the wish ID and check the conversion link before trying again. Never retry automatically.
 
-The collection supplies an inert conversion form and a static module. The editor opens on `caskhead:convert-wish` on `window`, with `detail` containing `id`, `name`, `brand`, `release`, `revision`, `retired` and `bottle` from a selected wishlist row. A draft name has null brand, release and revision; only rows with `retired: false` and `bottle: null` are eligible. The wishlist browse action that dispatches this event is not included in this slice.
+The collection supplies an inert conversion form and a static module. The editor opens on `caskhead:convert-wish` on `window`, with `detail` containing `id`, `name`, `brand`, `release`, `revision`, `retired` and `bottle` from a selected wishlist row. A draft name has null brand, release and revision; only rows with `retired: false` and `bottle: null` are eligible. The [wishlist](#read-wishlist) dispatches this event only when the owner selects **Convert wish to a sealed bottle**. The event does not include the wish’s target price, notes or references.
 
 ### Read tasting history
 
@@ -197,6 +198,20 @@ Success is `200 application/json` with `Cache-Control: no-store`. Each page has 
 ```
 
 An unrated note has `rating: null`; ratings are strings with one decimal place. Absent observations are `null` and no tags is `[]`. A bottle with no matching notes returns `{"notes":[],"more":false}`. Missing or duplicate selector headers or an invalid request target: 400 (the cursor header is optional). Missing or expired owner session, including sign-out while the read is pending: 401. Missing or invalid CSRF: 403. Missing bottle or unknown/foreign cursor: 404. Stale bottle revision: 409. Invalid ID or revision spelling: 422. Timeout: 408. Storage failure: 500. Errors do not return notes or reflect selectors. No phone or Compose route.
+
+### Read wishlist
+
+`GET /owner/wishlist` requires the native owner cookie and one `X-Caskhead-Csrf` header. Send no body or query. Omit `X-Caskhead-Before` for the newest page. To continue, send it once with the last displayed wish ID (32 hex digits, no separators). The cursor is exclusive. Collection filters do not apply.
+
+Success is `200 application/json` with `Cache-Control: no-store`. Each page contains up to ten `wishes` ordered by descending save timestamp, then descending ID bytes. `more` is true only if there is an older entry in that request’s snapshot. A known cursor with no older entries, or an empty wishlist, returns `{"wishes":[],"more":false}`. Each request reads a fresh snapshot; restart at the newest page to check for new saves.
+
+```json
+{"wishes":[{"id":"00000000000000000000000000000001","name":"Sample rye","release":null,"brand":null,"revision":null,"retired":false,"bottle":null,"priority":"high","target_minor":"0","currency":"JPY","rarity":null,"date":"2024-02-29","notes":null,"links":["https://example.test/sample"]}],"more":false}
+```
+
+A catalog wish returns the release ID and the current name, optional brand, positive `revision` as a decimal string, and `retired` state. A draft name has `release`, `brand` and `revision` set to `null` and `retired: false`. `bottle` is the converted bottle ID even if archived, or `null` if not converted. Returned IDs are lowercase hex. `priority` is `low`, `normal` or `high`. A known target price returns `target_minor` as a decimal string (including `"0"`) and a currency code. Unknown price has both fields `null`. Missing rarity, date and notes are `null`. `links` is an ordered array of inert references, preserving duplicates.
+
+Invalid request target or duplicate/malformed cursor header: 400. Missing or expired owner session, including logout while the read is pending: 401. Missing, duplicate or invalid CSRF: 403. Unknown cursor: 404. Invalid cursor ID text: 422. Timeout: 408. Storage or stored data error: 500. Errors do not return wish details or reflect submitted headers. There is no phone or Compose route. [Conversion](#convert-a-wish) requires a separate confirmed POST.
 
 ### Apply collection filters
 
