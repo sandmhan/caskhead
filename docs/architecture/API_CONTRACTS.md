@@ -30,6 +30,9 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/flights/change | Same native owner checks as creation, JSON up to 4096 bytes. Require `csrf`, `confirm: true`, `flight` (32 lowercase hex), `revision` (canonical positive i64 decimal string) and `action`. `score` also requires integer `slot` (one-based) and decimal string `rating` (0–10, at most one decimal place). `clear` adds only `slot`. `reveal` takes no extra fields, permanently closing scoring. Empty 204 on success. Malformed shape 400, missing session 401, Origin/CSRF 403, missing draw 404, stale revision or already revealed 409, invalid value 422. Reload to resolve uncertainty; no automatic retries. |
 | GET /owner/flights/:id/results | Native owner only. Returns 404 until reveal. Separate display with slot, current release name and score, no controls, IDs, tokens or locations. Reads labels and revealed state in one transaction; rechecks owner after I/O. |
 | GET /owner/flights/:id/sheet | Same native owner access, separate host-operated display. Only anonymous numbered slots and optional scores. No bottle labels, IDs, controls or session tokens, even after reveal. Both reads reject queries and bad IDs (400), recheck session after I/O (401 on sign-out), and return 404 for missing draws or 500 on storage failure. No paired phone access. |
+| GET /owner/sets, /owner/sets/page/:page | [Native owner only](#manage-collectible-sets). Private list and completion counts. |
+| GET /owner/sets/:id, /owner/sets/:id/page/:page | [Native owner only](#manage-collectible-sets). Ordered slots, current labels and paged bottle choices. |
+| POST /owner/sets | [Native owner only](#manage-collectible-sets). Create a set, link a purchase or clear a slot. |
 | GET /owner/infinity, /owner/infinity/page/:page | [Native owner only](#browse-or-change-an-infinity-bottle). Private paged list of saved blends. |
 | GET /owner/infinity/:id, /owner/infinity/:id/:composition/:ledger/:sources | [Native owner only](#browse-or-change-an-infinity-bottle). Private summary, composition, ledger and eligible sources from one snapshot. |
 | POST /owner/infinity | [Native owner only](#browse-or-change-an-infinity-bottle). Create an empty blend, add from a reviewed bottle or withdraw from the blend. |
@@ -223,6 +226,18 @@ Success is `200 application/json` with `Cache-Control: no-store`. Each page cont
 A catalog wish returns the release ID and the current name, optional brand, positive `revision` as a decimal string, and `retired` state. A draft name has `release`, `brand` and `revision` set to `null` and `retired: false`. `bottle` is the converted bottle ID even if archived, or `null` if not converted. Returned IDs are lowercase hex. `priority` is `low`, `normal` or `high`. A known target price returns `target_minor` as a decimal string (including `"0"`) and a currency code. Unknown price has both fields `null`. Missing rarity, date and notes are `null`. `links` is an ordered array of inert references, preserving duplicates.
 
 Invalid request target or duplicate/malformed cursor header: 400. Missing or expired owner session, including logout while the read is pending: 401. Missing, duplicate or invalid CSRF: 403. Unknown cursor: 404. Invalid cursor ID text: 422. Timeout: 408. Storage or stored data error: 500. Errors do not return wish details or reflect submitted headers. There is no phone or Compose route. [Conversion](#convert-a-wish) requires a separate confirmed POST.
+
+### Manage collectible sets
+
+Native owner only. Lists show 20 sets per page, newest first by creation time then descending ID. Detail reads use one snapshot for all slots, occupied labels and 20 unarchived, not-yet-linked purchases per page ordered by release name (SQLite NOCASE) then physical ID. Both reads recheck the session after database access. Page numbers are canonical positive u32 decimal values, default 1. Set IDs use 32 lowercase hexadecimal digits. Missing sets and pages beyond the last return 404.
+
+`POST /owner/sets` requires matching Origin, `application/json` and a body of at most 400 KiB. Send a single object with `csrf`, `confirm: true`, `set`, `action` and exactly the indicated fields:
+
+- `create`: fresh v4 UUID in `set`, `name` and `labels` (1–128 strings, input order). Each name or label must be nonblank, NUL-free and at most 512 UTF-8 bytes. Returns 201.
+- `link`: `revision`, `position`, `bottle` (physical ID), `bottle_revision`, `release_revision`. Checks the reviewed revisions under the writer lock. Replaces any old link and returns 204.
+- `unlink`: `revision`, `position`. Clears an occupied slot and returns 204.
+
+Revisions are canonical positive i64 decimal strings; `position` is a one-based integer. No successful write returns private data. Invalid shape returns 400, missing session 401, denied Origin or CSRF 403, missing set 404, conflict 409, oversized body 413, wrong media type 415 and invalid fields 422. On conflict or lost response reload the set before choosing another change; do not replay automatically.
 
 ### Browse or change an infinity bottle
 

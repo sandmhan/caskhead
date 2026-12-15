@@ -22,6 +22,8 @@ pub(crate) mod inventory_totals;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod print_selection;
+pub(crate) mod set_bottles;
+pub(crate) mod set_pages;
 pub(crate) mod set_read;
 pub(crate) mod set_write;
 pub(crate) mod tasting_totals;

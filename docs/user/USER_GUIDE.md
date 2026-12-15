@@ -27,6 +27,16 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. There is no flight access by paired phone or CLI.
 
+## Manage collectible sets
+
+Sign in on native desktop and choose **Collectible sets** from the owner session or collection. Use JavaScript to review and save changes.
+
+1. Enter a set name and one slot label per line, in order. Use 1–128 lines without blank lines. Names and individual labels can each use up to 512 UTF-8 bytes. Labels can repeat. Select **Review new set**, check the numbered list and choose **Confirm and save** or **Edit**.
+2. Open a saved set to check its completion count. Choose a slot and a bottle, then **Review link or replacement**. Check the location and bottle ID to distinguish purchases of the same release. Confirming replaces any previous link in that slot. Choose the bottle page first; switching pages clears the selection.
+3. To remove a link, select an occupied slot and choose **Review clearing the link**, then confirm. This does not remove or change the bottle.
+
+Each purchase can fill one slot per set, including finished bottles and bottles from retired releases. Archiving a bottle keeps the link but stops it counting until restored. If a save conflicts or is uncertain, choose **Check saved set** and inspect the slots before making another change. No automatic retry. Paired phones and the CLI cannot edit sets.
+
 ## Manage infinity bottles
 
 After signing in on native desktop, choose **Infinity bottles** from the owner session or collection. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
@@ -294,7 +304,7 @@ Use [`application::infinity`](../../src/application/infinity.rs) to create a nam
 
 Use [`application::sets`](../../src/application/sets.rs) from an owner-authorized library caller. Create a named set with a fresh ID and 1–128 slot labels in the desired order. Labels can repeat. Each slot starts empty. Load the set by ID to see the slots and the completion count. To link or replace a bottle, supply the reviewed set revision, the one-based slot, and the physical bottle ID and revision. Pass no bottle to clear the slot. If a change conflicts or the response is lost, reload and check before trying again.
 
-A bottle can fill only one slot in a set. Any unarchived physical bottle counts, even when finished or when its release is retired. Archiving keeps its link visible but reduces completion; restoring it counts the link again. You can replace or clear an archived link without restoring the bottle. Editing a set does not change bottle contents or history. [Full ZIP backups](BACKUP_RESTORE.md) include the private set data; collection CSV does not. No desktop, phone or CLI set editor is available in this slice.
+A bottle can fill only one slot in a set. Any unarchived physical bottle counts, even when finished or when its release is retired. Archiving keeps its link visible but reduces completion; restoring it counts the link again. You can replace or clear an archived link without restoring the bottle. Editing a set does not change bottle contents or history. [Full ZIP backups](BACKUP_RESTORE.md) include the private set data; collection CSV does not. See [Manage collectible sets](#manage-collectible-sets) for desktop controls.
 
 ## Collection analytics in the library
 

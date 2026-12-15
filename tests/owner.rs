@@ -18,6 +18,8 @@ mod infinity;
 mod phone_http;
 #[path = "owner/print.rs"]
 mod print;
+#[path = "owner/sets.rs"]
+mod sets;
 #[path = "owner/wish.rs"]
 mod wish;
 

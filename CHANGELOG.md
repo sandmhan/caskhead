@@ -4,7 +4,7 @@
 
 ### Added
 - Preview raw Caskhead CSV in the library without saving changes. See record numbers for invalid rows and bottle or release conflicts. Duplicate choices, import, and desktop or CLI preview are not yet available.
-- Save private collectible sets in the library with ordered, user-defined slots and links to owned bottles. Archiving a bottle keeps the link but excludes it from completion. Schema 12 keeps a pre-upgrade snapshot, and full ZIP backups include the sets. No desktop, phone or CLI set editor yet.
+- Choose **Collectible sets** on native desktop to create ordered slots, review bottle links and track completion. The same sets are available in the library. Archiving a bottle keeps the link but excludes it from completion. Schema 12 keeps a pre-upgrade snapshot, and full ZIP backups include the sets. No phone or CLI set editor yet.
 - Choose **Print catalog** on native desktop to print all bottles matching the applied collection filters, in collection order. Only release name, brand, type and alcohol by volume are shown; costs, notes and filter text are omitted.
 - Save private infinity bottles in the library. Transfer liquid from an opened bottle and record its source label and strength in the same transaction; withdraw from the blend without changing its sources. Full ZIP backups include the ledger, and the schema 11 upgrade keeps a rollback snapshot. No phone entry or CLI ledger commands yet.
 - On native desktop, choose **Set up a blind flight** to filter opened bottles, review and save a draw of 2–24, check the private pouring order and show an anonymous score sheet in a separate tab. Record or clear scores privately. Confirming reveal closes scoring and unlocks a separate display of names and scores.
