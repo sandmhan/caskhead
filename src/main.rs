@@ -40,9 +40,9 @@ async fn main() -> ExitCode {
         json,
     } = &cli.command
     {
-        return match (*preview, to_new, *yes, *json) {
-            (true, None, false, false) => preview_restore(file).await,
-            (false, Some(destination), true, json) => recover(file, destination, json).await,
+        return match (*preview, to_new, *yes) {
+            (true, None, false) => preview_restore(file, *json).await,
+            (false, Some(destination), true) => recover(file, destination, *json).await,
             _ => {
                 eprintln!("caskhead: invalid restore arguments; use restore --help");
                 ExitCode::from(2)
@@ -90,24 +90,27 @@ async fn main() -> ExitCode {
             Wishlist::List { before, json } => list_wishes(&dir, before, json).await,
         };
     }
-    if let Command::Backup { output } = cli.command {
-        return backup(&dir, &output).await;
+    if let Command::Backup { output, json } = cli.command {
+        return backup(&dir, &output, json).await;
     }
     if let Command::Export {
         format,
         output,
         tag,
         include_archived,
+        json,
     } = cli.command
     {
         return match format {
-            ExportFormat::Csv => export_collection_csv(&dir, &output, tag, include_archived).await,
+            ExportFormat::Csv => {
+                export_collection_csv(&dir, &output, tag, include_archived, json).await
+            }
             ExportFormat::Json if tag.is_some() || include_archived => {
                 // Never silently broaden a filtered request to a full private export.
                 eprintln!("caskhead: --tag and --include-archived apply only to CSV exports");
                 ExitCode::from(2)
             }
-            ExportFormat::Json => export_collection_json(&dir, &output).await,
+            ExportFormat::Json => export_collection_json(&dir, &output, json).await,
         };
     }
     if let Command::Import {
@@ -189,7 +192,22 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     }
 }
 
-async fn backup(dir: &Path, output: &Path) -> ExitCode {
+// A lost confirmation does not undo a published backup or recovered directory.
+fn confirmation(report: &str, lost: &str) -> ExitCode {
+    use std::io::Write;
+
+    let mut out = io::stdout().lock();
+    if writeln!(out, "{report}")
+        .and_then(|()| out.flush())
+        .is_err()
+    {
+        let _ = writeln!(io::stderr().lock(), "caskhead: {lost}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+async fn backup(dir: &Path, output: &Path, json: bool) -> ExitCode {
     // Do not use the serving opener: it may initialize or upgrade the source.
     let pool = match storage::open_current_read_only(dir).await {
         Ok(pool) => pool,
@@ -203,10 +221,14 @@ async fn backup(dir: &Path, output: &Path) -> ExitCode {
     let result = storage::backup_zip(&pool, output).await;
     pool.close().await;
     match result {
-        Ok(()) => {
-            println!("Backup created; verify it with restore FILE --preview.");
-            ExitCode::SUCCESS
-        }
+        Ok(()) => confirmation(
+            if json {
+                r#"{"created":true}"#
+            } else {
+                "Backup created; verify it with restore FILE --preview."
+            },
+            "backup created but confirmation failed; verify the ZIP before retrying",
+        ),
         Err(storage::Error::BackupLimit) => {
             eprintln!("caskhead: collection exceeds backup format limits; no archive created");
             ExitCode::FAILURE
@@ -221,27 +243,15 @@ async fn backup(dir: &Path, output: &Path) -> ExitCode {
 }
 
 async fn recover(file: &Path, destination: &Path, json: bool) -> ExitCode {
-    use std::io::Write;
-
     match storage::restore_new(file, destination).await {
-        Ok(()) => {
-            let report = if json {
+        Ok(()) => confirmation(
+            if json {
                 r#"{"restored":true}"#
             } else {
                 "Backup restored to a new directory."
-            };
-            let mut out = io::stdout().lock();
-            if writeln!(out, "{report}")
-                .and_then(|()| out.flush())
-                .is_err()
-            {
-                eprintln!(
-                    "caskhead: backup restored but confirmation failed; check the new directory"
-                );
-                return ExitCode::FAILURE;
-            }
-            ExitCode::SUCCESS
-        }
+            },
+            "backup restored but confirmation failed; check the new directory",
+        ),
         Err(storage::Error::Filesystem(_) | storage::Error::Database(_)) => {
             // A parent-directory sync can fail after exclusive publication.
             eprintln!(
@@ -256,7 +266,7 @@ async fn recover(file: &Path, destination: &Path, json: bool) -> ExitCode {
     }
 }
 
-async fn preview_restore(file: &Path) -> ExitCode {
+async fn preview_restore(file: &Path, json: bool) -> ExitCode {
     use std::os::unix::fs::PermissionsExt;
 
     let parent = match tempfile::Builder::new()
@@ -278,10 +288,14 @@ async fn preview_restore(file: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     match result {
-        Ok(()) => {
-            println!("Backup verified; no live data was changed.");
-            ExitCode::SUCCESS
-        }
+        Ok(()) => confirmation(
+            if json {
+                r#"{"verified":true}"#
+            } else {
+                "Backup verified; no live data was changed."
+            },
+            "backup verified but confirmation failed; no live data was changed",
+        ),
         Err(storage::Error::Filesystem(_) | storage::Error::Database(_)) => {
             eprintln!("caskhead: backup preview failed; check the file, permissions and space");
             ExitCode::FAILURE

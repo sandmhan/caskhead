@@ -115,10 +115,10 @@ Each confirmed purchase starts sealed and full. Supply a positive whole number o
 
 ### Create a backup
 
-`caskhead backup [--data-dir PATH] --output FILE` writes a [private, unencrypted ZIP](BACKUP_RESTORE.md#create-a-backup-from-the-command-line) outside the data directory. The data directory follows the same precedence as `serve`, but the database must already exist and use the current schema. The command never initializes or upgrades it. The output directory must exist and the filename must be new.
+`caskhead backup [--data-dir PATH] --output FILE [--json]` writes a [private, unencrypted ZIP](BACKUP_RESTORE.md#create-a-backup-from-the-command-line) outside the data directory. The data directory follows the same precedence as `serve`, but the database must already exist and use the current schema. The command never initializes or upgrades it. The output directory must exist and the filename must be new.
 
-- **0**: created; confirmation on stdout. Verify the file separately with `restore FILE --preview`.
-- **1**: operation failed, for example an unsupported source or an existing destination. Preserve any output and previous backups.
+- **0**: created; stdout confirms in text or, with `--json`, `{"created":true}`. Verify the file separately with `restore FILE --preview`.
+- **1**: operation or reporting failed. A lost confirmation can leave a complete ZIP. Preserve any output and previous backups; check the destination before retrying.
 - **2**: invalid arguments or data directory configuration.
 
 Errors go to stderr. Use `caskhead backup --help` for syntax.
@@ -137,7 +137,7 @@ Choose a new filename in an existing private, writable folder outside the data d
 
 The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) protects formula-like text by prefixing it with an apostrophe. There is no raw mode in this command. CSV does not preserve photos, custom fields or history and is not a backup.
 
-- **0**: created; confirmation on stdout. CSV bytes go only to `FILE`.
+- **0**: created; stdout confirms in text or, with `--json`, `{"exported":true}`. CSV bytes go only to `FILE`.
 - **1**: operation failed, for example an unsupported database, existing destination or size limit. A final directory sync failure can leave a complete file whose durability was not confirmed. If writing the confirmation fails, the complete file is already in place.
 - **2**: invalid arguments, tag or data directory configuration.
 
@@ -151,11 +151,11 @@ caskhead export --data-dir PATH --format json --output FILE
 
 This is a **private, unencrypted** [version 1 snapshot](../architecture/DATA_PORTABILITY.md#logical-json-version-1). It preserves IDs, links, custom fields, archived purchases, historical values, costs, notes and even unrevealed blind flight assignments. Never share it with participants. It excludes photos and is not a backup. [Import the snapshot](#import-a-json-collection) only into a separate empty collection. The CSV options `--tag` and `--include-archived` are rejected rather than silently ignored.
 
-Use an existing current collection and a new filename in a stable private folder outside the data directory, as for [CSV](#export-bottles-as-csv). The command stages up to 64 MiB, never replaces an existing file or symlink and never writes JSON to the terminal. For a larger collection or to keep photos, use a [backup](BACKUP_RESTORE.md).
+Use an existing current collection and a new filename in a stable private folder outside the data directory, as for [CSV](#export-bottles-as-csv). The command stages up to 64 MiB, never replaces an existing file or symlink and never writes the snapshot to the terminal. For a larger collection or to keep photos, use a [backup](BACKUP_RESTORE.md).
 
 If the process stops abruptly, a private temporary file can remain in the destination folder. It may contain sensitive data. Do not use it as a snapshot. Once the command has stopped, remove only temporary files you can identify as belonging to the interrupted export. Check whether `FILE` already exists before trying again.
 
-- **0**: file created, with confirmation on stdout.
+- **0**: file created. `--format json` selects the file format. Add `--json` for `{"exported":true}` on stdout instead of text.
 - **1**: read, write, size or confirmation failure. Check the destination before retrying: a complete file may exist if directory sync or stdout failed.
 - **2**: invalid arguments (including CSV filters) or data directory configuration.
 
@@ -212,10 +212,10 @@ Confirmation errors go to stderr. A rejected batch produces no stdout report. CS
 
 ### Verify a backup
 
-`caskhead restore FILE --preview` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. Do not combine `--preview` with `--to-new`, `--yes` or `--json`. Use `caskhead restore --help` for syntax.
+`caskhead restore FILE --preview [--json]` checks a [format 1 backup ZIP](BACKUP_RESTORE.md#verify-a-backup) with database schemas 5 through 12 in private temporary storage, without upgrading it. It ignores `--data-dir` and `CASKHEAD_DATA_DIR`. Do not combine `--preview` with `--to-new` or `--yes`. Use `caskhead restore --help` for syntax.
 
-- **0**: verified and cleaned up; confirmation on stdout.
-- **1**: operational failure, such as a missing file, a database error or a problem with temporary storage.
+- **0**: verified and cleaned up; stdout confirms in text or, with `--json`, `{"verified":true}`.
+- **1**: operational or reporting failure, such as a missing file, a database error or a problem with temporary storage or stdout.
 - **2**: invalid command arguments or a failed backup validation check.
 
 Errors go to stderr. A failed check is not a usable restore.
