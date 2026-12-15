@@ -5,7 +5,13 @@ for (const button of document.querySelectorAll('button[data-metadata]')) {
 
 // Match the domain's Unicode whitespace and ASCII-only tag folding.
 const trim = value => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
-const valid = (value, max) => value.length <= max && trim(value) && !value.includes('\0') && new TextEncoder().encode(value).length <= max;
+function textProblem(value, max, label, limitMessage) {
+  if (value.length > max) return limitMessage;
+  // TextEncoder replaces lone surrogates; the Unicode regex leaves valid pairs alone.
+  if (/[\0\uD800-\uDFFF]/u.test(value)) return `Clear and retype ${label} to remove invalid characters.`;
+  if (!trim(value) || new TextEncoder().encode(value).length > max) return limitMessage;
+}
+const fieldNameProblem = value => textProblem(value, 64, 'the field name', 'Enter a field name up to 64 UTF-8 bytes or remove the row.');
 const kinds = ['text', 'integer', 'flag'];
 
 function describe(list, {tags, fields}) {
@@ -152,24 +158,29 @@ async function openEditor(button) {
       const other = row.elements[0];
       if (other === input) continue;
       const candidate = value(other);
-      if (valid(candidate, 64) && trim(candidate) === key) return true;
+      if (!fieldNameProblem(candidate) && trim(candidate) === key) return true;
     }
     return false;
   }
   function* problems() {
     for (const row of tags) {
       const input = row.elements[0];
-      if (!valid(value(input), 64)) yield [input, 'Enter a tag up to 64 UTF-8 bytes or remove the row.'];
+      const message = textProblem(value(input), 64, 'the tag', 'Enter a tag up to 64 UTF-8 bytes or remove the row.');
+      if (message) yield [input, message];
     }
     const names = new Set();
     for (const row of fields) {
       const [name, type, input] = row.elements;
       const key = value(name), raw = value(input);
-      if (!valid(key, 64)) yield [name, 'Enter a field name up to 64 UTF-8 bytes or remove the row.'];
+      const nameError = fieldNameProblem(key);
+      if (nameError) yield [name, nameError];
       else if (names.has(trim(key)) || (name === reported && conflictsWithAnotherName(name, trim(key)))) {
         yield [name, 'Use a different name for each field.'];
       } else names.add(trim(key));
-      if (type.value === 'text' && !valid(raw, 1024)) yield [input, 'Enter nonblank text up to 1024 UTF-8 bytes.'];
+      if (type.value === 'text') {
+        const message = textProblem(raw, 1024, 'the text value', 'Enter nonblank text up to 1024 UTF-8 bytes.');
+        if (message) yield [input, message];
+      }
       if (type.value === 'flag' && !['true', 'false'].includes(raw)) yield [input, 'Enter true or false.'];
       if (type.value === 'integer' && (!/^(0|-?[1-9][0-9]{0,18})$/.test(raw) ||
           BigInt(raw) < -9223372036854775808n || BigInt(raw) > 9223372036854775807n)) {

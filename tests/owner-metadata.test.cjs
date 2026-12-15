@@ -235,3 +235,92 @@ test('invalid rows expose a focusable error link, clear on correction, and requi
   assert.deepEqual(JSON.parse(req.options.body), {tags: ['existing'], fields: [['Batch', 'integer', '2']], csrf: 'csrf-token', bottle: 'bottle-id', revision: '9007199254740993', confirm: true});
   assert.equal(ui.active(), ui.get('result'));
 });
+
+const metadataTextInputs = [
+  ['tag', ui => inputs(ui.tags.children[0])[0]],
+  ['field name', ui => inputs(ui.fields.children[0])[0]],
+  ['text value', ui => inputs(ui.fields.children[0])[2]],
+];
+for (const [label, control] of metadataTextInputs) {
+  for (const [character, invalid, stillInvalid] of [
+    ['lone surrogate', 'Oak\ud800😀', 'Oak😀\udfff'],
+    ['NUL', 'Oak\0Rye', 'Oak😀\0'],
+  ]) {
+    test(`${label} with ${character} requires linked correction before review and explicit save`, async () => {
+      const ui = await open({tags: ['oak😀\uFFFD'], fields: [['Batch🧪\uFFFD', 'text', '001']]});
+      const input = control(ui);
+      const [tag, name, value] = metadataTextInputs.map(([, find]) => find(ui));
+      tag.value = ' OAK😀\uFFFD '; name.value = ' Batch🧪\uFFFD '; value.value = ' 001😀\uFFFD ';
+      const corrected = input.value;
+      input.value = invalid;
+      ui.form.fire('submit');
+      assert.equal(ui.review.hidden, true, 'invalid text must not enter review');
+      assert.equal(ui.active(), input);
+      assert.equal(input.value, invalid, 'do not silently replace invalid characters');
+      const link = ui.error.children[0];
+      assert.match(link.textContent, new RegExp(`retype the ${label}.*invalid characters`, 'i'));
+      assert.equal(link.href, '#' + input.id);
+      assert.equal(input.attributes['aria-invalid'], 'true');
+      assert.equal(input.attributes['aria-describedby'], 'metadata-error');
+
+      const unrelated = input === tag ? value : tag;
+      unrelated.focus(); unrelated.fire('input');
+      assert.equal(ui.active(), unrelated);
+      assert.equal(ui.error.children[0], link);
+      assert.equal(link.fire('click').defaultPrevented, true);
+      assert.equal(ui.active(), input);
+      input.value = stillInvalid; input.fire('input');
+      assert.equal(ui.error.children[0], link);
+      assert.equal(input.attributes['aria-invalid'], 'true');
+      assert.equal(ui.active(), input);
+      ui.get('save').fire('click');
+      assert.equal(ui.requests.length, 1, 'an invalid draft only makes the initial GET');
+
+      input.value = corrected; input.fire('input');
+      assert.equal(ui.error.children.length, 0);
+      assert.equal(input.hasAttribute('aria-invalid'), false);
+      assert.equal(input.hasAttribute('aria-describedby'), false);
+      assert.equal(ui.active(), input);
+      assert.equal(ui.review.hidden, true);
+      assert.equal(ui.requests.length, 1);
+
+      ui.form.fire('submit');
+      assert.equal(ui.review.hidden, false);
+      assert.equal(ui.active(), ui.review.querySelector('h2'));
+      assert.deepEqual(ui.get('after').children.map(el => el.textContent), [
+        'Tag', 'oak😀\uFFFD', 'Batch🧪\uFFFD (text)', ' 001😀\uFFFD ',
+      ]);
+      assert.equal(ui.requests.length, 1, 'review does not persist');
+      ui.get('save').fire('click'); await settle();
+      assert.equal(ui.requests.length, 2);
+      const {url, options} = ui.requests[1];
+      assert.equal(url, '/owner/metadata');
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(JSON.parse(options.body), {
+        tags: ['oak😀\uFFFD'], fields: [['Batch🧪\uFFFD', 'text', ' 001😀\uFFFD ']],
+        csrf: 'csrf-token', bottle: 'bottle-id', revision: '9007199254740993', confirm: true,
+      });
+    });
+  }
+}
+
+test('metadata still rejects Unicode whitespace and enforces UTF-8 byte limits', async () => {
+  const ui = await open({tags: ['oak'], fields: [['Batch', 'text', '001']]});
+  for (const [label, control] of metadataTextInputs) {
+    const max = label === 'text value' ? 1024 : 64;
+    const input = control(ui);
+    input.value = '\u0085 \t';
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, true);
+    assert.equal(ui.active(), input);
+    assert.match(ui.error.children[0].textContent, new RegExp(`${max} UTF-8 bytes`));
+    const atLimit = '😀'.repeat(max / 4);
+    input.value = atLimit + ' '; input.fire('input');
+    assert.equal(input.attributes['aria-invalid'], 'true', 'check bytes before trimming');
+    input.value = atLimit; input.fire('input');
+    assert.equal(input.hasAttribute('aria-invalid'), false);
+  }
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.requests.length, 1);
+});
