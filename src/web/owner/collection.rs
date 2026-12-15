@@ -180,14 +180,14 @@ fn render(
                 BottleStatus::Finished => "Finished",
             };
             let bottle = u128::from_be_bytes(item.bottle.id.0);
-            // Keep Location last so the card's whitespace-preserving style still applies.
+            let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
+            // Card actions read the first paragraph as the brand; Location's style needs it last.
             html.push_str(&format!(
-                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
+                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p><p>Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
-            let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
             let (action, label) = if item.release_archived {
                 ("restore", "Restore shared release")
             } else {
