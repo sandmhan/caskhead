@@ -1362,6 +1362,198 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
     pool.close().await;
 }
 
+async fn entry_counts(pool: &sqlx::SqlitePool) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM bottle),
+                (SELECT count(*) FROM bottle_history)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn entry_purchase_details_persist_without_replay_or_exposure() {
+    use serde_json::{Value, json};
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    const RELEASE: &str = "4216a803f80e46b18b70f45356a22103";
+    const FIRST: &str = "00000000000040008000000000000001";
+    const MAX: &str = "9223372036854775807";
+    const DATE: &str = "2024-02-29";
+    const OTHER_DATE: &str = "2000-02-29";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let mut server = Server::with_pool(dir, pool.clone()).await;
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let form = server.send("GET /owner/new", &cookie, "", 200).await;
+    let csrf = csrf_value(&form);
+    let mut first = json!({"csrf":csrf,"confirm":true,"draft":format!("{RELEASE}{FIRST}"),
+        "name":"Private entry sample","brand":"","capacity_ml":700,"location":"First",
+        "purchase_date":DATE,"cost_minor":MAX,"currency":"USD"});
+    let selected = |n, location| {
+        json!({"csrf":csrf,"confirm":true,"release":RELEASE,
+        "revision":"1","draft":format!("0000000000004000800000000000000{n}"),
+        "capacity_ml":500,"location":location})
+    };
+    let mut zero = selected(2, "Second");
+    zero["purchase_date"] = OTHER_DATE.into();
+    zero["cost_minor"] = "0".into();
+    zero["currency"] = "JPY".into();
+    let omitted = selected(3, "Third");
+    let mut null = selected(4, "Fourth");
+    for field in ["purchase_date", "cost_minor", "currency"] {
+        null[field] = Value::Null;
+    }
+    let assert_private = |reply: &str| {
+        for value in [DATE, OTHER_DATE, MAX] {
+            assert!(!reply.contains(value));
+        }
+    };
+    for draft in [&first, &zero, &omitted, &null] {
+        let body = draft.to_string();
+        let saved = server.request(POST, &headers, JSON, &body, 303).await;
+        assert!(saved.contains("location: /owner/collection\r\n"));
+        assert_private(&saved);
+        assert_private(&server.request(POST, &headers, JSON, body, 409).await);
+    }
+    for (route, cookie, status) in [
+        ("GET /owner/collection", cookie.as_str(), 200),
+        ("GET /owner/new", cookie.as_str(), 200),
+        ("GET /owner/new", "", 401),
+        ("GET /owner/new.js", "", 200),
+    ] {
+        assert_private(&server.send(route, cookie, "", status).await);
+    }
+    let read = format!(
+        "X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {FIRST}\r\nX-Caskhead-Revision: 1\r\n"
+    );
+    assert_private(&server.send("GET /owner/acquisition", &read, "", 401).await);
+
+    pool.close().await;
+    let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
+    drop(server);
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert_private(&page);
+    let headers = format!("{}{cookie}", server.origin());
+    for draft in [&mut first, &mut zero] {
+        draft["csrf"] = csrf_value(&page).into();
+        server
+            .request(POST, &headers, JSON, draft.to_string(), 409)
+            .await;
+    }
+    assert_eq!(entry_counts(&pool).await, (1, 4, 0));
+    let rows: Vec<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT b.purchase_date,b.cost_minor,b.currency FROM bottle b JOIN release r
+         ON b.release_id=r.id WHERE r.name='Private entry sample' AND r.revision=1
+         AND b.revision=1 AND b.status='sealed' AND b.remaining_ml=b.capacity_ml ORDER BY b.id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (Some(DATE.into()), Some(i64::MAX), Some("USD".into())),
+            (Some(OTHER_DATE.into()), Some(0), Some("JPY".into())),
+            (None, None, None),
+            (None, None, None),
+        ]
+    );
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn entry_purchase_details_reject_invalid_and_malformed_without_writes() {
+    use serde_json::{Value, json};
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    const MAX: &str = "9223372036854775807";
+    const DATE: &str = "2024-02-29";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::query("INSERT INTO release(id,name) VALUES(zeroblob(16),'Existing')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let form = server.send("GET /owner/new", &cookie, "", 200).await;
+    let csrf = csrf_value(&form);
+    for existing in [false, true] {
+        let mut entry = json!({"csrf":csrf,"confirm":true,"location":"","capacity_ml":700,
+            "purchase_date":DATE,"cost_minor":MAX,"currency":"USD"});
+        let draft = "00000000000040008000000000000001";
+        entry["draft"] = if existing {
+            draft.into()
+        } else {
+            draft.repeat(2).into()
+        };
+        if existing {
+            entry["release"] = "0".repeat(32).into();
+            entry["revision"] = "1".into();
+        } else {
+            entry["name"] = "New".into();
+            entry["brand"] = "".into();
+        }
+        for (field, value, status) in [
+            ("purchase_date", json!("2023-02-29"), 422),
+            ("purchase_date", json!("2024-2-29"), 422),
+            ("purchase_date", json!(""), 422),
+            ("purchase_date", json!(20240229), 400),
+            ("cost_minor", json!(0), 400),
+            ("cost_minor", Value::Null, 422),
+            ("cost_minor", json!(""), 422),
+            ("cost_minor", json!("-1"), 422),
+            ("cost_minor", json!("-0"), 422),
+            ("cost_minor", json!("01"), 422),
+            ("cost_minor", json!("+1"), 422),
+            ("cost_minor", json!(" 1"), 422),
+            ("cost_minor", json!("9223372036854775808"), 422),
+            ("currency", json!(false), 400),
+            ("currency", Value::Null, 422),
+            ("currency", json!(""), 422),
+            ("currency", json!("usd"), 422),
+            ("currency", json!("ZZZ"), 422),
+        ] {
+            let mut bad = entry.clone();
+            bad[field] = value;
+            let reply = server
+                .request(POST, &headers, JSON, bad.to_string(), status)
+                .await;
+            assert!(!reply.contains(csrf) && !reply.contains(MAX) && !reply.contains(DATE));
+        }
+        for field in ["cost_minor", "currency"] {
+            let mut unpaired = entry.clone();
+            unpaired.as_object_mut().unwrap().remove(field);
+            server
+                .request(POST, &headers, JSON, unpaired.to_string(), 422)
+                .await;
+        }
+        for field in ["purchase_date", "cost_minor", "currency"] {
+            let mut null = entry.clone();
+            null[field] = Value::Null;
+            let duplicate = null
+                .to_string()
+                .replacen('{', &format!(r#"{{"{field}":null,"#), 1);
+            server.request(POST, &headers, JSON, duplicate, 400).await;
+        }
+        assert_eq!(entry_counts(&pool).await, (1, 0, 0));
+        assert_eq!(
+            sqlx::query_as::<_, (String, i64)>("SELECT name,revision FROM release")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            ("Existing".into(), 1)
+        );
+    }
+    pool.close().await;
+}
+
 #[tokio::test]
 async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
     const POST: &str = "POST /owner/archive";

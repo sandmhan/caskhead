@@ -1,8 +1,11 @@
 //! Confirmed owner-only creation of a sealed bottle on a new or selected release.
+//! Purchase fields belong to the new bottle; omitted or null values are unknown.
 use super::{Reply, Shared, authenticate};
 use crate::{
     application::{InventoryError, create_bottle_at_revision, create_release_with_bottle},
-    domain::{Acquisition, BottleContents, BottleId, BottleStatus, ReleaseDetails, ReleaseId},
+    domain::{
+        Acquisition, BottleContents, BottleId, BottleStatus, Price, ReleaseDetails, ReleaseId,
+    },
 };
 use axum::{
     Extension,
@@ -88,6 +91,9 @@ struct Entry {
     confirm: bool,
     capacity_ml: u32,
     location: String,
+    purchase_date: Option<String>,
+    cost_minor: Option<String>,
+    currency: Option<String>,
     // Each variant must consume all remaining fields, never a mixture.
     #[serde(flatten)]
     target: Target,
@@ -98,6 +104,24 @@ struct Entry {
 enum Target {
     New { name: String, brand: String },
     Existing { release: String, revision: String },
+}
+
+fn purchase_price(
+    cost_minor: Option<String>,
+    currency: Option<String>,
+) -> Result<Option<Price>, StatusCode> {
+    match (cost_minor, currency) {
+        (None, None) => Ok(None),
+        (Some(amount), Some(currency)) => {
+            let minor = amount.parse::<i64>().map_err(|_| INVALID)?;
+            // Compare the spelling as well as the value, including canonical zero.
+            if minor < 0 || minor.to_string() != amount {
+                return Err(INVALID);
+            }
+            Ok(Some(Price { minor, currency }))
+        }
+        _ => Err(INVALID),
+    }
 }
 
 pub(super) async fn save(
@@ -111,9 +135,11 @@ pub(super) async fn save(
         return Err(INVALID);
     }
     let acquisition = Acquisition {
+        purchase_date: entry.purchase_date,
+        cost: purchase_price(entry.cost_minor, entry.currency)?,
         location: (!entry.location.is_empty()).then_some(entry.location),
-        ..Default::default()
     };
+    acquisition.validate().map_err(|_| INVALID)?;
     let contents = BottleContents::new(entry.capacity_ml, entry.capacity_ml, BottleStatus::Sealed)
         .map_err(|_| INVALID)?;
     match entry.target {
