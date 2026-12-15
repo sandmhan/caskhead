@@ -22,6 +22,17 @@ for (const [file, id] of [['entry.html', 'result'], ['another.html', 'result'], 
   });
 }
 
+test('transfer progress and results can receive focus with space for the outline', () => {
+  assert.match(declarations('#import-review + a'), /scroll-margin-block:\s*7px;/);
+  for (const [file, id] of [
+    ['collection.rs', 'csv-result'], ['../account.html', 'backup-result'],
+    ['import.html', 'import-status'], ['import.html', 'import-error'], ['import.html', 'import-review-title'],
+  ]) {
+    assert.match(read(file), new RegExp(`id="${id}"[^>]*tabindex="-1"`));
+    assert.match(declarations(`#${id}`), /scroll-margin-block:\s*7px;/, id);
+  }
+});
+
 test('photo dialog: the initial Close control and save status have room for their outlines', () => {
   const html = read('photo.html');
   assert.match(html, /<button id="photo-close" type="button" autofocus>/);

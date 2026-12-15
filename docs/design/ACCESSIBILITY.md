@@ -62,6 +62,12 @@ Record browser focus and visibility separately from actual screen-reader announc
 
 Record focus, viewport, scroll, download behavior and actual screen-reader announcements separately using the [evidence record](#evidence-record). Automated checks do not qualify speech or supported platforms.
 
+### CSV import focus regression
+
+Using the same setup, preview a raw CSV with many existing bottle IDs. Choose **Skip**. Delay **Preview** and **Confirm import** replies separately. Activate each action with Enter. Check that focus moves to the progress message while the controls are unavailable, then to the preview heading, updated status or error, with the outline visible when the message fits.
+
+Repeat, tabbing to **Return to collection** before the reply arrives. Check that the link remains focused and visible even when many issues appear above it. Repeat with a failed response. Check for no automatic retry and a fresh preview and choice after each confirmation attempt. Record actual keyboard and screen-reader observations [separately](#evidence-record).
+
 ## Rejected photo regression
 
 Using the [private setup](#setup) at 200% zoom and 320 CSS px wide, save a small synthetic PNG. Reload the collection and reopen **Bottle photo**. Try **Replace photo** with a truncated copy, then with a valid, non-interlaced 5,000 × 4,001 PNG under 10 MiB. Expect re-export guidance for the first and resize guidance for the second. After each rejection, check that the previous photo is visible, the file picker has focus and its error is announced. Tab to the correction link, check that its entire outline fits inside the dialog, then press Enter to return to the picker. Select a valid alternative and check that nothing uploads until you activate **Replace photo**. Record actual focus, speech and results [separately](#evidence-record).
