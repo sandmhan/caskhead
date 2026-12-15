@@ -600,7 +600,11 @@ On 2026-12-15 the same revision ran `CASKHEAD_MEASURE_COLLECTION=1 cargo test --
 | List first page | 22.03 ms | 27.05 ms |
 | Apply Cedar search and fetch first page (1,000 matches) | 30.55 ms | 32.19 ms |
 
-Both p95s were below 500 ms in this run. This measures warm native HTTP requests, not browser rendering, other platforms or barcode decoding. Repeat on the final candidate; no hardware or phase sign-off is implied.
+The initial fixture put names and IDs in the same order, so it could not detect an accidental sort by ID. On `ac8b053`, the [fixture](../tests/owner/scale_fixture.rs) inserts in ID order **opposite** to name order. Brand, location and tag depend on the number in the name. `cargo test --locked --offline --test owner -- scale_ collection_card_ --test-threads=1` passed all five tests, including the exact ID checks on all 20 filtered pages after [#168](#distinguishing-same-name-releases).
+
+On the same VM and date, with the same debug profile and isolation (one-minute load 1.60, no concurrent build), `CASKHEAD_MEASURE_COLLECTION=1 cargo test --locked --offline --test owner scale_timing::list_and_search_ten_thousand_purchases -- --exact --nocapture --test-threads=1` ran one test on `ac8b053`. After five warmup pairs, 100 pairs gave list p95 **44.02 ms** (max 48.66 ms) and search POST plus GET p95 **32.27 ms** (max 42.62 ms).
+
+Both p95s were below 500 ms in each run. This measures warm native HTTP requests, not browser rendering, other platforms or barcode decoding. Repeat on the final candidate; no hardware or phase sign-off is implied.
 
 ## Desktop collection smoke
 
