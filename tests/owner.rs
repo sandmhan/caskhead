@@ -1028,10 +1028,23 @@ async fn csv_download_matches_applied_filters_across_pages() {
     assert_eq!(version, "1");
     let active = format!("{auth}X-Caskhead-Filters: {version}\r\n");
     let reply = server.send(GET, &active, "", 200).await;
-    let (head, csv) = reply.split_once("\r\n\r\n").unwrap();
-    assert!(head.contains("content-type: text/csv; charset=utf-8"));
-    assert!(head.contains("content-disposition: attachment; filename=\"caskhead.csv\""));
-    assert!(head.contains(&format!("content-length: {}", csv.len())));
+    fn csv_body<'a>(reply: &'a str, filename: &str) -> &'a str {
+        let (head, csv) = reply.split_once("\r\n\r\n").unwrap();
+        for expected in [
+            "content-type: text/csv; charset=utf-8".to_string(),
+            format!("content-disposition: attachment; filename=\"{filename}\""),
+            format!("content-length: {}", csv.len()),
+        ] {
+            let name = expected.split_once(':').unwrap().0;
+            let values: Vec<_> = head
+                .lines()
+                .filter(|line| line.split_once(':').is_some_and(|(key, _)| key == name))
+                .collect();
+            assert_eq!(values, [expected.as_str()]);
+        }
+        csv
+    }
+    let csv = csv_body(&reply, "caskhead.csv");
     assert!(!reply.contains(csrf) && !csv.contains("Other"));
     assert!(csv.starts_with("bottle_id,release_id,") && csv.ends_with("\r\n"));
     assert_eq!(csv.matches(",'=Sample,").count(), 26);
@@ -1039,17 +1052,32 @@ async fn csv_download_matches_applied_filters_across_pages() {
     assert!(csv.lines().last().unwrap().contains(",499,opened,"));
     filters["archived"] = true.into();
     server.filters(&headers, &filters.to_string(), 303).await;
-    let raw = format!("{auth}X-Caskhead-Filters: 2\r\nX-Caskhead-Csv: raw-confirmed\r\n");
-    let reply = server.send(GET, &raw, "", 200).await;
-    assert!(reply.contains("filename=\"caskhead-raw.csv\""));
-    assert_eq!(reply.matches(",=Sample,").count(), 27);
-    assert!(!reply.contains("Other"));
+    let active = format!("{auth}X-Caskhead-Filters: 2\r\n");
+    let raw = format!("{active}X-Caskhead-Csv: raw-confirmed\r\n");
+    let raw_reply = server.send(GET, &raw, "", 200).await;
+    let safe_reply = server.send(GET, &active, "", 200).await;
+    let raw_csv = csv_body(&raw_reply, "caskhead-raw.csv");
+    let safe_csv = csv_body(&safe_reply, "caskhead.csv");
+    for reply in [&raw_reply, &safe_reply] {
+        assert!(!reply.contains(csrf) && !reply.contains("Other"));
+    }
+    assert_eq!(raw_csv.matches(",=Sample,").count(), 27);
+    assert_eq!(safe_csv.matches(",'=Sample,").count(), 27);
+    assert_eq!(safe_csv, raw_csv.replace(",=Sample,", ",'=Sample,"));
     filters["location"] = "Missing".into();
     server.filters(&headers, &filters.to_string(), 303).await;
     let empty = server
         .send(GET, &format!("{auth}X-Caskhead-Filters: 3\r\n"), "", 200)
         .await;
-    assert_eq!(empty.split_once("\r\n\r\n").unwrap().1.lines().count(), 1);
+    let csv = csv_body(&empty, "caskhead.csv");
+    assert_eq!(
+        csv,
+        concat!(
+            "bottle_id,release_id,brand,name,type,distillery,country,region,age_years,",
+            "abv_percent,batch,capacity_ml,remaining_ml,status,purchase_date,cost_minor,",
+            "currency,location,tags,notes\r\n",
+        )
+    );
 }
 
 #[tokio::test]
