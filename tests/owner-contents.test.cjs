@@ -6,18 +6,27 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 const script = readFileSync(resolve(__dirname, '../src/web/owner/contents.js'), 'utf8');
+const settle = () => new Promise(setImmediate);
 
-function setup() {
+function setup(respond = () => ({type: 'opaqueredirect'})) {
   let active;
   class Element extends EventTarget {
-    constructor(tag, id) { super(); Object.assign(this, {tag, id, children: [], attributes: {}, value: ''}); }
+    constructor(tag, id) {
+      super(); Object.assign(this, {tag, id, children: [], attributes: {}, value: '', focusCount: 0, scrolls: []});
+    }
     append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
-    replaceChildren(...children) { this.children = []; this.append(...children); }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      this.append(...children);
+    }
+    get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
     get firstElementChild() { return this.children[0] || null; }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
-    focus() { active = this; }
+    focus() { active = this; this.focusCount++; }
+    scrollIntoView(options) { this.scrolls.push({...options}); }
     querySelector(selector) {
       const matches = el => selector.startsWith('#') ? el.id === selector.slice(1) :
         selector === '[aria-invalid]' ? el.hasAttribute('aria-invalid') : el.tag === selector;
@@ -42,20 +51,23 @@ function setup() {
   fields.append(size, state, left);
   const error = el('p', 'contents-error'); form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
-  review.append(el('h2'), el('p', 'proposed'), el('button', 'edit'), el('button', 'save'));
-  content.append(el('h1'), el('strong', 'current-bottle'), form, review, el('p', 'result'));
+  const edit = el('button', 'edit'), save = el('button', 'save'), result = el('p', 'result');
+  const returnLink = Object.assign(el('a'), {href: '/owner/collection'});
+  review.append(el('h2'), el('p', 'proposed'), edit, save);
+  content.append(el('h1'), el('strong', 'current-bottle'), form, review, result, returnLink);
   const button = el('button');
   button.dataset = {contents: 'bottle', revision: '1', status: 'opened', capacity: '700', remaining: '300'};
   button.closest = () => ({querySelectorAll: () => [{textContent: 'Synthetic bottle'}]});
   const document = {
+    get activeElement() { return active; },
     querySelector: selector => ({'[name=csrf]': {value: 'token'}, main, '#contents': {content}})[selector],
     querySelectorAll: () => [button], createElement: tag => el(tag),
   };
   const requests = [];
-  const fetch = async (...args) => { requests.push(args); return {type: 'opaqueredirect'}; };
+  const fetch = (...args) => { requests.push(args); return respond(); };
   runInNewContext(script, {document, location: {origin: 'http://localhost'}, fetch});
   button.fire('click');
-  return {form, fields, size, left, state, error, review, save: review.querySelector('#save'), requests, active: () => active};
+  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, active: () => active};
 }
 
 function linked(ui, field, message) {
@@ -90,6 +102,11 @@ test('capacity warning survives invalid and unrelated edits until valid, without
   const [[url, request]] = ui.requests;
   assert.equal(url, '/owner/contents');
   assert.equal(request.method, 'POST');
+  assert.equal(request.mode, 'same-origin');
+  assert.equal(request.redirect, 'manual');
+  assert.equal(request.referrer, 'http://localhost/');
+  assert.equal(request.referrerPolicy, 'same-origin');
+  assert.equal(request.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(request.body), {
     csrf: 'token', bottle: 'bottle', revision: '1', capacity_ml: 700, remaining_ml: 250,
     status: 'opened', confirm: true,
@@ -120,4 +137,74 @@ test('invalid capacity does not dismiss an existing remaining warning', () => {
   linked(ui, ui.left, /enter a valid capacity/); quiet(ui, ui.size);
   ui.size.value = '900'; ui.size.fire('input');
   assert.equal(ui.error.children.length, 0); assert.equal(ui.left.hasAttribute('aria-invalid'), false); quiet(ui, ui.size);
+});
+
+const saved = 'Changes saved. Return to the collection and clear filters if needed.';
+const changed = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
+const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
+
+function beginSave() {
+  const reply = Promise.withResolvers();
+  const ui = setup(() => reply.promise);
+  ui.form.fire('submit');
+  assert.equal(ui.requests.length, 0);
+  ui.save.focus();
+  ui.save.fire('click');
+  assert.equal(ui.result.textContent, 'Saving…');
+  assert.equal(ui.edit.disabled, true);
+  assert.equal(ui.save.disabled, true);
+  assert.deepEqual(ui.result.scrolls, []);
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 1);
+  return {ui, reply};
+}
+
+for (const [outcome, respond, message] of [
+  ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved],
+  ['stale revision', reply => reply.resolve({status: 409}), changed],
+  ['missing bottle', reply => reply.resolve({status: 404}), changed],
+  ['network failure', reply => reply.reject(new Error('lost reply')), uncertain],
+  ['expired session', reply => reply.resolve({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
+  ['unexpected 200', reply => reply.resolve({status: 200}), uncertain],
+]) {
+  test(`delayed ${outcome} updates status without pulling focus or scrolling away from Return`, async () => {
+    const {ui, reply} = beginSave();
+    ui.returnLink.focus();
+    const focusCount = ui.result.focusCount;
+    respond(reply);
+    await settle();
+    assert.equal(ui.result.textContent, message);
+    assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');
+    assert.equal(ui.result.focusCount, focusCount);
+    assert.deepEqual(ui.result.scrolls, []);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 1, 'no automatic retry or repeated confirmation');
+  });
+}
+
+test('Saving takes focus and settlement scrolls the still-focused status without refocusing it', async () => {
+  const {ui, reply} = beginSave();
+  assert.equal(ui.active(), ui.result);
+  const focusCount = ui.result.focusCount;
+  reply.resolve({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.result.textContent, saved);
+  assert.equal(ui.active(), ui.result);
+  assert.equal(ui.result.focusCount, focusCount);
+  assert.deepEqual(ui.result.scrolls, [{block: 'nearest'}]);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('a detached status is not focused or scrolled when the save settles', async () => {
+  const {ui, reply} = beginSave();
+  // Keep the simulated active element stale to exercise the connectivity guard independently.
+  ui.result.focus();
+  const focusCount = ui.result.focusCount;
+  ui.main.replaceChildren();
+  assert.equal(ui.result.isConnected, false);
+  reply.resolve({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.result.focusCount, focusCount);
+  assert.deepEqual(ui.result.scrolls, []);
+  assert.equal(ui.requests.length, 1);
 });
