@@ -300,6 +300,81 @@ for (const [name, value] of [
   });
 }
 
+for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
+  test(`${label} blocks an embedded NUL before POST and links its correction to the focused field`, () => {
+    const ui = setup({restored: {[name]: ' Oak\u0000\nRye '}});
+    const field = ui.field(name);
+    selectRaw(ui);
+    ui.apply();
+    assert.equal(ui.requests.length, 0, 'do not POST a filter containing NUL');
+    assertRawReset(ui);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(field.value, ' Oak\u0000\nRye ', 'do not silently remove the null character');
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(ui.alert.children.length, 1);
+    const [link] = ui.alert.children;
+    assert.equal(link.localName, 'a');
+    assert.equal(link.href, `#filter-${name}`);
+    assert.ok(link.textContent.startsWith(`${label}:`));
+    assert.match(link.textContent, /remove the null character or retype/i);
+    link.focus();
+    assert.equal(link.fire('click').defaultPrevented, true, 'keep the fragment out of the URL');
+    assert.equal(ui.document.activeElement, field);
+
+    const corrected = ' Oak\nRye ';
+    ui.editFilter(name, corrected);
+    assertCleared(ui, field);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(ui.requests.length, 0, 'editing does not apply filters');
+    ui.apply();
+    assert.equal(ui.requests.length, 1);
+    assertPost(ui.requests[0], {
+      csrf, search: '', kind: '', location: '', tag: appliedTag,
+      status: 'sealed', sort: 'newest', archived: true, [name]: corrected,
+    });
+  });
+}
+
+test('a linked filter error updates when the draft changes between space/byte and NUL errors', () => {
+  const ui = setup();
+  ui.editTag(' ');
+  ui.apply();
+  const [link] = ui.alert.children;
+  assert.match(link.textContent, /spaces alone are not valid/i);
+
+  const overLimit = 'é'.repeat(33);
+  ui.editTag(overLimit + '\u0000');
+  assert.match(link.textContent, /remove the null character or retype/i);
+  ui.editSearch('Rye');
+  assert.match(link.textContent, /remove the null character or retype/i, 'unrelated edits keep the error');
+  ui.editTag(overLimit);
+  assert.match(link.textContent, /64 UTF-8 bytes.*spaces alone are not valid/i);
+  assert.deepEqual(ui.alert.children, [link], 'update the same error link');
+  assert.equal(ui.tag.getAttribute('aria-invalid'), 'true');
+  assert.equal(ui.tag.getAttribute('aria-describedby'), ui.alert.id);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
+  ui.editTag('');
+  assertCleared(ui);
+});
+
+test('Clear filters bypasses a NUL error, resets raw consent and posts only the reset', () => {
+  const ui = setup({restored: {search: 'Sample\u0000Rye'}});
+  ui.apply();
+  const search = ui.field('search');
+  assert.equal(search.getAttribute('aria-invalid'), 'true');
+  assert.equal(ui.requests.length, 0);
+
+  selectRaw(ui);
+  ui.apply('clear');
+  assertRawReset(ui);
+  assertCleared(ui, search);
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, clear: true});
+});
+
 test('Tab and Shift+Tab reveal the clipped filter and its outline after native focus scroll', () => {
   const ui = setup();
   const location = ui.field('location');

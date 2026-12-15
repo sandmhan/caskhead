@@ -1027,6 +1027,7 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
         for invalid in [
             "bad\rvalue".to_owned(),
             "bad\r\nvalue".to_owned(),
+            "bad\0value".to_owned(),
             format!("{}\n", "é".repeat(256)),
             "\n \n".to_owned(),
         ] {
@@ -1108,9 +1109,17 @@ async fn multiline_tag_filter_matches_current_exact_tag_and_retains_selection() 
 Rye</li>"#
     ));
 
-    // A rejected draft must not change either the selected value or results.
+    let version = csv_filter_version(&selected);
+    let export = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n");
+    let reply = server.send("GET /owner/export.csv", &export, "", 200).await;
+    let csv = csv_body(&reply, "caskhead.csv");
+    assert!(csv.contains(",Line match,"));
+    assert!(!csv.contains(",Joined match,") && !csv.contains(",Historical match,"));
+
+    // A rejected draft must not change the selection, its version or its export.
     for (field, bad) in [
         ("tag", "Oak\rRye".to_owned()),
+        ("tag", "Oak\0Rye".to_owned()),
         ("tag", "é".repeat(33)),
         ("tag", "x".repeat(65)),
         ("search", "one\r\ntwo".to_owned()),
@@ -1127,15 +1136,10 @@ Rye</li>"#
         assert_eq!(rendered_tag(&retained), "Oak\nRye");
         assert!(retained.contains("Line match"));
         assert!(!retained.contains("Joined match") && !retained.contains("Historical match"));
+        assert_eq!(csv_filter_version(&retained), version);
+        let after = server.send("GET /owner/export.csv", &export, "", 200).await;
+        assert_eq!(csv_body(&after, "caskhead.csv"), csv);
     }
-    // The original selection and its export version survive rejected drafts.
-    let (_, version) = selected.split_once(r#"data-filter-version=""#).unwrap();
-    let (version, _) = version.split_once('"').unwrap();
-    let export = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n");
-    let reply = server.send("GET /owner/export.csv", &export, "", 200).await;
-    let (_, csv) = reply.split_once("\r\n\r\n").unwrap();
-    assert!(csv.contains(",Line match,"));
-    assert!(!csv.contains(",Joined match,") && !csv.contains(",Historical match,"));
 
     filters["tag"] = "OakRye".into();
     server.filters(&headers, &filters.to_string(), 303).await;
