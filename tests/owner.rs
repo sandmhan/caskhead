@@ -1,9 +1,5 @@
 //! Synthetic launch tokens and loopback only. Never print responses or secrets.
-use std::{
-    net::SocketAddr,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{net::SocketAddr, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -108,7 +104,6 @@ struct Server {
     router: axum::Router,
     task: tokio::task::JoinHandle<()>,
     dir: tempfile::TempDir,
-    data_dir: PathBuf,
     launch: String,
 }
 
@@ -141,21 +136,10 @@ impl Server {
         pool: sqlx::SqlitePool,
         make_router: impl FnOnce(u16, &sqlx::SqlitePool) -> std::io::Result<axum::Router>,
     ) -> Self {
-        let data_dir = dir.path().to_owned();
-        Self::with_router_at(dir, &data_dir, pool, make_router).await
-    }
-
-    // A CLI-published collection is a child of the directory that owns cleanup.
-    async fn with_router_at(
-        dir: tempfile::TempDir,
-        data_dir: &Path,
-        pool: sqlx::SqlitePool,
-        make_router: impl FnOnce(u16, &sqlx::SqlitePool) -> std::io::Result<axum::Router>,
-    ) -> Self {
         let listener = caskhead::web::bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
         let router = make_router(addr.port(), &pool).unwrap();
-        let file = launch_files(data_dir).next().unwrap();
+        let file = launch_files(dir.path()).next().unwrap();
         assert!(file.file_name().to_str().unwrap().starts_with("owner-"));
         #[cfg(unix)]
         {
@@ -178,7 +162,6 @@ impl Server {
             router,
             task,
             dir,
-            data_dir: data_dir.to_owned(),
             launch,
         }
     }
@@ -242,7 +225,7 @@ impl Server {
             .send("POST /owner/login", &self.origin(), &body, 303)
             .await;
         assert!(response.contains("location: /owner\r\n"));
-        assert!(launch_files(&self.data_dir).next().is_none());
+        assert!(launch_files(self.dir.path()).next().is_none());
         let cookie = response
             .lines()
             .find_map(|l| l.strip_prefix("set-cookie: "))
