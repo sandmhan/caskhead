@@ -19,7 +19,10 @@ pub(crate) mod infinity_read;
 pub(crate) mod infinity_sources;
 pub(crate) mod infinity_write;
 pub(crate) mod inventory_totals;
+pub(crate) mod json_catalog_check;
+pub(crate) mod json_journal_check;
 pub(crate) mod json_projections;
+pub(crate) mod json_tools_check;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod print_selection;
@@ -54,6 +57,17 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/011_infinity.sql"),
     include_str!("../migrations/012_collectible_set.sql"),
 ];
+
+/// Distinguish a rejected logical record from a failed validation query.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum JsonCheckError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("could not check the imported collection")]
+    Storage(#[from] sqlx::Error),
+}
+
+type JsonCheck<T> = Result<T, JsonCheckError>;
 
 /// Startup failures. Display messages deliberately omit paths and SQL details.
 #[derive(Debug, thiserror::Error)]

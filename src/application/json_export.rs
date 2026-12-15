@@ -1,5 +1,8 @@
 use super::export::uuid;
-use crate::storage::{current_snapshot, json_projections::TABLES};
+use crate::storage::{
+    current_snapshot,
+    json_projections::{TABLES, decimal_string},
+};
 use serde_json::{Map, Value};
 use sqlx::{Column, Row, SqlitePool, TypeInfo, ValueRef, sqlite::SqliteRow};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
@@ -43,11 +46,7 @@ fn record(table: &str, row: &SqliteRow) -> Result<Vec<u8>, JsonExportError> {
                 "TEXT" => Value::String(row.try_get(i)?),
                 "INTEGER" => {
                     let number: i64 = row.try_get(i)?;
-                    if matches!(
-                        name,
-                        "revision" | "cost_minor" | "target_minor" | "integer_value"
-                    ) || (table == "infinity_entry" && name == "position")
-                    {
+                    if decimal_string(table, name) {
                         Value::String(number.to_string())
                     } else {
                         Value::from(number)

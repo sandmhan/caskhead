@@ -1,11 +1,12 @@
-//! F15: private logical export keeps relationships written by the application.
+//! F15: private logical JSON round trips keep relationships written by the application.
 
 use caskhead::{
     application::{
-        BottleChange, ConversionTarget, ReleaseChange, add_tasting, add_wish, change_bottle,
-        change_release, convert_wish, create_bottle, create_release, export_json,
-        flights::{create_flight, score_flight},
-        infinity, sets,
+        BottleChange, ConversionTarget, ReleaseChange, add_tasting, add_wish, bottle,
+        bottle_revision, change_bottle, change_release, convert_wish, converted_bottle,
+        create_bottle, create_release, export_json,
+        flights::{create_flight, load_flight, score_flight},
+        import_json, infinity, release, sets, tasting, wish,
     },
     domain::{
         Acquisition, BottleContents, BottleId, BottleStatus, CollectionQuery, FlightId, Price,
@@ -16,6 +17,7 @@ use caskhead::{
 };
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
+use std::path::Path;
 use tempfile::tempdir;
 
 const fn id(suffix: u8) -> [u8; 16] {
@@ -57,12 +59,22 @@ async fn open_bottle(pool: &SqlitePool, id: BottleId) {
     .unwrap();
 }
 
-async fn export(pool: SqlitePool) -> Value {
+async fn export(pool: &SqlitePool) -> Vec<u8> {
     let mut bytes = Vec::new();
-    let result = export_json(&pool, &mut bytes).await;
-    pool.close().await;
-    result.unwrap();
-    serde_json::from_slice(&bytes).unwrap()
+    export_json(pool, &mut bytes).await.unwrap();
+    bytes
+}
+
+async fn import_and_reopen(dir: &Path, bytes: &[u8], entities: &Value) -> SqlitePool {
+    let target = storage::open(dir).await.unwrap();
+    import_json(&target, bytes).await.unwrap();
+    target.close().await;
+
+    let reopened = storage::open_current_read_only(dir).await.unwrap();
+    let reexported: Value = serde_json::from_slice(&export(&reopened).await).unwrap();
+    // The envelope has a fresh export timestamp; every entity array must match exactly.
+    assert_eq!(&reexported["entities"], entities);
+    reopened
 }
 
 fn assert_fields(row: &Value, expected: Value) {
@@ -75,7 +87,7 @@ fn assert_fields(row: &Value, expected: Value) {
 #[tokio::test]
 async fn json_keeps_linked_tastings_wish_conversion_and_ordered_references() {
     let dir = tempdir().unwrap();
-    let pool = storage::open(dir.path()).await.unwrap();
+    let pool = storage::open(&dir.path().join("source")).await.unwrap();
     seed_release(&pool).await;
     open_bottle(&pool, SECOND).await;
 
@@ -169,7 +181,9 @@ async fn json_keeps_linked_tastings_wish_conversion_and_ordered_references() {
         .await
         .unwrap();
 
-    let document = export(pool).await;
+    let bytes = export(&pool).await;
+    pool.close().await;
+    let document: Value = serde_json::from_slice(&bytes).unwrap();
     let entities = &document["entities"];
     let bottles = entities["bottle"].as_array().unwrap();
     assert_eq!(bottles.len(), 2);
@@ -243,12 +257,95 @@ async fn json_keeps_linked_tastings_wish_conversion_and_ordered_references() {
             {"wish_id":uuid(0xc1), "bottle_id":uuid(0xb0)}
         ])
     );
+
+    let restored = import_and_reopen(&dir.path().join("restored"), &bytes, entities).await;
+    let rated = tasting(&restored, TastingId(id(0xd0))).await.unwrap();
+    assert_eq!(rated.bottle_id(), FIRST);
+    assert_eq!(
+        rated.details().rating,
+        Some(Rating::from_tenths(0).unwrap())
+    );
+    assert_eq!(rated.details().tags, ["oak", "vanilla"]);
+    let unrated = tasting(&restored, TastingId(id(0xd1))).await.unwrap();
+    assert_eq!(unrated.bottle_id(), SECOND);
+    assert_eq!(unrated.details().rating, None);
+
+    let catalog = wish(&restored, catalog_wish).await.unwrap();
+    assert_eq!(catalog.target, WishTarget::Release(RELEASE));
+    assert_eq!(catalog.links, [first_ref, second_ref, first_ref]);
+    assert_eq!(
+        converted_bottle(&restored, catalog_wish).await.unwrap(),
+        Some(FIRST)
+    );
+    let converted = bottle(&restored, FIRST).await.unwrap();
+    assert_eq!(converted.release_id, RELEASE);
+    assert!(converted.archived);
+    let draft_id = WishId(id(0xc0));
+    let draft = wish(&restored, draft_id).await.unwrap();
+    assert_eq!(draft.target, WishTarget::DraftName(draft_name.into()));
+    assert_eq!(draft.links, [draft_ref]);
+    assert_eq!(converted_bottle(&restored, draft_id).await.unwrap(), None);
+    restored.close().await;
+}
+
+#[tokio::test]
+async fn each_infinity_addition_requires_a_distinct_debit_from_the_linked_bottle() {
+    let dir = tempdir().unwrap();
+    let pool = storage::open(&dir.path().join("source")).await.unwrap();
+    seed_release(&pool).await;
+    open_bottle(&pool, FIRST).await;
+    open_bottle(&pool, SECOND).await;
+    let blend = InfinityId(id(0xe1));
+    infinity::create(&pool, blend, "Sample", 200).await.unwrap();
+    for revision in 1..=2 {
+        infinity::change(
+            &pool,
+            blend,
+            revision,
+            infinity::Change::Add {
+                source: FIRST,
+                bottle_revision: revision,
+                release_revision: 1,
+                volume_ml: 20,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let bytes = export(&pool).await;
+    pool.close().await;
+    let original: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut unrelated = original.clone();
+    unrelated["entities"]["infinity_entry"][0]["bottle_id"] = json!(uuid(0xb1));
+    let mut reused = original.clone();
+    // Two identical additions but only the first transition still debits 20 mL.
+    reused["entities"]["bottle"][0]["remaining_ml"] = json!(480);
+    let mut wrong_amount = original.clone();
+    wrong_amount["entities"]["infinity_entry"][1]["volume_ml"] = json!(10);
+    let path = dir.path().join("destination");
+    for bad in [unrelated, reused, wrong_amount] {
+        let pool = storage::open(&path).await.unwrap();
+        let before: Value = serde_json::from_slice(&export(&pool).await).unwrap();
+        assert!(matches!(
+            import_json(&pool, &serde_json::to_vec(&bad).unwrap()).await,
+            Err(caskhead::application::JsonImportError::Invalid)
+        ));
+        pool.close().await;
+        let check = storage::open_current_read_only(&path).await.unwrap();
+        let after: Value = serde_json::from_slice(&export(&check).await).unwrap();
+        assert_eq!(after["entities"], before["entities"]);
+        check.close().await;
+    }
+    import_and_reopen(&path, &bytes, &original["entities"])
+        .await
+        .close()
+        .await;
 }
 
 #[tokio::test]
 async fn json_keeps_unrevealed_flight_order_ledger_history_and_set_slots() {
     let dir = tempdir().unwrap();
-    let pool = storage::open(dir.path()).await.unwrap();
+    let pool = storage::open(&dir.path().join("source")).await.unwrap();
     seed_release(&pool).await;
     open_bottle(&pool, SECOND).await;
     open_bottle(&pool, FIRST).await;
@@ -336,7 +433,9 @@ async fn json_keeps_unrevealed_flight_order_ledger_history_and_set_slots() {
         .await
         .unwrap();
 
-    let document = export(pool).await;
+    let bytes = export(&pool).await;
+    pool.close().await;
+    let document: Value = serde_json::from_slice(&bytes).unwrap();
     let entities = &document["entities"];
     assert_fields(
         &entities["flight"][0],
@@ -396,4 +495,45 @@ async fn json_keeps_unrevealed_flight_order_ledger_history_and_set_slots() {
             {"set_id":uuid(0xe2), "position":2, "label":second_label, "bottle_id":uuid(0xb1)}
         ])
     );
+
+    let restored = import_and_reopen(&dir.path().join("restored"), &bytes, entities).await;
+    let saved_flight = load_flight(&restored, flight_id).await.unwrap();
+    assert_eq!(saved_flight.assignments(), flight.assignments());
+    assert_eq!(saved_flight.revision(), 2);
+    assert!(!saved_flight.revealed());
+    assert_eq!(
+        serde_json::to_value(saved_flight.blind_sheet()).unwrap(),
+        json!([{ "slot": 1, "rating_tenths": 0 }, { "slot": 2, "rating_tenths": null }])
+    );
+
+    let live_release = release(&restored, RELEASE).await.unwrap();
+    assert_eq!(live_release.details.name, "Renamed sample");
+    assert_eq!(live_release.details.abv_bp, Some(5000));
+    let saved_blend = infinity::load(&restored, blend_id).await.unwrap();
+    assert_eq!(saved_blend.name, blend_name);
+    assert_eq!(saved_blend.revision, 12);
+    assert_eq!(saved_blend.blend.remaining_ml(), 10);
+    let strength = saved_blend.blend.abv_bp().unwrap();
+    assert_eq!(strength.numerator_decimal(), "4250");
+    assert_eq!(strength.denominator_decimal(), "1");
+    let mut parts = saved_blend.blend.composition();
+    assert_eq!(parts.len(), 1);
+    let part = parts.next().unwrap();
+    assert_eq!(part.source().bottle, FIRST);
+    assert_eq!(part.source().name, RELEASE_NAME);
+    assert_eq!(part.abv_bp(), 4250);
+    assert_eq!(part.remaining_ml().numerator_decimal(), "10");
+    assert_eq!(part.remaining_ml().denominator_decimal(), "1");
+    let source = bottle(&restored, part.source().bottle).await.unwrap();
+    let prior = bottle_revision(&restored, source.id, 1).await.unwrap();
+    assert_eq!(source.contents.remaining_ml(), 480);
+    assert_eq!(prior.contents.remaining_ml(), 500);
+
+    let saved_set = sets::load(&restored, set_id).await.unwrap();
+    assert_eq!(saved_set.active_count, 0);
+    assert_eq!(saved_set.slots.len(), 2);
+    assert_eq!(saved_set.slots[0].bottle_id, None);
+    assert_eq!(saved_set.slots[1].bottle_id, Some(SECOND));
+    assert!(saved_set.slots[1].archived);
+    restored.close().await;
 }

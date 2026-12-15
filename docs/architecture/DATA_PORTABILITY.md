@@ -33,7 +33,7 @@ The [native owner API](API_CONTRACTS.md#import-raw-csv) uses the same parser and
 
 ## Logical JSON version 1
 
-[`application::export_json`](../../src/application/json_export.rs) streams a private snapshot for an authorized owner. Use a separate, private destination outside the live data directory: even unrevealed flight assignments and prior purchases are included. Publish only after success; discard partial output after an error or cancellation. [ADR 0014](decisions/0014-logical-json.md) explains the scope. The [local CLI](../user/CLI_REFERENCE.md#export-the-collection-as-json) stages the complete document (up to 64 MiB) before publishing a new file. There is no JSON import or browser download yet.
+[`application::export_json`](../../src/application/json_export.rs) streams a private snapshot for an authorized owner. Use a separate, private destination outside the live data directory: even unrevealed flight assignments and prior purchases are included. Publish only after success; discard partial output after an error or cancellation. [ADR 0014](decisions/0014-logical-json.md) explains the scope. The [local CLI](../user/CLI_REFERENCE.md#export-the-collection-as-json) stages the complete document (up to 64 MiB) before publishing a new file. There is no CLI or browser JSON import or browser download yet.
 
 The UTF-8 object contains integer `schema_version` (1), `exported_at` (UTC `YYYY-MM-DDTHH:MM:SSZ`) and `entities`. The latter has one array per [projection](../../src/storage/json_projections.rs): `distillery`, `release`, `barcode`, `bottle`, `bottle_history`, `bottle_metadata`, `bottle_tag`, `bottle_field`, `tasting`, `tasting_tag`, `wishlist`, `wishlist_link`, `wishlist_conversion`, `flight`, `flight_item`, `infinity`, `infinity_entry`, `collectible_set` and `slot`. No photos, files or derived totals. Arrays are in ascending primary-key order. Object member order is not significant.
 
@@ -53,7 +53,11 @@ Each record contains every named column of that entity in [schema 12](../../migr
 }
 ```
 
-A future import must validate relationships and reject unsupported versions.
+An authorized owner adapter can pass the complete original bytes (up to 64 MiB) to [`application::import_json`](../../src/application/json_import.rs) with a fresh, migrated collection. The reader requires version 1, the exact object fields (no duplicate keys), the wire types above, valid UTC timestamps, canonical decimal strings and strictly increasing primary keys in each array. Do not resave the document through a spreadsheet or a parser that changes keys, types or array order.
+
+The importer reserves the writer before checking the current schema and emptiness. It never replaces or merges purchases. Prior revisions pass through the normal bottle checks and history triggers. Each purchase keeps the same release ID across its history, and empty metadata markers still clear prior values. The importer validates the catalog and journal records, checks collector-tool relationships, and replays infinity ledgers before committing. Invalid records or relationships roll back the entire import. A successful return means the transaction committed. If interrupted during commit, inspect the destination before retrying. The file is not authenticated: use only trusted exports.
+
+For each infinity addition, purchase history must contain a separate reduction by that exact volume from the linked opened bottle, without a capacity change or archive. Two additions of the same volume from the same bottle need two reductions, even in different blends. The ledger does not record a source revision or transfer ID. This checks consistency, not provenance: an ordinary pour of the same volume cannot be distinguished from a transfer, and other pours are allowed.
 
 ## Full backup
 
