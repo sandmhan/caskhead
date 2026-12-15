@@ -238,6 +238,10 @@ The normal download protects against formulas. **Never open raw CSV in a spreads
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
+### Preview a raw CSV
+
+Run `caskhead --data-dir PATH import FILE --preview` to check fields and find conflicting bottle or release IDs. The report gives record numbers without echoing collection text. Count the header as record 1 and each multiline entry only once. An existing bottle ID is reported even when that bottle is archived. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview). Preview saves nothing; duplicate choices and import are not yet available.
+
 ## Print a catalog
 
 1. In the signed-in native desktop **Collection**, choose **Apply filters** and check **Applied filters** and the results. Select **Include archived bottles** and apply it if you want archived purchases included.

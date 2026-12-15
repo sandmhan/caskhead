@@ -67,7 +67,7 @@ Errors go to stderr without echoing paths or collection values. Use `caskhead ex
 caskhead --data-dir PATH import FILE --preview [--json]
 ```
 
-Use the [raw Caskhead CSV format](../architecture/DATA_PORTABILITY.md#read-only-preview), for example the native owner collection’s **Download raw CSV**. **Never open raw CSV in a spreadsheet.** Keep the unencrypted file in a trusted local folder, keep it stable while preview runs, and pass a regular file, not a symlink. Limits are 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.
+Use the [raw Caskhead CSV format](../architecture/DATA_PORTABILITY.md#read-only-preview), for example by selecting **Raw text for machine import only** and then **Download raw CSV** in the native owner collection. **Never open raw CSV in a spreadsheet.** Keep the unencrypted file in a trusted local folder, keep it stable while preview runs, and pass a regular file, not a symlink. Limits are 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.
 
 Preview requires an existing, valid database on the current schema. It never creates or upgrades the database, imports rows, or changes the input. SQLite may still use `-wal` and `-shm` coordination files. `--preview` is required; there is no `--yes` or duplicate-policy option.
 

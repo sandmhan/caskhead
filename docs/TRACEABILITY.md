@@ -302,7 +302,9 @@ F14 — [#8](https://github.com/sandmhan/caskhead/issues/8), [PR #34](https://gi
 
 ## Read-only CSV preview
 
-F14, F17 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15). The [library preview regressions](../tests/csv_preview.rs) cover ordered diagnostics, raw export compatibility, conflicts across batches, and unchanged database and WAL data. The [CLI regressions](../tests/import_preview_cli.rs) cover explicit preview, human and JSON reports, redaction, input limits and current-schema read-only access. Standalone `rustc --test` checks passed nine record-parser tests and two bounded-read helper cases (exact limit and overflow sentinel; interrupted read and byte preservation). The locked `csv_preview` and `import_preview_cli` integration test runs and CI are pending. This does not verify an import write, duplicate policy or a persisted round-trip.
+F14, F17 (partial) — [#15](https://github.com/sandmhan/caskhead/issues/15). On isolated Linux, `cargo test --locked --offline --test import_preview_cli --test csv_preview --test collection` passed six [CLI](../tests/import_preview_cli.rs), five [preview](../tests/csv_preview.rs) and eight [collection](../tests/collection.rs) tests. `cargo test --locked --offline --lib -- application::csv_ cli::preview` passed 22 tests. Raw export, reordered headers, archived purchases, conflicting releases, redacted diagnostics and refusal to create or upgrade a collection are covered.
+
+A separate `import FILE --preview --json` drill with 10,000 multiline rows found the stored bottle at logical record 10,001 through an active WAL. Adding one more record rejected the file at 10,002. FIFO, final symlink and 64 MiB + 1 byte inputs failed without disclosing paths or cell text. The database and nonempty WAL stayed byte-identical. A reversed header with UTF-8, quoted multiline text and formula-leading cells passed; redirecting the report to `/dev/full` returned exit 1. No confirmed import, duplicate choice or persisted round-trip is claimed.
 
 ## Desktop bottle entry
 

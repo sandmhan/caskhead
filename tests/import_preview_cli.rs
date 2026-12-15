@@ -78,9 +78,14 @@ async fn valid_and_repeated_rows_produce_json_without_writing_collection() {
     let root = root.path();
     let live = root.join("private-collection");
     let ignored = root.join("private-ignored");
-    storage::open(&live).await.unwrap().close().await;
+    let writer = storage::open(&live).await.unwrap();
+    sqlx::query("INSERT INTO release(id, name) VALUES(zeroblob(16), 'private-saved')")
+        .execute(&writer)
+        .await
+        .unwrap();
     fs::write(live.join("private-sentinel"), b"unchanged").unwrap();
     let before = tree(&live);
+    assert!(before.contains_key(Path::new("caskhead.sqlite3-wal")));
     let input = root.join("private-input.csv");
 
     for (contents, exit, expected) in [
@@ -88,6 +93,13 @@ async fn valid_and_repeated_rows_produce_json_without_writing_collection() {
             format!("{HEADER}{ROW}"),
             0,
             json!({"data_records": 1, "issues": []}),
+        ),
+        (
+            format!("{HEADER}{}", ROW.replace("000002,", "000000,")),
+            2,
+            json!({"data_records": 1, "issues": [
+                {"record": 2, "kind": "changed_release"}
+            ]}),
         ),
         (
             format!("{HEADER}{}", ROW.replace(",750,750,", ",750,900,")),
@@ -138,6 +150,7 @@ async fn valid_and_repeated_rows_produce_json_without_writing_collection() {
     assert!(output.stderr.is_empty());
     redacted(root, &output);
     assert_eq!(tree(&live), before);
+    writer.close().await;
 }
 
 #[tokio::test]
