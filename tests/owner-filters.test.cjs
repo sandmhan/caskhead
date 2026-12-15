@@ -720,6 +720,107 @@ const csvResponse = ({raw = false, size = csvFile.size} = {}) => ({
   blob: async () => csvFile,
 });
 
+function selectRaw(ui) {
+  ui.raw.checked = true;
+  ui.raw.fire('change');
+  assert.equal(ui.download.textContent, 'Download raw CSV');
+}
+
+function assertRawReset({raw, download}) {
+  assert.equal(raw.checked, false);
+  assert.equal(download.textContent, 'Download CSV');
+}
+
+async function assertNextSafeCsv(ui) {
+  const count = ui.requests.length;
+  ui.download.fire('click');
+  assert.equal(ui.requests.length, count + 1);
+  const request = ui.requests[count];
+  assert.equal(request.url, '/owner/export.csv');
+  assert.equal(Object.hasOwn(request.options.headers, 'X-Caskhead-Csv'), false,
+    'do not reuse a previous raw selection');
+  request.reply(csvResponse());
+  await settle();
+  assert.equal(ui.requests.length, count + 1, 'do not retry automatically');
+  assert.deepEqual(ui.clicks.map(({filename}) => filename), ['caskhead.csv']);
+  assert.equal(ui.document.activeElement, ui.result);
+}
+
+test('CSV defaults to safe after selecting raw, editing Tag, a blocked click and reverting Tag', async () => {
+  const ui = setup();
+  selectRaw(ui);
+  ui.editTag('OakRye');
+  assertCsvBlocked(ui);
+  ui.editTag(appliedTag);
+  await assertNextSafeCsv(ui);
+});
+
+test('filter input and change events each immediately reset raw selection and the button label', async () => {
+  const ui = setup();
+  selectRaw(ui);
+  ui.editTag('OakRye');
+  assertRawReset(ui);
+  ui.editTag(appliedTag);
+
+  selectRaw(ui);
+  ui.status.selectedIndex = 0;
+  ui.filters.fire('change', {target: ui.status});
+  assertRawReset(ui);
+  ui.status.selectedIndex = 1;
+  ui.filters.fire('change', {target: ui.status});
+  assert.equal(ui.requests.length, 0, 'editing and opting in do not send requests');
+  await assertNextSafeCsv(ui);
+});
+
+test('a download blocked by a restored Tag draft consumes raw consent without a fetch', async () => {
+  const ui = setup({restored: {tag: 'OakRye'}});
+  selectRaw(ui);
+  assertCsvBlocked(ui);
+  assertRawReset(ui);
+  ui.editTag(appliedTag);
+  await assertNextSafeCsv(ui);
+});
+
+test('a download blocked by pending Apply consumes raw consent without a CSV fetch', async () => {
+  const ui = setup();
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  selectRaw(ui);
+  assertCsvBlocked(ui, 1);
+  assertRawReset(ui);
+  ui.requests[0].reply(new Response(null, {status: 422}));
+  await settle();
+  assert.equal(ui.requests.length, 1, 'do not replay the blocked download');
+  await assertNextSafeCsv(ui);
+});
+
+for (const [action, submitter] of [['Apply', ''], ['Clear', 'clear']]) {
+  test(`${action} resets raw consent before the filter request finishes`, async () => {
+    const ui = setup();
+    selectRaw(ui);
+    ui.apply(submitter);
+    assert.equal(ui.requests.length, 1);
+    assertRawReset(ui);
+    ui.requests[0].reply(new Response(null, {status: 422}));
+    await settle();
+    assert.match(ui.alert.textContent, /cannot apply filters/i);
+    assert.equal(ui.requests.length, 1);
+    await assertNextSafeCsv(ui);
+  });
+}
+
+test('invalid Apply consumes raw consent and preserves validation feedback and focus', async () => {
+  const ui = setup({restored: {tag: ' '}});
+  selectRaw(ui);
+  ui.apply();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.match(ui.alert.children[0].textContent, /spaces alone are not valid/i);
+  assertRawReset(ui);
+  ui.editTag(appliedTag);
+  await assertNextSafeCsv(ui);
+});
+
 for (const [label, raw, header, value] of [
   ['raw attachment for a safe request', false, 'Content-Disposition', csvDisposition(true)],
   ['safe attachment for a raw request', true, 'Content-Disposition', csvDisposition(false)],
@@ -783,6 +884,7 @@ for (const success of [true, false]) {
     assert.equal(ui.document.activeElement, ui.result);
     assert.match(ui.result.textContent, success ? /caskhead-raw\.csv/ : /could not download CSV/i);
     assert.deepEqual(ui.clicks.map(({filename}) => filename), success ? ['caskhead-raw.csv'] : []);
+    assert.equal(ui.requests.length, 1, 'do not retry the explicit raw request automatically');
 
     ui.download.fire('click');
     assert.equal(ui.requests.length, 2);
