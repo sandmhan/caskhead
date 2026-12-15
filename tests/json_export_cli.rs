@@ -18,14 +18,18 @@ use tempfile::tempdir;
 
 const DATABASE: &str = "caskhead.sqlite3";
 
-fn run(root: &Path, live: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_caskhead"))
+fn command(root: &Path, live: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_caskhead"));
+    command
         .current_dir(root)
         .env("TMPDIR", live)
         .env("CASKHEAD_DATA_DIR", live)
-        .args(args.iter().map(OsStr::new))
-        .output()
-        .unwrap()
+        .args(args.iter().map(OsStr::new));
+    command
+}
+
+fn run(root: &Path, live: &Path, args: &[&str]) -> Output {
+    command(root, live, args).output().unwrap()
 }
 
 fn redacted(root: &Path, output: &Output) {
@@ -101,10 +105,12 @@ async fn json_export_is_a_private_full_versioned_snapshot() {
             "json",
             "--output",
             "private-export.json",
+            "--json",
         ],
     );
     assert!(output.status.success(), "{output:?}");
     assert!(output.stderr.is_empty());
+    assert_eq!(output.stdout, b"{\"exported\":true}\n");
     redacted(root, &output);
     let file = root.join("private-export.json");
     let metadata = fs::symlink_metadata(&file).unwrap();
@@ -147,10 +153,31 @@ async fn json_export_is_a_private_full_versioned_snapshot() {
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["bottle_id"], bottles[1]["id"]);
     assert_eq!(history[0]["revision"], "1");
+
+    let text = run(
+        root,
+        &live,
+        &[
+            "export",
+            "--format=json",
+            "--output=private-text-report.json",
+        ],
+    );
+    assert!(text.status.success(), "{text:?}");
+    assert!(text.stderr.is_empty());
+    assert_eq!(
+        text.stdout,
+        b"JSON export created; keep the unencrypted file private.\n"
+    );
+    redacted(root, &text);
+    let text_json: Value =
+        serde_json::from_slice(&fs::read(root.join("private-text-report.json")).unwrap()).unwrap();
+    assert_eq!(text_json["schema_version"], json["schema_version"]);
+    assert_eq!(&text_json["entities"], entities);
     assert_eq!(fs::read(database).unwrap(), before);
     assert_eq!(fs::read(wal).unwrap(), wal_before);
     assert!(!ignored.exists());
-    assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+    assert_eq!(fs::read_dir(root).unwrap().count(), 3);
     pool.close().await;
 }
 
@@ -180,7 +207,11 @@ async fn json_export_rejects_existing_symlinks_and_data_dir_aliases_without_debr
     ] {
         failed(
             root,
-            &run(root, &live, &["export", "--format=json", "--output", path]),
+            &run(
+                root,
+                &live,
+                &["export", "--format=json", "--output", path, "--json"],
+            ),
             1,
         );
         assert_eq!(fs::read_dir(root).unwrap().count(), 5);
@@ -217,7 +248,12 @@ async fn invalid_utf8_in_a_late_record_never_publishes_a_lossy_snapshot() {
     let output = run(
         root,
         &live,
-        &["export", "--format=json", "--output=private-new.json"],
+        &[
+            "export",
+            "--format=json",
+            "--output=private-new.json",
+            "--json",
+        ],
     );
     failed(root, &output, 1);
     assert!(!root.join("private-new.json").exists());
@@ -281,6 +317,7 @@ fn json_export_rejects_csv_only_filters_as_usage_errors_before_store_access() {
             "--format=json",
             "--output=private-new.json",
             "--tag=private-tag",
+            "--json",
         ][..],
         &[
             "export",
@@ -292,4 +329,49 @@ fn json_export_rejects_csv_only_filters_as_usage_errors_before_store_access() {
         failed(root, &run(root, &live, args), 2);
     }
     assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn json_export_json_confirmation_failure_leaves_the_complete_private_file() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-live");
+    storage::open(&live).await.unwrap().close().await;
+    let full = fs::File::options().write(true).open("/dev/full").unwrap();
+    let output = command(
+        root,
+        &live,
+        &[
+            "export",
+            "--format=json",
+            "--output=private-export.json",
+            "--json",
+        ],
+    )
+    .stdout(full)
+    .output()
+    .unwrap();
+    failed(root, &output, 1);
+    let warning = String::from_utf8_lossy(&output.stderr);
+    assert!(warning.contains("export created but the confirmation could not be written"));
+    let path = root.join("private-export.json");
+    let metadata = fs::symlink_metadata(&path).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.permissions().mode() & 0o077, 0);
+    let snapshot: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(snapshot["schema_version"], 1);
+    assert!(
+        snapshot["exported_at"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+    );
+    let entities = snapshot["entities"].as_object().unwrap();
+    assert_eq!(entities.len(), 19);
+    assert!(
+        entities
+            .values()
+            .all(|rows| rows.as_array().unwrap().is_empty())
+    );
+    assert_eq!(fs::read_dir(root).unwrap().count(), 2);
 }
