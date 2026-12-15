@@ -12,6 +12,10 @@ Bad CSV structure stops preview. Otherwise the report contains a count and at mo
 
 The [local CLI](../user/CLI_REFERENCE.md#preview-a-csv-import) uses the same preview. Preview does not save anything, make a duplicate-policy choice, or guarantee a later commit. Arbitrary column mapping, explicit skip/update/create choices, and separately confirmed atomic import remain pending. There is no desktop or phone preview.
 
+### Desktop import markup (not served)
+
+The [owner template](../../src/web/owner/import.html) defines the file picker and review controls, not a route or import operation. Preview and confirmation start disabled. The proposed duplicate policy rejects the import or skips records whose bottle IDs already exist, including archived bottles. Neither choice overwrites stored bottles or allows repeated bottle IDs in the file. No option is selected by default. The handler, client script, authenticated preview and atomic commit are not implemented by this slice.
+
 ## JSON and backup
 
 JSON versioned envelope schema_version, exported_at, entities, stable IDs; validate relationships and reject unsupported versions. Photos included in full backup, not plain CSV/JSON.

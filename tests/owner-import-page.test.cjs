@@ -15,15 +15,17 @@ function element(scope, tag, id) {
   return match.slice(1);
 }
 
-function input(scope, id) {
+function input(scope, id, expectedLabel) {
   const opening = scope.match(new RegExp(`<input\\b[^>]*\\sid="${id}"[^>]*>`))?.[0];
   assert.ok(opening, `expected input#${id}`);
   const label = scope.match(new RegExp(`<label\\b[^>]*\\sfor="${id}"[^>]*>([\\s\\S]*?)<\\/label>`))?.[1];
-  assert.ok(label?.replace(opening, '').trim(), `expected a visible label for ${id}`);
+  const name = label?.replace(opening, '').trim();
+  assert.ok(name, `expected a visible label for ${id}`);
+  if (expectedLabel) assert.equal(name, expectedLabel);
   return opening;
 }
 
-test('standalone owner import loads only local assets and cannot submit without JavaScript', () => {
+test('owner import markup references local assets and has no native form submission', () => {
   const html = markup();
   assert.match(html, /^<!doctype html>\s*<html lang="en">/i);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
@@ -61,7 +63,7 @@ test('the single labeled CSV picker describes raw safety, limits and backup befo
   assert.match(preview, /\sdisabled(?:\s|>)/);
 });
 
-test('review exposes live feedback, labeled counts and ordered issues before explicit confirmation', () => {
+test('review exposes live feedback, labeled counts and ordered issues', () => {
   const html = markup();
   const buttons = html.match(/<button\b[^>]*>/gi) ?? [];
   assert.equal(buttons.length, 2);
@@ -88,21 +90,32 @@ test('review exposes live feedback, labeled counts and ordered issues before exp
   assert.match(list, /\saria-labelledby="import-issues-title"/);
   element(issues, 'h3', 'import-issues-title');
   assert.equal(entries.trim(), '');
+  assert.match(issues, /The header is record 1\. A record can span multiple lines\./);
+});
 
+test('duplicate choices name existing bottles and leave confirmation disabled by default', () => {
+  const [, content] = element(markup(), 'section', 'import-review');
   const [policy, choices] = element(content, 'fieldset', 'import-policy');
   assert.match(policy, /\shidden(?:\s|>)/);
   assert.match(policy, /\sdisabled(?:\s|>)/);
   assert.match(choices, /<legend>Duplicate policy<\/legend>/);
-  assert.match(choices, /existing bottle IDs, including archived/i);
-  assert.match(choices, /repeated IDs within the file.*reject/i);
   assert.equal((choices.match(/<input\b/g) ?? []).length, 2);
-  for (const value of ['reject', 'skip']) {
-    const radio = input(choices, `import-${value}`);
+  for (const [value, label] of [
+    ['reject', 'Reject the import if a bottle ID already exists in the collection'],
+    ['skip', 'Skip records whose bottle IDs already exist in the collection'],
+  ]) {
+    const radio = input(choices, `import-${value}`, label);
     assert.match(radio, /\stype="radio"/);
     assert.match(radio, /\sname="duplicate-policy"/);
     assert.match(radio, new RegExp(`\\svalue="${value}"`));
     assert.doesNotMatch(radio, /\schecked(?:\s|=|>)/);
   }
+  const description = policy.match(/\saria-describedby="([^"]+)"/)?.[1];
+  assert.ok(description, 'the duplicate policy has linked instructions');
+  const [, help] = element(choices, 'p', description);
+  assert.match(help, /existing bottle IDs, including archived/i);
+  assert.match(help, /never overwrites/i);
+  assert.match(help, /repeated bottle IDs within the file.*reject/i);
   const [confirm, text] = element(choices, 'button', 'import-confirm');
   assert.match(confirm, /\sdisabled(?:\s|>)/);
   assert.match(text, /Confirm import/);

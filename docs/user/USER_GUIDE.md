@@ -240,7 +240,7 @@ Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes fo
 
 ### Preview a raw CSV
 
-Run `caskhead --data-dir PATH import FILE --preview` to check fields and find conflicting bottle or release IDs. The report gives record numbers without echoing collection text. Count the header as record 1 and each multiline entry only once. An existing bottle ID is reported even when that bottle is archived. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview). Preview saves nothing; duplicate choices and import are not yet available.
+Run `caskhead --data-dir PATH import FILE --preview` to check fields and find conflicting bottle or release IDs. The report gives record numbers without echoing collection text. Count the header as record 1 and each multiline entry only once. An existing bottle ID is reported even when that bottle is archived. See the [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview). Preview is command-line only and saves nothing; duplicate choices and confirmed import are not yet available.
 
 ## Print a catalog
 

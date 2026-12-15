@@ -31,10 +31,10 @@
     <p>The header is record 1. A record can span multiple lines.</p>
     <ol id="import-issues" aria-labelledby="import-issues-title" role="list"></ol>
   </div>
-  <fieldset id="import-policy" hidden disabled><legend>Duplicate policy</legend>
-    <p>This choice applies to existing bottle IDs, including archived bottles. Import never overwrites them. Repeated IDs within the file always cause the import to be rejected.</p>
-    <label class="archive" for="import-reject"><input type="radio" id="import-reject" name="duplicate-policy" value="reject"> Reject the import if any duplicates are found</label>
-    <label class="archive" for="import-skip"><input type="radio" id="import-skip" name="duplicate-policy" value="skip"> Skip duplicate records</label>
+  <fieldset id="import-policy" hidden disabled aria-describedby="import-policy-help"><legend>Duplicate policy</legend>
+    <p id="import-policy-help">This choice applies to existing bottle IDs, including archived bottles. Import never overwrites them. Repeated bottle IDs within the file always cause the import to be rejected.</p>
+    <label class="archive" for="import-reject"><input type="radio" id="import-reject" name="duplicate-policy" value="reject"> Reject the import if a bottle ID already exists in the collection</label>
+    <label class="archive" for="import-skip"><input type="radio" id="import-skip" name="duplicate-policy" value="skip"> Skip records whose bottle IDs already exist in the collection</label>
     <button type="button" id="import-confirm" disabled>Confirm import</button>
   </fieldset>
 </section>
