@@ -119,7 +119,7 @@ function setup({ restoredTag } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, tag, status, archived, fields, alert, raw, download, result,
+    document, window, tag, status, archived, fields, alert, csv, raw, download, result,
     requests, navigations, files, clicks, revoked,
     sortByName(on) { byName.checked = on; newest.checked = !on; },
     apply(name = '') {
@@ -324,6 +324,7 @@ for (const [label, raw, header, value] of [
     assert.match(ui.result.textContent, /could not download CSV/i);
     assert.equal(ui.document.activeElement, ui.result);
     assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.csv.disabled, false, 're-enable the download controls for retry');
     assert.equal(ui.raw.checked, false);
     assert.equal(ui.download.textContent, 'Download CSV');
 
