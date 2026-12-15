@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Run `collection stats` for a private summary of stock, costs by currency, proof, categories, distilleries, ratings and flavors. Add `--json` for scripts. Missing values stay separate from zero.
 - Add a sealed bottle with `collection add --yes`, creating a release or reusing the active release and revision reviewed in `collection list --json` or `collection search TERM --json`. Each purchase has its own size, date, location and cost.
 - Recover a verified ZIP to a new directory with `restore FILE --to-new DIR --yes` or the library’s `storage::restore_new`. Both preserve the backed-up schema and photo history without replacing any existing folder. Use `--json` for a machine-readable confirmation or `restore FILE --preview` to verify without saving.
 - Browse an existing collection with `collection list` or `collection search TERM`. Combine filters, sort and page through results, or add `--json` for scripts. Costs, locations and notes stay out of the results.
@@ -14,7 +15,7 @@
 - Choose **Print catalog** on native desktop to print all bottles matching the applied collection filters, in collection order. Only release name, brand, type and alcohol by volume are shown; costs, notes and filter text are omitted.
 - Save private infinity bottles in the library. Transfer liquid from an opened bottle and record its source label and strength in the same transaction; withdraw from the blend without changing its sources. Full ZIP backups include the ledger, and the schema 11 upgrade keeps a rollback snapshot. No phone entry or CLI ledger commands yet.
 - On native desktop, choose **Set up a blind flight** to filter opened bottles, review and save a draw of 2–24, check the private pouring order and show an anonymous score sheet in a separate tab. Record or clear scores privately. Confirming reveal closes scoring and unlocks a separate display of names and scores.
-- Read private collection analytics in the library: bottle counts, recent entries, acquisition totals by currency, proof, catalog groups, ratings and flavor counts. Missing values stay separate from zero. No phone access or CLI command yet.
+- Read private collection analytics in the library: bottle counts, recent entries, acquisition totals by currency, proof, catalog groups, ratings and flavor counts. Missing values stay separate from zero. No phone access.
 - From the native desktop collection, review and save a private wish by name or for an active release without adding an owned bottle. Choose **View wishlist** to check saved wishes by ID, including retired releases and wishes already converted to bottles. Manual references appear as text only.
 - Open **View dashboard** in the native desktop owner session to read bottle counts, recent entries, separate currency totals, proof, catalog groups, ratings and flavor tags. The dashboard shows unknown values without treating them as zero and ignores collection filters.
 - Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.

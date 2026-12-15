@@ -131,15 +131,53 @@ async fn absent_invalid_old_and_newer_stores_are_not_created_or_migrated() {
 }
 
 #[tokio::test]
+async fn invalid_catalog_label_aborts_the_whole_report_without_echoing_data() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let pool = storage::open(root).await.unwrap();
+    sqlx::query("INSERT INTO release (id, name, type) VALUES (zeroblob(16), 'private-name', ?)")
+        .bind("private-type".repeat(50))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status)
+         VALUES (zeroblob(16), zeroblob(16), 750, 750, 'sealed')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for args in [
+        &["collection", "stats"][..],
+        &["collection", "stats", "--json"],
+    ] {
+        let out = run(root, root, args);
+        failure(root, &out, 1);
+        assert_eq!(
+            out.stderr,
+            b"caskhead: could not read collection statistics\n"
+        );
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn successful_stats_preserve_database_and_active_wal_bytes_in_both_modes() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let pool = storage::open(root).await.unwrap();
     // Keep the writer alive and the committed data in its WAL during both reads.
-    sqlx::raw_sql("INSERT INTO release (id, name, notes) VALUES (zeroblob(16), 'Synthetic release', 'private-release-note');\n        INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status, location) VALUES (zeroblob(16), zeroblob(16), 750, 750, 'sealed', 'private-shelf');\n        INSERT INTO tasting (id, bottle_id, date, nose) VALUES (zeroblob(16), zeroblob(16), '2024-01-01', 'private-observation');")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name, notes)
+         VALUES (zeroblob(16), 'Synthetic release', 'private-release-note');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status, location)
+         VALUES (zeroblob(16), zeroblob(16), 750, 750, 'sealed', 'private-shelf');
+         INSERT INTO tasting (id, bottle_id, date, nose)
+         VALUES (zeroblob(16), zeroblob(16), '2024-01-01', 'private-observation');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let database = root.join(DB);
     let wal = root.join(format!("{DB}-wal"));
     let db_before = fs::read(&database).unwrap();

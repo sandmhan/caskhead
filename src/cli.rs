@@ -18,9 +18,10 @@ mod import;
 mod import_output;
 mod preview_input;
 mod preview_report;
+mod stats;
 pub use add::Add;
 pub use browse::Browse;
-pub use collection::{add_bottle, browse_collection};
+pub use collection::{add_bottle, browse_collection, collection_stats};
 pub use export::{export_collection_csv, export_collection_json};
 pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
 
@@ -32,6 +33,12 @@ pub enum Collection {
     Browse(Browse),
     /// Add a full, sealed bottle to a new or reviewed release.
     Add(Add),
+    /// Summarize the collection and tastings, excluding archived bottles.
+    Stats {
+        /// Print private aggregates as one JSON object.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Local Caskhead commands.

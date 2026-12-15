@@ -48,6 +48,16 @@ Text shows bottle UUID, quoted name with control characters escaped, state, rema
 
 Success, including an empty page, exits 0. Invalid arguments or data directory configuration exit 2. Storage or output failures exit 1; discard partial output. Errors go to stderr without echoing paths or filter values. Use `caskhead collection list --help` or `caskhead collection search --help` for syntax.
 
+### Collection statistics
+
+Run `caskhead collection stats` for a text summary or `caskhead collection stats --json` for one JSON object. Keep the output private: it includes costs and labels. Both read the same [snapshot](../architecture/DATA_MODEL.md#data-model) as the dashboard, without recent entries, individual purchases or tasting observations. Finished bottles and bottles on retired releases count. Archived bottles and their notes do not. There are no page or filter options.
+
+- `inventory` counts `sealed`, `opened` and `finished` bottles. Each `costs` entry has a `currency`, `known_purchases` and exact `total_minor`. No currency conversion is applied. `unknown_cost` is separate from free purchases. `total_proof_hundredths` sums US proof in hundredths across `known_abv` bottles. For mean proof, divide by 100 and by `known_abv` only when that count is positive. `unknown_abv` counts missing values. Both totals are decimal **strings**; counts are numbers.
+- `catalog.categories` and `catalog.distilleries` each give the `top` ten groups at most, `remaining_bottles` in other known groups and `unknown_bottles`. Each group has `bottle_count` and either `category` or a distillery `name` and `id` (lowercase hyphenated UUID).
+- `tastings` gives `note_count`, `unrated_count`, `untagged_count` and a 101-element `rating_histogram`. Index 0 counts known zero ratings; index 100 counts ratings of 10.0. `top_flavors` has up to ten `tag` and `note_count` pairs. One note can have multiple tags, so `remaining_flavor_occurrences` counts omitted tag uses, not notes.
+
+The command uses the same data directory precedence as `serve`, but never creates or upgrades the database. Success (including an empty collection) exits 0. Bad arguments or data directory configuration exit 2. Storage or output errors exit 1. Diagnostics go to stderr; discard partial output on failure.
+
 ### Add a bottle
 
 Use an existing, current collection. The command uses the same data directory precedence as `serve` but never creates or upgrades a database. Check the data directory first. Arguments, including prices and locations, can appear in shell history and process listings. Run `caskhead collection add --help` for syntax.
@@ -189,4 +199,4 @@ Errors go to stderr. A failed check is not a usable restore.
 Errors go to stderr. Opening an older recovered collection with `serve --data-dir DIR` can upgrade it; keep the ZIP and allow space for a pre-upgrade snapshot.
 
 ## Target contract (not yet implemented in full)
-`collection stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
+`wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.

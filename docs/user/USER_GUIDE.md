@@ -322,7 +322,7 @@ A bottle can fill only one slot in a set. Any unarchived physical bottle counts,
 
 Owner adapters can call [`application::analytics::analytics_snapshot`](../../src/application/analytics.rs) on an open pool. This reads the whole collection regardless of page filters. It counts finished bottles and bottles on retired releases, but not archived bottles, their tasting notes, wish prices or historical revisions. The five most recent entries use creation time, not purchase date.
 
-Read each currency total in its own minor units. A zero cost or rating is known; missing values are counted separately. Proof samples count bottles, while ratings and flavor counts count tasting notes. One note can contribute to several flavors. See the [ranking and calculation rules](../architecture/DATA_MODEL.md#data-model). The [desktop dashboard](#view-the-collection-dashboard) uses this snapshot. CLI access is pending.
+Read each currency total in its own minor units. A zero cost or rating is known; missing values are counted separately. Proof samples count bottles, while ratings and flavor counts count tasting notes. One note can contribute to several flavors. See the [ranking and calculation rules](../architecture/DATA_MODEL.md#data-model). The [desktop dashboard](#view-the-collection-dashboard) uses this snapshot. For a private summary without recent entries, use [`caskhead collection stats`](CLI_REFERENCE.md#collection-statistics).
 
 ## Convert a wish in the library
 
