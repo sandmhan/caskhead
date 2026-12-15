@@ -144,9 +144,13 @@ test('a GET completing after native close does not start reading or decoding the
 test('switching purchases during a photo body read preserves the new preview and exact save revision', async () => {
   const ui = setup();
   const first = ui.open(0);
+  const [firstRead] = ui.requests;
+  assert.equal(first.querySelector('#photo-details').textContent,
+    `Same release · Bottle ID: ${purchases[0].bottle} · Location: Shelf 1`);
+  assert.equal(firstRead.options.headers['X-Caskhead-Bottle'], purchases[0].bottle);
   const body = deferred();
   let reading = false;
-  ui.requests[0].respond(photo(purchases[0].revision, () => { reading = true; return body.promise; }));
+  firstRead.respond(photo(purchases[0].revision, () => { reading = true; return body.promise; }));
   await settle();
   assert.equal(reading, true);
   first.querySelector('#photo-close').click();

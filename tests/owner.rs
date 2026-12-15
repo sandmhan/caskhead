@@ -3626,7 +3626,7 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     assert!(page.contains(r#"id="photo-save" disabled"#));
     assert!(page.contains(r#"<canvas role="img""#));
     assert!(!page.contains("<img") && !page.contains("/owner/photo?"));
-    assert_photo_cards(&page, 9007199254740993, false);
+    assert_twin_card_actions(&page, 9007199254740993, false);
     let csrf = csrf_value(&page);
     let script = server.send("GET /owner/photo.js", "", "", 200).await;
     assert!(script.contains("text/javascript") && !script.contains(csrf));
@@ -3650,11 +3650,11 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     });
     server.filters(&headers, &filters.to_string(), 303).await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
-    assert_photo_cards(&page, 9007199254740994, true);
+    assert_twin_card_actions(&page, 9007199254740994, true);
     pool.close().await;
 }
 
-fn assert_photo_cards(page: &str, twin_revision: i64, twin_archived: bool) {
+fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool) {
     let cards: Vec<_> = page.split("<li>").skip(1).collect();
     assert_eq!(cards.len(), 2);
     for (index, (card, (id, revision, archived))) in cards
@@ -3671,7 +3671,10 @@ fn assert_photo_cards(page: &str, twin_revision: i64, twin_archived: bool) {
         assert!(card.contains(&format!(
             r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#
         )));
-        for target in ["photo", "release", "details"] {
+        assert!(card.contains(&format!(
+            r#"id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{id:032x}" data-revision="{revision}">Tasting history</button>"#
+        )));
+        for target in ["photo", "tasting-history", "release", "details"] {
             assert_eq!(
                 page.matches(&format!(r#"id="{target}-{index}""#)).count(),
                 1
