@@ -36,9 +36,9 @@
     </fieldset>
     <fieldset id="phone-entry-label-panel" hidden>
       <legend>Read a label (optional)</legend>
-      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG up to 10 MiB. Reading sends the whole file, including metadata, to your computer over unencrypted HTTP. Age and ABV suggestions are for reference only. Explicitly choose any suggestion you want to use, then review the editable draft before saving. Manual entry remains available.</p>
-      <p><label for="phone-entry-label-file">PNG label image</label>
-        <input id="phone-entry-label-file" type="file" accept="image/png" aria-describedby="phone-entry-label-hint"></p>
+      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG or JPEG up to 10 MiB. Choosing a file sends nothing. When you press Read label, your phone converts a JPEG of up to 20 megapixels to PNG locally, with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG. If you choose a PNG, it sends the entire original file, including any metadata. Both uploads go to your computer over unencrypted HTTP. Age and ABV suggestions are for reference only. Explicitly choose any suggestion you want to use, then review the editable draft before saving. Manual entry remains available.</p>
+      <p><label for="phone-entry-label-file">Label image (PNG or JPEG)</label>
+        <input id="phone-entry-label-file" type="file" accept="image/png,image/jpeg" aria-describedby="phone-entry-label-hint"></p>
       <button id="phone-entry-label-read" type="button">Read label</button>
       <p id="phone-entry-label-status" role="status"></p>
       <div id="phone-entry-label-results" hidden>
