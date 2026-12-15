@@ -100,6 +100,7 @@
 - If Caskhead cannot check linked purchases before retiring or restoring a release, it brings the error into view unless you’ve already moved focus.
 - Desktop CSV downloads now distinguish a timeout from a file over 64 MiB and explain how to check a narrower selection before retrying.
 - Editing a purchase location or shared release now flags pasted Unicode whitespace alone before review, instead of letting the save fail. Clear an optional field completely to remove it.
+- When a bottle photo is rejected, explain whether to resize the image or export a valid still PNG before trying again.
 - If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
 - When adding a sealed bottle, Caskhead now points to invalid characters in the name, brand or location before review so you can correct the text.
 - Applying a collection filter with an invisible null character now identifies the field and explains how to correct it instead of showing a generic error.

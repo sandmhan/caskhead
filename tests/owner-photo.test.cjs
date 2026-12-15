@@ -392,54 +392,102 @@ test('a current image at a different revision is visible but cannot be edited fr
   assert.equal(ui.requests.length, 1);
 });
 
-test('invalid selections and upload rejection link and focus the picker; correction requires explicit save', async () => {
+function linkedPickerError(ui, dialog) {
+  const file = dialog.querySelector('input'), error = dialog.querySelector('#photo-error');
+  const [link] = error.children;
+  assert.ok(link, 'the rejection has a link to the picker');
+  assert.equal(link.href, '#' + file.id);
+  assert.equal(file.attributes['aria-invalid'], 'true');
+  assert.equal(file.attributes['aria-describedby'], error.id);
+  assert.equal(dialog.querySelector('#photo-save').disabled, true);
+  assert.equal(ui.active(), file);
+  dialog.querySelector('#photo-close').focus();
+  assert.equal(link.click().defaultPrevented, true);
+  assert.equal(ui.active(), file);
+  return link.textContent;
+}
+
+test('an empty or oversized selection links and focuses the picker without uploading', async () => {
   const ui = setup();
   const dialog = ui.open(0);
   ui.requests[0].respond(photo(purchases[0].revision));
   await settle();
-  const file = dialog.querySelector('input'), error = dialog.querySelector('#photo-error');
-  const save = dialog.querySelector('#photo-save');
-  function assertLinkedError(message) {
-    const [link] = error.children;
-    assert.match(link.textContent, message);
-    assert.equal(link.href, '#' + file.id);
-    assert.equal(file.attributes['aria-invalid'], 'true');
-    assert.equal(file.attributes['aria-describedby'], error.id);
-    assert.equal(save.disabled, true);
-    assert.equal(ui.active(), file);
-    assert.equal(link.click().defaultPrevented, true);
-    assert.equal(ui.active(), file);
+
+  for (const size of [0, 10 * 1024 * 1024 + 1]) {
+    dialog.select({name: 'invalid.png', size});
+    assert.match(linkedPickerError(ui, dialog), /nonempty PNG.*10 MiB/);
+    dialog.querySelector('#photo-save').click();
+    assert.equal(ui.requests.length, 1, 'invalid draft makes no POST');
   }
-
-  dialog.select({name: 'empty.png', size: 0});
-  assertLinkedError(/nonempty PNG/);
-  save.click();
-  assert.equal(ui.requests.length, 1, 'invalid draft makes no POST');
-
-  dialog.select({name: 'not-a-png.png', size: 100});
-  assert.equal(ui.requests.length, 1, 'selecting a file does not upload it');
-  save.click();
-  assert.equal(ui.requests[1].options.method, 'POST');
-  ui.requests[1].respond({status: 422});
-  await settle();
-  assertLinkedError(/still PNG/);
-  assert.match(dialog.querySelector('#photo-status').textContent, /Not saved/);
-
-  const corrected = {name: 'corrected.png', size: 170};
-  dialog.select(corrected);
-  assert.equal(error.children.length, 0);
-  assert.equal(file.attributes['aria-invalid'], undefined);
-  assert.equal(file.attributes['aria-describedby'], undefined);
-  assert.equal(save.disabled, false);
-  assert.equal(ui.requests.length, 2, 'correcting the draft does not retry the POST');
-  save.click();
-  assert.equal(ui.requests.length, 3);
-  assert.equal(ui.requests[2].options.method, 'POST');
-  assert.equal(ui.requests[2].options.body, corrected);
-  ui.requests[2].respond({type: 'opaqueredirect'});
-  await settle();
-  ui.requests[3].respond(photo(purchases[1].revision, async () => bitmap('corrected photo')));
-  await settle();
-  assert.match(dialog.querySelector('#photo-status').textContent, /^Photo saved\./);
-  assert.equal(ui.active(), dialog.querySelector('#photo-status'));
 });
+
+for (const [code, present] of [[413, false], [413, true], [422, false], [422, true]]) {
+  const action = present ? 'Replace photo' : 'Save photo';
+  test(`HTTP ${code} on ${action} preserves the preview state and gives specific correction guidance`, async () => {
+    const ui = setup();
+    const dialog = ui.open(0);
+    const previous = present ? ['previous photo'] : [];
+    ui.requests[0].respond(photo(purchases[0].revision, present ? async () => bitmap('previous photo') : undefined));
+    await settle();
+    const file = dialog.querySelector('input'), error = dialog.querySelector('#photo-error');
+    const save = dialog.querySelector('#photo-save'), status = dialog.querySelector('#photo-status');
+    const canvas = dialog.querySelector('canvas');
+    // Even a file below the upload-byte cap can be rejected for its raster
+    // size or the size of the processed output, not just invalid PNG data.
+    const rejected = {name: 'draft.png', size: 100};
+    dialog.select(rejected);
+    assert.equal(ui.requests.length, 1, 'selecting a file does not upload it');
+    assert.equal(save.textContent, action);
+    save.click();
+    const post = ui.requests[1];
+    assert.equal(post.options.method, 'POST');
+    assert.equal(post.options.body, rejected);
+    post.respond({status: code});
+    await settle();
+
+    assert.match(status.textContent, /^Not saved\./);
+    assert.equal(dialog.querySelector('fieldset').hidden, false);
+    assert.equal(file.disabled, false);
+    assert.equal(file.files[0], rejected);
+    assert.equal(canvas.hidden, !present);
+    assert.deepEqual(ui.draws, previous);
+    const guidance = linkedPickerError(ui, dialog);
+    if (code === 413) {
+      assert.match(guidance, /size limit/i);
+      assert.match(guidance, /resize/i);
+      assert.match(guidance, /20 million pixels/);
+      assert.match(guidance, /131,072 pixels wide/);
+      assert.match(guidance, /processed PNG.*10 MiB/i);
+    } else {
+      assert.match(guidance, /invalid or unsupported/i);
+      assert.match(guidance, /re-export.*valid non-interlaced still PNG/i);
+      assert.doesNotMatch(guidance, /smaller|resize/i);
+    }
+    save.click();
+    assert.equal(ui.requests.length, 2, 'a rejected file cannot be resent without reselection');
+
+    const corrected = {name: 'corrected.png', size: code === 413 ? 80 : 170};
+    dialog.select(corrected);
+    assert.equal(error.children.length, 0);
+    assert.equal(file.attributes['aria-invalid'], undefined);
+    assert.equal(file.attributes['aria-describedby'], undefined);
+    assert.equal(save.disabled, false);
+    assert.equal(canvas.hidden, !present);
+    assert.deepEqual(ui.draws, previous);
+    assert.equal(ui.requests.length, 2, 'correcting the draft does not retry the POST');
+    save.click();
+    assert.equal(ui.requests.length, 3);
+    const retry = ui.requests[2];
+    assert.equal(retry.options.method, 'POST');
+    assert.equal(retry.options.body, corrected);
+    assert.deepEqual(retry.options.headers, post.options.headers);
+    retry.respond({type: 'opaqueredirect'});
+    await settle();
+    ui.requests[3].respond(photo(purchases[1].revision, async () => bitmap('corrected photo')));
+    await settle();
+    assert.deepEqual(ui.draws, [...previous, 'corrected photo']);
+    assert.equal(canvas.hidden, false);
+    assert.match(status.textContent, /^Photo saved\./);
+    assert.equal(ui.active(), status);
+  });
+}

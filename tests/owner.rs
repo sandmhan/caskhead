@@ -58,6 +58,8 @@ mod offline_pages;
 mod phone_http;
 #[path = "owner/photo_busy.rs"]
 mod photo_busy;
+#[path = "owner/photo_rejection.rs"]
+mod photo_rejection;
 #[path = "owner/print.rs"]
 mod print;
 #[path = "owner/recovery_compare.rs"]
