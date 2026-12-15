@@ -10,7 +10,7 @@ const settle = () => new Promise(setImmediate);
 const unknownPurchase = {purchase_date: '', cost_minor: '', currency: '', location: ''};
 const loaded = original => ({status: 200, json: async () => original});
 
-function start(load) {
+function start(load, save = () => ({type: 'opaqueredirect'})) {
   let active;
   let focusCount = 0;
   class Element extends EventTarget {
@@ -68,6 +68,9 @@ function start(load) {
   result.textContent = 'Loading purchase…';
   returnLink.href = '/owner/collection';
   returnLink.textContent = 'Return to collection';
+  result.nextElementSibling = returnLink;
+  returnLink.scrolls = [];
+  returnLink.scrollIntoView = ({block}) => returnLink.scrolls.push(block);
   content.append(heading, el('strong', 'selected'), form, review, result, returnLink);
   const button = Object.assign(el('button'), {
     dataset: {purchase: 'bottle-id', revision: '9007199254740993'},
@@ -81,13 +84,13 @@ function start(load) {
   };
   const window = new EventTarget();
   result.isConnected = true;
-  result.scrollIntoView = ({block}) => { result.scrollBlock = block; };
+  result.scrollIntoView = ({block}) => { result.scrollBlock = block; result.scrollCount = (result.scrollCount ?? 0) + 1; };
   // history.js clears the document on pagehide.
   window.addEventListener('pagehide', () => { result.isConnected = false; });
   const requests = [];
   const fetch = async (url, options) => {
     requests.push({url, options});
-    return options.method === 'POST' ? {type: 'opaqueredirect'} : load();
+    return options.method === 'POST' ? save() : load();
   };
   runInNewContext(script, {document, window, fetch, TextEncoder, location: {origin: 'http://localhost'}});
   button.fire('click');
@@ -95,8 +98,8 @@ function start(load) {
     get: id => main.querySelector('#' + id), active: () => active, focusCount: () => focusCount};
 }
 
-async function open(original = unknownPurchase) {
-  const ui = start(() => loaded(original));
+async function open(original = unknownPurchase, save) {
+  const ui = start(() => loaded(original), save);
   await settle();
   assert.equal(ui.fields.disabled, false, 'the editor loaded');
   return ui;
@@ -158,6 +161,60 @@ test('successful purchase load leaves focus on the heading and enables the edito
   assert.equal(ui.shelf.value, 'Shelf A');
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.requests[0].options.method ?? 'GET', 'GET');
+});
+
+for (const [name, response, message] of [
+  ['success', {type: 'opaqueredirect'}, 'Purchase saved. Return to the collection and clear filters if needed.'],
+  ['stale', {status: 409}, 'Bottle changed or unavailable. Return to the collection and check the current bottle.'],
+  ['network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
+]) {
+  for (const focusMoves of [true, false]) {
+    test(`delayed purchase save ${name} ${focusMoves ? 'preserves Return focus' : 'keeps status focused'}`, async () => {
+      let resolveSave, rejectSave;
+      const pending = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
+      const ui = await open(unknownPurchase, () => pending);
+      ui.form.fire('submit');
+      ui.get('save').fire('click');
+      assert.equal(ui.result.textContent, 'Saving…');
+      assert.equal(ui.active(), ui.result, 'Saving status receives focus immediately');
+      assert.equal(ui.get('save').disabled, true);
+      assert.equal(ui.get('edit').disabled, true);
+      ui.get('save').fire('click');
+      assert.equal(ui.requests.length, 2, 'only one POST while pending');
+      if (focusMoves) ui.returnLink.focus();
+      const focusCount = ui.focusCount();
+      if (response) resolveSave(response);
+      else rejectSave(new TypeError('offline'));
+      await settle();
+      assert.equal(ui.result.textContent, message);
+      assert.equal(ui.active(), focusMoves ? ui.returnLink : ui.result);
+      assert.equal(ui.focusCount(), focusCount, 'settlement never calls focus');
+      assert.equal(ui.result.scrollCount ?? 0, focusMoves ? 0 : 1);
+      assert.deepEqual(ui.returnLink.scrolls, focusMoves ? ['nearest'] : []);
+      if (!focusMoves) assert.equal(ui.result.scrollBlock, 'nearest');
+      ui.get('save').fire('click');
+      assert.equal(ui.requests.length, 2, 'no retry after settlement');
+      assert.equal(ui.requests[1].options.method, 'POST');
+      assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+        ...unknownPurchase, csrf: 'csrf-token', bottle: 'bottle-id',
+        revision: '9007199254740993', confirm: true,
+      });
+    });
+  }
+}
+
+test('delayed save does not scroll a disconnected status', async () => {
+  let resolveSave;
+  const ui = await open(unknownPurchase, () => new Promise(resolve => { resolveSave = resolve; }));
+  ui.form.fire('submit');
+  ui.get('save').fire('click');
+  ui.window.dispatchEvent(new Event('pagehide'));
+  const focusCount = ui.focusCount();
+  resolveSave({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.result.textContent, 'Purchase saved. Return to the collection and clear filters if needed.');
+  assert.equal(ui.focusCount(), focusCount);
+  assert.equal(ui.result.scrollCount ?? 0, 0);
 });
 
 function update(field, value, event = 'input') { field.value = value; field.fire(event); }

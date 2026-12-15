@@ -92,6 +92,7 @@ function correct(button) {
     if (save.disabled || review.hidden) return;
     edit.disabled = save.disabled = true;
     result.textContent = 'Saving…';
+    result.focus();
     const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
     try {
       const response = await fetch(form.action, {
@@ -111,6 +112,10 @@ function correct(button) {
     } catch {
       result.textContent = uncertain;
     }
-    result.focus();
+    // A longer message can push the focused return link below the viewport.
+    const active = document.activeElement;
+    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
 }

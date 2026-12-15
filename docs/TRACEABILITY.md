@@ -625,6 +625,17 @@ In the isolated WebKit setup below at 320 CSS px, filtered to the first of two p
 
 F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7) linked warning follow-up. `node --test tests/owner-contents.test.cjs` passed three [simulated UI regressions](../tests/owner-contents.test.cjs) on Node 24.20.0; all three failed against the prior script when an invalid edit removed the error association. The tests check linked warnings across invalid and unrelated edits, remaining-volume feedback as capacity and status change, focus retention, and clearing the warning on correction. Correction does not open the review or send a request; the simulated editor sends one confirmed POST only after **Review changes** and **Save changes**. See the keyboard checks below.
 
+### Desktop delayed save focus
+
+F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In the original editors, a delayed response took focus back from the return link. The initial correction kept focus there, but at 200% zoom the longer contents message pushed the link below the 360 CSS px viewport (top 364, bottom 408).
+
+- The [contents](../tests/owner-contents.test.cjs), [purchase](../tests/owner-acquisition.test.cjs) and [archive and restore](../tests/owner-archive.test.cjs) simulations cover delayed success, stale revisions and lost responses. Confirmation focuses **Saving…** once. When the message changes, only the focused status or adjacent focused return link scrolls into view. Repeated activation sends no second POST. Fifteen new link visibility assertions failed before the scroll correction. After joining the [editor markup checks](../tests/owner-editor-load-markup.test.cjs), 54 focused tests and all 632 tests in `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed.
+- On isolated Linux WebKitGTK at `348cc84`, an automated check delayed delivery of real responses to the page at 200% zoom (320 × 360 CSS px). Purchase, contents, archive and restore each made one POST per confirmation (eight 303 responses). In one run per action focus stayed on the visible status. In the other, native Tab moved to the return link during **Saving…** and the link retained focus with its 3 px inset outline in view. The contents link ended at 316–360 CSS px.
+
+After merging `06aaea3`, the same eight confirmations passed on `32a6173` in isolated WebKitGTK at 200%. The [finished-purchase recovery](#recovering-a-finished-purchase) drill passed again, and the three [stale editors](#desktop-editor-load-errors) each returned 409 followed by 200 on reopening. On Linux loopback, `cargo test --locked --offline --test owner --test collection --test inventory` passed 112 tests. The 632 Node tests, formatting, all-target Clippy with warnings denied and the locked offline build also passed.
+
+[Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending.
+
 ### Unicode text in purchase and release edits
 
 [PR #180](https://github.com/sandmhan/caskhead/pull/180), reviewed `25c4679d0c0d803e7f32481cf82c705159243f48` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49639861731)), integrated at `beb807c`.
@@ -788,6 +799,8 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 On `5e0a452`, the drill, `restart_filters::` and `recovery_compare::` passed together on isolated Linux loopback. The drill now also checks the empty metadata after rejected edits, the CSV response headers, the missing-revision errors and removal of the source before restore. This is a synthetic HTTP and storage regression, not a process crash, human browser session or supported-platform qualification.
 
 ### Recovering a finished purchase
+
+[PR #188](https://github.com/sandmhan/caskhead/pull/188), reviewed `b041caca23ec1ab803036772f540289ad5f927ed` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49660261084)), integrated at `06aaea3`.
 
 F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#8](https://github.com/sandmhan/caskhead/issues/8). The [owner lifecycle drill](../tests/owner/lifecycle_recovery.rs) starts with the two purchases from the sealed drill above. On isolated Linux loopback at `8e1e45f`:
 

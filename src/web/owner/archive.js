@@ -25,6 +25,7 @@ function review(button) {
   confirm.addEventListener('click', async () => {
     confirm.disabled = true;
     result.textContent = 'Saving…';
+    result.focus();
     const uncertain = 'Save not confirmed. Return to the collection, select Include archived bottles and apply filters to check before trying again.';
     try {
       const response = await fetch('/owner/archive', {
@@ -45,6 +46,10 @@ function review(button) {
     } catch {
       result.textContent = uncertain;
     }
-    result.focus();
+    // A longer message can push the focused return link below the viewport.
+    const active = document.activeElement;
+    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   }, {once: true});
 }
