@@ -264,6 +264,14 @@ In isolated Linux WebKitGTK at 320 CSS px, **Edit shared release** included name
 
 ## Desktop tags and fields
 
+### Distinguishing metadata controls
+
+F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In a Linux loopback-only WebKitGTK 2.52.6 session at 200% page zoom (320 CSS px), three tags and three custom fields originally yielded just four individual accessible names across twelve controls (`Tag`, `Name`, `Type`, `Value`). The editor now includes each row’s stable number in the visible labels. On `74ecb66` axe-core 4.10.3 computed twelve distinct names, both before and after removing the middle field and adding another. Removal focused the next field’s name. Reviewing blank tags focused the first tag and marked it invalid. The duplicate-name error link returned focus to the conflicting name. Correcting it cleared the error; review showed the normalized tags and typed values, and **Edit** kept the corrected name and focused the first tag. No horizontal page overflow was observed at the editor and review checkpoints.
+
+Three strengthened label simulations failed before the fix. `node --test tests/owner-metadata.test.cjs` passed all nine after it, including loaded and new controls, removal, correction and explicit save. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 467 tests. `cargo test --locked --offline --test owner --test collection --test json_inventory` passed 98 tests, including metadata limits, restart filters and JSON round trip. These checks do not establish spoken output or human keyboard usability. The [manual regression](design/ACCESSIBILITY.md#desktop-tags-and-custom-fields-regression) is pending.
+
+### Metadata persistence and editing
+
 Tags and typed fields: [PR #51](https://github.com/sandmhan/caskhead/pull/51), `6cac8a10e439733777ecf9902bfd1a2cde44a4f3` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49298795373)).
 
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner metadata_` covers access controls, logout during a paused read, archived-only results, a full 32-tag and 32-field set with six-byte JSON escapes, the 224 KiB limit, malformed and incomplete sets, typed round trips, isolation between purchases, stale reads and writes, replay and clearing both lists.
