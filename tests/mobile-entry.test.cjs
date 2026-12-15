@@ -828,6 +828,8 @@ test('ambiguous sizes require selection (including manual) and code edits restor
 const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024,
   slice: (start, end) => new Blob([pngSignature.slice(start, end)])});
+const renamedJpeg = new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe1), 'Synthetic JPEG metadata',
+  Uint8Array.of(0xff, 0xd9)], 'renamed.png', {type: 'image/png'});
 const decoded = {status: 200, ...originalCode, gtin14: GTIN};
 
 function scanner(nodes) {
@@ -1422,10 +1424,12 @@ for (const transition of ['file change', 'file replacement without change event'
   });
 }
 
-test('paired scripts wire Scan to the phone API and leave typed Check available when the route is missing', async () => {
+test('paired scripts send only a signature-checked original PNG and leave typed Check available when the route is missing', async () => {
   const requests = [];
   const csrf = 'ca'.repeat(32);
-  const file = new File([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], 'synthetic.png', {type: 'image/png'});
+  // Synthetic 1×1 grayscale PNG; the scan response is stubbed.
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg==', 'base64');
+  const file = new File([bytes], 'synthetic.png', {type: 'image/png'});
   let available = false;
   const {state, pairPhone} = setup({labelMarkup: true, async fetch(path, options) {
     requests.push(path);
@@ -1435,6 +1439,7 @@ test('paired scripts wire Scan to the phone API and leave typed Check available 
     }
     assert.equal(options.headers['X-Caskhead-Csrf'], csrf);
     if (path === '/scan/png') {
+      assert.equal(options.headers['Content-Type'], 'image/png');
       assert.equal(options.body, file);
       const {format, digits, gtin14} = decoded;
       return available ? Response.json({format, digits, gtin14}) : new Response(null, {status: 404});
@@ -1449,7 +1454,14 @@ test('paired scripts wire Scan to the phone API and leave typed Check available 
   const {nodes} = state.mounted;
   const scan = scanner(nodes);
   const code = barcode(nodes);
+  scan.choose(renamedJpeg);
+  scan.scan();
+  await turn();
+  assert.deepEqual(requests, ['/pair/redeem'], 'rejected bytes never reach fetch');
+  assert.match(scan.status.textContent, /could not verify.*manual/i);
+
   scan.choose(file);
+  await turn();
   assert.deepEqual(requests, ['/pair/redeem']);
   scan.scan();
   await turn();
@@ -1500,6 +1512,7 @@ test('only explicit Scan submits the selected PNG; a match flows into review but
   scan.button.focus();
   scan.scan();
   scan.scan();
+  await turn();
   assert.equal(uploads.length, 1);
   assert.equal(uploads[0], png);
   assert.match(scan.status.textContent, /scanning/i);
@@ -1595,6 +1608,90 @@ test('missing, empty, oversized and non-PNG selections are not sent and do not c
   cleanup();
 });
 
+for (const [outcome, file] of [
+  ['renamed JPEG', renamedJpeg],
+  ['truncated PNG signature', new File([pngSignature.subarray(0, 7)], 'short.png', {type: 'image/png'})],
+  ['failed header read', {...png, slice: () => ({async arrayBuffer() { throw new Error('private read details'); }})}],
+]) {
+  test(`Scan PNG never sends a ${outcome} or looks it up, and manual entry still saves`, async () => {
+    const {mount, state} = setup();
+    const calls = [], saves = [];
+    const cleanup = mount(async draft => { saves.push(structuredClone(draft)); return 201; },
+      async () => { calls.push('lookup'); return matches(single); }, noAction,
+      async () => { calls.push('scan'); return decoded; });
+    const {nodes} = state.mounted;
+    const code = barcode(nodes);
+    const scan = scanner(nodes);
+    fill(nodes, {name: 'Manual rye', capacity: '700', location: 'Shelf C'});
+    code.choose('EAN_8');
+    code.type('01234565');
+    scan.choose(file);
+    await turn();
+    assert.deepEqual(calls, [], 'selection alone sends nothing');
+    scan.scan();
+    await turn();
+    assert.deepEqual(calls, [], 'rejected headers never reach scan transport or lookup');
+    assert.match(scan.status.textContent, /manual/i);
+    assert.doesNotMatch(scan.status.textContent, /private read details/);
+    assert.equal(code.format.value, 'EAN_8');
+    assert.equal(code.digits.value, '01234565');
+    assert.equal(nodes.name.value, 'Manual rye');
+    assert.equal(nodes.name.readOnly, false);
+
+    nodes.name.value = 'Edited rye';
+    nodes.form.fire('input', nodes.name);
+    review(nodes);
+    assert.equal(nodes['reviewed-code'].hidden, true);
+    assert.deepEqual(saves, []);
+    nodes.save.fire('click');
+    await turn();
+    assert.deepEqual(saves.map(({draft, ...details}) => details), [{
+      confirm: true, name: 'Edited rye', brand: '', capacity_ml: 700, location: 'Shelf C',
+    }]);
+    assert.deepEqual(calls, []);
+    cleanup();
+  });
+}
+
+for (const dispatchChange of [true, false]) {
+  test(`Scan PNG drops a valid stale header after file replacement ${dispatchChange ? 'with' : 'without'} change`, async () => {
+    let finishHeader;
+    const held = {...png, slice: () => ({arrayBuffer: () => new Promise(resolve => { finishHeader = resolve; })})};
+    const replacement = {...png};
+    const uploads = [], checks = [];
+    const {mount, state} = setup();
+    const cleanup = mount(noAction, async payload => { checks.push(structuredClone(payload)); return matches(); },
+      noAction, async file => { uploads.push(file); return decoded; });
+    const {nodes} = state.mounted;
+    const scan = scanner(nodes);
+    fill(nodes, {name: 'Keep draft'});
+    scan.choose(held);
+    scan.scan();
+    await turn();
+    assert.equal(uploads.length, 0, 'scan transport must wait for header verification');
+    assert.deepEqual(checks, []);
+    assert.equal(typeof finishHeader, 'function', 'the header read is pending');
+
+    if (dispatchChange) scan.choose(replacement);
+    else scan.file.files = [replacement];
+    finishHeader(pngSignature.buffer);
+    await turn();
+    assert.deepEqual(uploads, [], 'late verification cannot upload either file');
+    assert.deepEqual(checks, []);
+    assert.equal(barcode(nodes).digits.value, '');
+    assert.equal(nodes.name.value, 'Keep draft');
+
+    scan.scan();
+    await turn();
+    assert.equal(uploads.length, 1);
+    assert.equal(uploads[0], replacement, 'a fresh click sends the original selected object');
+    assert.deepEqual(checks, [originalCode]);
+    review(nodes);
+    assert.equal(nodes['name-value'].textContent, 'Keep draft');
+    cleanup();
+  });
+}
+
 test('scan failures explain recovery without clobbering typed code or a manual bottle draft', async () => {
   const {mount, state} = setup();
   let response;
@@ -1608,7 +1705,7 @@ test('scan failures explain recovery without clobbering typed code or a manual b
   fill(nodes, {name: 'Manual rye', location: 'Shelf C'});
   code.choose('EAN_8');
   code.type('00000116');
-  scan.choose({...png, size: 1, name: 'private.png'});
+  scan.choose({...png, name: 'private.png'});
   const cases = [
     [{status: 204}, /no .*barcode/i],
     [{status: 403}, /pair again/i],
@@ -1674,6 +1771,7 @@ for (const phase of ['decoding', 'looking up']) {
 
     async function start() {
       scan.scan();
+      await turn();
       if (phase === 'looking up') {
         scans.at(-1)(decoded);
         await turn();
@@ -1747,6 +1845,7 @@ test('explicit typed Check supersedes a pending scan even for the same code', as
   code.type(originalCode.digits);
   scan.choose(png);
   scan.scan();
+  await turn();
   code.check();
   await turn();
   finishScan({status: 422});

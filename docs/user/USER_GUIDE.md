@@ -49,7 +49,7 @@ Editing the format or digits clears the selection and restores any manual releas
 
 Under **Barcode image (optional)**, choose a still, non-interlaced PNG up to 10 MiB and 20 million pixels. Use one clear barcode with horizontal or vertical bars and space around it. For JPEG, use [Scan JPEG](#scan-a-jpeg). For HEIC, convert a copy locally or type the code instead. Choosing a file does not send it.
 
-**Scan PNG** sends the whole file, including any embedded metadata, to your computer over unencrypted HTTP. Use only trusted private Wi-Fi. Crop out private details and remove sensitive metadata first. Caskhead does not save the image or attach it to a bottle.
+When you choose **Scan PNG**, your phone checks the PNG signature locally before sending. A signature check does not validate the whole image; the computer checks the image too. If the signature passes, the entire original PNG, including any embedded metadata, is sent to your computer over unencrypted HTTP. Use only trusted private Wi-Fi. Crop out private details and remove sensitive metadata first. Caskhead does not save the image or attach it to a bottle. If the image is unsupported, try [Scan JPEG](#scan-a-jpeg) with a JPEG, type the barcode or enter the release manually.
 
 A readable code fills the format and digits and checks your local catalog. Verify the digits against the label before using a match. Review the result as you would a [typed code](#check-a-barcode); scanning never saves a bottle. If scanning is unavailable, the image has no readable code, or the lookup fails, type the code or continue with manual entry.
 
