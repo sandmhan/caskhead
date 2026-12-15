@@ -17,7 +17,7 @@ const controls = [
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, labelMarkup = false, labelEnabled = false} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
   const state = {mounted: null, focused: null, randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -115,11 +115,14 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   pair.querySelector = selector => ({'#pairing-pin': pin, button: pairButton})[selector];
   pin.setAttribute('aria-describedby', 'pairing-hint');
   const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus};
-  const pairScript = fetch ? asset('mobile-pair.js') : '';
-  const mount = runInNewContext(`${asset('mobile-entry.js')}\n${pairScript}\nmountPhoneEntry`, {
+  const scripts = jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [];
+  scripts.push('mobile-entry.js');
+  if (fetch) scripts.push('mobile-pair.js');
+  const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
     document: {
       get activeElement() { return state.focused; },
       createElement(tag) {
+        if (tag === 'canvas' && jpegBrowser) return jpegBrowser.canvas;
         assert.ok(['option', 'li', 'button'].includes(tag), `Unexpected element: ${tag}`);
         return new Element('', tag);
       },
@@ -130,8 +133,10 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     window: Object.assign(new EventTarget(), {location: {origin: 'http://192.168.1.10:8080'}, fetch}),
     TextEncoder,
     AbortController,
+    ArrayBuffer,
     Blob,
-    phoneJpegPng: convert,
+    createImageBitmap: jpegBrowser?.decode,
+    ...(jpegBrowser ? {} : {phoneJpegPng: convert}),
     crypto: {
       getRandomValues(bytes) {
         assert.ok([16, 32].includes(bytes.length));
@@ -1107,20 +1112,27 @@ test('paired scripts enable label reading only for the advertised reader and nev
   }
 });
 
-test('explicit Read label converts a JPEG locally and sends only the resulting PNG to /ocr', async () => {
-  const jpeg = new File([Uint8Array.of(255, 216, 255, 217)], 'private-label.jpg', {type: 'image/jpeg'});
+test('explicit Read label uses the shipped JPEG converter and sends only its PNG to /ocr', async () => {
+  // Synthetic 4096×2048 JPEG framing. Pixel decoding and PNG encoding are browser doubles.
+  const source = Uint8Array.of(
+    0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 8, 0, 16, 0, 1, 1, 0x11, 0,
+    0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x3f, 0xff, 0xd9,
+  );
+  const jpeg = new File([source], 'private-label.jpg', {type: 'image/jpeg'});
   const bytes = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
   const converted = new Blob([bytes], {type: 'image/png'});
   const csrf = 'ca'.repeat(32);
-  const requests = [], conversions = [];
-  let finish;
+  const requests = [], decodes = [], draws = [], encodes = [];
+  let finish, closed = false;
+  const bitmap = {width: 4096, height: 2048, close() { closed = true; }};
+  const canvas = {
+    getContext: () => ({drawImage: (...args) => draws.push(args)}),
+    toBlob(done, type) { encodes.push(type); finish = done; },
+  };
   const {state, pairPhone} = setup({
     labelMarkup: true,
     labelEnabled: true,
-    convert(file) {
-      conversions.push(file);
-      return new Promise(resolve => { finish = resolve; });
-    },
+    jpegBrowser: {canvas, async decode(blob) { decodes.push(blob); return bitmap; }},
     async fetch(path, options) {
       requests.push({path, options});
       if (path === '/pair/redeem') return new Response(csrf);
@@ -1134,15 +1146,23 @@ test('explicit Read label converts a JPEG locally and sends only the resulting P
   const photo = label(nodes);
   fill(nodes, {name: 'Unchanged draft', capacity: '375'});
   photo.choose(jpeg);
-  assert.deepEqual(conversions, []);
-  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem']);
-
+  await turn();
+  assert.deepEqual(decodes, [], 'selection alone never decodes');
+  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem'], 'selection alone never uploads');
   photo.read();
   photo.read();
-  assert.deepEqual(conversions, [jpeg], 'double Read cannot start a second conversion');
+  await turn();
+  assert.equal(decodes.length, 1, 'double Read cannot start a second conversion');
+  assert.equal(decodes[0].type, 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await decodes[0].arrayBuffer()), source);
+  assert.deepEqual(draws, [[bitmap, 0, 0, 2048, 1024]]);
+  assert.equal(closed, true);
+  assert.deepEqual(encodes, ['image/png']);
   assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem'], 'no upload during conversion');
   finish(converted);
   await turn();
+  assert.equal(canvas.width, 0);
+  assert.equal(canvas.height, 0);
 
   assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem', '/ocr']);
   const {options} = requests[1];
@@ -1160,6 +1180,13 @@ test('explicit Read label converts a JPEG locally and sends only the resulting P
   photo.buttons().find(button => button.textContent.startsWith('Use Capacity: 700 mL')).fire('click');
   assert.equal(nodes.capacity.value, '700');
   assert.equal(nodes.capacity.readOnly, false);
+
+  photo.choose(new File([source.subarray(0, -2)], 'truncated.jpg', {type: 'image/jpeg'}));
+  photo.read();
+  await turn();
+  assert.match(photo.status.textContent, /could not prepare.*manual/i);
+  assert.equal(decodes.length, 1, 'invalid framing never reaches the browser decoder');
+  assert.deepEqual(requests.map(({path}) => path), ['/pair/redeem', '/ocr'], 'invalid framing never uploads');
   review(nodes);
   assert.equal(requests.length, 2, 'reading, applying and reviewing never save');
 });

@@ -6,6 +6,6 @@
 
 **JPEG scan unavailable or no barcode found:** Choose a JPEG (not HEIC) within the size limits, with the whole barcode in focus and without glare. If processing is busy, wait and choose the file again before scanning, or [type the code](USER_GUIDE.md#check-a-barcode). Manual bottle entry works without a scan.
 
-**Label reader missing or unavailable:** It appears only in a paired manual draft with [local OCR enabled](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api). If a valid PNG cannot be read, check that the local engine is executable and the English model is available. You can continue manual entry without a scan or label read.
+**Label reader missing or unavailable:** It appears only in a paired manual draft with [local OCR enabled](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api). If the phone cannot prepare a JPEG, try a [supported PNG](USER_GUIDE.md#read-a-label-optional). If a valid PNG cannot be read, check that the local engine is executable and the English model is available. You can continue manual entry without a scan or label read.
 
 Database locked: stop duplicate processes and retry; do not delete WAL. Permission denied: check data mount ownership. Port occupied: choose another port. Restore failure: retain original and inspect validation message. Report OS, version, command and redacted logs; never attach private database by default.

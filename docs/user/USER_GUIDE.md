@@ -53,7 +53,11 @@ A readable code fills the format and digits and checks your local catalog. Verif
 
 This option appears in the paired manual draft only if the owner [enabled local OCR](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api). It cannot edit an existing barcode match.
 
-1. Choose a still, non-interlaced PNG up to 10 MiB and 20 million pixels. Choosing a file alone sends nothing. **Read label** sends the whole PNG, including metadata, to your computer over unencrypted HTTP. Use trusted private Wi-Fi, crop out private details and remove sensitive metadata first. Caskhead does not keep the upload or attach it to a bottle.
+1. Choose a JPEG or a still, non-interlaced PNG up to 10 MiB and 20 million pixels. Choosing a file alone sends nothing. When you choose **Read label**:
+   - For a JPEG, your phone converts it locally to a PNG with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG or its metadata.
+   - For a PNG, it sends the entire original file, including any metadata.
+
+   Both uploads go to your computer over unencrypted HTTP. Use trusted private Wi-Fi, crop out private details and remove sensitive PNG metadata first. Caskhead does not keep the upload or attach it to a bottle. If JPEG conversion is unavailable, try a PNG or enter the details manually. HEIC is not supported; JPEG label reading is not yet verified on Android or iOS.
 2. Compare the recognized text and source excerpts with the label. You may see repeated or conflicting suggestions. **Use** copies only the selected name or capacity into the editable draft. A name suggestion requires a `Name:` line in the recognized text. Age and ABV are for reference only. If the reader fails or the text looks wrong, type the details instead.
 3. Check and edit the draft, then choose **Review bottle**. Only **Save bottle** adds it to your collection.
 
