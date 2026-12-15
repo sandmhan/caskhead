@@ -10,6 +10,7 @@ pub(crate) mod conversions;
 pub(crate) mod metadata;
 pub(crate) mod photos;
 pub(crate) mod tastings;
+pub(crate) mod wishlist;
 
 use std::{io, path::Path, time::Duration};
 

@@ -18,6 +18,12 @@ Use the SQLite header's `application_id` (`0x4341534b`, CASK) and `user_version`
 
 Rollback uses the [same private-copy procedure](../../user/BACKUP_RESTORE.md#upgrade-snapshots-available-now) with the schema 6 build and retained photos, if any. A pre-upgrade snapshot does not contain tastings added after the migration.
 
+## Schema 8: wishlist
+
+[Migration 008](../../../migrations/008_wishlist.sql) adds two initially empty strict tables without rewriting existing rows. A wish has a stable UUID and exactly one target: a foreign key to a release or a draft name. Unknown target price is NULL for both amount and currency; zero still needs a currency. Ordered references use a wish ID and position as their key, so repeated text is preserved. The database bounds positions and field sizes and checks dates and references. The library also checks currency membership, nonblank Unicode text, and the [manual reference rules](../DATA_MODEL.md), and rejects noncontiguous positions on read. No links are opened and no owned bottles are created.
+
+Rollback uses a private copy of the pre-upgrade database with the schema 7 build and retained photos, if any. The snapshot preserves existing tasting notes and does not contain wishes added after the upgrade. Full format 1 backups from schema 8 include the wishlist; preview still accepts schemas 5–7 without migration.
+
 ## Schema 9: wishlist conversion
 
 [Migration 009](../../../migrations/009_wishlist_conversion.sql) adds an empty strict table to the schema 8 wishlist. Foreign keys retain the original wish and physical bottle; a primary key on wish ID and a unique bottle ID make the link one-to-one. The migration does not rewrite wishes, release details or purchases. Format 1 ZIPs carry the new table inside the database, with no new members.

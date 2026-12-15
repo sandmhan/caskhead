@@ -212,4 +212,18 @@ async fn assert_schema(pool: &SqlitePool, expected: i64) {
     .await
     .unwrap();
     assert_eq!(has_tasting, expected >= 7, "tasting table");
+    let has_wishlist: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'wishlist' AND type = 'table')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(has_wishlist, expected >= 8, "wishlist table");
+    let has_conversion: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'wishlist_conversion' AND type = 'table')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(has_conversion, expected >= 9, "conversion table");
 }

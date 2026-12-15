@@ -16,7 +16,8 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 | bottle_metadata | bottle_id, revision; a replacement set, including explicit clears ([ADR 0006](decisions/0006-bottle-metadata.md)) |
 | bottle_tag | bottle_id, revision, normalized tag; other entities use separate links |
 | bottle_field | bottle_id, revision, trimmed name, one of text, signed integer or boolean |
-| wishlist | release_id or draft name, target cost/currency, priority, rarity, date, links, notes |
+| wishlist | id, release_id or draft name, target cost/currency, priority, rarity, date, notes, timestamps, revision ([schema 8](decisions/0002-sqlite-upgrades.md#schema-8-wishlist)) |
+| wishlist_link | wish_id and zero-based position, exact manual reference text; duplicates allowed |
 | wishlist_conversion | wish_id primary key and unique bottle_id, both foreign keys ([schema 9](decisions/0002-sqlite-upgrades.md#schema-9-wishlist-conversion)) |
 | flight / flight_item | session, opaque slot, bottle_id, score, revealed state |
 | infinity / ledger | container, capacity, ordered additions/withdrawals, source snapshot, volume, ABV |
@@ -34,6 +35,8 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 [`WishlistDraft::validate`](../../src/domain/wishlist.rs) checks a draft in memory. A wish targets either a release ID (not looked up) or a draft name. Priority is low, normal or high. Optional target price follows the acquisition currency and minor-unit rules: absent is distinct from zero, and amounts are not converted. An optional date follows the purchase date rules. Draft names and supplied rarity text are nonblank and NUL-free, up to 512 UTF-8 bytes each; private notes follow the same text rules with a 16 KiB limit.
 
 A draft can hold up to 16 manual references of at most 2048 UTF-8 bytes each. Each starts with `http://` or `https://` (lowercase), has a nonempty authority without `@` or backslash, and contains no whitespace or control characters. These checks do not establish URL validity or safety. References stay inert: no fetching, resolving or rendering as clickable links. Validation preserves the input and reports only the offending field name, never the value.
+
+[`add_wish`](../../src/application/wishlist.rs) validates the draft, checks that a catalog target exists and is active, and saves the wish and its references in one write transaction. A caller-supplied `WishId` cannot overwrite an existing wish. A draft name does not create a release. `wish` reads the wish and its exact ordered references in one snapshot, including after release retirement. These operations are library-only.
 
 [`convert_wish`](../../src/application/conversions.rs) checks the saved target and any existing link while holding the SQLite writer reservation. For a catalog wish it requires the exact reviewed active release and revision. For a draft-name wish it creates a new release from the exact saved name, leaving other catalog fields unknown. The new bottle, link and any new release commit together. The original wish is unchanged. Actual contents and acquisition are supplied separately; no wishlist field is copied onto the bottle. Archiving a bottle does not remove the link. Conversion is library-only.
 

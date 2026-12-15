@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-Wishlist entry and conversion are not available in the browser or CLI yet. See [Convert a wish in the library](#convert-a-wish-in-the-library).
+The library can [save and read wishes](#wishlist-in-the-library) and [convert a wish to an owned bottle](#convert-a-wish-in-the-library). These operations are not available in the browser or CLI yet.
 
 ## Desktop sign-in (native only)
 
@@ -220,3 +220,9 @@ If a save is interrupted, use `converted_bottle` to check whether the wish has a
 Use [`TastingDraft::for_bottle`](../../src/domain/tasting.rs) to validate a dated note for a physical bottle, then [`add_tasting`](../../src/application/tastings.rs) with a fresh tasting ID. You can save multiple notes on the same day for the same bottle. Nose, palate, finish, general notes, flavor tags and a 0–10 rating are optional; leaving the rating blank is not a score of zero.
 
 Read a saved note by ID with `tasting`. Archiving a bottle keeps its notes readable but prevents new notes until you restore it. Saving a note does not log a pour or change the bottle’s tags or history. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes; collection CSV does not. The desktop [entry form](#add-a-tasting) saves notes. There is no phone workflow or CLI command for tastings yet.
+
+## Wishlist in the library
+
+Use [`add_wish`](../../src/application/wishlist.rs) with a fresh wish ID and a draft targeting an active catalog release or a free-text name. Choose low, normal or high priority. Target price, rarity, date, notes and manual references are optional. An unknown price is not zero, and entering a different currency does not convert the amount.
+
+Use `wish` to read the saved entry by ID, even if its linked release was later retired. Reusing an ID cannot overwrite a wish. Manual references are kept in their original order, including duplicates; Caskhead does not open or fetch them. [Full ZIP backups](BACKUP_RESTORE.md) include saved wishes; collection CSV does not.
