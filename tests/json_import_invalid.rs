@@ -66,7 +66,8 @@ fn assert_redacted(error: &JsonImportError) {
 }
 
 async fn reopen_entities(path: &Path) -> Value {
-    let pool = storage::open(path).await.unwrap();
+    // Verify the existing destination without recreating or migrating it.
+    let pool = storage::open_current_read_only(path).await.unwrap();
     let value = document(&pool).await;
     pool.close().await;
     value["entities"].clone()
@@ -97,7 +98,8 @@ async fn rejects_invalid_envelope_fields_and_types_without_writes() {
     v["schema_version"] = json!(2);
     cases.push(("unsupported version", v));
     let mut v = original.clone();
-    v["unexpected"] = json!(SECRET);
+    // An error that echoes an unknown key could disclose private input too.
+    v[SECRET] = json!(true);
     cases.push(("unknown envelope field", v));
     let mut v = original.clone();
     v.as_object_mut().unwrap().remove("exported_at");
@@ -129,9 +131,12 @@ async fn rejects_invalid_envelope_fields_and_types_without_writes() {
         .unwrap()
         .remove("brand");
     cases.push(("missing nullable field", v));
-    let mut v = original;
+    let mut v = original.clone();
     v["entities"]["release"][0]["name"] = json!(42);
     cases.push(("wrong row field type", v));
+    let mut v = original;
+    v["entities"]["bottle"][0]["capacity_ml"] = json!(SECRET);
+    cases.push(("private text in an integer field", v));
     for (case, value) in cases {
         reject_unchanged(&serde_json::to_vec(&value).unwrap(), false, case).await;
     }
@@ -174,7 +179,7 @@ async fn rejects_dangling_references_and_duplicate_ids() {
 }
 
 #[tokio::test]
-async fn late_bad_row_rolls_back_the_complete_import() {
+async fn invalid_later_bottle_leaves_destination_empty() {
     let mut value = fixture().await;
     // The valid release and first bottle precede this distinct, invalid bottle. Whether
     // rejected during validation or insertion, none of them may survive a reopen.
