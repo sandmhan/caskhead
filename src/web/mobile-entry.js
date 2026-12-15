@@ -1,4 +1,5 @@
 // The phone page calls this after pairing. Its callbacks own transport and credentials.
+// Both save callbacks receive cost_minor and currency as strings, or neither for unknown prices.
 // scanPng(fileOrBlob, signal) returns {status, format, digits, gtin14} on 200.
 // Optional readLabel(file, signal) returns {status, text, names, age_years, abv,
 // volume_ml} on 200. Each list holds {value, source}, with source the exact text
@@ -18,7 +19,11 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const submit = get('save');
   const inputIds = ['name', 'brand', 'age', 'abv', 'capacity', 'location'];
   const inputs = inputIds.map(get);
-  const descriptions = new Map(inputs.map(input => [input, input.getAttribute('aria-describedby')]));
+  const amount = get('amount');
+  const currency = get('currency');
+  const priceValue = get('price-value');
+  const isPriceField = input => input === amount || input === currency;
+  const descriptions = new Map([...inputs, amount, currency].map(input => [input, input.getAttribute('aria-describedby')]));
   const [name, brand, age, abv, capacity, location] = inputs;
   const releaseFields = [name, brand, age, abv, capacity];
   const manualOnly = ['age-field', 'abv-field', 'age-review', 'abv-review'].map(get);
@@ -42,7 +47,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
 
   function setMatch(selection, awaitingChoice) {
     if (selection) {
-      // Location belongs to this bottle in either mode; only save the release fields.
+      // Price and location belong to this bottle in either mode; stash only the release fields.
       if (!matched) manual = releaseFields.map(input => input.value);
       matched = selection;
       const {choice} = selection;
@@ -71,14 +76,17 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     errorLink.textContent = '';
   }
 
-  function invalid(input, message) {
-    invalidField = input;
-    const description = descriptions.get(input);
-    input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', description ? `${description} phone-entry-error` : 'phone-entry-error');
-    errorLink.setAttribute('href', `#${input.id}`);
-    errorLink.textContent = message;
-    input.focus();
+  function invalid(input, message, focus = true) {
+    if (invalidField !== input) {
+      clearError();
+      invalidField = input;
+      const description = descriptions.get(input);
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', description ? `${description} phone-entry-error` : 'phone-entry-error');
+      errorLink.setAttribute('href', `#${input.id}`);
+    }
+    if (errorLink.textContent !== message) errorLink.textContent = message;
+    if (focus) input.focus();
   }
 
   function validText(value) {
@@ -122,6 +130,17 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     }
   }
 
+  function priceError() {
+    const minor = amount.value;
+    // With equal digit counts, string comparison checks the i64 bound without rounding.
+    if (minor !== '' && (!/^(?:0|[1-9][0-9]{0,18})$/.test(minor)
+        || (minor.length === 19 && minor > '9223372036854775807'))) {
+      return [amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
+    }
+    if (minor !== '' && currency.value === '') return [currency, 'Choose a currency for this price.'];
+    if (minor === '' && currency.value !== '') return [amount, 'Enter a price or choose Unknown for currency.'];
+  }
+
   function draftId(uuidCount) {
     // getRandomValues works on trusted-LAN HTTP even without a secure context.
     const bytes = new Uint8Array(uuidCount * 16);
@@ -142,13 +161,21 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     reviewedCode.hidden = true;
     reviewedCode.textContent = '';
     for (const id of inputIds) get(`${id}-value`).textContent = '';
+    priceValue.textContent = '';
     labelCheck?.show(!matched);
   }
 
   function draftEdited(input) {
     barcodeCheck.cancelScan();
     labelCheck?.cancelRead();
-    if (invalidField && input === invalidField && !validationError(invalidField)) clearError();
+    if (isPriceField(invalidField) && isPriceField(input)) {
+      // Either field can resolve the reported price error, or move it to the other field.
+      const problem = priceError();
+      if (problem) invalid(...problem, false);
+      else clearError();
+    } else if (invalidField && input === invalidField && !validationError(invalidField)) {
+      clearError();
+    }
   }
 
   function applySuggestion(field, value) {
@@ -159,6 +186,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   }
 
   form.addEventListener('input', event => draftEdited(event.target), {signal});
+  form.addEventListener('change', event => {
+    if (event.target === currency) draftEdited(currency);
+  }, {signal});
 
   errorLink.addEventListener('click', event => {
     event.preventDefault();
@@ -176,6 +206,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       const error = validationError(input);
       if (error) return invalid(input, error);
     }
+    const priceProblem = priceError();
+    if (priceProblem) return invalid(...priceProblem);
     let id;
     try {
       id = draftId(matched ? 1 : 2);
@@ -185,6 +217,10 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       return;
     }
     const details = {draft: id, confirm: true, location: location.value};
+    if (amount.value !== '') {
+      details.cost_minor = amount.value;
+      details.currency = currency.value;
+    }
     let bottle;
     if (matched) {
       const {choice, format, digits, text} = matched;
@@ -208,6 +244,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     get('brand-value').textContent = bottle.brand || 'Not specified';
     get('capacity-value').textContent = `${bottle.capacity_ml} mL`;
     get('location-value').textContent = details.location || 'Not specified';
+    priceValue.textContent = details.cost_minor === undefined
+      ? 'Unknown' : `${details.cost_minor} ${details.currency} (minor units)`;
     barcodeCheck.pause();
     labelCheck?.clear();
     labelCheck?.show(false);
