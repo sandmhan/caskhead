@@ -8,6 +8,8 @@ publish = false
 [features]
 # Only the Compose image needs an explicit bridge listener.
 container = []
+# Library adapter only; no OCR engine or language data is bundled.
+ocr = ["tokio/process"]
 
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
