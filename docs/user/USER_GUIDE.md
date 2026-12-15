@@ -256,6 +256,8 @@ For recovery, use **Full backup** on the native **Owner session** page. [Downloa
 
 In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If another tab changed filters, reload and check them again.
 
+When the download starts, focus moves to **Preparing CSV…** while the filter and export controls are disabled. The message updates when preparation finishes without moving focus back if you’ve tabbed elsewhere.
+
 The download result reports a count of data records across all matching pages. The count excludes the header; it is not a count of physical lines, because a quoted record can contain line breaks. A result with more than 10,000 records still downloads in full, but shows a warning: CSV import accepts at most 10,000 data records. To prepare a smaller file, narrow the filters, choose **Apply filters**, check **Applied filters**, then start a new download. The count alone does not prove the file can be imported: import also limits the file to 64 MiB and each encoded record to 128 KiB, and checks fields and conflicts. See [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview) and [Desktop CSV import](#desktop-csv-import).
 
 If the download reports a busy transfer, wait for the other CSV preview, import, download or backup to finish. Check the applied filters and request the download again. It defaults to spreadsheet-safe CSV, even after a blocked raw request.

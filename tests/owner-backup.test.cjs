@@ -260,6 +260,7 @@ test('pagehide during blob read cannot trigger a late download or focus', async 
   assert.equal(status.focusCalls, focusCalls);
   assert.equal(status.reveals.length, reveals);
   assert.equal(status.textContent, textContent);
+  assert.equal(ui.get('#backup').disabled, true, 'do not restore controls on a departed page');
 });
 
 test('pagehide during ZIP framing read discards the completed body', async () => {

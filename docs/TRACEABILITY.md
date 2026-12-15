@@ -370,6 +370,12 @@ F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, chec
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
 
+### Desktop download preparation focus
+
+F14, F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). On the prepared working tree based on `8dd4e27` with integration edits, Node 24.20.0 passed all 111 checks in `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs` and all 724 in `TZ=Pacific/Honolulu node --test tests/*.test.cjs`. The [CSV](../tests/owner-filters.test.cjs) and [ZIP](../tests/owner-backup.test.cjs) simulations check focus on pending status, reveal of the still-focused final message, no corrective scroll when focus moves within or outside the page, and no late download after page exit. Before the integration edits, two focused checks reproduced a CSV scroll after page focus was lost and ZIP controls being re-enabled after page exit.
+
+The [desktop keyboard and screen-reader procedure](design/ACCESSIBILITY.md#desktop-download-focus-regression) remains pending. Node simulations do not establish actual browser focus, viewport visibility, disk saves, accessibility qualification or #8 completion.
+
 ### CSV preparation timeout and size limit
 
 [PR #184](https://github.com/sandmhan/caskhead/pull/184), reviewed `65e87bb91ffecfa8c415678aa46e78e81fcf7fab` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49649705784)), integrated at `180300b`.
@@ -1027,6 +1033,8 @@ N01, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #38](https
 N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db68e29cc0e96d6f8e46e7dfda4a` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49245579351)). The [listener tests](../src/web/listener.rs) cover saturation, incomplete headers and stalled responses. [Loopback tests](../tests/serve.rs) cover header limits, socket closure and pipelining.
 
 ## Desktop backup
+
+See also [desktop download preparation focus](#desktop-download-preparation-focus) for the shared CSV/ZIP keyboard regressions.
 
 ### Backup beyond the browser limit
 

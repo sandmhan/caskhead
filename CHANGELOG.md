@@ -94,6 +94,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Desktop CSV and full backup downloads move keyboard focus to their preparation message. The result no longer pulls focus back if you’ve moved on.
 - Desktop sealed-bottle, barcode and photo saves focus **Saving…**. Delayed status updates leave focus on **Return to collection** or **Close** if you’ve moved there, except when a rejected barcode needs correction.
 - Confirming desktop edits to purchases, contents, tags and fields or shared releases puts keyboard focus on **Saving…**. The same applies when archiving or restoring a bottle, or retiring or restoring a release. If you tab to the return link, the result no longer pulls focus back.
 - If purchase, tags and fields, or shared release details fail to load, the desktop editor brings the error into focus instead of leaving it below a long bottle description. It keeps your place if you already moved on.

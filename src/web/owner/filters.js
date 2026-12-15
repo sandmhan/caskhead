@@ -263,7 +263,7 @@ download.addEventListener('click', async () => {
     if (csvIsActive()) {
       fields.disabled = csv.disabled = false;
       // A longer result may now be clipped. Only scroll if focus is still on the status.
-      if (document.activeElement === result) queueReveal(result);
+      if (document.activeElement === result && document.hasFocus()) queueReveal(result);
     }
   }
 });

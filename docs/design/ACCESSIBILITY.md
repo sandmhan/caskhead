@@ -3,7 +3,7 @@ WCAG 2.2 AA target. Semantic headings, landmarks, labels, fieldset/legend, keybo
 
 ## Human keyboard and screen-reader qualification
 
-**Pending human execution; this is not a pass or sign-off.** Existing partial evidence: [desktop collection smoke](../TRACEABILITY.md#desktop-collection-smoke), [applied filters](../TRACEABILITY.md#applied-collection-filters), [photo dialog and one native chooser](../TRACEABILITY.md#bottle-photo-dialog), and [Orca sign-in diagnostics](../TRACEABILITY.md#desktop-sign-in). Simulated controls, computed names and speech diagnostics are not a substitute for a person listening to a screen reader or operating a native chooser. Run the [tags and custom fields regression](#desktop-tags-and-custom-fields-regression) separately.
+**Pending human execution; this is not a pass or sign-off.** Existing partial evidence: [desktop collection smoke](../TRACEABILITY.md#desktop-collection-smoke), [applied filters](../TRACEABILITY.md#applied-collection-filters), [photo dialog and one native chooser](../TRACEABILITY.md#bottle-photo-dialog), and [Orca sign-in diagnostics](../TRACEABILITY.md#desktop-sign-in). Simulated controls, computed names and speech diagnostics are not a substitute for a person listening to a screen reader or operating a native chooser. Run the [tags and custom fields regression](#desktop-tags-and-custom-fields-regression) and [download focus regression](#desktop-download-focus-regression) separately.
 
 ### Setup
 
@@ -52,6 +52,15 @@ Check success, stale revisions and lost responses. Verify one POST per confirmat
 - For **Save photo** and **Replace photo**, delay the upload reply and the subsequent photo check separately. With **Saving…** focused, Shift+Tab to **Close** without activating it. Check that **Close** and its outline stay visible as the status changes and the saved photo appears. Without moving focus, the updated status should remain focused and be brought into view when it fits. Verify a busy upload keeps the chosen file without retrying and a rejected file offers the linked picker correction without pulling focus back from **Close**. Close during the delayed check once and verify that a late preview does not change focus on the collection.
 
 Record browser focus and visibility separately from actual screen-reader announcements using the [evidence record](#evidence-record); this procedure is not a qualification result.
+
+## Desktop download focus regression
+
+**Procedure only; not run.** Use the private native desktop [setup](#setup) with synthetic data at normal size and at 200% page zoom with an effective width of 320 CSS px. Delay delivery of the response headers or body on isolated loopback so the operation stays pending while you test focus. Exercise **Download CSV** with filters applied and **Download full backup** with fresh privacy confirmation on the Owner session page.
+
+1. Start each download with the keyboard. Check that focus moves to **Preparing CSV…** or **Preparing full backup…** while the download control is disabled. With focus left on the status, release a valid response, then repeat with a long error (for example, 413). The final text and its outline should be visible when they fit, without a second focus move. Confirm one file for success and none for the error. Check that raw CSV opt-in and ZIP confirmation still need a fresh selection after each attempt.
+2. Repeat with delayed success and error, but before releasing the response, move focus to an enabled control (for example, Shift+Tab to **Print catalog** on the collection page), then separately switch to another tab. Check that completion does not pull focus back or scroll to the status. Finally, navigate away before headers or while the body is delayed. Releasing that response must not start a new download or change focus on the next page. Back must show a fresh page, not stale progress.
+
+Record focus, viewport, scroll, download behavior and actual screen-reader announcements separately using the [evidence record](#evidence-record). Automated checks do not qualify speech or supported platforms.
 
 ## Rejected photo regression
 

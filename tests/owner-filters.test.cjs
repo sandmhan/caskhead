@@ -19,7 +19,10 @@ const multilineFilters = [
 ];
 
 function setup({ rendered = {}, restored = {} } = {}) {
-  const document = Object.assign(new EventTarget(), {activeElement: null, documentElement: {clientHeight: 682}});
+  let pageFocused = true;
+  const document = Object.assign(new EventTarget(), {
+    activeElement: null, documentElement: {clientHeight: 682}, hasFocus: () => pageFocused,
+  });
   const frames = [];
   const scrolls = [];
   const focuses = [];
@@ -187,6 +190,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     },
     pointerDown() { fire(document, 'pointerdown'); },
     nativeScrollTo(top) { scrollTop = top; },
+    blurPage() { pageFocused = false; window.fire('blur'); },
     paint() { for (const frame of frames.splice(0)) frame(); },
     openEditor() {
       const input = element({localName: 'input'});
@@ -931,6 +935,28 @@ for (const transition of ['Print catalog during body read', 'photo dialog before
     assert.deepEqual(ui.scrolls, [], 'do not reveal an unfocused result');
     assert.equal(ui.csv.disabled, false);
     assert.equal(ui.fields.disabled, false);
+  });
+}
+
+for (const when of ['before completion', 'after completion, before paint']) {
+  test(`CSV completion does not scroll when the browser loses page focus ${when}`, async () => {
+    const ui = setup();
+    ui.download.focus();
+    ui.download.fire('click');
+    ui.paint();
+    if (when === 'before completion') ui.blurPage();
+
+    ui.requests[0].reply(new Response(null, {status: 413}));
+    await settle();
+    if (when !== 'before completion') ui.blurPage();
+    ui.result.height = 72;
+    ui.paint();
+
+    assert.match(ui.result.textContent, /CSV file is too large/i);
+    assert.equal(ui.document.activeElement, ui.result, 'page blur can leave the active element unchanged');
+    assert.deepEqual(ui.focuses, [ui.download, ui.result]);
+    assert.deepEqual(ui.scrolls, []);
+    assert.equal(ui.csv.disabled, false);
   });
 }
 
