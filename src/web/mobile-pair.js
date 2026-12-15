@@ -30,6 +30,40 @@
       && typeof gtin14 === 'string' && gtin14.length === 14 && !/[^0-9]/.test(gtin14);
   }
 
+  function isLabelRead(result) {
+    if (!result || typeof result !== 'object' || Object.keys(result).length !== 5) return false;
+    const {text, names, age_years, abv, volume_ml} = result;
+    const maxTextBytes = 16 * 1024;
+    // Reject lone surrogates rather than counting TextEncoder's replacements as OCR text.
+    const loneSurrogate = /[\uD800-\uDFFF]/u;
+    if (typeof text !== 'string' || text.length > maxTextBytes || loneSurrogate.test(text)) return false;
+    const encoder = new TextEncoder();
+    if (encoder.encode(text).length > maxTextBytes) return false;
+
+    // Repeated suggestions need separate source spans in the order read.
+    function candidates(list, validValue) {
+      if (!Array.isArray(list) || list.length > text.length) return false;
+      let cursor = 0;
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || Object.keys(item).length !== 2) return false;
+        const {source, value} = item;
+        if (typeof source !== 'string' || !source || source.length > text.length - cursor
+            || loneSurrogate.test(source) || !validValue(value, source)) return false;
+        const start = text.indexOf(source, cursor);
+        if (start < 0) return false;
+        cursor = start + source.length;
+      }
+      return true;
+    }
+    const integer = (min, max) => value => Number.isInteger(value) && value >= min && value <= max;
+    return candidates(names, (name, source) => typeof name === 'string' && name.length <= 512 && source.endsWith(name)
+      && !/^\p{White_Space}*$/u.test(name) && !/\p{Cc}/u.test(name) && !loneSurrogate.test(name)
+      && encoder.encode(name).length <= 512)
+      && candidates(age_years, integer(0, 65535))
+      && candidates(abv, integer(0, 10000))
+      && candidates(volume_ml, integer(1, 4294967295));
+  }
+
   function mountPairing(doc, view) {
     const template = doc.getElementById('pairing-template');
     const form = template.content.querySelector('form');
@@ -68,23 +102,20 @@
           if (!controller.signal.aborted) throw error;
         }
       }
-      async function scanPng(file, signal = controller.signal) {
+      async function postPng(path, validate, file, signal = controller.signal) {
         const inactive = () => controller.signal.aborted || signal.aborted || !csrf;
         if (inactive()) return {status: 403};
         try {
           // Send only PNG bytes, not a multipart filename or metadata fields.
-          const response = await post('/scan/png', {
+          const response = await post(path, {
             'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf,
           }, file, signal);
           if (inactive()) return {status: 403};
           if (response.status !== 200) return {status: response.status};
           const result = await response.json();
-          if (!inactive() && isPngScan(result)) {
-            const {format, digits, gtin14} = result;
-            return {status: 200, format, digits, gtin14};
-          }
+          if (!inactive() && validate(result)) return {status: 200, ...result};
         } catch {
-          // A lost response or invalid JSON is not a scan with no code.
+          // A lost response or invalid JSON is not a valid empty result.
         }
         return {status: inactive() ? 403 : 502};
       }
@@ -110,7 +141,9 @@
           });
           return response?.status ?? 403;
         },
-        scanPng,
+        (file, signal) => postPng('/scan/png', isPngScan, file, signal),
+        // Read-only suggestions for review; this callback never applies them or saves a draft.
+        (file, signal) => postPng('/ocr', isLabelRead, file, signal),
       );
     }
 
