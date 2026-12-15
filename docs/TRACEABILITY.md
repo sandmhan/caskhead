@@ -821,6 +821,12 @@ N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db6
 
 ## Desktop backup
 
+### Backup beyond the browser limit
+
+F16, N04 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). Before the guidance change, a full backup in isolated Linux WebKitGTK at 200% zoom (320 CSS px) reported the 64 MiB browser limit without suggesting how to make a larger backup. The synthetic collection contained 26 purchases plus 4,096 additional releases with 16 KiB notes each. No download started. After server shutdown, `caskhead backup` produced a 69,603,752-byte ZIP outside the collection. `caskhead restore FILE --preview` and `caskhead restore FILE --to-new NEW --yes` succeeded. A read-only check of the new database confirmed SQLite integrity, the purchase count and each additional release ID, name and note. This exercises the [command-line fallback](user/BACKUP_RESTORE.md#create-a-backup-from-the-command-line), not a way around [archive limits](architecture/decisions/0010-backup-zip.md#format-1).
+
+### Desktop download and confirmation
+
 [PR #57](https://github.com/sandmhan/caskhead/pull/57), `12bac7d0b0a6e9f425cf7694399cc70b208cabce` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49329582207)).
 
 F16, N03, N04, N07 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). `cargo test --locked --lib --test owner backup_download` covers confirmation, cookie, Origin, CSRF, request and ZIP limits, competing CSV/ZIP transfers, disconnect, logout during staging, exclusion of session values, damaged photo rejection and scratch recovery of an archived bottle with a photo at an earlier revision.
