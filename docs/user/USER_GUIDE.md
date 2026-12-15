@@ -2,7 +2,7 @@
 
 Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
-On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. Only the library can [convert a wish to an owned bottle](#convert-a-wish-in-the-library). No CLI or phone wishlist is available yet.
+On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). No CLI or phone wishlist is available yet.
 
 ## Desktop sign-in (native only)
 
@@ -108,9 +108,17 @@ The history shows up to ten notes at a time, newest tasting date first. Notes fr
 
 A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
+## Convert a wish to a sealed bottle
+
+1. In **Collection**, choose **View wishlist**. Check the wish ID and choose **Convert wish to a sealed bottle**. Already converted wishes and wishes for retired releases do not offer this action.
+2. Check the name. A draft name creates a new release with that exact name. A catalog wish adds the bottle to the existing release. Enter the capacity in whole mL and any known purchase details. Leave unknown values blank. The target price and wish date are not used as the actual purchase price and date.
+3. Choose **Review bottle**. Use **Edit** to correct the details or **Return to collection** to cancel. **Save bottle** creates one full, sealed bottle and keeps the wish linked to it, even if you later archive the bottle.
+
+If confirmation fails or the response is lost, **do not resubmit**. Keep the wish ID. Choose **Return to collection**, then **View wishlist** and look for the linked bottle ID. A request can still finish after you leave the page. If the catalog changed, check the current release before reviewing a new purchase.
+
 ## View wishlist
 
-From the signed-in desktop collection, choose **View wishlist**. It works even when the collection has no bottles or its filters match none. The wishlist is read-only and independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
+From the signed-in desktop collection, choose **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
@@ -225,6 +233,12 @@ For a new release, use [`create_release_with_bottle`](../../src/application/bott
 Duplicate a bottle to reuse its release and size. The new bottle starts sealed and full, with a separate price, purchase date, location and history. Archiving a release prevents new purchases against it but does not hide or change bottles already owned. Restore an archived bottle before editing it. If an edit conflicts, reload and check the current values before reapplying it.
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
+
+## Collection analytics in the library
+
+Owner adapters can call [`application::analytics::analytics_snapshot`](../../src/application/analytics.rs) on an open pool. This reads the whole collection regardless of page filters. It counts finished bottles and bottles on retired releases, but not archived bottles, their tasting notes, wish prices or historical revisions. The five most recent entries use creation time, not purchase date.
+
+Read each currency total in its own minor units. A zero cost or rating is known; missing values are counted separately. Proof samples count bottles, while ratings and flavor counts count tasting notes. One note can contribute to several flavors. See the [ranking and calculation rules](../architecture/DATA_MODEL.md#data-model). Desktop and CLI views are not available yet.
 
 ## Convert a wish in the library
 

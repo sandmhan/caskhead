@@ -56,6 +56,22 @@ function renderWish(wish) {
   describe('Notes', wish.notes);
   // These are manual references, not navigation targets. Preserve order and duplicates.
   describe('References', ...(wish.links.length ? wish.links : ['None']));
+  if (!wish.retired && wish.bottle === null) {
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.textContent = 'Convert wish to a sealed bottle';
+    action.id = `convert-${wish.id}`;
+    name.id = `wish-name-${wish.id}`;
+    action.setAttribute('aria-labelledby', `${action.id} ${name.id}`);
+    action.addEventListener('click', () => {
+      if (!action.isConnected) return;
+      const {id, name, brand, release, revision, retired, bottle} = wish;
+      window.dispatchEvent(new CustomEvent('caskhead:convert-wish', {
+        detail: {id, name, brand, release, revision, retired, bottle},
+      }));
+    });
+    item.append(action);
+  }
   return item;
 }
 

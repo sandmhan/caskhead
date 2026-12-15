@@ -1,5 +1,5 @@
 //! Bounded, read-only collection pages. Only page numbers go into URLs.
-use super::{Reply, Shared, authenticate, entry, filters, wish};
+use super::{Reply, Shared, authenticate, convert, entry, filters, wish};
 use crate::{
     application,
     domain::{BottleStatus, CollectionPage, CollectionQuery},
@@ -145,6 +145,7 @@ fn render(
 <script type="module" src="/owner/wishlist.js"></script>
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <script type="module" src="/owner/wish.js"></script>
+<script type="module" src="/owner/convert.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
 <main><h1>Collection</h1>
@@ -266,6 +267,7 @@ fn render(
         }
     }
     html.push_str(&wish::form());
+    html.push_str(&convert::form()?);
     if paged {
         html.push_str(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#);
         if page > 1 {
