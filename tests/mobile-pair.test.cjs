@@ -270,7 +270,7 @@
     for (const request of requests) assertEntryPost(request, '/scan/choices', code, csrf);
 
     // Only transport fields go on the wire: labels and the normalized key are not selectors.
-    const draft = { ...mappedDraft, package_ml: second.package_ml };
+    const draft = { ...mappedDraft, package_ml: second.package_ml, purchase_date: '2024-02-29' };
     const pricedDraft = { ...draft, cost_minor: '9223372036854775807', currency: 'KWD' };
     const before = requests.length;
     assert.equal(await saveMapped({ ...pricedDraft, gtin14, name: second.name, brand: second.brand }), 201);

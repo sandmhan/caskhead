@@ -64,6 +64,9 @@
           <span id="phone-entry-abv-hint">Enter 0 to 100 percent with up to two decimal places, not proof, or leave blank.</span></p>
         <p><label for="phone-entry-capacity">Capacity in mL (required)</label>
           <input id="phone-entry-capacity" name="capacity_ml" type="text" inputmode="numeric" required></p>
+        <p><label for="phone-entry-purchased">Purchase date (optional)</label>
+          <input id="phone-entry-purchased" name="purchase_date" type="text" aria-describedby="phone-entry-purchased-hint">
+          <span id="phone-entry-purchased-hint">Enter YYYY-MM-DD, or leave blank for unknown.</span></p>
         <p><label for="phone-entry-amount">Price (optional)</label>
           <input id="phone-entry-amount" name="cost_minor" type="text" inputmode="numeric" aria-describedby="phone-entry-amount-hint">
           <span id="phone-entry-amount-hint">Enter whole minor units (for example, cents), or leave blank to enter the price privately on your desktop. Price travels over unencrypted HTTP.</span></p>
@@ -83,6 +86,7 @@
         <div id="phone-entry-age-review"><dt>Age</dt><dd id="phone-entry-age-value"></dd></div>
         <div id="phone-entry-abv-review"><dt>ABV</dt><dd id="phone-entry-abv-value"></dd></div>
         <div><dt>Capacity</dt><dd id="phone-entry-capacity-value"></dd></div>
+        <div><dt>Purchase date</dt><dd id="phone-entry-purchased-value"></dd></div>
         <div><dt>Price</dt><dd id="phone-entry-price-value"></dd></div>
         <div><dt>Location</dt><dd id="phone-entry-location-value"></dd></div>
       </dl>

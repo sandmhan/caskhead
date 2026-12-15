@@ -427,8 +427,10 @@ async fn exercise_phone_purchase_price(mapped: bool) {
     }
     let unconfirmed = priced.replace("\"confirm\":true", "\"confirm\":false");
     submit(&auth, &unconfirmed, 422).await;
-    let dated = with_fields(&priced, r#", "purchase_date":"2026-01-01""#);
-    submit(&auth, &dated, 400).await;
+    let unknown = with_fields(&priced, r#", "purchaseDate":"2026-01-01""#);
+    submit(&auth, &unknown, 400).await;
+    let invalid = with_fields(&priced, r#", "purchase_date":"2026-02-29""#);
+    submit(&auth, &invalid, 422).await;
     let no_writes: (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM barcode),
                 (SELECT count(*) FROM bottle), (SELECT count(*) FROM bottle_history)",
@@ -438,10 +440,15 @@ async fn exercise_phone_purchase_price(mapped: bool) {
     .unwrap();
     assert_eq!(no_writes, (i64::from(mapped), i64::from(mapped), 0, 0));
 
-    submit(&auth, &priced, 201).await;
+    let dated = with_fields(&priced, r#", "purchase_date":"2026-01-01""#);
+    submit(&auth, &dated, 201).await;
     let zero = r#", "cost_minor":"0", "currency":"USD""#;
     submit(&auth, &with_fields(base, zero), 409).await;
-    let mut expected = vec![(Some(9_007_199_254_740_993), Some("JPY".into()), None)];
+    let mut expected = vec![(
+        Some(9_007_199_254_740_993),
+        Some("JPY".into()),
+        Some("2026-01-01".into()),
+    )];
     for (i, (fields, cost, currency)) in [
         (zero, Some(0), Some("USD")),
         (
@@ -482,4 +489,122 @@ async fn exercise_phone_purchase_price(mapped: bool) {
             .unwrap();
     assert_eq!(prices, expected);
     reopened.close().await;
+}
+
+#[tokio::test]
+async fn paired_manual_purchase_date_contract() {
+    assert_purchase_date_contract(false).await;
+}
+
+#[tokio::test]
+async fn paired_mapped_purchase_date_contract() {
+    assert_purchase_date_contract(true).await;
+}
+
+async fn assert_purchase_date_contract(mapped: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let (path, sample) = if mapped {
+        create_release(
+            &pool,
+            RELEASE,
+            &ReleaseDetails {
+                name: "Synthetic release".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        save_mapping(
+            &pool,
+            &CatalogMapping {
+                barcode: Barcode::new(Symbology::Ean13, "0012000003455").unwrap(),
+                choice: CatalogChoice {
+                    release_id: RELEASE,
+                    package_ml: NonZeroU32::new(750).unwrap(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+        ("/bottles/mapped", VALID)
+    } else {
+        ("/bottles", MANUAL)
+    };
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let router = web::phone_router_with_entry(
+        LanAddress::parse("192.168.1.10", 8080).unwrap(),
+        sessions.clone(),
+        &pool,
+    );
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+    let (cookie, csrf) = redeem(addr, &sessions).await;
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    let template: serde_json::Value = serde_json::from_str(sample).unwrap();
+    let submit = async |slot: u8, fields: &str, status| {
+        let id = format!("000000000000400080000000000000{slot:02x}");
+        let draft = if mapped {
+            id
+        } else {
+            format!("000000000000400090000000000000{slot:02x}{id}")
+        };
+        // Append raw fields so duplicate keys are sent rather than normalized.
+        let mut request = template.clone();
+        request["draft"] = draft.into();
+        let body = request.to_string();
+        let body = format!("{}{fields}}}", body.strip_suffix('}').unwrap());
+        post_as(
+            addr,
+            path,
+            &auth,
+            "application/json",
+            body.as_bytes(),
+            status,
+        )
+        .await;
+    };
+    let dates = async || -> Vec<Option<String>> {
+        sqlx::query_scalar("SELECT purchase_date FROM bottle ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+
+    submit(1, r#", "purchase_date":"2024-02-29""#, 201).await;
+    submit(1, r#", "purchase_date":"2020-02-29""#, 409).await;
+    for value in [
+        r#""""#,
+        r#""2023-02-29""#,
+        r#""2024-2-29""#,
+        r#""2024-02-29T00:00:00Z""#,
+    ] {
+        submit(2, &format!(r#", "purchase_date":{value}"#), 422).await;
+    }
+    for value in ["20240229", "true", "[]", "{}"] {
+        submit(2, &format!(r#", "purchase_date":{value}"#), 400).await;
+    }
+    for fields in [
+        r#", "purchaseDate":"2024-02-29""#,
+        r#", "purchase_date":null, "purchase_date":"2024-02-29""#,
+        r#", "purchase_date":"2024-02-29", "purchase_date":null"#,
+    ] {
+        submit(2, fields, 400).await;
+    }
+    assert_eq!(dates().await, vec![Some("2024-02-29".into())]);
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(releases, 1);
+
+    submit(2, "", 201).await;
+    submit(3, r#", "purchase_date":null"#, 201).await;
+    assert_eq!(dates().await, vec![Some("2024-02-29".into()), None, None]);
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
 }
