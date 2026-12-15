@@ -46,6 +46,8 @@ mod offline_inventory;
 mod offline_pages;
 #[path = "support/phone_http.rs"]
 mod phone_http;
+#[path = "owner/photo_busy.rs"]
+mod photo_busy;
 #[path = "owner/print.rs"]
 mod print;
 #[path = "owner/recovery_compare.rs"]

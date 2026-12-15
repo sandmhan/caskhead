@@ -237,6 +237,20 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 ### Bottle photo dialog
 
+#### Busy photo transfers
+
+F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the fix, the dialog treated HTTP 429 on upload like a lost response. In an isolated Linux WebKitGTK session at 200% zoom (320 CSS px), a second synthetic transfer held the media slot after HTTP 100 Continue. Replacing a saved 7 × 3 PNG with an 11 × 3 PNG showed **Save not confirmed** and hid both the picker and the existing image. The [upload handler](../src/web/owner/photo.rs) rejects busy requests before writing. A busy confirmation read after a successful upload is a different case; see [Bottle photos](user/USER_GUIDE.md#bottle-photos).
+
+On the candidate, `node --test tests/owner-photo.test.cjs` passed all 16 [simulated dialog tests](../tests/owner-photo.test.cjs) on Node 24.20.0. The same tests against the pre-fix script failed the four busy-response cases. The tests check that a busy POST preserves the selection and any existing preview, focuses the status, and sends the same file and revision only on explicit retry. An initial busy GET or a busy confirmation GET does not expose the picker. A timeout or lost response still leaves the save unconfirmed. These simulations do not qualify native picker behavior or screen-reader output.
+
+On `1491bc7`, `cargo test --locked --offline --test owner -- photo_busy:: photo_upload_ photo_read_ photo_controls` passed seven tests. The [loopback regression](../tests/owner/photo_busy.rs) held a competing transfer at HTTP 100 Continue, verified the rejected replacement left the saved revision and PNG unchanged, then checked that one explicit retry advanced exactly one revision and retained the historical photo. `cargo test --locked --offline --test owner --test photos` passed 102 tests. All-target Clippy with warnings denied, `cargo build --locked --offline` and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (486 tests) passed.
+
+The first automated browser run reached the expected assertions but exited abnormally during teardown. After adding explicit dialog closure, reload and shutdown checks, the isolated Linux WebKitGTK drill at 200% (320 CSS px) exited cleanly. The busy status received focus, the saved 7 × 3 image stayed visible, the synthetic file remained selected and no second photo row appeared before explicit retry. **Replace photo** saved the 11 × 3 image, which reappeared after reloading and reopening the dialog. This was a scripted file selection, not a native picker or human accessibility qualification.
+
+After integrating #177, `599ad14` passed `cargo test --locked --offline --test owner -- photo_busy:: photo_upload_ photo_read_ photo_controls multiline_filters_roundtrip multiline_tag_filter` (nine tests), the owner, photos and collection suites (110 tests), all-target Clippy with warnings denied, the offline debug build and 492 Node tests. Isolated WebKitGTK at 200% recorded upload responses 303 then 429, with a third POST (303) only after **Replace photo** was chosen again. The replacement persisted across reload. A separate run on the same build checked all four linked filter errors and recorded just one filter POST, after correction.
+
+#### Dialog and picker checks
+
 Photo controls: [PR #47](https://github.com/sandmhan/caskhead/pull/47), `7748559f566fa4276dd951b1d9a564fbb754d7a2` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49277017513)).
 
 F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `cargo test --locked --test owner photo_controls` checks separate targets and label references for two purchases of one release, including a revision above JavaScript’s safe integer range. Empty pages omit the dialog and script.
@@ -762,6 +776,8 @@ F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR 
 On isolated Linux loopback, `cargo test --locked --offline --test owner` passed 66 tests. Separately, [keyboard checks](design/ACCESSIBILITY.md#collection-filter-focus-regression) in WebKitGTK 2.52.6 covered Tab, Shift+Tab, invalid submission and the error link. At 320 × 682 CSS px, Type, Location and Tag previously ended at 688, 713 and 713 px. With the fix they ended at 675 px, leaving room for the 7 px outline. Reverse navigation to Search and both returns to invalid Tag left 7 px above the field instead of clipping it. End then Backspace corrected the 65-byte Tag to 64 bytes and cleared the error. All four focus paths and correction also passed at 200% page zoom (320 × 360 CSS px). Both runs checked light and dark modes. [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) remains pending.
 
 #### Invisible null characters in collection filters
+
+[PR #177](https://github.com/sandmhan/caskhead/pull/177), reviewed `8e8ceabee862f17000cdec2c35632e3878edee6b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49632870251)), integrated at `9a64cab`.
 
 F02, F14, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Before the client fix, a synthetic `Oak` + U+0000 + `Rye` in Search triggered a generic server rejection with no linked field or focus correction in Linux WebKitGTK at 200% zoom (320 CSS px). The [domain validation](../src/domain.rs) already rejects null characters. The desktop now identifies the offending field without changing the draft or sending it to the server. The [user guide](user/USER_GUIDE.md#finding-bottles) explains how to retype the value or clear the draft.
 
