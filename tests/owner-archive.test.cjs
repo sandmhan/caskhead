@@ -26,6 +26,9 @@ function review(action) {
     click() { this.dispatchEvent(new Event('click')); }
   }
   const heading = new Element(), confirm = new Element(), result = new Element(), returnLink = new Element();
+  result.nextElementSibling = returnLink;
+  returnLink.scrolls = [];
+  returnLink.scrollIntoView = ({block}) => returnLink.scrolls.push(block);
   const controls = {h1: heading, '#confirm-archive': confirm, '#result': result,
     '#purchase': new Element(), '#effect': new Element()};
   const content = {};
@@ -92,7 +95,8 @@ for (const [outcome, respond, message] of [
     assert.equal(ui.result.textContent, message);
     assert.strictEqual(ui.document.activeElement, ui.returnLink, 'Return retains focus');
     assert.equal(ui.focusCalls.length, focusCount, 'no focus calls at settlement');
-    assert.deepEqual(ui.scrolls, []);
+    assert.deepEqual(ui.scrolls, [], 'do not scroll the status');
+    assert.deepEqual(ui.returnLink.scrolls, ['nearest'], 'keep the focused link visible');
     ui.assertNoRetry();
   });
 }

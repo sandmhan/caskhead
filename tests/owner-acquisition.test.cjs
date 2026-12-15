@@ -68,6 +68,9 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
   result.textContent = 'Loading purchase…';
   returnLink.href = '/owner/collection';
   returnLink.textContent = 'Return to collection';
+  result.nextElementSibling = returnLink;
+  returnLink.scrolls = [];
+  returnLink.scrollIntoView = ({block}) => returnLink.scrolls.push(block);
   content.append(heading, el('strong', 'selected'), form, review, result, returnLink);
   const button = Object.assign(el('button'), {
     dataset: {purchase: 'bottle-id', revision: '9007199254740993'},
@@ -187,6 +190,7 @@ for (const [name, response, message] of [
       assert.equal(ui.active(), focusMoves ? ui.returnLink : ui.result);
       assert.equal(ui.focusCount(), focusCount, 'settlement never calls focus');
       assert.equal(ui.result.scrollCount ?? 0, focusMoves ? 0 : 1);
+      assert.deepEqual(ui.returnLink.scrolls, focusMoves ? ['nearest'] : []);
       if (!focusMoves) assert.equal(ui.result.scrollBlock, 'nearest');
       ui.get('save').fire('click');
       assert.equal(ui.requests.length, 2, 'no retry after settlement');
