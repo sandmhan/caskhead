@@ -24,10 +24,14 @@ pub(super) async fn script() -> impl IntoResponse {
 }
 
 pub(super) fn form() -> String {
+    with_currency_options(include_str!("acquisition.html"))
+}
+
+pub(super) fn with_currency_options(template: &str) -> String {
     let options: String = Acquisition::currencies()
-        .map(|code| format!("<option>{code}</option>"))
+        .map(|code| format!("<option>{}</option>", super::collection::text(code)))
         .collect();
-    include_str!("acquisition.html").replace("{currencies}", &options)
+    template.replace("{currencies}", &options)
 }
 
 pub(super) async fn current(

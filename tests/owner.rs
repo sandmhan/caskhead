@@ -1180,6 +1180,16 @@ async fn logout_during_collection_read_withholds_results() {
     assert!(!reply.contains("Private sample") && !reply.contains(csrf));
 }
 
+fn assert_entry_currency_choices(page: &str) {
+    let (_, select) = page.split_once(r#"id="entry-currency">"#).unwrap();
+    let (options, _) = select.split_once("</select>").unwrap();
+    assert!(options.starts_with(r#"<option value="">Unknown</option>"#));
+    assert!(!options.contains("{currencies}"));
+    for code in ["JPY", "USD", "CLF"] {
+        assert!(options.contains(&format!("<option>{code}</option>")));
+    }
+}
+
 #[tokio::test]
 async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
     const GET: &str = "GET /owner/new";
@@ -1193,6 +1203,7 @@ async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
     assert!(collection.contains("href=\"/owner/new\""));
     let form = server.send(GET, &cookie, "", 200).await;
     assert!(form.contains("/owner/history.js") && form.contains("/owner/new.js"));
+    assert_entry_currency_choices(&form);
     let csrf = csrf_value(&form);
     let draft = form
         .split_once("name=\"draft\" value=\"")
@@ -1277,6 +1288,7 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains(&format!(r#"data-release="{ID}" data-revision="1""#)));
     assert!(page.contains("Add another") && page.contains("/owner/new.js"));
+    assert_entry_currency_choices(&page);
     assert!(page.contains(r#"<div id="release-0"><h2>&lt;Rye&gt;</h2><p>A &amp; B</p></div>"#));
     assert!(page.contains(r#"id="another-0" aria-labelledby="another-0 release-0""#));
     let draft = page
@@ -1379,6 +1391,7 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
     const JSON: &str = "application/json";
     const RELEASE: &str = "4216a803f80e46b18b70f45356a22103";
     const FIRST: &str = "00000000000040008000000000000001";
+    const PRICE: &str = "9007199254740993"; // Exact even above JavaScript's safe integer range.
     const MAX: &str = "9223372036854775807";
     const DATE: &str = "2024-02-29";
     const OTHER_DATE: &str = "2000-02-29";
@@ -1391,7 +1404,7 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
     let csrf = csrf_value(&form);
     let mut first = json!({"csrf":csrf,"confirm":true,"draft":format!("{RELEASE}{FIRST}"),
         "name":"Private entry sample","brand":"","capacity_ml":700,"location":"First",
-        "purchase_date":DATE,"cost_minor":MAX,"currency":"USD"});
+        "purchase_date":DATE,"cost_minor":PRICE,"currency":"USD"});
     let selected = |n, location| {
         json!({"csrf":csrf,"confirm":true,"release":RELEASE,
         "revision":"1","draft":format!("0000000000004000800000000000000{n}"),
@@ -1406,30 +1419,43 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
     for field in ["purchase_date", "cost_minor", "currency"] {
         null[field] = Value::Null;
     }
+    let mut maximum = selected(5, "Fifth");
+    maximum["cost_minor"] = MAX.into();
+    maximum["currency"] = "EUR".into();
     let assert_private = |reply: &str| {
-        for value in [DATE, OTHER_DATE, MAX] {
+        for value in [DATE, OTHER_DATE, PRICE] {
             assert!(!reply.contains(value));
         }
     };
-    for draft in [&first, &zero, &omitted, &null] {
+    let assert_no_purchase_data = |reply: &str| {
+        assert_private(reply);
+        assert!(!reply.contains(MAX));
+    };
+    for draft in [&first, &zero, &omitted, &null, &maximum] {
         let body = draft.to_string();
         let saved = server.request(POST, &headers, JSON, &body, 303).await;
         assert!(saved.contains("location: /owner/collection\r\n"));
-        assert_private(&saved);
-        assert_private(&server.request(POST, &headers, JSON, body, 409).await);
+        assert_no_purchase_data(&saved);
+        assert_no_purchase_data(&server.request(POST, &headers, JSON, body, 409).await);
     }
     for (route, cookie, status) in [
         ("GET /owner/collection", cookie.as_str(), 200),
         ("GET /owner/new", cookie.as_str(), 200),
         ("GET /owner/new", "", 401),
-        ("GET /owner/new.js", "", 200),
     ] {
-        assert_private(&server.send(route, cookie, "", status).await);
+        assert_no_purchase_data(&server.send(route, cookie, "", status).await);
     }
+    // The static script legitimately includes MAX as a validation bound.
+    let script = server.send("GET /owner/new.js", "", "", 200).await;
+    assert_private(&script);
+    assert_eq!(
+        script.split_once("\r\n\r\n").unwrap().1,
+        include_str!("../src/web/owner/entry.js")
+    );
     let read = format!(
         "X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {FIRST}\r\nX-Caskhead-Revision: 1\r\n"
     );
-    assert_private(&server.send("GET /owner/acquisition", &read, "", 401).await);
+    assert_no_purchase_data(&server.send("GET /owner/acquisition", &read, "", 401).await);
 
     pool.close().await;
     let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
@@ -1438,7 +1464,7 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
     let server = Server::with_pool(dir, pool.clone()).await;
     let cookie = server.login().await;
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
-    assert_private(&page);
+    assert_no_purchase_data(&page);
     let headers = format!("{}{cookie}", server.origin());
     for draft in [&mut first, &mut zero] {
         draft["csrf"] = csrf_value(&page).into();
@@ -1446,7 +1472,7 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
             .request(POST, &headers, JSON, draft.to_string(), 409)
             .await;
     }
-    assert_eq!(entry_counts(&pool).await, (1, 4, 0));
+    assert_eq!(entry_counts(&pool).await, (1, 5, 0));
     let rows: Vec<(Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
         "SELECT b.purchase_date,b.cost_minor,b.currency FROM bottle b JOIN release r
          ON b.release_id=r.id WHERE r.name='Private entry sample' AND r.revision=1
@@ -1458,10 +1484,15 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
     assert_eq!(
         rows,
         [
-            (Some(DATE.into()), Some(i64::MAX), Some("USD".into())),
+            (
+                Some(DATE.into()),
+                Some(9_007_199_254_740_993),
+                Some("USD".into())
+            ),
             (Some(OTHER_DATE.into()), Some(0), Some("JPY".into())),
             (None, None, None),
             (None, None, None),
+            (None, Some(i64::MAX), Some("EUR".into())),
         ]
     );
     pool.close().await;

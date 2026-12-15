@@ -69,9 +69,11 @@ This option appears in the paired manual draft only if the owner [enabled local 
 
 ## Add a sealed bottle
 
-1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, location, price or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
-2. Enter the full capacity in whole mL (for example, `700`) and an optional location. Each text field accepts up to 512 UTF-8 bytes. Choose **Review bottle**. No data is saved yet. If a field needs correction, follow the error link to return to it. The link stays until the value is valid. Choose **Review bottle** again when ready.
-3. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply.
+1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, purchase date, price, location or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
+2. Enter the full capacity in whole mL (for example, `700`). Location and purchase date are optional. Use `YYYY-MM-DD` for the date (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each.
+3. To record a price, enter whole minor units and select the currency (for USD 12.50, enter `1250` and select USD). Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**.
+4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. If a warning appears, follow its link, correct the field and review again.
+5. Choose **Edit** to correct the draft, **Return to collection** to discard it, or **Save bottle** to confirm. The bottle starts sealed and full. After **Bottle saved**, return to the collection. Your previous filters still apply. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
 

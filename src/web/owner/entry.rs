@@ -1,6 +1,6 @@
 //! Confirmed owner-only creation of a sealed bottle on a new or selected release.
 //! Purchase fields belong to the new bottle; omitted or null values are unknown.
-use super::{Reply, Shared, authenticate};
+use super::{Reply, Shared, acquisition, authenticate};
 use crate::{
     application::{InventoryError, create_bottle_at_revision, create_release_with_bottle},
     domain::{
@@ -71,16 +71,22 @@ fn uuid(hex: &str) -> Result<[u8; 16], StatusCode> {
     Ok(id)
 }
 
+pub(super) fn render_form(template: &str, csrf: &str, draft: &str) -> String {
+    acquisition::with_currency_options(template)
+        .replace("{csrf}", csrf)
+        .replace("{draft}", draft)
+}
+
 pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Reply {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
     let now = Instant::now();
     let owner = authenticate(&mut access, &headers, now)?;
     owner.last = now;
-    Ok(Html(
-        include_str!("entry.html")
-            .replace("{csrf}", &owner.csrf)
-            .replace("{draft}", &draft::<32>()?),
-    )
+    Ok(Html(render_form(
+        include_str!("entry.html"),
+        &owner.csrf,
+        &draft::<32>()?,
+    ))
     .into_response())
 }
 
