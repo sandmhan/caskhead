@@ -444,6 +444,8 @@ F05, F06, N03, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issu
 
 ### Matched release identity on a paired phone
 
+[PR #119](https://github.com/sandmhan/caskhead/pull/119), reviewed `b62c23df1349230b0f287d7a4b2ebf6b2b5ce975` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49468190971)).
+
 F06, N04 (partial) — [#10](https://github.com/sandmhan/caskhead/issues/10). `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 302 tests each on Node 22.23.3 and 24.20.0. [Markup checks](../tests/mobile-choice-markup.test.cjs) verify separately labelled read-only text and editable controls. [Form simulations](../tests/mobile-entry.test.cjs) check that line breaks and literal markup in the selected catalog name and brand survive entry and review, an absent brand shows **Not specified**, clearing the match restores the manual draft, and the reviewed save still requires explicit confirmation. A delayed single match moves focus to the match selector if it hides the focused name, brand, age or ABV field, but keeps the focused capacity or purchase control in view. `cargo test --locked --offline --test mapped_phone --test pairing --test mobile_pair` passed 12 tests on isolated Linux loopback.
 
 In the native paired preview on desktop WebKitGTK 2.52.6 (429 CSS px), the single 750 mL match and a deliberate 700 mL choice originally joined lines that the review kept separate. After the fix both displayed the exact multiline name and brand. Switching to manual restored the draft. Review, edit and review again left the synthetic purchases unchanged; explicit save added one 700 mL purchase with the reviewed location to the same release and reset the form.
