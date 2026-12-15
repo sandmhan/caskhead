@@ -30,7 +30,9 @@ function queueReveal(input, tabEvent) {
 // Associate only the next focus transition before paint with this Tab, rather
 // than treating later pointer or programmatic focus as keyboard navigation.
 document.addEventListener('keydown', event => {
-  if (event.key === 'Tab' && !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) {
+  // WebKitGTK may identify Shift+Tab only by its physical key code.
+  const tab = event.key === 'Tab' || (event.key === 'Unidentified' && event.code === 'Tab');
+  if (tab && !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) {
     queueReveal(null, event);
   }
 });

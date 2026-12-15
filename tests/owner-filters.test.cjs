@@ -325,6 +325,20 @@ test('Tab and Shift+Tab reveal the clipped filter and its outline after native f
   assert.equal(ui.document.activeElement, ui.tag);
 });
 
+test('WebKitGTK reports Shift+Tab as Unidentified with physical code Tab', () => {
+  const ui = setup();
+  const search = ui.field('search');
+  search.top = -7;
+  ui.field('kind').focus();
+  ui.document.dispatchEvent(Object.assign(new Event('keydown'), {
+    key: 'Unidentified', code: 'Tab', shiftKey: true,
+  }));
+  search.focus();
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: -14, behavior: 'instant'}]);
+  assert.equal(search.getBoundingClientRect().top, 7);
+});
+
 test('invalid submission and following the error link reveal Tag without moving focus again', () => {
   const ui = setup();
   ui.tag.top = 649;
