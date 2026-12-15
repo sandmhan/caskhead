@@ -60,6 +60,7 @@ function fixture({withHistoryGuard = false} = {}) {
     setAttribute(name, value) { this.attributes.set(name, String(value)); }
     removeAttribute(name) { this.attributes.delete(name); }
     focus() { active = this; }
+    scrollIntoView({block}) { this.scrollBlock = block; }
     click() { this.dispatchEvent(new Event('click')); }
   }
 
@@ -143,6 +144,7 @@ test('opens just the chosen bottle and renders exact note values, including ID a
   ui.button.click();
   assert.equal(ui.title.isConnected, false);
   assert.equal(ui.active(), ui.main.querySelector('h1'));
+  assert.equal(ui.active().scrollBlock, 'nearest');
   assert.ok(ui.get('selected').textContent.includes(ui.cardName));
   assert.ok(ui.get('selected').textContent.includes('Shelf  A'));
   assert.ok(ui.get('selected').textContent.includes(bottle));
@@ -213,6 +215,7 @@ test('older sends the last displayed ID once, replaces the page, and puts focus 
   assert.deepEqual(fields(list.children[1]).Rating, ['7.0']);
   const status = ui.get('history-status');
   assert.equal(ui.active(), status);
+  assert.equal(status.scrollBlock, 'nearest');
   assert.equal(older.hidden, false);
   older.focus();
   older.click();

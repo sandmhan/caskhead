@@ -63,7 +63,7 @@ pub(super) fn identifier(hex: &str) -> Result<[u8; 16], StatusCode> {
     Ok(id)
 }
 
-fn uuid(hex: &str) -> Result<[u8; 16], StatusCode> {
+pub(super) fn uuid(hex: &str) -> Result<[u8; 16], StatusCode> {
     let id = identifier(hex)?;
     if id[6] >> 4 != 4 || id[8] >> 6 != 2 {
         return Err(INVALID);

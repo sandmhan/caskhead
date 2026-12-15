@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Added
-- View private tasting history for a selected bottle in the native desktop collection, including archived bottles. Browse up to ten notes at a time without changing them.
+- Browse private tasting history from a desktop bottle card, including archived bottles. Check a tasting ID after an interrupted save.
+- From the desktop collection, review and save a private dated tasting for one bottle, with an optional rating, observations and flavor tags.
 - Validate wishlist drafts in the library. A wish can refer to a catalog release or a name, with optional target price, rarity, date, notes and manual references. Validation does not open links, save wishes or convert them to owned bottles.
 - Choose **Save and add next** after reviewing a sealed bottle on desktop. After a successful save, it opens a blank form for a new release, not another bottle of the same release.
 - Enter and review an optional purchase date and price when adding a sealed bottle to a new or existing release on desktop.
@@ -51,7 +52,7 @@
 - Sign in and out on a trusted desktop with `serve --owner` and a private one-time code. Browse bottles 25 at a time, including their status, remaining volume and location. Sign-in and collection pages share larger controls and visible keyboard focus.
 - Review and save a new release and sealed bottle together on the native desktop. Replaying the same draft cannot add a second bottle.
 - Search, combine filters, include archived bottles and change sort order in the desktop collection. Filter choices stay in the current session, out of URLs. Overlong entries show a linked error instead of applying a shortened filter.
-- Save and read multiple dated tasting notes per physical bottle in the library. Ratings use exact tenths from 0 to 10, and unrated notes stay distinct from zero. Full backups include the notes and their flavor tags. Desktop, phone and CLI entry are not yet available.
+- Save and read multiple dated tasting notes per physical bottle in the library. Ratings use exact tenths from 0 to 10, and unrated notes stay distinct from zero. Full backups include the notes and their flavor tags. Phone and CLI entry are not yet available.
 - Run a local-only health check with `caskhead serve` and select a data directory by flag or environment.
 - Established a phased issue queue, independent automated review, PR evidence and CI-gated develop integration.
 - Initial project specification.

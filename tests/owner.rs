@@ -449,6 +449,9 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
     let mapping = serde_json::json!({"csrf":csrf, "confirm":true, "release":"0".repeat(32),
         "revision":"1", "format":"EAN_8", "digits":"00000116", "package_ml":700})
     .to_string();
+    let tasting = serde_json::json!({"csrf":csrf, "confirm":true, "bottle":"0".repeat(32),
+        "draft":"00112233445546778899aabbccddeeff", "revision":"1", "date":"2024-02-29", "tags":[]})
+    .to_string();
     for name in ["caskhead_phone", "caskhead_owner"] {
         let headers = format!(
             "{}Cookie: {name}={token}\r\nX-Caskhead-Csrf: {csrf}\r\n",
@@ -466,6 +469,15 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
                 &headers,
                 "application/json",
                 &mapping,
+                401,
+            )
+            .await;
+        server
+            .request(
+                "POST /owner/tastings",
+                &headers,
+                "application/json",
+                &tasting,
                 401,
             )
             .await;
@@ -1980,6 +1992,149 @@ async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
 }
 
 #[tokio::test]
+async fn tasting_uses_reviewed_bottle_and_draft_once() {
+    use serde_json::{Value, json};
+
+    const POST: &str = "POST /owner/tastings";
+    const MIME: &str = "application/json";
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!empty.contains("tasting-editor") && !empty.contains("/owner/tasting.js"));
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample Rye');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location,revision,archive_at) VALUES
+         (zeroblob(16),zeroblob(16),700,300,'opened','First',9007199254740993,NULL),
+         (x'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',zeroblob(16),500,0,'finished','Second',1,NULL),
+         (x'ffffffffffffffffffffffffffffffff',zeroblob(16),750,750,'sealed','Archived',1,CURRENT_TIMESTAMP);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    server.filters(&headers, &json!({"csrf":csrf_value(&empty),"search":"","kind":"","location":"","tag":"","status":"","sort":"name","archived":true}).to_string(), 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    assert!(page.contains("tasting-editor") && page.contains("/owner/tasting.js"));
+    assert!(page.contains(r#"aria-labelledby="tasting-0 release-0 details-0""#));
+    assert!(page.contains("Location: Archived"));
+    assert_eq!(page.matches("data-tasting=").count(), 2);
+    let draft = |bottle, revision| {
+        let prefix = format!(r#"data-tasting="{bottle}" data-revision="{revision}" data-draft=""#);
+        let (_, rest) = page.split_once(&prefix).unwrap();
+        let (id, _) = rest.split_once('"').unwrap();
+        assert_eq!(id.len(), 32);
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(&id[12..13], "4");
+        assert!(matches!(&id[16..17], "8" | "9" | "a" | "b"));
+        id
+    };
+    let bottle = "0".repeat(32);
+    let draft_id = draft(bottle.as_str(), "9007199254740993");
+    let second_id = draft("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "1");
+    assert_ne!(draft_id, second_id);
+    let script = server.send("GET /owner/tasting.js", "", "", 200).await;
+    assert!(script.contains("text/javascript") && !script.contains(csrf));
+
+    let mut note = json!({"csrf":csrf,"confirm":true,"bottle":bottle,"revision":"9007199254740993",
+        "draft":draft_id,"date":"2024-02-29","rating":"0","nose":"<Private nose>\n",
+        "tags":[" Smoke ","smoke"]});
+    let body = note.to_string();
+    server
+        .request(POST, &server.origin(), MIME, &body, 401)
+        .await;
+    server.request(POST, &cookie, MIME, &body, 403).await;
+    server.send(POST, &headers, &body, 415).await;
+    server
+        .request(POST, &headers, MIME, " ".repeat(400 * 1024 + 1), 413)
+        .await;
+    for (field, value, status) in [
+        ("csrf", json!("wrong"), 403),
+        ("confirm", json!(false), 422),
+        ("revision", json!("9007199254740992"), 409),
+        ("rating", json!(7.5), 400),
+        ("date", json!("2023-02-29"), 422),
+        ("extra", json!(true), 400),
+        ("notes", json!("é".repeat(8193)), 422),
+        ("tags", json!(vec!["tag"; 33]), 422),
+    ] {
+        let mut bad = note.clone();
+        bad[field] = value;
+        server
+            .request(POST, &headers, MIME, bad.to_string(), status)
+            .await;
+    }
+    for (key, status) in [("f", 409), ("a", 404)] {
+        let mut bad = note.clone();
+        bad["bottle"] = json!(key.repeat(32));
+        bad["revision"] = json!("1");
+        server
+            .request(POST, &headers, MIME, bad.to_string(), status)
+            .await;
+    }
+    let count = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM tasting").fetch_one(&pool);
+    assert_eq!(count().await.unwrap(), 0);
+    let saved = server.request(POST, &headers, MIME, &body, 303).await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+    assert!(!saved.contains("Private nose"));
+    server.request(POST, &headers, MIME, &body, 409).await;
+
+    // A different draft on the same day, at the unchanged bottle revision.
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    assert!(!page.contains("Private nose"));
+    let (_, rest) = page.split_once(r#"data-tasting="00000000000000000000000000000000" data-revision="9007199254740993" data-draft=""#).unwrap();
+    let (new_id, _) = rest.split_once('"').unwrap();
+    assert_ne!(new_id, draft_id);
+    note["draft"] = json!(new_id);
+    note["rating"] = Value::Null;
+    let long = "\u{1}".repeat(16 * 1024);
+    for field in ["nose", "palate", "finish", "notes"] {
+        note[field] = json!(&long);
+    }
+    note["tags"] = json!(
+        (0..32)
+            .map(|i| format!("{}{:02}", "\u{1}".repeat(62), i))
+            .collect::<Vec<_>>()
+    );
+    server
+        .request(POST, &headers, MIME, note.to_string(), 303)
+        .await;
+
+    let rows: Vec<(String, String, Option<i64>, String)> = sqlx::query_as(
+        "SELECT hex(bottle_id), date, rating, nose FROM tasting ORDER BY rating DESC",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (
+                bottle.clone(),
+                "2024-02-29".into(),
+                Some(0),
+                "<Private nose>\n".into()
+            ),
+            (bottle, "2024-02-29".into(), None, long)
+        ]
+    );
+    let tags: Vec<String> =
+        sqlx::query_scalar("SELECT tag FROM tasting_tag WHERE hex(tasting_id) = upper(?)")
+            .bind(draft_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(tags, ["smoke"]);
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tasting_tag")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(total, 33);
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase() {
     use caskhead::{
         application::add_tasting,
@@ -1999,7 +2154,7 @@ async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase(
     sqlx::raw_sql(
         "INSERT INTO release(id,name) VALUES(zeroblob(16),'Sample');
          INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,revision,location) VALUES
-         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740993,'Shelf A'),
+         (zeroblob(16),zeroblob(16),700,500,'opened',9007199254740992,'Shelf A'),
          (x'ffffffffffffffffffffffffffffffff',zeroblob(16),700,700,'sealed',1,'Shelf B');",
     )
     .execute(&pool)
@@ -2036,7 +2191,7 @@ async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase(
     )
     .await
     .unwrap();
-    sqlx::query("UPDATE bottle SET archive_at = CURRENT_TIMESTAMP WHERE id = zeroblob(16)")
+    sqlx::query("UPDATE bottle SET archive_at = CURRENT_TIMESTAMP, revision = revision + 1 WHERE id = zeroblob(16)")
         .execute(&pool)
         .await
         .unwrap();
@@ -2079,7 +2234,10 @@ async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase(
         (format!("{read}{csrf_header}"), 403),
         (format!("{auth}{target}"), 400),
         (format!("{auth}{target}{}", revision("01")), 422),
-        (format!("{auth}{target}{}", revision("1")), 409),
+        (
+            format!("{auth}{target}{}", revision("9007199254740992")),
+            409,
+        ),
         (
             format!("{auth}{}{selected}", bottle_header(&cursor(7))),
             404,
@@ -2172,6 +2330,7 @@ async fn metadata_controls_only_target_active_bottles() {
     let archived = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(archived.contains("Restore bottle"));
     assert!(!archived.contains("/owner/metadata.js") && !archived.contains("data-metadata="));
+    assert!(!archived.contains("/owner/tasting.js") && !archived.contains("data-tasting="));
     pool.close().await;
 }
 

@@ -17,7 +17,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /scan/choices | Paired phone only on the opt-in entry router. Check a typed or decoded code and read active local catalog choices for that exact GTIN-14. |
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions. |
-| GET/POST /tastings, /wishlist, /flights, /infinity, /sets | owner |
+| GET/POST /wishlist, /flights, /infinity, /sets | owner (planned) |
 | GET /export.csv, /export.json, /print | owner |
 | POST /import/preview, /import/commit, /backup, /restore | owner only |
 | GET /owner/login, /owner/form.js | Native `serve --owner` only. Public login page and local form script. |
@@ -37,9 +37,10 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/archive | Native owner only. Confirm archiving or restoring one bottle. Success: 303 `/owner/collection`. Public static script `/owner/archive.js`. |
 | POST /owner/contents | Native owner only. Confirm a correction to one active bottle. Success: 303 `/owner/collection`. Public static script `/owner/contents.js`. |
 | POST /owner/barcode | Native owner only. Confirm a barcode mapping for the reviewed active release and package size. Success: 303 `/owner/collection`. Public static script `/owner/barcode.js`. |
+| POST /owner/tastings | Native owner only. Confirm one dated note for the selected bottle. Success: 303 `/owner/collection`. Static script `/owner/tasting.js`. |
 | POST /owner/photo | Native owner only. Attach or replace the selected bottle’s photo with a raw `image/png` body. Success: 303 `/owner/collection`. |
 | GET /owner/photo | Native owner only. Current verified `image/png` (200) or no photo (204). Both include `X-Caskhead-Revision`. |
-| GET /owner/tastings | [Native owner only](#read-tasting-history). Read one page of private notes for the selected active or archived bottle. Public static script `/owner/tasting-history.js`. No write route. |
+| GET /owner/tastings | [Native owner only](#read-tasting-history). Read one page of private notes for the selected active or archived bottle. Public static script `/owner/tasting-history.js`. |
 | GET /owner/export.csv | Native owner only. Download all matches for the applied filters in collection order, not only the visible page. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
 | POST /owner/backup.zip | Native owner only. Confirm a full unencrypted backup independent of filters. No server destination or restore option. |
@@ -149,6 +150,10 @@ To [save a release barcode](../user/USER_GUIDE.md#save-a-barcode-for-a-release),
 At the reviewed active revision, an already saved `(GTIN-14, release, package size)` returns the same 303 without adding another row. Different choices are not overwritten. This route neither edits release or bottle records nor performs a lookup. `Cache-Control: no-store` applies. An interrupted request may still commit; never retry automatically.
 
 For a [contents correction](../user/USER_GUIDE.md#bottle-contents), send `application/json` up to 1024 bytes. One object with exactly `csrf` (current token), `confirm: true`, `bottle` (32 hex digits), `revision` (current bottle revision as a positive decimal i64 string without leading zeros), `capacity_ml` and `remaining_ml` (u32), `status` (`sealed`, `opened` or `finished`). Malformed shape: 400. Unconfirmed or invalid values, including inconsistent volumes: 422. Missing bottle: 404. Archived bottle or stale revision: 409. A lost response or timeout does not establish rollback. Check the collection before making another change.
+
+To [add a tasting](../user/USER_GUIDE.md#add-a-tasting), POST `application/json` up to 400 KiB with the owner cookie and matching Origin. Send one object with `csrf`, `confirm: true`, `draft` (the card’s tasting UUIDv4 as 32 hex digits), `bottle` (the card’s bottle ID as 32 hex digits), `revision` (positive decimal i64 string without leading zeros), `date` (Gregorian `YYYY-MM-DD`, years `0001`–`9999`) and `tags` (array, up to 32 nonblank NUL-free strings of up to 64 UTF-8 bytes each; `[]` for none). Tags are trimmed, ASCII-lowercased and deduplicated independently of bottle tags. Optional `rating` is an unsigned decimal string from `0` to `10` with at most one fractional digit; zero is not unknown. Optional `nose`, `palate`, `finish` and `notes` are nonblank NUL-free strings of up to 16 KiB each. Omit optional fields or send `null` for unknown.
+
+Malformed shape, including duplicate, extra or mistyped fields: 400. Missing owner session: 401. Wrong Origin or CSRF: 403. Missing bottle: 404. Stale revision, archived bottle or reused draft ID: 409. Oversized: 413. Wrong media type: 415. Invalid or unconfirmed: 422. A success writes only the tasting and its tags, not a bottle revision. Notes may share a bottle and date but must have different draft IDs. Responses do not return submitted observations. Save is not available to phone sessions. An interrupted save may still commit; never retry automatically.
 
 To check a photo, GET with one `X-Caskhead-Csrf` and one `X-Caskhead-Bottle` as below. No query string, filename or revision selector. The response revision is the bottle revision observed for this read, not necessarily when the photo was uploaded. A missing bottle returns 404; a missing or damaged referenced file returns 500, never 204 or an older photo. A read or upload competing with another photo transfer returns 429. Treat the returned revision as a decimal string, not a JavaScript number.
 

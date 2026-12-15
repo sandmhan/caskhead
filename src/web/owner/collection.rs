@@ -59,7 +59,7 @@ pub(super) async fn page(
             &csrf,
             items,
             &entry::draft::<16>()?,
-        ))
+        )?)
         .into_response()),
         Err(_) => Ok(problem(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -101,7 +101,7 @@ fn render(
     csrf: &str,
     results: CollectionPage,
     draft: &str,
-) -> String {
+) -> Result<String, StatusCode> {
     let page = query.page;
     let controls = filters::controls(query, csrf);
     let paged = page > 1 || results.has_more;
@@ -122,7 +122,8 @@ fn render(
     let edit_scripts = if can_edit {
         r#"<script type="module" src="/owner/contents.js"></script>
 <script type="module" src="/owner/acquisition.js"></script>
-<script type="module" src="/owner/metadata.js"></script>"#
+<script type="module" src="/owner/metadata.js"></script>
+<script type="module" src="/owner/tasting.js"></script>"#
     } else {
         ""
     };
@@ -211,6 +212,11 @@ fn render(
                     r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} release-{index} details-{index}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
                     item.bottle.revision
                 ));
+                html.push_str(&format!(
+                    r#"<button type="button" id="tasting-{index}" aria-labelledby="tasting-{index} release-{index} details-{index}" data-tasting="{bottle:032x}" data-revision="{}" data-draft="{}">Add tasting</button>"#,
+                    item.bottle.revision,
+                    entry::draft::<16>()?,
+                ));
             }
             html.push_str(&format!(
                 r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
@@ -239,6 +245,7 @@ fn render(
             html.push_str(include_str!("contents.html"));
             html.push_str(&super::acquisition::form());
             html.push_str(include_str!("metadata.html"));
+            html.push_str(include_str!("tasting.html"));
         }
         if can_add {
             html.push_str(include_str!("release.html"));
@@ -268,5 +275,5 @@ fn render(
         html.push_str("</nav>");
     }
     html.push_str("</main></body></html>");
-    html
+    Ok(html)
 }

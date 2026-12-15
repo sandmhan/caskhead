@@ -10,8 +10,6 @@ use axum::{
 use serde_json::json;
 use sqlx::SqlitePool;
 
-pub(super) const PATH: &str = "/owner/tastings";
-
 pub(super) async fn script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],

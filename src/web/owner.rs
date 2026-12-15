@@ -11,7 +11,8 @@ mod metadata;
 mod pair;
 mod photo;
 mod release;
-mod tastings;
+mod tasting;
+mod tasting_history;
 use crate::application::phone_credentials::PhoneSessions;
 use std::{
     io::{self, Write},
@@ -212,9 +213,15 @@ pub(super) fn build_owner(
             barcode::PATH,
             post(barcode::save).layer(DefaultBodyLimit::max(1024)),
         )
+        .route("/owner/tasting.js", get(tasting::script))
+        .route(
+            tasting::PATH,
+            post(tasting::save)
+                .layer(DefaultBodyLimit::max(tasting::BODY_LIMIT))
+                .get(tasting_history::page),
+        )
         .route("/owner/photo.js", get(photo::script))
-        .route("/owner/tasting-history.js", get(tastings::script))
-        .route(tastings::PATH, get(tastings::page))
+        .route("/owner/tasting-history.js", get(tasting_history::script))
         .route(
             entry::PATH,
             get(entry::form)
@@ -313,7 +320,8 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | acquisition::PATH
         | release::PATH
         | release::RETIREMENT
-        | metadata::PATH => "application/json",
+        | metadata::PATH
+        | tasting::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",
     };

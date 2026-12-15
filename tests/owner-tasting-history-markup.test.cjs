@@ -32,5 +32,5 @@ test('history explains private observations, archived bottles, ordering and unce
   assert.match(markup, /private observations/i);
   assert.match(markup, /archived bottles/i);
   assert.match(markup, /newest tasting date first/i);
-  assert.match(markup, /(?:unsure|uncertain)[\s\S]*\bID\b[\s\S]*(?:saving|save) again/i);
+  assert.match(markup, /(?:unsure|uncertain)[\s\S]*\bID\b[\s\S]*do not save again/i);
 });

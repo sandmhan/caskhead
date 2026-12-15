@@ -6,7 +6,7 @@ Wishlist entry is not available in the browser or CLI yet. The [library can vali
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -82,6 +82,22 @@ This option appears in the paired manual draft only if the owner [enabled local 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
+
+## Add a tasting
+
+1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the release, contents and location so you record it against the right purchase. Archived bottles do not offer this action.
+2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
+3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
+
+If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** The request may still complete even if you leave the page or sign out. Check [Tasting history](#view-tasting-history) on that bottle for the ID and the details you entered.
+
+## View tasting history
+
+Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and ID to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
+
+The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. To check for newly saved notes or refresh a changed bottle, choose **Return to collection** and reopen its history.
+
+A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
 ## Edit a shared release
 
@@ -193,16 +209,8 @@ Duplicate a bottle to reuse its release and size. The new bottle starts sealed a
 
 The library tracks volume in whole milliliters. Opening a sealed 750 mL bottle leaves 750 mL. Pouring 30 mL leaves 720 mL. Pouring the last 720 mL marks the bottle finished. A zero or oversized pour is rejected without changing the bottle. To fix a recording mistake, correct the status and remaining amount together.
 
-## View tasting history
-
-In the native desktop collection, choose **Tasting history** on the purchase you want. Check the bottle name, location and ID to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
-
-The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. To start over or check for newly saved notes, choose **Return to collection** and reopen the history. If the bottle changed, return to the collection and select it again.
-
-A missing rating is **Not specified**, not zero. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags. This screen is read-only; adding notes still requires the library.
-
-## Save tasting notes (library only)
+## Tasting notes in the library
 
 Use [`TastingDraft::for_bottle`](../../src/domain/tasting.rs) to validate a dated note for a physical bottle, then [`add_tasting`](../../src/application/tastings.rs) with a fresh tasting ID. You can save multiple notes on the same day for the same bottle. Nose, palate, finish, general notes, flavor tags and a 0–10 rating are optional; leaving the rating blank is not a score of zero.
 
-Read a saved note by ID with `tasting`. Archiving a bottle keeps its notes readable but prevents new notes until you restore it. Saving a note does not log a pour or change the bottle’s tags or history. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes; collection CSV does not. There is no desktop entry screen, phone workflow or CLI command yet.
+Read a saved note by ID with `tasting`. Archiving a bottle keeps its notes readable but prevents new notes until you restore it. Saving a note does not log a pour or change the bottle’s tags or history. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes; collection CSV does not. The desktop [entry form](#add-a-tasting) saves notes. There is no phone workflow or CLI command for tastings yet.

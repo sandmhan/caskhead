@@ -41,6 +41,11 @@ function renderNote(note) {
   return item;
 }
 
+function focusVisible(element) {
+  element.focus();
+  element.scrollIntoView({block: 'nearest'});
+}
+
 function openHistory(button) {
   const {tastingHistory: bottle, revision} = button.dataset;
   const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
@@ -64,7 +69,7 @@ function openHistory(button) {
     notes.replaceChildren(...items);
     status.textContent = message;
     // Don't steal focus if the owner moved on while the request was pending.
-    if (focusFrom && document.activeElement === focusFrom) status.focus();
+    if (focusFrom && document.activeElement === focusFrom) focusVisible(status);
     cursor = next;
     older.hidden = cursor === undefined;
   }
@@ -111,8 +116,11 @@ function openHistory(button) {
   }
 
   older.addEventListener('click', () => {
-    if (cursor !== undefined) load(cursor);
+    if (cursor === undefined || loading || !isLive()) return;
+    // Pointer activation in WebKit need not give a button focus.
+    older.focus();
+    load(cursor);
   });
-  heading.focus();
+  focusVisible(heading);
   load();
 }

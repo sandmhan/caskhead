@@ -26,13 +26,35 @@ pub async fn add_tasting(
     id: TastingId,
     note: TastingNote,
 ) -> Result<(), InventoryError> {
-    // Serialize the archive check and write against bottle changes.
+    save(pool, id, note, None).await
+}
+
+/// Require the same bottle revision the owner reviewed on the collection page.
+pub(crate) async fn add_tasting_at_revision(
+    pool: &SqlitePool,
+    id: TastingId,
+    note: TastingNote,
+    revision: i64,
+) -> Result<(), InventoryError> {
+    save(pool, id, note, Some(revision)).await
+}
+
+async fn save(
+    pool: &SqlitePool,
+    id: TastingId,
+    note: TastingNote,
+    revision: Option<i64>,
+) -> Result<(), InventoryError> {
+    // Serialize the revision and archive checks and write against bottle changes.
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let bottle = bottles::get(&mut tx, note.bottle_id())
         .await?
         .ok_or(InventoryError::Missing)?;
     if bottle.archived {
         return Err(InventoryError::Archived);
+    }
+    if revision.is_some_and(|expected| expected != bottle.revision) {
+        return Err(InventoryError::Conflict);
     }
     if !tastings::insert(&mut tx, id, &note).await? {
         return Err(InventoryError::Conflict);
