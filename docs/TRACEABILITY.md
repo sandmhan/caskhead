@@ -506,6 +506,8 @@ F11, F17 (partial) — [#13](https://github.com/sandmhan/caskhead/issues/13), [#
 - On the `b47178d` debug build, `tasting generate --count 24 --json` drew 24 distinct IDs from 10,000 eligible synthetic bottles. At 10,001 it refused with exit 2 and no assignments. Filtering by location then returned exactly the expected 24 IDs, with only slot and bottle ID in each entry. Database and WAL SHA-256 values were unchanged across refusal and retry. This is a limit check, not performance qualification.
 - On `6764794` with the integrated wishlist, the two flight CLI targets passed nine tests, including host-only help at all three levels without opening storage and rejection of paging, status and archive options. The 10,000 and 10,001 bottle drill passed again. The debug binary also passed the isolated Linux package and LAN smoke scripts.
 
+[PR #157](https://github.com/sandmhan/caskhead/pull/157), reviewed `ec9fdf16b229135ee1f88a342e43f350d3bd6f3b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49580738947)), integrated the private flight draw at `0d585e9`.
+
 ## Command-line file confirmations
 
 F14, F15, F16, F17 (partial) — [#17](https://github.com/sandmhan/caskhead/issues/17), [#8](https://github.com/sandmhan/caskhead/issues/8). In the [CLI](user/CLI_REFERENCE.md#create-a-backup), `--json` selects the success report, not the file format or restore mode. A failed confirmation does not undo a completed operation.
