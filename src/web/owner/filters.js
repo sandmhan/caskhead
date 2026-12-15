@@ -1,5 +1,57 @@
 const filters = document.querySelector('form');
 const message = filters.querySelector('#filter-error');
+const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
+let pendingReveal;
+
+function queueReveal(input, tabEvent) {
+  const reveal = {input, tabEvent};
+  pendingReveal = reveal;
+  // Measure after native focus scrolling. WebKit can leave a textarea partly
+  // clipped on Tab even when the field's scroll margin is set.
+  requestAnimationFrame(() => {
+    if (pendingReveal !== reveal) return;
+    pendingReveal = undefined;
+    const field = reveal.input;
+    if (tabEvent?.defaultPrevented || !field?.isConnected || document.activeElement !== field) return;
+
+    // The collection scrolls the document, not the filter fieldset.
+    const {top, bottom, height} = field.getBoundingClientRect();
+    const viewportHeight = document.documentElement.clientHeight;
+    const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(field);
+    const outset = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
+    if (!height || height + 2 * outset > viewportHeight) return;
+    const above = top - outset;
+    const below = bottom + outset - viewportHeight;
+    const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
+    if (delta) window.scrollBy({top: delta, behavior: 'instant'});
+  });
+}
+
+// Associate only the next focus transition before paint with this Tab, rather
+// than treating later pointer or programmatic focus as keyboard navigation.
+document.addEventListener('keydown', event => {
+  if (event.key === 'Tab' && !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    queueReveal(null, event);
+  }
+});
+document.addEventListener('focusin', event => {
+  if (pendingReveal?.tabEvent && !pendingReveal.input && textareas.has(event.target)) {
+    pendingReveal.input = event.target;
+  } else {
+    pendingReveal = undefined;
+  }
+}, true);
+function cancelReveal() {
+  pendingReveal = undefined;
+}
+document.addEventListener('pointerdown', cancelReveal, true);
+document.addEventListener('wheel', cancelReveal, {capture: true, passive: true});
+window.addEventListener('blur', cancelReveal);
+
+function focusInvalid(input) {
+  input.focus();
+  queueReveal(input);
+}
 
 function clearError() {
   const invalid = filters.querySelector('[aria-invalid="true"]');
@@ -30,7 +82,6 @@ filters.addEventListener('submit', async event => {
     payload = {csrf: filters.elements.namedItem('csrf').value, clear: true};
   } else {
     // Native maxlength can silently apply a different, truncated filter.
-    const textareas = filters.querySelectorAll('textarea[data-max-bytes]');
     for (const input of textareas) {
       const limit = Number(input.dataset.maxBytes);
       if (invalidText(input.value, limit)) {
@@ -39,12 +90,12 @@ filters.addEventListener('submit', async event => {
         link.textContent = `${input.labels[0].textContent}: enter up to ${limit} UTF-8 bytes or leave blank. Spaces alone are not valid.`;
         link.addEventListener('click', event => {
           event.preventDefault();
-          input.focus();
+          focusInvalid(input);
         });
         message.append(link);
         input.setAttribute('aria-invalid', 'true');
         input.setAttribute('aria-describedby', message.id);
-        input.focus();
+        focusInvalid(input);
         return;
       }
     }

@@ -19,7 +19,18 @@ const multilineFilters = [
 ];
 
 function setup({ rendered = {}, restored = {} } = {}) {
-  const document = {activeElement: null};
+  const document = Object.assign(new EventTarget(), {activeElement: null, documentElement: {clientHeight: 682}});
+  const frames = [];
+  const scrolls = [];
+  let scrollTop = 0;
+  function fire(target, type, props) {
+    const event = new Event(type, {cancelable: true});
+    for (const [name, value] of Object.entries(props ?? {})) {
+      Object.defineProperty(event, name, {value});
+    }
+    target.dispatchEvent(event);
+    return event;
+  }
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -36,20 +47,22 @@ function setup({ rendered = {}, restored = {} } = {}) {
     removeAttribute(name) { this.attributes.delete(name); }
     append(child) { this.children.push(child); }
     replaceChildren() { this.children = []; this.textContent = ''; }
-    focus() { document.activeElement = this; }
-    fire(type, props) {
-      const event = new Event(type, {cancelable: true});
-      for (const [name, value] of Object.entries(props ?? {})) {
-        Object.defineProperty(event, name, {value});
-      }
-      this.dispatchEvent(event);
-      return event;
+    focus() {
+      if (document.activeElement === this) return;
+      document.activeElement = this;
+      fire(document, 'focusin', {target: this});
     }
+    fire(type, props) { return fire(this, type, props); }
   }
   const element = (props) => Object.assign(new Element(), props);
   const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
   const textarea = (name, label, maxBytes, fallback = '') => input(name, rendered[name] ?? fallback, {
     localName: 'textarea', id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
+    top: 100, height: 64,
+    getBoundingClientRect() {
+      const top = this.top - scrollTop;
+      return {top, bottom: top + this.height, height: this.height};
+    },
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
@@ -80,6 +93,9 @@ function setup({ rendered = {}, restored = {} } = {}) {
       return localName === input.localName && (!maxBytes || input.dataset?.maxBytes !== undefined);
     })),
   });
+  for (const field of [...textareas, tag]) {
+    Object.defineProperty(field, 'isConnected', {get: () => filters.isConnected});
+  }
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
   const result = element({id: 'csv-result'});
@@ -118,9 +134,14 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const navigations = [];
   const files = [];
   const revoked = [];
-  const window = element();
+  const window = element({scrollBy(options) {
+    scrolls.push({...options});
+    scrollTop += options.top;
+  }});
   const context = createContext({
     document, window, TextEncoder,
+    getComputedStyle: () => ({outlineStyle: 'solid', outlineWidth: '3px', outlineOffset: '4px'}),
+    requestAnimationFrame: (callback) => frames.push(callback),
     URL: {
       createObjectURL(file) {
         files.push(file);
@@ -151,7 +172,16 @@ function setup({ rendered = {}, restored = {} } = {}) {
   }
   return {
     document, window, filters, reload, tag, status, archived, fields, alert, csv, raw, download, result,
-    requests, navigations, files, clicks, revoked,
+    requests, navigations, files, clicks, revoked, scrolls,
+    field(name) { return filters.elements.namedItem(name); },
+    tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
+    tabTo(target, shiftKey = false) {
+      this.tab(shiftKey);
+      target.focus();
+    },
+    pointerDown() { fire(document, 'pointerdown'); },
+    nativeScrollTo(top) { scrollTop = top; },
+    paint() { for (const frame of frames.splice(0)) frame(); },
     openEditor() {
       const input = element({localName: 'input'});
       main.replaceChildren();
@@ -269,6 +299,119 @@ for (const [name, value] of [
     assert.equal(ui.document.activeElement, ui.tag);
   });
 }
+
+test('Tab and Shift+Tab reveal the clipped filter and its outline after native focus scroll', () => {
+  const ui = setup();
+  const location = ui.field('location');
+  location.top = 749;
+  ui.field('kind').focus();
+  ui.tabTo(location);
+  // Model WebKit settling with the field's bottom at 713 in a 682px viewport.
+  ui.nativeScrollTo(100);
+  assert.deepEqual(ui.scrolls, [], 'leave the native focus scroll to finish first');
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}]);
+  assert.equal(location.getBoundingClientRect().bottom + 7, 682);
+  assert.equal(ui.document.activeElement, location);
+
+  ui.tag.top = 825;
+  ui.status.focus();
+  ui.tabTo(ui.tag, true);
+  ui.nativeScrollTo(822); // The field is visible, but its top outline is clipped.
+  assert.equal(ui.tag.getBoundingClientRect().top, 3);
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}, {top: -4, behavior: 'instant'}]);
+  assert.equal(ui.tag.getBoundingClientRect().top - 7, 0);
+  assert.equal(ui.document.activeElement, ui.tag);
+});
+
+test('invalid submission and following the error link reveal Tag without moving focus again', () => {
+  const ui = setup();
+  ui.tag.top = 649;
+  ui.editTag('x'.repeat(65));
+  ui.apply();
+  assert.equal(ui.document.activeElement, ui.tag);
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}]);
+
+  const [link] = ui.alert.children;
+  link.focus();
+  ui.pointerDown();
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.document.activeElement, ui.tag);
+  ui.nativeScrollTo(677); // Following the link can also leave the top clipped.
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}, {top: -35, behavior: 'instant'}]);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
+
+  ui.apply(); // Revalidation with the field already in view should not scroll.
+  ui.paint();
+  assert.equal(ui.scrolls.length, 2);
+});
+
+test('does not scroll for visible or oversized textareas or pointer focus', () => {
+  const ui = setup();
+  ui.tabTo(ui.field('search'));
+  ui.paint();
+  const location = ui.field('location');
+  location.height = 676; // Even though its box fits, the box plus outline does not.
+  location.top = 6;
+  ui.tabTo(location);
+  ui.paint();
+  ui.tag.top = 649;
+  ui.tab(); // No native focus move occurred; a later focus must not count as Tab.
+  ui.paint();
+  ui.tag.focus();
+  ui.paint();
+  assert.deepEqual(ui.scrolls, []);
+
+  ui.status.focus();
+  ui.tab();
+  ui.pointerDown(); // Pointer focus can intervene before the Tab lands.
+  ui.tag.focus();
+  ui.paint();
+  assert.deepEqual(ui.scrolls, []);
+  assert.equal(ui.document.activeElement, ui.tag);
+});
+
+test('skips stale corrections when focus changes, the pointer intervenes, or the form is detached', () => {
+  const ui = setup();
+  ui.tag.top = 649;
+  ui.tabTo(ui.tag);
+  ui.status.focus();
+  ui.tag.focus(); // Returning without a Tab must not revive the stale correction.
+  ui.paint();
+  assert.deepEqual(ui.scrolls, []);
+
+  ui.status.focus();
+  ui.tabTo(ui.tag);
+  ui.pointerDown(); // Includes a pointer press on the already-focused textarea.
+  ui.paint();
+  assert.deepEqual(ui.scrolls, []);
+
+  for (const [target, type] of [[ui.document, 'wheel'], [ui.window, 'blur']]) {
+    ui.status.focus();
+    ui.tabTo(ui.tag);
+    target.dispatchEvent(new Event(type));
+    ui.paint();
+    assert.deepEqual(ui.scrolls, [], `don't scroll after ${type}`);
+  }
+
+  ui.editTag(' ');
+  ui.apply();
+  const editor = ui.openEditor();
+  ui.paint();
+  assert.equal(ui.document.activeElement, editor);
+  assert.deepEqual(ui.scrolls, []);
+
+  const leaving = setup();
+  leaving.tag.top = 649;
+  leaving.tabTo(leaving.tag);
+  leaving.window.fire('pagehide', {persisted: true});
+  leaving.paint();
+  assert.deepEqual(leaving.scrolls, []);
+});
 
 test('tag error stays while invalid and clears at 64 UTF-8 bytes including LF', () => {
   const ui = setup();
