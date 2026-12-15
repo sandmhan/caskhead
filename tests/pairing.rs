@@ -139,6 +139,8 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         "/owner/wishlist",
         "/owner/wish.js",
         "/owner/wishlist.js",
+        "/owner/wishlist/convert",
+        "/owner/convert.js",
     ] {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
@@ -150,7 +152,11 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
         socket.read_to_string(&mut response).await.unwrap();
         assert!(response.starts_with("HTTP/1.1 404 ") && response.ends_with("\r\n\r\n"));
     }
-    for path in ["/owner/tastings", "/owner/wishlist"] {
+    for path in [
+        "/owner/tastings",
+        "/owner/wishlist",
+        "/owner/wishlist/convert",
+    ] {
         phone_http::post_as(addr, path, &old, "application/json", b"{}", 404).await;
     }
     let response = post(addr, "/pair/redeem", ORIGIN, replacement.digits(), 200).await;

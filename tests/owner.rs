@@ -6,6 +6,8 @@ use tokio::{
     time::timeout,
 };
 
+#[path = "owner/convert.rs"]
+mod convert;
 #[path = "support/phone_http.rs"]
 mod phone_http;
 #[path = "owner/wish.rs"]

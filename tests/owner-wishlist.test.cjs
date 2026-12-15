@@ -90,8 +90,10 @@ function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = f
     const guard = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8');
     runInNewContext(guard, {document, window, location: {reload: () => { reloads++; }}});
   }
-  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController});
-  return {main, collection, opener, requests, get: selector => main.querySelector(selector),
+  const selections = [];
+  window.addEventListener('caskhead:convert-wish', event => selections.push({...event.detail}));
+  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController, CustomEvent});
+  return {main, collection, opener, requests, selections, get: selector => main.querySelector(selector),
     active: () => active, leave: () => window.dispatchEvent(new Event('pagehide')),
     restore: () => window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true})),
     reloads: () => reloads};
@@ -187,6 +189,35 @@ test('opens on activation only; renders exact catalog and draft details and iner
   assert.match(ui.get('#wishlist-status').textContent, /3 wishes/i);
   assert.equal(ui.active(), ui.get('h1'));
   assert.equal(ui.requests.length, 1);
+});
+
+test('only available wishes open a purchase review, without copying private wish details', async () => {
+  const ui = fixture();
+  const active = sample(2, {name: '<Sample>', brand: 'Rye', release: id(7), revision: '9007199254740993',
+    notes: 'Private', currency: 'USD', target_minor: '4000'});
+  const draft = sample(3);
+  ui.opener.click();
+  ui.requests[0].resolve(page([sample(4, {bottle: id(8)}), draft, active,
+    {...active, id: id(1), retired: true}], true));
+  await settle();
+  const items = ui.get('#wishes').children;
+  assert.deepEqual(items.map(item => item.querySelectorAll('button').length), [0, 1, 1, 0]);
+  for (const [index, wish] of [[1, draft], [2, active]]) {
+    const action = items[index].querySelector('button');
+    const name = items[index].querySelector('h2');
+    assert.ok(action.id && name.id);
+    assert.equal(action.attributes.get('aria-labelledby'), `${action.id} ${name.id}`);
+    assert.match(action.textContent, /Convert wish/);
+    action.click();
+    const {id, name: title, brand, release, revision, retired, bottle} = wish;
+    assert.deepEqual(ui.selections.pop(), {id, name: title, brand, release, revision, retired, bottle});
+  }
+  assert.equal(ui.requests.length, 1);
+  ui.get('#older-wishes').click();
+  ui.requests[1].resolve(page([]));
+  await settle();
+  items[1].querySelector('button').click();
+  assert.equal(ui.selections.length, 0);
 });
 
 test('next page sends the last displayed ID once, replaces results, and focuses visible status', async () => {
