@@ -15,7 +15,7 @@ const releaseId = 'a'.repeat(32);
 const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
-function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0) {
+function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
   const state = {focused: null, focusCalls: 0, formDataCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
@@ -97,9 +97,14 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0)
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
   const window = new Element();
+  nodes.result.isConnected = true;
+  nodes.result.scrollIntoView = ({block}) => { nodes.result.scrollBlock = block; };
+  // history.js clears the document on pagehide.
+  window.addEventListener('pagehide', () => { nodes.result.isConnected = false; });
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
     window,
     document: {
+      get activeElement() { return state.focused; },
       querySelector: selector => ({
         '#another': mode === 'another' ? {content} : null,
         '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
@@ -130,11 +135,11 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0)
     },
     fetch: async (url, options) => {
       state.requests.push({url, options});
-      return options.method === 'POST' ? post() : {status: 200, json: async () => original};
+      return options.method === 'POST' ? post() : get();
     },
   }, {filename: script});
   if (mode !== 'new') buttons[cardIndex].fire('click');
-  return {state, nodes, form, fields, review, heading, error, values, csrf, draft, window};
+  return {state, nodes, form, fields, review, heading, title, error, values, csrf, draft, window};
 }
 
 function exerciseError(ui, input, values, corrected, other) {
@@ -643,6 +648,55 @@ for (const [mode, ids] of [['new', ['release-name', 'brand', 'location']], ['ano
     }
   }
 }
+
+for (const [failure, response, message] of [
+  ['expired session', {status: 401}, /Session expired/],
+  ['missing release', {status: 404}, /Release or purchase count changed/],
+  ['stale release', {status: 409}, /Release or purchase count changed/],
+  ['server error', {status: 500}, /Cannot load/],
+  ['network error', new Error('network'), /Cannot load/],
+  ['invalid data', {status: 200, json: async () => ({...original, purchases: '0'})}, /Cannot load/],
+  ['invalid field', {status: 200, json: async () => ({...original, notes: null})}, /Cannot load/],
+]) {
+  for (const destination of ['heading', 'return link', 'pagehide']) {
+    test(`Edit shared release: ${failure} focuses result only while still at heading (${destination})`, async () => {
+      let finish;
+      const pending = new Promise((resolve, reject) => {
+        finish = () => response instanceof Error ? reject(response) : resolve(response);
+      });
+      const ui = setup('shared', undefined, original, 0, () => pending);
+      const {state, nodes, fields, form, review, title, window} = ui;
+      assert.equal(state.focused, title);
+      if (destination === 'return link') nodes.selected.focus(); // Stand-in for the link outside the editor form.
+      if (destination === 'pagehide') window.fire('pagehide');
+      const focused = state.focused, calls = state.focusCalls, loading = nodes.result.textContent;
+      finish();
+      await settle();
+      if (destination === 'pagehide') assert.equal(nodes.result.textContent, loading);
+      else assert.match(nodes.result.textContent, message);
+      assert.equal(nodes.result.scrollBlock, destination === 'heading' ? 'nearest' : undefined);
+      assert.equal(state.focused, destination === 'heading' ? nodes.result : focused);
+      assert.equal(state.focusCalls, calls + (destination === 'heading' ? 1 : 0));
+      assert.equal(fields.disabled, true);
+      assert.equal(review.hidden, true);
+      form.fire('submit');
+      nodes.save.fire('click');
+      assert.equal(state.requests.length, 1, 'failed load must not write');
+    });
+  }
+}
+
+test('Edit shared release: a successful delayed load retains heading focus', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const ui = setup('shared', undefined, original, 0, () => pending);
+  finish({status: 200, json: async () => original});
+  await settle();
+  assert.equal(ui.state.focused, ui.title);
+  assert.equal(ui.fields.disabled, false);
+  assert.equal(ui.nodes.result.textContent, '');
+  assert.equal(ui.state.requests.length, 1);
+});
 
 const maxReleaseNotes = '🥃'.repeat(4095) + '  \n ';
 for (const [field, invalidValues, corrected] of [

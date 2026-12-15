@@ -37,12 +37,22 @@ async function openEditor(button) {
   document.title = 'Edit tags and fields · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
-  main.querySelector('h1').focus();
+  const heading = main.querySelector('h1');
+  heading.focus();
   const form = main.querySelector('form'), editor = form.querySelector('fieldset');
   const review = get('review'), edit = get('edit'), save = get('save');
   const error = get('metadata-error'), result = get('result');
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
+  function loadFailed(message) {
+    if (!result.isConnected) return;
+    result.textContent = message;
+    // Don't steal focus if the owner moved on while loading.
+    if (document.activeElement === heading) {
+      result.focus();
+      result.scrollIntoView({block: 'nearest'});
+    }
+  }
   const options = {mode: 'same-origin', cache: 'no-store'};
   let original, draft;
   try {
@@ -50,8 +60,8 @@ async function openEditor(button) {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision,
     }});
     if (response.status !== 200) {
-      if (response.status === 401) result.textContent = expired;
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      if (response.status === 401) loadFailed(expired);
+      else if ([404, 409].includes(response.status)) loadFailed(changed);
       else throw new Error();
       return;
     }
@@ -61,7 +71,7 @@ async function openEditor(button) {
         !tags.every(t => typeof t === 'string') || !fields.every(f => Array.isArray(f) && f.length === 3 &&
           f.every(v => typeof v === 'string') && kinds.includes(f[1]))) throw new Error();
   } catch {
-    result.textContent = 'Cannot load tags and fields. Return to the collection to try again.';
+    loadFailed('Cannot load tags and fields. Return to the collection to try again.');
     return;
   }
 

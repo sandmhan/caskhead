@@ -93,6 +93,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- If purchase, tags and fields, or shared release details fail to load, the desktop editor brings the error into focus instead of leaving it below a long bottle description. It keeps your place if you already moved on.
 - Desktop CSV downloads, previews and imports now explain when another CSV transfer or backup is busy. Wait for it to finish, then request a new download or preview the file again. Nothing retries automatically.
 
 - Desktop CSV downloads now distinguish a timeout from a file over 64 MiB and explain how to check a narrower selection before retrying.

@@ -18,12 +18,21 @@ async function openRelease(button) {
   document.title = 'Edit shared release · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = selected.join(' · ');
-  main.querySelector('h1').focus();
+  const heading = main.querySelector('h1');
+  heading.focus();
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   const inputs = [...fields.querySelectorAll('textarea, input')];
   const review = get('review'), save = get('save'), edit = get('edit');
   const result = get('result'), error = get('release-error');
+  function loadFailed(message) {
+    if (!result.isConnected) return;
+    result.textContent = message;
+    if (document.activeElement === heading) {
+      result.focus();
+      result.scrollIntoView({block: 'nearest'});
+    }
+  }
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
   const options = {mode: 'same-origin', cache: 'no-store'};
@@ -34,8 +43,8 @@ async function openRelease(button) {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
     }});
     if (response.status !== 200) {
-      if (response.status === 401) result.textContent = expired;
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      if (response.status === 401) loadFailed(expired);
+      else if ([404, 409].includes(response.status)) loadFailed(changed);
       else throw new Error();
       return;
     }
@@ -48,7 +57,7 @@ async function openRelease(button) {
       initial[input.id] = input.value;
     }
   } catch {
-    result.textContent = 'Cannot load this release. Return to the collection to try again.';
+    loadFailed('Cannot load this release. Return to the collection to try again.');
     return;
   }
   const {purchases} = original;

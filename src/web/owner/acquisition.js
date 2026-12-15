@@ -24,7 +24,8 @@ async function purchase(button) {
   document.title = 'Edit purchase · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
-  main.querySelector('h1').focus();
+  const heading = main.querySelector('h1');
+  heading.focus();
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   const date = get('purchased'), amount = get('amount'), currency = get('currency'), shelf = get('shelf');
@@ -33,14 +34,22 @@ async function purchase(button) {
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   const options = {mode: 'same-origin', cache: 'no-store'};
+  function loadFailed(message) {
+    if (!result.isConnected) return;
+    result.textContent = message;
+    if (document.activeElement === heading) {
+      result.focus();
+      result.scrollIntoView({block: 'nearest'});
+    }
+  }
   let original;
   try {
     const response = await fetch(form.action, {...options, redirect: 'error', headers: {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision,
     }});
     if (response.status !== 200) {
-      if (response.status === 401) result.textContent = expired;
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      if (response.status === 401) loadFailed(expired);
+      else if ([404, 409].includes(response.status)) loadFailed(changed);
       else throw new Error();
       return;
     }
@@ -52,7 +61,7 @@ async function purchase(button) {
     shelf.value = original.location;
     if (currency.value !== original.currency) throw new Error();
   } catch {
-    result.textContent = 'Cannot load this purchase. Return to the collection to try again.';
+    loadFailed('Cannot load this purchase. Return to the collection to try again.');
     return;
   }
   // Textareas normalize line endings. Preserve the stored bytes on unrelated edits.

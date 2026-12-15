@@ -8,8 +8,9 @@ const {runInNewContext} = require('node:vm');
 const root = resolve(__dirname, '..');
 const script = readFileSync(resolve(root, 'src/web/owner/metadata.js'), 'utf8');
 const html = readFileSync(resolve(root, 'src/web/owner/metadata.html'), 'utf8');
+const history = readFileSync(resolve(root, 'src/web/history.js'), 'utf8');
 
-function setup(original = {tags: [], fields: []}) {
+function setup(original = {tags: [], fields: []}, load = async () => ({status: 200, json: async () => original})) {
   let active;
   class Element extends EventTarget {
     constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.value = ''; }
@@ -22,7 +23,9 @@ function setup(original = {tags: [], fields: []}) {
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
+    get isConnected() { return this === body || !!this.parent?.isConnected; }
     focus() { active = this; }
+    scrollIntoView({block}) { this.scrollBlock = block; }
     add(option) { this.append(option); }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     querySelectorAll(selector) {
@@ -49,7 +52,8 @@ function setup(original = {tags: [], fields: []}) {
     }
   }
   const el = (tag, id) => Object.assign(new Element(tag), {id});
-  const main = el('main');
+  const body = el('body'), main = el('main');
+  body.append(main);
   const heading = el('h1');
   const form = Object.assign(el('form'), {action: '/owner/metadata'});
   const editor = Object.assign(el('fieldset'), {hidden: true, disabled: true});
@@ -61,29 +65,108 @@ function setup(original = {tags: [], fields: []}) {
   const review = Object.assign(el('section', 'review'), {hidden: true});
   review.append(el('h2'), el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
   const content = el('fragment');
-  content.append(heading, el('strong', 'selected'), form, review, el('p', 'result'));
+  const result = Object.assign(el('p', 'result'), {textContent: 'Loading tags and fields…'});
+  const back = Object.assign(el('a'), {href: '/owner/collection', textContent: 'Return to collection'});
+  content.append(heading, el('strong', 'selected'), form, review, result, back);
   const button = el('button');
   button.dataset = {metadata: 'bottle-id', revision: '9007199254740993'};
   button.closest = () => ({querySelectorAll: () => [Object.assign(el('h2'), {textContent: 'Synthetic bottle'})]});
   const template = {content};
   const document = {
+    body,
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#metadata-editor': template})[selector],
     querySelectorAll: selector => selector === 'button[data-metadata]' ? [button] : [],
     createElement: tag => el(tag),
+    get activeElement() { return active?.isConnected ? active : body; },
   };
   const requests = [];
   const fetch = async (url, options) => {
     requests.push({url, options});
-    return options.method === 'POST' ? {type: 'opaqueredirect'} : {status: 200, json: async () => original};
+    return options.method === 'POST' ? {type: 'opaqueredirect'} : load();
   };
+  const window = new EventTarget();
+  runInNewContext(history, {window, document});
   runInNewContext(script, {document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location: {origin: 'http://localhost'}});
-  return {button, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => active};
+  return {button, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => document.activeElement,
+    leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
 const settle = () => new Promise(setImmediate);
 async function open(original) { const ui = setup(original); ui.button.fire('click'); await settle(); return ui; }
 const inputs = row => row.elements;
 const labels = row => row.querySelectorAll('label');
 const remove = row => row.children.at(-1).fire('click');
+
+const assertOnlyLoad = ui => assert.deepEqual(ui.requests.map(({url, options}) => [url, options.method ?? 'GET']),
+  [['/owner/metadata', 'GET']]);
+function assertLoadBlocked(ui) {
+  assert.equal(ui.editor.hidden, true);
+  assert.equal(ui.editor.disabled, true);
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, true);
+  ui.get('save').fire('click');
+  assertOnlyLoad(ui);
+}
+
+for (const [reason, load, message] of [
+  ['expired session', () => ({status: 401}), /Session expired/],
+  ['missing bottle', () => ({status: 404}), /Bottle changed or unavailable/],
+  ['stale selection', () => ({status: 409}), /Bottle changed or unavailable/],
+  ['server error', () => ({status: 500}), /Cannot load tags and fields/],
+  ['network rejection', async () => { throw new Error('network'); }, /Cannot load tags and fields/],
+  ['invalid JSON', () => ({status: 200, json: async () => { throw new SyntaxError(); }}), /Cannot load tags and fields/],
+  ['invalid data', () => ({status: 200, json: async () => ({tags: [], fields: [['Batch', 'unknown', '001']]})}), /Cannot load tags and fields/],
+]) {
+  test(`${reason} brings the metadata load result into view if the heading still has focus`, async () => {
+    const ui = setup(undefined, load);
+    ui.button.fire('click');
+    assert.equal(ui.active(), ui.main.querySelector('h1'));
+    await settle();
+    const result = ui.get('result');
+    assert.match(result.textContent, message);
+    assert.ok(ui.active() === result, 'focus the load result');
+    assert.equal(result.scrollBlock, 'nearest');
+    assertLoadBlocked(ui);
+  });
+}
+
+test('a late metadata load failure leaves focus on Return to collection', async () => {
+  let finish;
+  const ui = setup(undefined, () => ({status: 200, json: () => new Promise(resolve => { finish = resolve; })}));
+  ui.button.fire('click');
+  await settle();
+  const back = ui.main.querySelector('a');
+  back.focus();
+  finish(null);
+  await settle();
+  assert.match(ui.get('result').textContent, /Cannot load tags and fields/);
+  assert.equal(ui.active(), back);
+  assert.equal(ui.get('result').scrollBlock, undefined);
+  assertLoadBlocked(ui);
+});
+
+test('a metadata load failure after leaving does not update or focus the discarded view', async () => {
+  const ui = setup(undefined, () => ({status: 409}));
+  ui.button.fire('click');
+  const result = ui.get('result'), loading = result.textContent;
+  ui.leave();
+  assert.equal(result.isConnected, false);
+  const focused = ui.active();
+  await settle();
+  assert.equal(result.textContent, loading);
+  assert.equal(ui.active(), focused);
+  assert.equal(result.scrollBlock, undefined);
+  assertLoadBlocked(ui);
+});
+
+test('a successful metadata load enables the editor without moving focus or writing', async () => {
+  const ui = await open({tags: ['oak'], fields: []});
+  assert.equal(ui.active(), ui.main.querySelector('h1'));
+  assert.equal(ui.get('result').textContent, '');
+  assert.equal(ui.editor.hidden, false);
+  assert.equal(ui.editor.disabled, false);
+  assert.equal(ui.tags.children.length, 1);
+  assertOnlyLoad(ui);
+});
 
 for (const type of ['tag', 'field']) {
   test(`${type} rows keep stable numbered labels and restore focus on removal`, async () => {
