@@ -61,6 +61,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Keep line breaks and repeated spaces visible in desktop release names, brands and bottle locations on collection cards and in action summaries. Long values wrap instead of running off the page.
 - Filter the desktop collection by an entire current tag with line breaks. CSV downloads still wait until tag edits are applied.
 - Keep an open desktop editor or photo selection when a filter update finishes late. After closing the photo dialog, use **Reload the collection** to see the new results.
 - The desktop rejects CSV downloads that do not match the requested mode, so a raw attachment is not offered as `caskhead.csv`.
