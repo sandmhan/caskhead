@@ -183,15 +183,26 @@ async fn malformed_csv_is_fatal_and_never_leaks_or_writes() {
 }
 
 #[test]
-fn explicit_preview_is_required_and_yes_is_refused() {
+fn import_help_shows_both_modes_and_invalid_invocations_are_refused() {
     let root = tempdir().unwrap();
     let root = root.path();
     let live = root.join("private-collection");
     let help = run(root, &live, &["import", "--help"]);
     assert!(help.status.success(), "{help:?}");
     let usage = String::from_utf8_lossy(&help.stdout);
-    assert!(usage.contains("<FILE>") && usage.contains("--preview") && usage.contains("--json"));
-    assert!(!usage.contains("--yes"));
+    for text in [
+        "<FILE>",
+        "--preview",
+        "--yes",
+        "--duplicates <POLICY>",
+        "Requires --duplicates",
+        "Requires --yes",
+        "reject",
+        "skip",
+        "--json",
+    ] {
+        assert!(usage.contains(text), "missing {text:?}: {usage}");
+    }
     for args in [
         &["import", "private-input.csv"][..],
         &["import", "private-input.csv", "--yes"][..],
