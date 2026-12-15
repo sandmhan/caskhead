@@ -86,13 +86,39 @@ async fn entered_purchases_survive_restart_and_independent_recovery() {
     stop(server, pool).await.close().unwrap();
 }
 
+#[tokio::test]
+async fn filtered_owner_zip_recovers_a_writable_collection_through_the_cli() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    let cookie = server.login().await;
+    let (first, second) = drill_purchases::enter(&server, &cookie).await;
+    let png = drill_edits::edit(&server, &cookie, &second).await;
+    let before = gift_csv(&server, &cookie, &second).await;
+    let zip = download_and_remove_source(server, pool, &cookie).await;
+
+    let (_private, recovered) = super::zip_cli::recover(&zip);
+    let pool = storage::open(recovered.path()).await.unwrap();
+    lifecycle_history::check(&pool, &first, &second, &png, 3).await;
+    let server = Server::with_pool(recovered, pool.clone()).await;
+    let cookie = server.login().await;
+    assert_eq!(gift_csv(&server, &cookie, &second).await, before);
+    super::zip_reopen::edit(&server, &cookie, &first, &second, &png).await;
+
+    let recovered = stop(server, pool).await;
+    let pool = storage::open(recovered.path()).await.unwrap();
+    let server = Server::with_pool(recovered, pool.clone()).await;
+    let cookie = server.login().await;
+    super::zip_reopen::check(&server, &cookie, &first, &second, &png).await;
+    stop(server, pool).await.close().unwrap();
+}
+
 /// A filtered view must still produce an unfiltered, self-contained backup.
-pub(super) async fn recover(
+async fn download_and_remove_source(
     server: Server,
     pool: sqlx::SqlitePool,
     cookie: &str,
-    scratch: &std::path::Path,
-) -> tempfile::TempDir {
+) -> Vec<u8> {
     let page = server.send("GET /owner/collection", cookie, "", 200).await;
     let headers = format!("{}{cookie}", server.origin());
     let zip = recovery_compare::owner_zip(&server, &headers, csrf_value(&page)).await;
@@ -103,7 +129,16 @@ pub(super) async fn recover(
         !source_path.try_exists().unwrap(),
         "restore must not use the source"
     );
+    zip
+}
 
+pub(super) async fn recover(
+    server: Server,
+    pool: sqlx::SqlitePool,
+    cookie: &str,
+    scratch: &std::path::Path,
+) -> tempfile::TempDir {
+    let zip = download_and_remove_source(server, pool, cookie).await;
     let archive = scratch.join("owner.zip");
     fs::write(&archive, zip).unwrap();
     let restored = storage::restore_scratch(&archive, scratch).await.unwrap();

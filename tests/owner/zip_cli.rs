@@ -10,22 +10,26 @@ use std::{
 
 const ARCHIVE: &str = "owner.zip";
 const TRUNCATED: &str = "owner-truncated.zip";
-const DESTINATION: &str = "recovered";
 
-/// Exercise restore on a synthetic owner download after the source is gone.
-/// The caller owns the private, empty root and reopens the returned directory.
-pub(super) fn recover(root: &Path, zip: &[u8]) -> PathBuf {
-    let metadata = fs::symlink_metadata(root).unwrap();
-    assert!(metadata.is_dir() && metadata.permissions().mode() & 0o077 == 0);
-    let root = fs::canonicalize(root).unwrap();
+/// Return the private workspace guard and the recovered directory for Server::with_pool.
+pub(super) fn recover(zip: &[u8]) -> (tempfile::TempDir, tempfile::TempDir) {
+    let private = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()
+        .unwrap();
+    let root = fs::canonicalize(private.path()).unwrap();
+    // Keep the TempDir guard, but the CLI must publish to a nonexistent path.
+    let recovered = tempfile::tempdir_in(&root).unwrap();
+    let destination = recovered.path();
+    fs::remove_dir(destination).unwrap();
+    let name = destination.file_name().unwrap().to_str().unwrap();
     assert!(fs::read_dir(&root).unwrap().next().is_none());
     assert!(zip.len() > 1, "expected the complete owner ZIP");
 
     write_archive(&root.join(ARCHIVE), zip);
     write_archive(&root.join(TRUNCATED), &zip[..zip.len() / 2]);
     let inputs = snapshot(&root);
-    let destination = root.join(DESTINATION);
-    let confirm = ["--to-new", DESTINATION, "--yes"];
+    let confirm = ["--to-new", name, "--yes"];
 
     let out = run(&root, TRUNCATED, &confirm);
     refused(&out, 2, b"caskhead: invalid or unsupported backup");
@@ -45,7 +49,7 @@ pub(super) fn recover(root: &Path, zip: &[u8]) -> PathBuf {
     assert!(
         published
             .iter()
-            .filter(|(path, _)| !path.starts_with(DESTINATION))
+            .filter(|(path, _)| !path.starts_with(name))
             .eq(inputs.iter()),
         "restore changed inputs or left files outside the destination"
     );
@@ -60,12 +64,12 @@ pub(super) fn recover(root: &Path, zip: &[u8]) -> PathBuf {
     fs::remove_file(root.join(TRUNCATED)).unwrap();
     fs::remove_file(root.join(ARCHIVE)).unwrap();
     assert!(
-        snapshot(&root).iter().eq(published
+        snapshot(&root)
             .iter()
-            .filter(|(path, _)| path.starts_with(DESTINATION))),
+            .eq(published.iter().filter(|(path, _)| path.starts_with(name))),
         "only the recovered store should remain before reopening"
     );
-    destination
+    (private, recovered)
 }
 
 fn write_archive(path: &Path, bytes: &[u8]) {

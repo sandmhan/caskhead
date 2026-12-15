@@ -1,5 +1,5 @@
 //! F16, F03 (#8): edit a recovered purchase and verify it after reopening.
-use super::{Server, assert_current_png, csrf_value};
+use super::{Server, assert_current_png, csrf_value, drill_edits::current_metadata};
 use serde_json::{Value, json};
 
 /// On the recovered drill fixture, change only the second purchase's tag.
@@ -43,7 +43,7 @@ async fn assert_state(
     let target = |id| format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\n");
     let edited = target(second);
     assert_current_png(server, &edited, csrf, revision, png).await;
-    let loaded = metadata(server, &edited, revision).await;
+    let loaded = current_metadata(server, &edited, revision).await;
     assert_eq!(
         loaded,
         json!({"tags": [tag], "fields": [["Mark", "text", "001"]]})
@@ -53,20 +53,8 @@ async fn assert_state(
     let empty = server.send("GET /owner/photo", &sibling, "", 204).await;
     assert!(empty.contains("x-caskhead-revision: 1\r\n"));
     assert_eq!(
-        metadata(server, &sibling, 1).await,
+        current_metadata(server, &sibling, 1).await,
         json!({"tags": [], "fields": []})
     );
     loaded
-}
-
-async fn metadata(server: &Server, target: &str, revision: i64) -> Value {
-    let reply = server
-        .send(
-            "GET /owner/metadata",
-            &format!("{target}X-Caskhead-Revision: {revision}\r\n"),
-            "",
-            200,
-        )
-        .await;
-    serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
