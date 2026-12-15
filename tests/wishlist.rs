@@ -193,6 +193,24 @@ fn text_limits_are_bytes_and_rejections_identify_only_the_field() {
 }
 
 #[test]
+fn public_validation_enforces_link_count_and_utf8_byte_limits() {
+    let prefix = "https://example.invalid/";
+    let link = format!("{prefix}{}", "é".repeat((2048 - prefix.len()) / 2));
+    assert_eq!(link.len(), 2048);
+    let mut item = WishlistDraft {
+        links: vec![link; 16],
+        ..draft()
+    };
+    assert_eq!(item.validate(), Ok(()));
+
+    item.links[0].push('x');
+    field_error(&item, "links");
+    item.links[0].pop();
+    item.links.push(prefix.into());
+    field_error(&item, "links");
+}
+
+#[test]
 fn links_are_manual_http_or_https_without_credentials() {
     for url in [
         "javascript:alert(1)",

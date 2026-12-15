@@ -43,10 +43,10 @@ mod tests {
     fn caps_each_reference_at_2048_utf8_bytes() {
         let mut link = format!("https://example.test/ab{}", "é".repeat(1012));
         assert_eq!(link.len(), 2047);
-        assert_eq!(validate(&[link.clone()]), Ok(()));
+        assert_eq!(validate(std::slice::from_ref(&link)), Ok(()));
         link.push('x');
         assert_eq!(link.len(), 2048);
-        assert_eq!(validate(&[link.clone()]), Ok(()));
+        assert_eq!(validate(std::slice::from_ref(&link)), Ok(()));
         link.push('x');
         assert_eq!(link.len(), 2049);
         assert_eq!(validate(&[link]), Err("links"));
