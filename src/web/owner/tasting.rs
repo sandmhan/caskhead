@@ -15,6 +15,9 @@ use serde::Deserialize;
 use sqlx::SqlitePool;
 
 pub(super) const PATH: &str = "/owner/tastings";
+// Four 16 KiB observations plus 32 × 64-byte tags, at up to six JSON
+// escape bytes per UTF-8 byte, plus identifiers, rating and framing.
+pub(super) const BODY_LIMIT: usize = 400 * 1024;
 const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 
 pub(super) async fn script() -> impl IntoResponse {

@@ -52,6 +52,12 @@ function describe(list, fields, tags) {
   for (const tag of tags) pair('Flavor tag', tag);
 }
 
+// A browser may consider a partially clipped control visible after focus().
+function focusVisible(element) {
+  element.focus();
+  element.scrollIntoView({block: 'nearest'});
+}
+
 function openEditor(button) {
   if (pageLeft || !button.isConnected) return;
   const {tasting: bottle, revision, draft} = button.dataset;
@@ -62,7 +68,7 @@ function openEditor(button) {
   document.title = 'Add a tasting · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
-  main.querySelector('h1').focus();
+  focusVisible(main.querySelector('h1'));
 
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
@@ -94,13 +100,13 @@ function openEditor(button) {
       const link = document.createElement('a');
       link.href = '#' + input.id;
       link.textContent = message;
-      link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+      link.addEventListener('click', event => { event.preventDefault(); focusVisible(input); });
       error.replaceChildren(link);
       input.setAttribute('aria-invalid', 'true');
       input.setAttribute('aria-describedby', hint ? `${hint} ${error.id}` : error.id);
       reported = {input, hint, invalid};
     }
-    input.focus();
+    focusVisible(input);
   }
   form.addEventListener('input', ({target}) => {
     if (reported?.input === target && !reported.invalid(target.value)) clearError();
@@ -124,12 +130,12 @@ function openEditor(button) {
       if (reported?.input === input) clearError();
       row.remove();
       add.disabled = false;
-      (next || add).focus();
+      focusVisible(next || add);
     });
     row.append(label, input, remove);
     tags.append(row);
     add.disabled = tags.childElementCount >= tagLimit;
-    input.focus();
+    focusVisible(input);
   });
 
   form.addEventListener('submit', event => {
@@ -159,7 +165,7 @@ function openEditor(button) {
     ], reviewed.tags);
     editor.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    focusVisible(review.querySelector('h2'));
   });
 
   edit.addEventListener('click', () => {
@@ -167,15 +173,15 @@ function openEditor(button) {
     reviewed = undefined;
     review.hidden = true;
     editor.hidden = false;
-    date.focus();
+    focusVisible(date);
   });
   save.addEventListener('click', async () => {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     save.disabled = edit.disabled = true;
     result.textContent = 'Saving…';
-    let message = `Save not confirmed. Do not resubmit. Keep this tasting ID to check whether it was saved: ${draft}`;
+    let message = `Save not confirmed. Do not resubmit. Keep this tasting ID: ${draft}`;
     try {
-      const response = await fetch('/owner/tastings', {
+      const response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
         // Use only the public root so WebKit sends Origin without exposing the private URL.
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
@@ -183,7 +189,7 @@ function openEditor(button) {
         body: JSON.stringify({csrf, confirm: true, draft, bottle, revision, ...reviewed}),
       });
       if (response.type === 'opaqueredirect') {
-        message = 'Tasting saved. Return to the collection and clear filters if needed.';
+        message = 'Tasting saved.';
       } else if ([404, 409].includes(response.status)) {
         message = `The bottle changed, is unavailable, or this tasting was already saved. Do not resubmit. Tasting ID: ${draft}`;
       } else if (response.status === 401) message = 'Session expired. Restart Caskhead to sign in.';
@@ -192,6 +198,6 @@ function openEditor(button) {
     }
     if (pageLeft || !result.isConnected) return;
     result.textContent = message;
-    result.focus();
+    focusVisible(result);
   });
 }

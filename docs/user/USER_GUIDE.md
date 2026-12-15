@@ -6,7 +6,7 @@ Wishlist entry is not available in the browser or CLI yet. The [library can vali
 
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles) and [manage bottle photos](#bottle-photos). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos) and [add a tasting](#add-a-tasting). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
@@ -82,6 +82,14 @@ This option appears in the paired manual draft only if the owner [enabled local 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
 If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
+
+## Add a tasting
+
+1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the release, contents and location so you record it against the right purchase. Archived bottles do not offer this action.
+2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
+3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
+
+The collection does not display saved tastings yet, and there is no browser history or editing view for them. If a save is not confirmed, retain the displayed tasting ID and do not enter the same note again: the request may still have saved it. Returning to the collection or signing out does not undo a save that was already sent.
 
 ## Edit a shared release
 

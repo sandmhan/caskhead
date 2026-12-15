@@ -38,7 +38,8 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
       return siblings[siblings.indexOf(this) + 1] ?? null;
     }
     get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
-    focus() { focused = this; }
+    focus() { focused = this; this.scrolled = false; }
+    scrollIntoView({block}) { this.scrolled = block === 'nearest'; }
     setAttribute(key, val) { this.attributes[key] = val; }
     getAttribute(key) { return this.attributes[key] ?? null; }
     removeAttribute(key) { delete this.attributes[key]; }
@@ -125,6 +126,7 @@ function assertError(ui, target, extra = '') {
   assert.equal(target.getAttribute('aria-invalid'), 'true');
   assert.equal(target.getAttribute('aria-describedby'), `${extra}tasting-error`);
   assert.equal(ui.focus(), target);
+  assert.equal(target.scrolled, true, 'show the full invalid control');
   assert.equal(ui.review.hidden, true);
   assert.equal(ui.requests.length, 0);
   return link;
@@ -190,7 +192,7 @@ test('opening either purchase is local; back to edit, then save sends only the r
     revision: '9007199254740993', date: '2000-02-29', rating: '0', nose: literal, palate: null,
     finish: null, notes: 'Revised\nnotes', tags: ['zest', 'É<z>', 'é', '\ue000', '\u{10000}'],
   });
-  assert.match(ui.result.textContent, /^Tasting saved\b/);
+  assert.equal(ui.result.textContent, 'Tasting saved.');
   assert.equal(ui.focus(), ui.result);
 });
 
@@ -312,8 +314,8 @@ test('tag rows have unique labels, a 32-row cap, and predictable focus and error
 });
 
 for (const [description, response, message] of [
-  ['non-redirect success', async () => ({type: 'basic', status: 200}), /Save not confirmed.*check/i],
-  ['lost response', async () => { throw new Error('synthetic transport failure'); }, /Save not confirmed.*check/i],
+  ['non-redirect success', async () => ({type: 'basic', status: 200}), /Save not confirmed.*Do not resubmit.*Keep this tasting ID/i],
+  ['lost response', async () => { throw new Error('synthetic transport failure'); }, /Save not confirmed.*Do not resubmit.*Keep this tasting ID/i],
   ['stale or replayed draft', async () => ({status: 409}), /changed|already saved/i],
   ['missing bottle', async () => ({status: 404}), /unavailable/i],
   ['expired session', async () => ({status: 401}), /Session expired/i],
@@ -325,6 +327,7 @@ for (const [description, response, message] of [
     ui.save.fire('click');
     await settle();
     assert.match(ui.result.textContent, message);
+    if (description !== 'expired session') assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
     assert.equal(ui.focus(), ui.result);
     assert.equal(ui.edit.disabled, true);
     assert.equal(ui.save.disabled, true);
