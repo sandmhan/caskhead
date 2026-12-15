@@ -58,6 +58,17 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/012_collectible_set.sql"),
 ];
 
+/// Distinguish a rejected logical record from a failed validation query.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum JsonCheckError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("could not check the imported collection")]
+    Storage(#[from] sqlx::Error),
+}
+
+type JsonCheck<T> = Result<T, JsonCheckError>;
+
 /// Startup failures. Display messages deliberately omit paths and SQL details.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

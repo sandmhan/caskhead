@@ -1,5 +1,6 @@
 //! Domain checks for logical JSON records after replay into the checked import transaction.
 
+use super::{JsonCheck, JsonCheckError};
 use crate::domain::{
     Acquisition, Barcode, BottleMetadata, FieldValue, Price, ReleaseDetails, Symbology, valid_text,
 };
@@ -9,7 +10,7 @@ use tokio_stream::StreamExt;
 /// Validate the restored catalog, all purchase snapshots, and all metadata sets.
 /// The caller owns the transaction and must not commit on error. Schema,
 /// references, and bottle revision replay are checked by the caller.
-pub(crate) async fn validate(db: &mut SqliteConnection) -> sqlx::Result<()> {
+pub(crate) async fn validate(db: &mut SqliteConnection) -> JsonCheck<()> {
     distilleries(db).await?;
     releases(db).await?;
     barcodes(db).await?;
@@ -18,11 +19,11 @@ pub(crate) async fn validate(db: &mut SqliteConnection) -> sqlx::Result<()> {
 }
 
 // Only static entity and field names go into diagnostics.
-fn invalid(entity: &'static str, field: &'static str) -> sqlx::Error {
-    sqlx::Error::Protocol(format!("invalid imported {entity}: {field}"))
+fn invalid(entity: &'static str, field: &'static str) -> JsonCheckError {
+    JsonCheckError::Invalid(format!("invalid imported {entity}: {field}"))
 }
 
-async fn distilleries(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn distilleries(db: &mut SqliteConnection) -> JsonCheck<()> {
     let mut rows = sqlx::query("SELECT name, country, region FROM main.distillery").fetch(db);
     while let Some(row) = rows.try_next().await? {
         // Match CSV origin validation: only the name has its own byte limit.
@@ -42,13 +43,13 @@ async fn distilleries(db: &mut SqliteConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-fn release_number(row: &SqliteRow, field: &'static str) -> sqlx::Result<Option<u16>> {
+fn release_number(row: &SqliteRow, field: &'static str) -> JsonCheck<Option<u16>> {
     row.try_get::<Option<i64>, _>(field)?
         .map(|number| u16::try_from(number).map_err(|_| invalid("release", field)))
         .transpose()
 }
 
-async fn releases(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn releases(db: &mut SqliteConnection) -> JsonCheck<()> {
     let mut rows = sqlx::query(
         "SELECT name, distillery_id, brand, type, age_years, abv_bp, batch,
                 release_year, mash_bill, cask, notes FROM main.release",
@@ -75,7 +76,7 @@ async fn releases(db: &mut SqliteConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-async fn barcodes(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn barcodes(db: &mut SqliteConnection) -> JsonCheck<()> {
     let mut rows = sqlx::query("SELECT gtin14, package_ml FROM main.barcode").fetch(db);
     while let Some(row) = rows.try_next().await? {
         let key: &str = row.try_get("gtin14")?;
@@ -95,7 +96,7 @@ async fn barcodes(db: &mut SqliteConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-async fn acquisitions(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn acquisitions(db: &mut SqliteConnection) -> JsonCheck<()> {
     for (entity, query) in [
         (
             "bottle",
@@ -128,7 +129,7 @@ async fn acquisitions(db: &mut SqliteConnection) -> sqlx::Result<()> {
 
 // Stream both child tables in primary-key order. Only one replacement set
 // is buffered; an empty marker has no fields or tags to validate.
-async fn metadata(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn metadata(db: &mut SqliteConnection) -> JsonCheck<()> {
     let mut rows = sqlx::query(
         "SELECT bottle_id, revision, name, 0 AS is_tag, text_value, integer_value, flag_value
          FROM main.bottle_field
@@ -159,7 +160,7 @@ struct MetadataSet {
 }
 
 impl MetadataSet {
-    fn push(&mut self, row: &SqliteRow) -> sqlx::Result<()> {
+    fn push(&mut self, row: &SqliteRow) -> JsonCheck<()> {
         // Cap each buffer before the final domain validation of the set.
         const MAX_PER_KIND: usize = 32;
         // BottleMetadata normalizes drafts. An import must already be
@@ -192,7 +193,7 @@ impl MetadataSet {
         Ok(())
     }
 
-    fn validate(self) -> sqlx::Result<()> {
+    fn validate(self) -> JsonCheck<()> {
         BottleMetadata::new(self.tags, self.fields)
             .map(|_| ())
             .map_err(|field| invalid("bottle_metadata", field))
@@ -242,7 +243,7 @@ mod tests {
             sqlx::raw_sql(statement).execute(&mut *tx).await.unwrap();
             let error = validate(&mut tx).await.unwrap_err();
             assert!(
-                matches!(&error, sqlx::Error::Protocol(message) if message == expected),
+                matches!(&error, super::JsonCheckError::Invalid(message) if message == expected),
                 "{statement}: {error}"
             );
             tx.rollback().await.unwrap();

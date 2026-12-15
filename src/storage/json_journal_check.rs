@@ -1,3 +1,4 @@
+use super::{JsonCheck, JsonCheckError};
 use crate::domain::{
     BottleId, Price, Rating, ReleaseId, TastingDraft, WishPriority, WishTarget, WishlistDraft,
 };
@@ -7,7 +8,7 @@ use tokio_stream::StreamExt;
 /// Validate journal data after insertion, before committing the checked import
 /// transaction. Structural constraints and timestamp checks belong to the
 /// importer. This pass never normalizes stored text or changes relationships.
-pub(crate) async fn validate(db: &mut SqliteConnection) -> sqlx::Result<()> {
+pub(crate) async fn validate(db: &mut SqliteConnection) -> JsonCheck<()> {
     validate_tastings(db).await?;
     validate_wishes(db).await?;
 
@@ -30,7 +31,7 @@ pub(crate) async fn validate(db: &mut SqliteConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-async fn validate_tastings(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn validate_tastings(db: &mut SqliteConnection) -> JsonCheck<()> {
     // Stream a single ordered join, retaining only one note and its capped tags.
     // No active-bottle filter: notes survive archiving.
     let mut rows = sqlx::query(
@@ -76,7 +77,7 @@ async fn validate_tastings(db: &mut SqliteConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-fn check_tasting(bottle: BottleId, draft: TastingDraft) -> sqlx::Result<()> {
+fn check_tasting(bottle: BottleId, draft: TastingDraft) -> JsonCheck<()> {
     let stored_tags = draft.tags.clone();
     let note = draft.for_bottle(bottle).map_err(|_| invalid("tasting"))?;
     // SQL's trim is weaker than domain normalization. Do not silently repair
@@ -87,7 +88,7 @@ fn check_tasting(bottle: BottleId, draft: TastingDraft) -> sqlx::Result<()> {
     Ok(())
 }
 
-async fn validate_wishes(db: &mut SqliteConnection) -> sqlx::Result<()> {
+async fn validate_wishes(db: &mut SqliteConnection) -> JsonCheck<()> {
     let mut rows = sqlx::query(
         "SELECT w.id, w.release_id, w.draft_name, w.priority, w.target_minor, w.currency,
                 w.rarity, w.date, w.notes, l.position, l.link
@@ -122,7 +123,7 @@ async fn validate_wishes(db: &mut SqliteConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-fn decode_wish(row: &SqliteRow) -> sqlx::Result<WishlistDraft> {
+fn decode_wish(row: &SqliteRow) -> JsonCheck<WishlistDraft> {
     let target = match (row.try_get("release_id")?, row.try_get("draft_name")?) {
         (Some(id), None) => WishTarget::Release(ReleaseId(id)),
         (None, Some(name)) => WishTarget::DraftName(name),
@@ -150,8 +151,8 @@ fn decode_wish(row: &SqliteRow) -> sqlx::Result<WishlistDraft> {
     })
 }
 
-fn invalid(entity: &'static str) -> sqlx::Error {
-    sqlx::Error::Protocol(format!("invalid imported {entity}"))
+fn invalid(entity: &'static str) -> JsonCheckError {
+    JsonCheckError::Invalid(format!("invalid imported {entity}"))
 }
 
 #[cfg(test)]
@@ -240,7 +241,10 @@ mod tests {
             let mut tx = db.begin().await.unwrap();
             sqlx::query(corruption).execute(&mut *tx).await.unwrap();
             assert!(
-                matches!(validate(&mut tx).await, Err(sqlx::Error::Protocol(_))),
+                matches!(
+                    validate(&mut tx).await,
+                    Err(super::JsonCheckError::Invalid(_))
+                ),
                 "accepted {corruption}",
             );
             tx.rollback().await.unwrap();

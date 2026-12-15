@@ -106,16 +106,24 @@ pub async fn import_json(
     {
         return Err(Invalid);
     }
-    crate::storage::json_catalog_check::validate(&mut tx)
-        .await
-        .map_err(|_| Invalid)?;
-    crate::storage::json_journal_check::validate(&mut tx)
-        .await
-        .map_err(|_| Invalid)?;
-    crate::storage::json_tools_check::validate(&mut tx)
-        .await
-        .map_err(|_| Invalid)?;
+    validate(&mut tx).await?;
     tx.commit().await?;
+    Ok(())
+}
+
+impl From<crate::storage::JsonCheckError> for JsonImportError {
+    fn from(error: crate::storage::JsonCheckError) -> Self {
+        match error {
+            crate::storage::JsonCheckError::Invalid(_) => Invalid,
+            crate::storage::JsonCheckError::Storage(_) => Storage,
+        }
+    }
+}
+
+async fn validate(db: &mut SqliteConnection) -> Result<()> {
+    crate::storage::json_catalog_check::validate(db).await?;
+    crate::storage::json_journal_check::validate(db).await?;
+    crate::storage::json_tools_check::validate(db).await?;
     Ok(())
 }
 
@@ -207,4 +215,27 @@ async fn replay(db: &mut SqliteConnection, doc: &mut Document<'_>) -> Result<()>
         return Err(Invalid);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn validator_query_failures_are_storage_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        // Force a real query failure in each pass after checking the schema.
+        for sql in [
+            "DROP TABLE barcode",
+            "DROP TABLE tasting_tag",
+            "DROP TABLE slot",
+        ] {
+            let mut tx = begin_current_write(&pool).await.unwrap();
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+            assert!(matches!(validate(&mut tx).await, Err(Storage)), "{sql}");
+            tx.rollback().await.unwrap();
+        }
+        pool.close().await;
+    }
 }

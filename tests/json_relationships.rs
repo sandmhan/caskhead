@@ -289,6 +289,60 @@ async fn json_keeps_linked_tastings_wish_conversion_and_ordered_references() {
 }
 
 #[tokio::test]
+async fn each_infinity_addition_requires_a_distinct_debit_from_the_linked_bottle() {
+    let dir = tempdir().unwrap();
+    let pool = storage::open(&dir.path().join("source")).await.unwrap();
+    seed_release(&pool).await;
+    open_bottle(&pool, FIRST).await;
+    open_bottle(&pool, SECOND).await;
+    let blend = InfinityId(id(0xe1));
+    infinity::create(&pool, blend, "Sample", 200).await.unwrap();
+    for revision in 1..=2 {
+        infinity::change(
+            &pool,
+            blend,
+            revision,
+            infinity::Change::Add {
+                source: FIRST,
+                bottle_revision: revision,
+                release_revision: 1,
+                volume_ml: 20,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let bytes = export(&pool).await;
+    pool.close().await;
+    let original: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut unrelated = original.clone();
+    unrelated["entities"]["infinity_entry"][0]["bottle_id"] = json!(uuid(0xb1));
+    let mut reused = original.clone();
+    // Two identical additions but only the first transition still debits 20 mL.
+    reused["entities"]["bottle"][0]["remaining_ml"] = json!(480);
+    let mut wrong_amount = original.clone();
+    wrong_amount["entities"]["infinity_entry"][1]["volume_ml"] = json!(10);
+    let path = dir.path().join("destination");
+    for bad in [unrelated, reused, wrong_amount] {
+        let pool = storage::open(&path).await.unwrap();
+        let before: Value = serde_json::from_slice(&export(&pool).await).unwrap();
+        assert!(matches!(
+            import_json(&pool, &serde_json::to_vec(&bad).unwrap()).await,
+            Err(caskhead::application::JsonImportError::Invalid)
+        ));
+        pool.close().await;
+        let check = storage::open_current_read_only(&path).await.unwrap();
+        let after: Value = serde_json::from_slice(&export(&check).await).unwrap();
+        assert_eq!(after["entities"], before["entities"]);
+        check.close().await;
+    }
+    import_and_reopen(&path, &bytes, &original["entities"])
+        .await
+        .close()
+        .await;
+}
+
+#[tokio::test]
 async fn json_keeps_unrevealed_flight_order_ledger_history_and_set_slots() {
     let dir = tempdir().unwrap();
     let pool = storage::open(&dir.path().join("source")).await.unwrap();

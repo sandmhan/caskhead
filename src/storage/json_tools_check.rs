@@ -3,6 +3,7 @@
 //! The caller has already checked the strict schema, storage classes, keys,
 //! foreign keys, timestamps and NULs, and holds the import transaction.
 
+use super::{JsonCheck, JsonCheckError};
 use crate::domain::{
     collectible_set::{MAX_SLOTS, TEXT_BYTES},
     infinity::{InfinityBottle, LedgerEntry},
@@ -11,13 +12,13 @@ use crate::domain::{
 use sqlx::{Row, SqliteConnection};
 use tokio_stream::StreamExt;
 
-fn invalid() -> sqlx::Error {
-    sqlx::Error::Protocol("invalid imported collector tools".into())
+fn invalid() -> JsonCheckError {
+    JsonCheckError::Invalid("invalid imported collector tools".into())
 }
 
 /// Validate complete flights and sets, then replay each infinity ledger.
 /// Call only after all imported rows have been inserted in the checked transaction.
-pub(crate) async fn validate(db: &mut SqliteConnection) -> sqlx::Result<()> {
+pub(crate) async fn validate(db: &mut SqliteConnection) -> JsonCheck<()> {
     // Primary keys and foreign keys have already been checked centrally. The
     // counts, endpoints and distinct positions also detect missing/extra rows.
     let bad_flight: i64 = sqlx::query_scalar(
@@ -60,10 +61,43 @@ pub(crate) async fn validate(db: &mut SqliteConnection) -> sqlx::Result<()> {
             }
         }
     }
-    validate_infinity(db).await
+    validate_infinity(db).await?;
+    validate_source_debits(db).await
 }
 
-async fn validate_infinity(db: &mut SqliteConnection) -> sqlx::Result<()> {
+// Schema 11 records no source revision. Each addition must nevertheless have
+// a distinct possible pour of that exact volume, even across different blends.
+// Other pours need not appear in a ledger. History replay has already checked
+// revision continuity, release identity and the status/volume constraints.
+async fn validate_source_debits(db: &mut SqliteConnection) -> JsonCheck<()> {
+    // CROSS JOIN fixes SQLite's loop order: look up the predecessor by both
+    // key columns rather than rescanning a bottle's history for every state.
+    let missing: bool = sqlx::query_scalar(
+        "WITH states AS (
+            SELECT bottle_id, revision, capacity_ml, remaining_ml, archive_at FROM main.bottle_history
+            UNION ALL
+            SELECT id, revision, capacity_ml, remaining_ml, archive_at FROM main.bottle
+         ), balance AS (
+            SELECT bottle_id, volume_ml, 1 AS needed FROM main.infinity_entry WHERE bottle_id IS NOT NULL
+            UNION ALL
+            SELECT h.bottle_id, h.remaining_ml - s.remaining_ml, -1
+            FROM states s CROSS JOIN main.bottle_history h
+              ON h.bottle_id = s.bottle_id AND h.revision = s.revision - 1
+            WHERE h.status = 'opened' AND h.archive_at IS NULL AND s.archive_at IS NULL
+              AND h.capacity_ml = s.capacity_ml AND h.remaining_ml > s.remaining_ml
+         ) SELECT EXISTS(
+            SELECT 1 FROM balance GROUP BY bottle_id, volume_ml HAVING sum(needed) > 0
+         )",
+    )
+    .fetch_one(db)
+    .await?;
+    if missing {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+async fn validate_infinity(db: &mut SqliteConnection) -> JsonCheck<()> {
     let mut current: Option<(Vec<u8>, i64, i64, InfinityBottle<()>)> = None;
     let mut rows = sqlx::query(
         "SELECT h.id, h.name, h.capacity_ml, h.revision, e.position, e.volume_ml,
@@ -135,6 +169,10 @@ mod tests {
     async fn fixture() -> SqliteConnection {
         let mut db = SqliteConnection::connect("sqlite::memory:").await.unwrap();
         sqlx::raw_sql("\
+            CREATE TABLE bottle(id BLOB PRIMARY KEY, revision INTEGER, capacity_ml INTEGER, remaining_ml INTEGER, archive_at TEXT);\
+            CREATE TABLE bottle_history(bottle_id BLOB, revision INTEGER, capacity_ml INTEGER, remaining_ml INTEGER, archive_at TEXT, status TEXT);\
+            INSERT INTO bottle VALUES(zeroblob(16),2,100,0,NULL);\
+            INSERT INTO bottle_history VALUES(zeroblob(16),1,100,100,NULL,'opened');\
             CREATE TABLE flight(id BLOB PRIMARY KEY, slot_count INTEGER, revealed INTEGER, revision INTEGER);\
             CREATE TABLE flight_item(flight_id BLOB, slot INTEGER, bottle_id BLOB, rating INTEGER);\
             CREATE TABLE collectible_set(id BLOB PRIMARY KEY, name TEXT, slot_count INTEGER, revision INTEGER);\
@@ -162,6 +200,9 @@ mod tests {
         let mut db = fixture().await;
         sqlx::raw_sql(
             "DELETE FROM infinity_entry; UPDATE infinity SET revision=131;
+            DELETE FROM bottle_history; UPDATE bottle SET revision=66;
+            WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<65)
+            INSERT INTO bottle_history SELECT zeroblob(16),x,100,66-x,NULL,'opened' FROM n;
             WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<130)
             INSERT INTO infinity_entry SELECT zeroblob(16), x, 1,
                 CASE WHEN x%2=1 THEN zeroblob(16) END,
@@ -191,6 +232,9 @@ mod tests {
             "UPDATE slot SET label=char(9) WHERE position=2",
             "UPDATE slot SET bottle_id=zeroblob(16)",
             "UPDATE collectible_set SET name=char(9)",
+            "UPDATE bottle_history SET status='sealed'",
+            "UPDATE bottle_history SET archive_at='2024-02-29 12:34:56'",
+            "UPDATE bottle SET capacity_ml=200",
             "UPDATE infinity SET revision=4",
             "UPDATE infinity_entry SET position=3 WHERE position=2",
             "UPDATE infinity_entry SET volume_ml=101 WHERE position=2",
