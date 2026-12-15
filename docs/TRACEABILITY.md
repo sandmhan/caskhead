@@ -502,6 +502,8 @@ Two automated Linux WebKitGTK sessions at 200% zoom (320 × 360 CSS px) used the
 - The desktop created two purchases of one release and saved `transfercheck` on the first with text `001`, integer `0`, flag `false`, the minimum signed 64-bit integer and multiline Unicode text. With only the first card visible under that tag, CLI JSON export still included both. After stopping the source and importing into an empty destination, the snapshot file was removed. Both purchase IDs, the shared release ID, types, values, sibling isolation and tag filter survived restart.
 - The first run imported the original snapshot. For the second, the synthetic input was deliberately varied **before import** to include both CR and CRLF in a field name and text value. The browser showed LF. In both runs, the owner changed only the tag to `changed`, reviewed, returned to editing, reviewed again and saved. After restart the new tag matched only the first purchase and the old tag matched neither. CLI re-export retained the five original field records and five matching records at the new revision, including the exact line endings of the imported values.
 
+After integrating `2eaf1af`, `31659be` passed the exact transfer test and all 124 tests across the same six targets on isolated Linux loopback. Both automated WebKitGTK runs passed again with the rebuilt debug executable, including the exact CLI re-export comparisons after the tag-only edit. Formatting, all-target Clippy with warnings denied and 708 Node 24.20.0 tests in Pacific/Honolulu passed.
+
 These runs do not qualify the [manual transfer procedure](development/INVENTORY_EVIDENCE.md#manual-desktop-to-cli-json-transfer), other platforms or photo recovery.
 
 ## Confirmed CLI JSON import
