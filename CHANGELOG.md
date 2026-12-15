@@ -55,6 +55,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- **Scan PNG** on a paired phone rejects an invalid or unreadable PNG signature before sending the file. You can still use **Scan JPEG**, type the barcode or enter the release manually.
 - Reject CSV and ZIP destinations reached through a second mount of the collection directory, including folders below that mount.
 - Keep desktop bottle, purchase, contents and shared release errors linked until corrected. Changing the currency or bottle capacity updates related warnings without moving focus or opening the review.
 - Keep phone PIN format and bottle-entry errors linked to their fields until corrected. Correcting a field does not pair the phone or save a bottle.

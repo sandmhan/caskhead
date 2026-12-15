@@ -828,6 +828,8 @@ test('ambiguous sizes require selection (including manual) and code edits restor
 const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024,
   slice: (start, end) => new Blob([pngSignature.slice(start, end)])});
+const renamedJpeg = new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe1), 'Synthetic JPEG metadata',
+  Uint8Array.of(0xff, 0xd9)], 'renamed.png', {type: 'image/png'});
 const decoded = {status: 200, ...originalCode, gtin14: GTIN};
 
 function scanner(nodes) {
@@ -1422,7 +1424,7 @@ for (const transition of ['file change', 'file replacement without change event'
   });
 }
 
-test('paired scripts send the original PNG only on Scan and leave typed Check available when the route is missing', async () => {
+test('paired scripts send only a signature-checked original PNG and leave typed Check available when the route is missing', async () => {
   const requests = [];
   const csrf = 'ca'.repeat(32);
   // Synthetic 1×1 grayscale PNG; the scan response is stubbed.
@@ -1437,6 +1439,7 @@ test('paired scripts send the original PNG only on Scan and leave typed Check av
     }
     assert.equal(options.headers['X-Caskhead-Csrf'], csrf);
     if (path === '/scan/png') {
+      assert.equal(options.headers['Content-Type'], 'image/png');
       assert.equal(options.body, file);
       const {format, digits, gtin14} = decoded;
       return available ? Response.json({format, digits, gtin14}) : new Response(null, {status: 404});
@@ -1451,6 +1454,12 @@ test('paired scripts send the original PNG only on Scan and leave typed Check av
   const {nodes} = state.mounted;
   const scan = scanner(nodes);
   const code = barcode(nodes);
+  scan.choose(renamedJpeg);
+  scan.scan();
+  await turn();
+  assert.deepEqual(requests, ['/pair/redeem'], 'rejected bytes never reach fetch');
+  assert.match(scan.status.textContent, /could not verify.*manual/i);
+
   scan.choose(file);
   await turn();
   assert.deepEqual(requests, ['/pair/redeem']);
@@ -1600,8 +1609,7 @@ test('missing, empty, oversized and non-PNG selections are not sent and do not c
 });
 
 for (const [outcome, file] of [
-  ['renamed JPEG', new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe1), 'Synthetic JPEG metadata',
-    Uint8Array.of(0xff, 0xd9)], 'renamed.png', {type: 'image/png'})],
+  ['renamed JPEG', renamedJpeg],
   ['truncated PNG signature', new File([pngSignature.subarray(0, 7)], 'short.png', {type: 'image/png'})],
   ['failed header read', {...png, slice: () => ({async arrayBuffer() { throw new Error('private read details'); }})}],
 ]) {
