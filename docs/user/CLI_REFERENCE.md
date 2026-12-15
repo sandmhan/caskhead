@@ -139,6 +139,8 @@ Choose a new filename in an existing private, writable folder outside the data d
 
 The [CSV format](../architecture/decisions/0009-filtered-csv.md#representation) protects formula-like text by prefixing it with an apostrophe. There is no raw mode in this command. CSV does not preserve photos, custom fields or history and is not a backup.
 
+If the CSV exceeds 64 MiB, retry with `--tag TAG` and an unused filename. Check the tag and archive option first: the file covers only that selection, regardless of your browser filters. If it still exceeds the limit, use [narrower browser filters](USER_GUIDE.md#exporting-a-collection). For recovery, make a [full backup](BACKUP_RESTORE.md) instead.
+
 - **0**: created; stdout confirms in text or, with `--json`, `{"exported":true}`. CSV bytes go only to `FILE`.
 - **1**: operation failed, for example an unsupported database, existing destination or size limit. A final directory sync failure can leave a complete file whose durability was not confirmed. If writing the confirmation fails, the complete file is already in place.
 - **2**: invalid arguments, tag or data directory configuration.
