@@ -10,6 +10,7 @@ pub(crate) mod catalog_groups;
 pub(crate) mod conversions;
 pub(crate) mod flight_eligibility;
 pub(crate) mod flight_insert;
+pub(crate) mod flight_labels;
 pub(crate) mod flight_read;
 pub(crate) mod flight_update;
 pub(crate) mod inventory_totals;

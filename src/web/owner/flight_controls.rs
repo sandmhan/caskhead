@@ -38,7 +38,7 @@ fn render_sheet(
     revealed: bool,
     csrf: &str,
 ) -> String {
-    let mut html = String::from("<h2>Anonymous scores</h2><ol>");
+    let mut html = String::from("<h2>Anonymous scores</h2><ol role=\"list\">");
     for (index, score) in sheet.scores().iter().enumerate() {
         let score = score.map_or_else(|| "Not scored".to_owned(), |rating| rating.to_string());
         let _ = write!(html, "<li>Slot {}: {score}</li>", index + 1);
@@ -65,8 +65,8 @@ fn render_sheet(
     for slot in 1..=sheet.scores().len() {
         let _ = write!(html, "<option value=\"{slot}\">Slot {slot}</option>");
     }
-    html.push_str("</select><label for=\"flight-rating\">Rating (0 to 10)</label><input id=\"flight-rating\" name=\"rating\" type=\"number\" min=\"0\" max=\"10\" step=\"0.1\" inputmode=\"decimal\"><button type=\"button\" id=\"score\">Score</button><button type=\"button\" id=\"clear\">Clear score</button><button type=\"button\" id=\"reveal\">Reveal</button></form>");
-    html.push_str("<section id=\"flight-review\" hidden><h2 tabindex=\"-1\">Review action</h2><p></p><button type=\"button\" id=\"flight-edit\">Edit</button><button type=\"button\" id=\"flight-confirm\">Confirm</button></section><p id=\"flight-problem\" role=\"alert\" tabindex=\"-1\"></p><p id=\"flight-progress\" role=\"status\"></p>");
+    html.push_str("</select><label for=\"flight-rating\">Rating (0 to 10)</label><input id=\"flight-rating\" name=\"rating\" type=\"text\" inputmode=\"decimal\"><button type=\"button\" id=\"score\">Score</button><button type=\"button\" id=\"clear\">Clear score</button><button type=\"button\" id=\"reveal\">Reveal</button></form>");
+    html.push_str("<section id=\"flight-review\" hidden><h2 tabindex=\"-1\">Review action</h2><p id=\"flight-summary\"></p><button type=\"button\" id=\"flight-edit\">Edit</button><button type=\"button\" id=\"flight-confirm\" aria-describedby=\"flight-summary\">Confirm</button></section><p id=\"flight-problem\" role=\"alert\" tabindex=\"-1\"></p><p id=\"flight-progress\" role=\"status\"></p>");
     let _ = write!(
         html,
         r#"<a id="flight-reload" hidden href="/owner/flights/{flight}">Reload flight</a><script type="module" src="/owner/flight-actions.js"></script>"#

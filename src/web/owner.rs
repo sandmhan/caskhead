@@ -12,6 +12,11 @@ mod dashboard_tastings;
 mod entry;
 mod export;
 mod filters;
+mod flight_change;
+mod flight_controls;
+mod flight_create;
+mod flight_sheet;
+mod flights;
 mod metadata;
 mod pair;
 mod photo;
@@ -165,6 +170,21 @@ pub(super) fn build_owner(
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
+        .route(
+            flights::PATH,
+            post(flight_create::save)
+                .layer(DefaultBodyLimit::max(flight_create::BODY_LIMIT))
+                .get(flights::setup),
+        )
+        .route(
+            flight_change::PATH,
+            post(flight_change::save).layer(DefaultBodyLimit::max(flight_change::BODY_LIMIT)),
+        )
+        .route("/owner/flight-actions.js", get(flights::actions))
+        .route("/owner/flights/{id}/results", get(flights::results))
+        .route("/owner/flights.js", get(flights::script))
+        .route("/owner/flights/{id}", get(flights::host))
+        .route("/owner/flights/{id}/sheet", get(flights::sheet))
         .route("/owner/collection.css", get(collection::style))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
@@ -347,6 +367,8 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         | metadata::PATH
         | tasting::PATH
         | wish::PATH
+        | flight_change::PATH
+        | flights::PATH
         | convert::PATH => "application/json",
         photo::PATH => "image/png",
         _ => "application/x-www-form-urlencoded",

@@ -78,6 +78,12 @@ function body(ui) {
 const settle = () => new Promise(setImmediate);
 const base = {csrf, confirm: true, flight, revision};
 
+test('owner CSS hides the recovery link until the script offers manual reload', () => {
+  const css = readFileSync(`${__dirname}/../src/web/owner/collection.css`, 'utf8');
+  // The owner stylesheet sets display on all links, overriding the browser's hidden default.
+  assert.match(css, /#flight-reload\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+});
+
 test('score reviews and edits without writes, then confirms the reviewed zero once and reloads on 204', async () => {
   let respond;
   const ui = setup({reply: () => new Promise(resolve => { respond = resolve; })});
