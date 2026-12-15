@@ -64,6 +64,7 @@ const TAG_SELECT: &str = "SELECT tasting_id,
     FROM tasting_tag WHERE tasting_id = ";
 // One extra tag detects overflow instead of silently truncating stored data.
 const TAG_ORDER_LIMIT: &str = " ORDER BY tasting_tag.tag COLLATE BINARY LIMIT 33";
+pub(crate) const HISTORY_PAGE_SIZE: usize = 10;
 
 /// Load one note by ID. The caller supplies the same read transaction for
 /// the note and tags; malformed stored values are errors, not missing notes.
@@ -119,7 +120,8 @@ pub(crate) async fn page(
             .push_bind(cursor.0)
             .push(")");
     }
-    sql.push(" ORDER BY date DESC, id DESC LIMIT 11");
+    sql.push(" ORDER BY date DESC, id DESC LIMIT ")
+        .push_bind((HISTORY_PAGE_SIZE + 1) as i64);
     let rows = sql
         .build_query_as::<StoredNote>()
         .fetch_all(&mut *db)

@@ -39,6 +39,7 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/barcode | Native owner only. Confirm a barcode mapping for the reviewed active release and package size. Success: 303 `/owner/collection`. Public static script `/owner/barcode.js`. |
 | POST /owner/photo | Native owner only. Attach or replace the selected bottle’s photo with a raw `image/png` body. Success: 303 `/owner/collection`. |
 | GET /owner/photo | Native owner only. Current verified `image/png` (200) or no photo (204). Both include `X-Caskhead-Revision`. |
+| GET /owner/tastings | [Native owner only](#read-tasting-history). Read one page of private notes for the selected active or archived bottle. Public static script `/owner/tasting-history.js`. No write route. |
 | GET /owner/export.csv | Native owner only. Download all matches for the applied filters in collection order, not only the visible page. |
 | POST /owner/filters | Native owner only, private form submitted by `/owner/filters.js` as `application/json`, at most 12 KiB. Replace session filters or clear; 303 `/owner/collection` starts at page one. No inventory writes. |
 | POST /owner/backup.zip | Native owner only. Confirm a full unencrypted backup independent of filters. No server destination or restore option. |
@@ -152,6 +153,20 @@ For a [contents correction](../user/USER_GUIDE.md#bottle-contents), send `applic
 To check a photo, GET with one `X-Caskhead-Csrf` and one `X-Caskhead-Bottle` as below. No query string, filename or revision selector. The response revision is the bottle revision observed for this read, not necessarily when the photo was uploaded. A missing bottle returns 404; a missing or damaged referenced file returns 500, never 204 or an older photo. A read or upload competing with another photo transfer returns 429. Treat the returned revision as a decimal string, not a JavaScript number.
 
 To upload a photo, send one each of `X-Caskhead-Csrf` (current form token), `X-Caskhead-Bottle` (32 hex digits, no separators) and `X-Caskhead-Revision` (current positive decimal i64, no leading zeros). Example target: bottle `4216a803f80e46b18b70f45356a22103`, revision `1`. No multipart, filename or Content-Encoding. Missing or repeated target headers: 400. Missing bottle: 404. Stale or archived: 409. [Raster limits](decisions/0007-photo-validation.md) or body over 10 MiB: 413. Wrong media type or encoding: 415. Invalid PNG, ID or revision: 422. Busy: 429. A timeout or lost response does not establish rollback; verify the current revision and photo before retrying.
+
+### Read tasting history
+
+`GET /owner/tastings` requires the native owner cookie and one each of `X-Caskhead-Csrf`, `X-Caskhead-Bottle` and `X-Caskhead-Revision` as for photo upload. Omit `X-Caskhead-Before` for the newest page. For older notes, send it exactly once with the last displayed tasting ID (32 hex digits, no separators). No body or query is needed. The current bottle revision, cursor and notes are checked in one snapshot. Archived bottles are readable at their current revision.
+
+Success is `200 application/json` with `Cache-Control: no-store`. Each page has up to ten `notes`, ordered by descending tasting date, then descending ID bytes. `more` is `true` only if an older note exists in that snapshot. The cursor is exclusive and must belong to the selected bottle. Each request reads a fresh snapshot; a newly added tasting may not appear during an older-page traversal. Start again from the first page to check for recent additions.
+
+```json
+{"notes":[{"id":"00000000000000000000000000000001","date":"2024-02-29","rating":"0.0","nose":"Oak","palate":null,"finish":null,"notes":null,"tags":["oak"]}],"more":false}
+```
+
+An unrated note has `rating: null`; ratings are strings with one decimal place. Absent observations are `null` and no tags is `[]`. A bottle with no matching notes returns `{"notes":[],"more":false}`. Missing or duplicate selector headers or an invalid request target: 400 (the cursor header is optional). Missing or expired owner session, including sign-out while the read is pending: 401. Missing or invalid CSRF: 403. Missing bottle or unknown/foreign cursor: 404. Stale bottle revision: 409. Invalid ID or revision spelling: 422. Timeout: 408. Storage failure: 500. Errors do not return notes or reflect selectors. No phone or Compose route.
+
+### Apply collection filters
 
 The filter form sends one object with `csrf` (current token), `search`, `kind`, `location`, `tag`, `status` (empty, `sealed`, `opened`, `finished`), `sort` (`name`, `newest`, `remaining`) and boolean `archived` (include archived). Empty strings disable individual filters. `search`, `kind` and `location` accept up to 512 UTF-8 bytes each, and `tag` up to 64. All four preserve LF (JSON `\n`), which counts toward the byte limit. CR (`\r`), including CRLF, is rejected. Tag matching uses the entire current tag after trimming outer whitespace and folding ASCII case; internal LF is significant. NUL and nonempty whitespace-only text are invalid in all four fields. Alternatively send only `csrf` and `clear: true`. Missing, duplicate or extra fields return 400. Invalid filters return 422 without replacing the selection or changing its CSV filter version. See [finding bottles](../user/USER_GUIDE.md#finding-bottles).
 

@@ -10,6 +10,7 @@ pub use bottles::{
     duplicate_bottle, set_bottle_photo,
 };
 pub use export::{CsvError, CsvMode, export_csv};
+pub(crate) use tastings::tasting_history;
 pub use tastings::{add_tasting, tasting};
 
 use crate::{

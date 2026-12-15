@@ -15,8 +15,9 @@ const sample = (n, fields = {}) => ({
 });
 const page = (notes, more = false) => ({status: 200, json: async () => ({notes, more})});
 
-function fixture() {
+function fixture({withHistoryGuard = false} = {}) {
   let active;
+  let reloads = 0;
   let tree;
   class Element extends EventTarget {
     constructor(tag, id, text = '') {
@@ -83,6 +84,7 @@ function fixture() {
     Object.assign(new Element('button', 'older', 'Older notes'), {hidden: true}),
     new Element('a', 'return', 'Return to collection'));
   const document = {
+    body: tree,
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#tasting-history': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-tasting-history]' ? [button, second] : [],
     createElement: tag => new Element(tag),
@@ -91,10 +93,16 @@ function fixture() {
   const window = new EventTarget();
   const requests = [];
   const fetch = (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}));
+  if (withHistoryGuard) {
+    const guard = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8');
+    runInNewContext(guard, {document, window, location: {reload: () => { reloads++; }}});
+  }
   runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController});
   const get = id => main.querySelector('#' + id);
   return {main, title, cardName, button, second, unowned, requests, get, active: () => active,
-    leave: () => window.dispatchEvent(new Event('pagehide'))};
+    leave: () => window.dispatchEvent(new Event('pagehide')),
+    restore: persisted => window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted})),
+    reloads: () => reloads};
 }
 
 function fields(item) {
@@ -297,6 +305,26 @@ for (const exit of ['pagehide', 'main replacement']) {
     assert.equal(ui.active(), focused);
   });
 }
+
+test('the collection history guard clears displayed private notes and reloads on Back', async () => {
+  const ui = fixture({withHistoryGuard: true});
+  ui.button.click();
+  ui.requests[0].resolve(page([sample(2, {notes: 'Private note'})], true));
+  await settle();
+  assert.match(ui.main.textContent, /Private note/);
+  ui.get('older').click();
+
+  ui.leave();
+  assert.equal(ui.main.isConnected, false);
+  assert.equal(ui.requests[1].options.signal.aborted, true);
+  ui.requests[1].resolve(page([sample(1, {notes: 'Late note'})]));
+  await settle();
+  assert.doesNotMatch(ui.main.textContent, /Late note/);
+  ui.restore(false);
+  assert.equal(ui.reloads(), 0);
+  ui.restore(true);
+  assert.equal(ui.reloads(), 1);
+});
 
 test('a late abort rejection does not turn page exit into a displayed load error', async () => {
   const ui = fixture();

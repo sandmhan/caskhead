@@ -131,7 +131,8 @@ fn render(
     } else {
         r#"<script type="module" src="/owner/photo.js"></script>
 <script type="module" src="/owner/archive.js"></script>
-<script type="module" src="/owner/retirement.js"></script>"#
+<script type="module" src="/owner/retirement.js"></script>
+<script type="module" src="/owner/tasting-history.js"></script>"#
     };
     let mut html = format!(
         r##"<!doctype html>
@@ -215,6 +216,10 @@ fn render(
                 r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
                 item.bottle.revision, item.bottle.archived
             ));
+            html.push_str(&format!(
+                r#"<button type="button" id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{bottle:032x}" data-revision="{}">Tasting history</button>"#,
+                item.bottle.revision
+            ));
             let (action, label) = if item.bottle.archived {
                 ("restore", "Restore bottle")
             } else {
@@ -229,6 +234,7 @@ fn render(
         html.push_str(include_str!("photo.html"));
         html.push_str(include_str!("archive.html"));
         html.push_str(include_str!("retirement.html"));
+        html.push_str(include_str!("tasting-history.html"));
         if can_edit {
             html.push_str(include_str!("contents.html"));
             html.push_str(&super::acquisition::form());
