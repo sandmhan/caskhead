@@ -94,6 +94,7 @@
 
 ### Fixed
 - If Caskhead is busy with another image transfer, keep the selected file and previous photo visible so you can retry the upload yourself.
+- When adding a sealed bottle, Caskhead now points to invalid characters in the name, brand or location before review so you can correct the text.
 - Applying a collection filter with an invisible null character now identifies the field and explains how to correct it instead of showing a generic error.
 - Include the row number in each tag and custom field label so you can distinguish controls when editing a bottle.
 - Reset raw CSV selection when filters are edited, applied or cleared, and after any download attempt. A blocked download no longer leaves raw mode selected for the next export.
