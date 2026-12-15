@@ -40,6 +40,14 @@ mod json_cli_transfer;
 mod json_owner_edits;
 #[path = "owner/json_roundtrip.rs"]
 mod json_roundtrip;
+#[path = "owner/lifecycle_contents.rs"]
+mod lifecycle_contents;
+#[path = "owner/lifecycle_filters.rs"]
+mod lifecycle_filters;
+#[path = "owner/lifecycle_history.rs"]
+mod lifecycle_history;
+#[path = "owner/lifecycle_recovery.rs"]
+mod lifecycle_recovery;
 #[path = "owner/offline_assets.rs"]
 mod offline_assets;
 #[path = "owner/offline_inventory.rs"]

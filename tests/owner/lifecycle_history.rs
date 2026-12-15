@@ -12,12 +12,13 @@ fn bottle_id(hex: &str) -> BottleId {
     BottleId(u128::from_str_radix(hex, 16).unwrap().to_be_bytes())
 }
 
-/// Verify recovery at revision 6 and, after reactivation, revision 7.
+/// Verify the sealed (3), archived (6) or reactivated (7) purchase.
 pub(super) async fn check(pool: &SqlitePool, first: &str, second: &str, png: &[u8], revision: i64) {
-    assert!(matches!(revision, 6 | 7));
+    assert!(matches!(revision, 3 | 6 | 7));
     let first = bottle_id(first);
     let second = bottle_id(second);
     assert_ne!(first, second);
+    super::drill_restored::check(pool, second, revision).await;
     let a = bottle(pool, first).await.unwrap();
     let b = bottle(pool, second).await.unwrap();
     assert_eq!(a.release_id, b.release_id);

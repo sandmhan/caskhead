@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Check how [archiving a finished bottle](docs/user/USER_GUIDE.md#archive-and-restore-bottles) affects filtered CSV downloads and what a full backup preserves.
 - See how many bottles a desktop CSV download contains and get a warning if it exceeds the 10,000-record import limit. The download still includes every match.
 - Check that tags and typed fields stay with the right purchase when [moving a collection through JSON](docs/development/INVENTORY_EVIDENCE.md#manual-desktop-to-cli-json-transfer). Use a ZIP backup to include photos.
 - Follow the [native Linux offline desktop test procedure](docs/development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification) to check inventory workflows and browser requests with external networking disabled. Browser qualification is still pending.

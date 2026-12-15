@@ -314,7 +314,9 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 1. Choose **Archive bottle** on the purchase you want to hide. Check its volume and location. Choose **Return to the collection** to cancel or **Confirm archive** to hide it from the default view. This keeps the bottle’s history and does not affect its release or other purchases.
 2. To find it again, select **Include archived bottles** and choose **Apply filters**. If other filters hide it, clear them first, then include archived bottles again.
-3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again.
+3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again. A finished bottle stays **Finished** with 0 mL remaining.
+
+**Include archived bottles** also affects which purchases appear in a filtered CSV. The CSV has no archive column, so you cannot tell from a row whether a finished bottle was archived. Use a full ZIP backup to keep that distinction, the purchase history and photos.
 
 If the bottle changed or you see **Save not confirmed**, return to the collection and include archived bottles. Check the current state before making another change. A lost response does not mean the change failed.
 
