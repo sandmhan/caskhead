@@ -13,6 +13,7 @@ use crate::{
 };
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::Number;
 use sqlx::SqlitePool;
 use std::{num::NonZeroU32, sync::Arc};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -26,6 +27,9 @@ struct Entry {
     confirm: bool,
     name: String,
     brand: String,
+    // Non-numbers are malformed; numbers with invalid values are rejected after parsing.
+    age_years: Option<Number>,
+    abv_bp: Option<Number>,
     capacity_ml: u32,
     location: String,
 }
@@ -40,7 +44,7 @@ struct MappedEntry {
     format: String,
     digits: String,
     // Non-numbers are malformed; numbers outside the positive u32 range are invalid.
-    package_ml: serde_json::Number,
+    package_ml: Number,
     location: String,
 }
 
@@ -80,7 +84,21 @@ fn parse_entry<T: DeserializeOwned>(body: &[u8]) -> Result<T, StatusCode> {
     serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)
 }
 
-/// Caller must enforce the route, request framing, media type and response policy.
+fn optional_u16(number: Option<Number>) -> Result<Option<u16>, StatusCode> {
+    number
+        .map(|value| {
+            value
+                .as_u64()
+                .and_then(|integer| u16::try_from(integer).ok())
+                .ok_or(StatusCode::UNPROCESSABLE_ENTITY)
+        })
+        .transpose()
+}
+
+/// Save a confirmed manual entry. `age_years` is a JSON integer in 0..=65535
+/// and `abv_bp` is a JSON integer in 0..=10000 (4625 means 46.25% ABV).
+/// Omitted or null values stay unknown; zero is stored as zero. The caller
+/// must enforce the route, request framing, media type and response policy.
 pub(super) async fn save(
     address: &LanAddress,
     sessions: &Arc<Mutex<PhoneSessions>>,
@@ -110,9 +128,15 @@ pub(super) async fn save(
     else {
         return StatusCode::UNPROCESSABLE_ENTITY;
     };
+    let (Ok(age_years), Ok(abv_bp)) = (optional_u16(entry.age_years), optional_u16(entry.abv_bp))
+    else {
+        return StatusCode::UNPROCESSABLE_ENTITY;
+    };
     let details = ReleaseDetails {
         name: entry.name,
         brand: (!entry.brand.is_empty()).then_some(entry.brand),
+        age_years,
+        abv_bp,
         ..Default::default()
     };
     let acquisition = Acquisition {
@@ -323,6 +347,87 @@ mod tests {
         assert_eq!(row, (700, 700, "sealed".into()));
     }
 
+    fn manual_body_with(fields: &str) -> String {
+        let body = std::str::from_utf8(BODY)
+            .unwrap()
+            .strip_suffix('}')
+            .unwrap();
+        format!("{body}{fields}}}")
+    }
+
+    #[tokio::test]
+    async fn manual_strength_persists_values_and_distinguishes_zero_from_unknown() {
+        for (fields, expected) in [
+            ("", (None, None)),
+            (r#", "age_years":null, "abv_bp":null"#, (None, None)),
+            (r#", "age_years":0, "abv_bp":0"#, (Some(0), Some(0))),
+            (r#", "age_years":65535"#, (Some(65535), None)),
+            (r#", "abv_bp":10000"#, (None, Some(10000))),
+            (r#", "age_years":12, "abv_bp":4625"#, (Some(12), Some(4625))),
+        ] {
+            let (_dir, pool, address, sessions, headers) = fixture().await;
+            let submit = async |body: &str| {
+                save(&address, &sessions, &pool, &headers, body.as_bytes()).await
+            };
+            assert_eq!(
+                submit(&manual_body_with(fields)).await,
+                StatusCode::CREATED,
+                "{fields}"
+            );
+            let replay = manual_body_with(r#", "age_years":7, "abv_bp":4000"#);
+            assert_eq!(submit(&replay).await, StatusCode::CONFLICT);
+            assert_eq!(counts(&pool).await, (1, 1));
+            let row: (Option<i64>, Option<i64>) = sqlx::query_as(
+                "SELECT r.age_years, r.abv_bp FROM release r JOIN bottle b ON b.release_id = r.id",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(row, expected, "{fields}");
+        }
+    }
+
+    #[tokio::test]
+    async fn manual_strength_rejects_invalid_shapes_and_values_without_writes() {
+        let (_dir, pool, address, sessions, headers) = fixture().await;
+        let submit =
+            async |body: &str| save(&address, &sessions, &pool, &headers, body.as_bytes()).await;
+        for field in ["age_years", "abv_bp"] {
+            for value in [r#""12""#, "true", "[]", "{}", "01"] {
+                let body = manual_body_with(&format!(r#", "{field}":{value}"#));
+                assert_eq!(submit(&body).await, StatusCode::BAD_REQUEST, "{body}");
+            }
+            for (first, second) in [("null", "0"), ("0", "null")] {
+                let body = manual_body_with(&format!(r#", "{field}":{first}, "{field}":{second}"#));
+                assert_eq!(submit(&body).await, StatusCode::BAD_REQUEST, "{body}");
+            }
+            for value in ["-1", "1.5", "1.0", "1e0", "4294967296"] {
+                let body = manual_body_with(&format!(r#", "{field}":{value}"#));
+                assert_eq!(
+                    submit(&body).await,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "{body}"
+                );
+            }
+        }
+        for fields in [
+            r#", "age_years":65536, "abv_bp":0"#,
+            r#", "age_years":0, "abv_bp":10001"#,
+        ] {
+            let body = manual_body_with(fields);
+            assert_eq!(
+                submit(&body).await,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{body}"
+            );
+        }
+        let unconfirmed = manual_body_with(r#", "age_years":12, "abv_bp":4625"#)
+            .replace("\"confirm\":true", "\"confirm\":false");
+        assert_eq!(submit(&unconfirmed).await, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(submit(MAPPED).await, StatusCode::BAD_REQUEST);
+        assert_eq!(counts(&pool).await, (0, 0));
+    }
+
     async fn seed_choices(pool: &SqlitePool) {
         sqlx::query(
             "INSERT INTO release (id, name, revision) VALUES
@@ -414,6 +519,8 @@ mod tests {
             MAPPED.replace(",\"location\":\"Shelf\"", ""),
             MAPPED.replace("true", "true,\"confirm\":true"),
             MAPPED.replace("true", "true,\"name\":\"Synthetic\""),
+            MAPPED.replace("true", "true,\"age_years\":12"),
+            MAPPED.replace("true", "true,\"abv_bp\":null"),
             MAPPED.replace("\"9007199254740993\"", "9007199254740993"),
             MAPPED.replace("750", "\"750\""),
         ] {
@@ -569,6 +676,7 @@ mod tests {
     #[tokio::test]
     async fn denied_and_revoked_writes_create_nothing() {
         let (_dir, pool, address, sessions, headers) = fixture().await;
+        let body = manual_body_with(r#", "age_years":12, "abv_bp":4625"#);
         for name in [
             header::HOST,
             header::ORIGIN,
@@ -578,13 +686,13 @@ mod tests {
             let mut bad = headers.clone();
             bad.remove(name);
             assert_eq!(
-                save(&address, &sessions, &pool, &bad, BODY).await,
+                save(&address, &sessions, &pool, &bad, body.as_bytes()).await,
                 StatusCode::FORBIDDEN
             );
         }
         sessions.lock().await.revoke();
         assert_eq!(
-            save(&address, &sessions, &pool, &headers, BODY).await,
+            save(&address, &sessions, &pool, &headers, body.as_bytes()).await,
             StatusCode::FORBIDDEN
         );
         assert_eq!(counts(&pool).await, (0, 0));
