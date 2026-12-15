@@ -885,9 +885,9 @@ test('label OCR shows exact text and every sourced proposal; Use edits just one 
   assert.equal(photo.results.hidden, false);
   assert.equal(photo.text.textContent, labelReply.text);
   for (const [value, source] of [['Élan <img src=x>', 'Name: Élan <img src=x>'], ['Oak', 'Name: Oak'],
-    ['8 years', '8 years'], ['12 years', '12 years'], ['4625 basis points', '46.25%'],
-    ['6000 basis points', '60%'], ['700 mL', '70 cl'], ['750 mL', '750 mL'], ['750 mL', '75 cl']]) {
-    assert.ok(photo.options.children.some(row => row.textContent.includes(value) && row.textContent.includes(source)),
+    ['8 years', '8 years'], ['12 years', '12 years'], ['ABV (reference only): 46.25%', '46.25%'],
+    ['ABV (reference only): 60.00%', '60%'], ['700 mL', '70 cl'], ['750 mL', '750 mL'], ['750 mL', '75 cl']]) {
+    assert.ok(photo.options.children.some(row => row.textContent.includes(value) && row.textContent.endsWith(`Source: ${source}`)),
       `Missing sourced suggestion: ${value} from ${source}`);
   }
   assert.deepEqual(fieldIds.map(id => nodes[id].value), ['Draft', 'Keep brand', '375', 'Keep shelf']);

@@ -243,7 +243,7 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
     ['names', validText, value => `Name: ${value}`, true],
     ['volume_ml', value => inRange(value, 1, 4294967295), value => `Capacity: ${value} mL`, true],
     ['age_years', value => inRange(value, 0, 65535), value => `Age (reference only): ${value} years`, false],
-    ['abv', value => inRange(value, 0, 10000), value => `ABV (reference only): ${value} basis points`, false],
+    ['abv', value => inRange(value, 0, 10000), value => `ABV (reference only): ${(value / 100).toFixed(2)}%`, false],
   ];
   const readErrors = new Map([
     [204, 'No readable label text was found.'],
