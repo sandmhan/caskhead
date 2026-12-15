@@ -3,6 +3,8 @@ use std::process::Command;
 
 #[path = "cli_matrix/exits.rs"]
 mod exits;
+#[path = "cli_matrix/inventory.rs"]
+mod inventory;
 #[path = "cli_matrix/transfer.rs"]
 mod transfer;
 
