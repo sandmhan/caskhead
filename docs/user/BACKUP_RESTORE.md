@@ -65,7 +65,7 @@ Preview does not upgrade the temporary copy, open the configured live collection
 
 Use [`storage::restore_scratch`](../../src/storage/backup/restore.rs) with the ZIP file itself (not a symlink) and a separate, existing private folder. Allow space for a full copy. Verification returns the temporary copy at its original schema. If you then call `storage::open` to check counts, prices and tags, it upgrades an older supported copy and creates a pre-upgrade database snapshot **inside the temporary directory**. Neither step changes the ZIP or your live collection.
 
-To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. There is no live replacement yet.
+To compare with a previously saved CSV, export from the copy using the same filters, sort order, archive setting and CSV mode. Check custom fields, photos, tasting notes, saved wishes, flights, infinity ledgers and collectible sets separately; collection CSV does not include them. Close the pool and drop the temporary folder guard when finished. A crash can leave a private `restore-*` folder; never use an incomplete folder for recovery. Preview never switches a collection.
 
 ## Recover to a new directory
 
@@ -89,5 +89,12 @@ The copy keeps its original schema. Before opening it with a newer version, keep
 
 If interrupted, keep the ZIP. A `restore-*` staging folder can be incomplete; do not use it as a collection. If the requested destination appeared despite an error, it may be complete but not durably saved. Do not delete or reuse it automatically. Check it separately and retry with another new name if necessary.
 
-## Live replacement (planned)
-Use application backup, not live database file copy. Save archive outside data directory; keep multiple copies. Restore preview validates archive and schema, preserves old data before replacement. Stop other instances during restore. Verify counts and photos after restoration. CSV is for sharing, not full recovery. Before upgrade create backup; rollback requires matching old application and pre-upgrade backup. Never share backup publicly unless intended.
+## Replace a stopped collection (library only)
+
+Use [`storage::restore_replace(zip, live, previous)`](../../src/storage/backup/restore/replace.rs) with a trusted ZIP outside the original data folder. `live` is the existing collection directory, not a symlink. `previous` must be an unused sibling name in the same stable, private local parent. Allow space for a complete copy. The CLI and browser do not offer replacement.
+
+1. Shut down Caskhead cleanly, close and drop every library pool handle, and stop any other tools that write to the folder. Replacement refuses a locked collection or one with a nonempty SQLite WAL or rollback journal. Do not delete sidecars to force it; recover the original first if it did not shut down cleanly.
+2. The library verifies the backup before exchanging directories. On success, `live` contains the restored database at its archived schema and its photo history. `previous` contains the **entire original folder**, including files not in the ZIP. Keep both copies and the ZIP. Before starting the server, allow room for an upgrade snapshot if the restored schema is older. Verify counts, archived purchases and photos after reopening.
+3. To return to the original after a confirmed switch, stop the server and point it at `previous` using the matching build. Changes made in the restored copy do not transfer back.
+
+If replacement fails or is interrupted, preserve both directories and the ZIP. A folder at `previous` can contain either the retained original or the verified incoming copy, depending on when the operation stopped. A `restore-*` folder may be incomplete. Identify both complete copies before reopening, moving or retrying; do not infer success from directory names alone. If the filesystem does not support both exclusive rename and atomic directory exchange, [recover to a new directory](#recover-to-a-new-directory) on a private local filesystem that supports exclusive rename, and point the stopped server at the verified recovered copy instead.

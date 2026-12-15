@@ -69,18 +69,22 @@ pub async fn restore_new(archive: &Path, destination: &Path) -> Result<(), Error
     };
     let parent = tokio::fs::canonicalize(parent).await?;
     let target = parent.join(name);
-    // Avoid unpacking a potentially large archive for an occupied name. Only
-    // the exclusive rename below can decide a race with another restore.
-    match tokio::fs::symlink_metadata(&target).await {
-        Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
+    require_unused_path(&target).await?;
     let stage = stage_archive(archive, &parent, Retention::Permanent).await?;
     tokio::task::spawn_blocking(move || publish_new_directory(stage, &parent, &target))
         .await
         .map_err(io::Error::from)??;
     Ok(())
+}
+
+async fn require_unused_path(path: &Path) -> io::Result<()> {
+    // Avoid unpacking for an occupied name, even a dangling symlink. Only
+    // the exclusive rename can decide a race after this preflight.
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn publish_new_directory(stage: tempfile::TempDir, parent: &Path, target: &Path) -> io::Result<()> {

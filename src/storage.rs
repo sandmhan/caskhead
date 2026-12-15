@@ -77,7 +77,7 @@ pub enum Error {
     /// The data directory or snapshot could not be used.
     #[error("check data directory permissions, path and available space")]
     Filesystem(#[from] io::Error),
-    /// Another operation holds the collection directory exclusively.
+    /// Another operation holds an incompatible lock on the collection directory.
     #[error("data directory is locked; wait for the other operation to finish and retry")]
     Busy,
     /// The switch may have completed. Neither directory should be discarded.

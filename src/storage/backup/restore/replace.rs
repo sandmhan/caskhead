@@ -1,5 +1,8 @@
 //! Offline replacement, never a switch under a running server.
-use super::{DATABASE, Error, MIGRATIONS, Retention, publish_new_directory, verify_stage};
+use super::{
+    DATABASE, Error, MIGRATIONS, Retention, publish_new_directory, require_unused_path,
+    verify_stage,
+};
 use crate::storage::{
     check_output_parent, database_size, exchange, inspect, lease::Lease, lock_error,
     private_directory, regular_file_size,
@@ -19,8 +22,9 @@ use tokio::{fs, task::spawn_blocking};
 ///
 /// On success `previous` holds the entire original directory. The restored
 /// database keeps its archived schema. An interruption or error can leave a
-/// complete directory at `previous` even before the exchange. If interrupted
-/// or rollback is uncertain, keep both directories and inspect before retrying.
+/// complete directory at `previous` even before the exchange. Once publication
+/// begins, cancelling the future does not stop the blocking operation. If
+/// interrupted or rollback is uncertain, keep both trees and inspect before retrying.
 ///
 /// ```no_run
 /// # async fn example(zip: &std::path::Path) -> Result<(), caskhead::storage::Error> {
@@ -32,9 +36,10 @@ pub async fn restore_replace(archive: &Path, live: &Path, previous: &Path) -> Re
     let live = destination(live).await?;
     let previous = destination(previous).await?;
     let parent = live.parent().ok_or(Error::Invalid)?;
-    if previous.parent() != Some(parent) || fs::try_exists(&previous).await? {
+    if previous.parent() != Some(parent) {
         return Err(Error::Invalid);
     }
+    require_unused_path(&previous).await?;
     let archive_parent = canonical_parent(archive).await?;
     check_output_parent(&archive_parent, &live)?;
     let original = Lease::exclusive(&live).map_err(lock_error)?;

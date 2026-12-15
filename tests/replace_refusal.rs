@@ -2,7 +2,7 @@
 use caskhead::storage::{self, restore_replace};
 use std::{
     collections::BTreeMap,
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 use tempfile::tempdir;
@@ -65,14 +65,15 @@ async fn setup(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
     (zip, live, root.join("previous"))
 }
 
-async fn refuse(root: &Path, zip: &Path, live: &Path, previous: &Path) {
+async fn refuse(root: &Path, zip: &Path, live: &Path, previous: &Path) -> storage::Error {
     let before = tree(root);
-    restore_replace(zip, live, previous).await.unwrap_err();
+    let error = restore_replace(zip, live, previous).await.unwrap_err();
     assert_eq!(
         tree(root),
         before,
         "refusal changed files or left staging debris"
     );
+    error
 }
 
 #[tokio::test]
@@ -107,7 +108,10 @@ async fn open_live_pool_prevents_replacement() {
     let pool = storage::open(&live).await.unwrap();
     // Keep the pool open even without a transaction: a later write must not be
     // redirected into a directory already moved away from the live pathname.
-    refuse(root.path(), &zip, &live, &previous).await;
+    assert!(matches!(
+        refuse(root.path(), &zip, &live, &previous).await,
+        storage::Error::Busy
+    ));
     assert!(!previous.exists());
     let name: String = sqlx::query_scalar("SELECT name FROM release")
         .fetch_one(&pool)
@@ -140,8 +144,40 @@ async fn dangling_or_existing_previous_symlink_is_occupied() {
         let root = tempdir().unwrap();
         let (zip, live, previous) = setup(root.path()).await;
         symlink(target, &previous).unwrap();
-        refuse(root.path(), &zip, &live, &previous).await;
+        // The name must be refused before Caskhead reads the ZIP.
+        fs::write(&zip, b"not a valid ZIP").unwrap();
+        assert!(matches!(
+            refuse(root.path(), &zip, &live, &previous).await,
+            storage::Error::Filesystem(error) if error.kind() == io::ErrorKind::AlreadyExists
+        ));
     }
+}
+
+#[tokio::test]
+async fn nonempty_recovery_sidecar_is_left_for_sqlite() {
+    for name in ["caskhead.sqlite3-wal", "caskhead.sqlite3-journal"] {
+        let root = tempdir().unwrap();
+        let (zip, live, previous) = setup(root.path()).await;
+        // A nonempty sidecar, even a malformed one, must not be ignored or cleaned up.
+        fs::write(live.join(name), b"synthetic recovery data").unwrap();
+        assert!(matches!(
+            refuse(root.path(), &zip, &live, &previous).await,
+            storage::Error::Invalid
+        ));
+        assert!(!previous.exists());
+    }
+}
+
+#[tokio::test]
+async fn archive_inside_original_directory_is_refused() {
+    let root = tempdir().unwrap();
+    let (zip, live, previous) = setup(root.path()).await;
+    let nested = live.join("backups");
+    fs::create_dir(&nested).unwrap();
+    let archive = nested.join("archive.zip");
+    fs::rename(zip, &archive).unwrap();
+    refuse(root.path(), &archive, &live, &previous).await;
+    assert!(!previous.exists());
 }
 
 #[tokio::test]
