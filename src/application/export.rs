@@ -117,8 +117,21 @@ pub async fn export_csv(
     mode: CsvMode,
     destination: &mut (impl AsyncWrite + Unpin),
 ) -> Result<(), CsvError> {
+    export_csv_counted(pool, query, mode, destination)
+        .await
+        .map(|_| ())
+}
+
+/// Count complete data records from this snapshot, not physical lines or a second query.
+pub(crate) async fn export_csv_counted(
+    pool: &SqlitePool,
+    query: &CollectionQuery,
+    mode: CsvMode,
+    destination: &mut (impl AsyncWrite + Unpin),
+) -> Result<u64, CsvError> {
     query.validate().map_err(CsvError::Invalid)?;
     destination.write_all(&record(COLUMNS)?).await?;
+    let mut records = 0;
     let mut statement = bottles::export_query(query);
     let mut rows = statement.build().fetch(pool);
     while let Some(row) = rows.try_next().await? {
@@ -126,7 +139,8 @@ pub async fn export_csv(
         destination
             .write_all(&record(values.each_ref().map(String::as_str))?)
             .await?;
+        records += 1;
     }
     destination.flush().await?;
-    Ok(())
+    Ok(records)
 }

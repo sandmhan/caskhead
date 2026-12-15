@@ -785,12 +785,13 @@ test('CSV waits for the collection to reload even if a filter request sends unch
 const csvType = 'text/csv; charset=utf-8';
 const csvDisposition = (raw) => `attachment; filename="${raw ? 'caskhead-raw.csv' : 'caskhead.csv'}"`;
 const csvFile = new Blob(['name\r\nSynthetic Rye\r\n'], {type: csvType});
-const csvResponse = ({raw = false, size = csvFile.size} = {}) => ({
+const csvResponse = ({raw = false, size = csvFile.size, records} = {}) => ({
   status: 200,
   headers: new Headers({
     'Content-Type': csvType,
     'Content-Disposition': csvDisposition(raw),
     'Content-Length': String(size),
+    ...(records === undefined ? {} : {'X-Caskhead-Csv-Records': records}),
   }),
   blob: async () => csvFile,
 });
@@ -804,6 +805,52 @@ function selectRaw(ui) {
 function assertRawReset({raw, download}) {
   assert.equal(raw.checked, false);
   assert.equal(download.textContent, 'Download CSV');
+}
+
+async function downloadWithRecordCount(raw, records) {
+  const ui = setup();
+  if (raw) selectRaw(ui);
+  ui.download.fire('click');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.requests[0].options.headers['X-Caskhead-Csv'], raw ? 'raw-confirmed' : undefined);
+  assertRawReset(ui);
+  ui.requests[0].reply(csvResponse({raw, records}));
+  await settle();
+  const filename = raw ? 'caskhead-raw.csv' : 'caskhead.csv';
+  assert.deepEqual(ui.clicks.map(({filename}) => filename), [filename]);
+  assert.equal(ui.files.length, 1);
+  assert.equal(ui.files[0], csvFile, 'save the original blob even if the count exceeds the import limit');
+  assert.equal(ui.document.activeElement, ui.result);
+  return {status: ui.result.textContent, filename};
+}
+
+for (const raw of [false, true]) {
+  const mode = raw ? 'raw' : 'safe';
+  for (const [records, exceedsLimit] of [
+    ['0', false], ['1', false], ['10000', false], ['10001', true], ['9007199254740993', true],
+  ]) {
+    test(`${mode} CSV reports the exact data record count ${records} without changing the saved file`, async () => {
+      const {status, filename} = await downloadWithRecordCount(raw, records);
+      assert.ok(status.includes(filename));
+      assert.match(status, /keep it private/i);
+      assert.match(status, new RegExp(`\\b${records} data ${records === '1' ? 'record' : 'records'}\\b`));
+      if (exceedsLimit) {
+        assert.match(status, /exceeds Caskhead.*import limit of 10,000/i);
+        assert.match(status, /apply narrower filters/i);
+      } else {
+        assert.doesNotMatch(status, /import limit|narrower filters/i);
+      }
+    });
+  }
+
+  test(`${mode} CSV still saves without echoing missing or malformed record counts`, async () => {
+    for (const records of [
+      undefined, '', '00', '010001', '-1', '+10001', '1.0', '1e5', '10 001', '1, 2', '¹', '<b>10001</b>',
+    ]) {
+      const {status, filename} = await downloadWithRecordCount(raw, records);
+      assert.equal(status, `Check your downloads for ${filename}. Keep it private.`, JSON.stringify(records));
+    }
+  });
 }
 
 async function assertNextSafeCsv(ui) {
@@ -997,7 +1044,7 @@ test('CSV refuses a body shorter than Content-Length', async () => {
   const ui = setup();
   ui.download.focus();
   ui.download.fire('click');
-  ui.requests[0].reply(csvResponse({size: csvFile.size + 1}));
+  ui.requests[0].reply(csvResponse({size: csvFile.size + 1, records: '10001'}));
   await settle();
   assert.match(ui.result.textContent, /could not download CSV/i);
   assert.equal(ui.document.activeElement, ui.result);

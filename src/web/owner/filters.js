@@ -224,7 +224,16 @@ download.addEventListener('click', async () => {
         releaseFile = () => {};
       };
       link.click();
-      result.textContent = `Check your downloads for ${link.download}. Keep it private.`;
+      let status = `Check your downloads for ${link.download}. Keep it private.`;
+      const records = response.headers.get('X-Caskhead-Csv-Records');
+      // Advisory metadata only. Keep the decimal text exact; convert only for the limit check.
+      if (records !== null && /^(?:0|[1-9][0-9]*)$/.test(records)) {
+        status += ` The CSV contains ${records} data ${records === '1' ? 'record' : 'records'}.`;
+        if (Number(records) > 10_000) {
+          status += ' This exceeds Caskhead’s import limit of 10,000 data records. Apply narrower filters. For import, download raw CSV and never open it in a spreadsheet.';
+        }
+      }
+      result.textContent = status;
     } else throw new Error();
   } catch {
     result.textContent = 'Could not download CSV. Check that Caskhead is running and reload.';
