@@ -825,7 +825,9 @@ test('ambiguous sizes require selection (including manual) and code edits restor
   cleanup();
 });
 
-const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024});
+const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+const png = Object.freeze({name: 'synth.png', type: 'image/png', size: 10 * 1024 * 1024,
+  slice: (start, end) => new Blob([pngSignature.slice(start, end)])});
 const decoded = {status: 200, ...originalCode, gtin14: GTIN};
 
 function scanner(nodes) {
@@ -900,6 +902,7 @@ test('label OCR shows exact text and every sourced proposal; Use edits just one 
   nodes['label-read'].focus();
   photo.read();
   photo.read();
+  await turn();
   assert.equal(uploads.length, 1);
   assert.equal(uploads[0].file, png);
   assert.equal(uploads[0].signal.aborted, false);
@@ -1055,6 +1058,65 @@ test('label OCR validates the selected PNG and leaves a usable manual draft on d
   cleanup();
 });
 
+test('label OCR never uploads disguised JPEGs, incomplete PNG signatures or unreadable files', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const uploads = [];
+  const cleanup = mount(noAction, noAction, noAction, undefined, async file => uploads.push(file));
+  const {nodes} = state.mounted;
+  const photo = label(nodes);
+  fill(nodes, {name: 'Keep draft'});
+  for (const file of [
+    new File([Uint8Array.of(255, 216, 255, 225), 'Exif metadata', Uint8Array.of(255, 217)], 'label.png', {type: 'image/png'}),
+    new File([pngSignature.slice(0, 7)], 'short.png', {type: 'image/png'}),
+    new File([pngSignature.slice(0, 7), 'X'], 'wrong.png', {type: 'image/png'}),
+    {...png, slice() { throw Error('private details'); }},
+  ]) {
+    photo.choose(file);
+    photo.read();
+    await turn();
+    assert.deepEqual(uploads, []);
+    assert.match(photo.status.textContent, /PNG.*manual/i);
+    assert.doesNotMatch(photo.status.textContent, /private/);
+    assert.equal(nodes.name.value, 'Keep draft');
+  }
+  review(nodes);
+  cleanup();
+});
+
+test('a pending PNG header check cannot upload a replaced file or overwrite a newer read', async () => {
+  const {mount, state} = setup({labelMarkup: true});
+  const uploads = [];
+  const cleanup = mount(noAction, noAction, noAction, undefined, async file => {
+    uploads.push(file);
+    return labelReply;
+  });
+  const photo = label(state.mounted.nodes);
+  let finish;
+  const slices = [];
+  const held = {...png, slice(start, end) {
+    slices.push([start, end]);
+    return {arrayBuffer: () => new Promise(resolve => { finish = resolve; })};
+  }};
+  photo.choose(held);
+  photo.read();
+  assert.deepEqual(slices, [[0, 8]]);
+  photo.file.files = [png];
+  finish(pngSignature.buffer);
+  await turn();
+  assert.deepEqual(uploads, []);
+  photo.choose(held);
+  photo.read();
+  photo.choose(png);
+  photo.read();
+  await turn();
+  finish(new ArrayBuffer(0));
+  await turn();
+  assert.deepEqual(uploads, [png]);
+  assert.equal(photo.text.textContent, labelReply.text);
+  assert.doesNotMatch(photo.status.textContent, /manual/i);
+  cleanup();
+});
+
 test('label OCR drops superseded results across file, draft, barcode, review and cleanup transitions', async () => {
   const {mount, state} = setup({labelMarkup: true});
   const reads = [];
@@ -1066,9 +1128,10 @@ test('label OCR drops superseded results across file, draft, barcode, review and
   const photo = label(nodes);
   fill(nodes, {name: 'Draft'});
   photo.choose(png);
-  const start = () => {
+  const start = async () => {
     const before = reads.length;
     photo.read();
+    await turn();
     assert.equal(reads.length, before + 1);
     return reads.at(-1);
   };
@@ -1082,22 +1145,22 @@ test('label OCR drops superseded results across file, draft, barcode, review and
     assert.match(photo.status.textContent, feedback);
   }
 
-  const first = start();
+  const first = await start();
   photo.choose({...png});
-  const second = start();
+  const second = await start();
   await late(first, false, /reading/i);
   nodes.location.value = 'Edited shelf';
   nodes.form.fire('input', nodes.location);
   await late(second, false, /^$/);
 
-  let pending = start();
+  let pending = await start();
   code.choose(originalCode.format);
   code.type(originalCode.digits);
   await late(pending);
-  pending = start();
+  pending = await start();
   code.check();
   await late(pending);
-  pending = start();
+  pending = await start();
   nodes['label-read'].focus();
   finishCheck(matches(single));
   await turn();
@@ -1112,26 +1175,26 @@ test('label OCR drops superseded results across file, draft, barcode, review and
   assert.equal(nodes.name.value, 'Draft');
 
   code.check();
-  pending = start();
+  pending = await start();
   finishCheck(matches(single, {...single, package_ml: 700}));
   await turn();
   await late(pending, true);
   assert.equal(nodes.choice.selectedIndex, -1);
   pick(nodes, '');
   assert.equal(photo.panel.hidden, false);
-  pending = start();
+  pending = await start();
   scanner(nodes).choose(png);
   await late(pending);
-  pending = start();
+  pending = await start();
   scanner(nodes).scan();
   await late(pending);
-  pending = start();
+  pending = await start();
   review(nodes);
   photo.read();
   assert.equal(pending, reads.at(-1), 'review cannot start a label read');
   nodes.edit.fire('click');
   await late(pending);
-  pending = start();
+  pending = await start();
   cleanup();
   const nextCleanup = mount(noAction, noAction, noAction, undefined, noAction);
   await late(pending);
@@ -1142,7 +1205,7 @@ test('label OCR drops superseded results across file, draft, barcode, review and
 });
 
 test('paired scripts enable label reading only for the advertised reader and never save on a read', async () => {
-  const file = new File(['synthetic PNG'], 'label.png', {type: 'image/png'});
+  const file = new File([pngSignature], 'label.png', {type: 'image/png'});
   const csrf = 'ca'.repeat(32);
   for (const labelEnabled of [false, true]) {
     const requests = [];

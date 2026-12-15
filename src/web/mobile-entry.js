@@ -358,7 +358,22 @@ function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
         return;
       }
     } else {
-      upload = file;
+      // File.type can follow the extension. Never send a renamed JPEG as an
+      // original PNG; the server still validates the complete image.
+      const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+      status.textContent = 'Checking PNG on this phone…';
+      try {
+        const header = new Uint8Array(await file.slice(0, signature.length).arrayBuffer());
+        if (signature.every((byte, i) => header[i] === byte)) upload = file;
+      } catch {
+        // An unreadable header is not permission to upload the file.
+      }
+      if (!current(request)) return;
+      if (!upload) {
+        pending = undefined;
+        feedback('Could not verify the PNG signature. Choose a PNG or JPEG.');
+        return;
+      }
     }
     status.textContent = 'Reading label…';
     let response;
