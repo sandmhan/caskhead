@@ -239,6 +239,8 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 #### Rejected photo replacements
 
+[PR #187](https://github.com/sandmhan/caskhead/pull/187), reviewed `96186a2e2bf2310b9d87c160dcc09a290e6f6c9d` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49657693697)), integrated at `d6be328`.
+
 F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). In isolated Linux WebKitGTK at 200% zoom (320 CSS px wide) on `00d49af`, replacing a saved 7 × 3 photo with nine bytes of invalid data returned 422. A valid 5,000 × 4,001 monochrome PNG (2,506 bytes, over 20 million pixels) returned 413. Both links incorrectly gave the same advice to choose a smaller file. The picker received focus, the original preview stayed visible, and neither rejection changed the stored photo digest or purchase revision. Selecting an 11 × 3 PNG cleared the error without uploading. Explicit replacement returned 303 and advanced the purchase revision from 2 to 3.
 
 On candidate `0638bf5`, `node --test tests/owner-photo.test.cjs` passed all 20 [simulated dialog tests](../tests/owner-photo.test.cjs) on Node 24.20.0. Against the base script (`823e336`), the same tests failed the four response-specific guidance checks. The simulations cover first uploads and replacements: 413 asks for resizing, 422 asks for re-exporting, the linked error focuses the picker, and any saved preview is restored. Selecting a correction clears the error without uploading; an explicit save is still required. See the [bottle photo guide](user/USER_GUIDE.md#bottle-photos).
@@ -790,9 +792,25 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 
 1. Starting empty, [owner HTTP requests](../tests/owner/drill_purchases.rs) used the issued drafts to create a release and two sealed 750 mL bottles on the same shelf, costing 3,400 and 5,100 USD minor units.
 2. The [second purchase](../tests/owner/drill_edits.rs) rejected `001` as an integer and a truncated PNG (422), accepted `gift`, text `Mark=001` and a valid photo, then rejected a stale clear (409). Only this purchase matched the tag, location and status filters.
-3. The owner downloaded the same one-row CSV before shutdown, after reopening SQLite with a new server and login, and from the restored server. The full ZIP was downloaded while filtered. The source directory was removed before scratch restore and the ZIP before reopening the copy. Both purchases, distinct histories, typed metadata and canonical PNG were [checked independently](../tests/owner/drill_restored.rs); all three CSV bodies matched byte for byte.
+3. The owner downloaded the same one-row CSV before shutdown, after reopening SQLite with a new server and login, and from the restored server. The full ZIP was downloaded while filtered. The source directory was removed before scratch restore and the ZIP before reopening the copy. Both purchases, distinct histories, typed metadata and canonical PNG were [checked independently](https://github.com/sandmhan/caskhead/blob/5e0a45259ca54e6b773562618ce31906f747655d/tests/owner/drill_restored.rs); all three CSV bodies matched byte for byte.
 
 On `5e0a452`, the drill, `restart_filters::` and `recovery_compare::` passed together on isolated Linux loopback. The drill now also checks the empty metadata after rejected edits, the CSV response headers, the missing-revision errors and removal of the source before restore. This is a synthetic HTTP and storage regression, not a process crash, human browser session or supported-platform qualification.
+
+### Recovering a finished purchase
+
+[PR #188](https://github.com/sandmhan/caskhead/pull/188), reviewed `b041caca23ec1ab803036772f540289ad5f927ed` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49660261084)), integrated at `06aaea3`.
+
+F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [#8](https://github.com/sandmhan/caskhead/issues/8). The [owner lifecycle drill](../tests/owner/lifecycle_recovery.rs) starts with the two purchases from the sealed drill above. On isolated Linux loopback at `8e1e45f`:
+
+1. [Contents edits](../tests/owner/lifecycle_contents.rs) rejected inconsistent volumes, missing confirmation and stale revisions. The selected purchase stayed sealed until confirmation, then showed 350 of 750 mL opened and finally 0 of 750 mL finished. Archiving it advanced the revision to 6. Replaying the confirmation returned 409.
+2. With [Finished, gift and Shelf A](../tests/owner/lifecycle_filters.rs) applied, both the collection and CSV had zero matches unless archived bottles were included. With them included, the one-row CSV matched byte for byte before and after reopening SQLite and again after restoring the owner ZIP to scratch without the source or, at read time, the ZIP.
+3. Restoring the bottle in the recovered collection made it visible with archived bottles excluded. Its CSV row did not change: archive state controls membership but is not a CSV column. [History reads](../tests/owner/lifecycle_history.rs) and [SQLite rows](../tests/owner/drill_restored.rs) verified distinct prices, contents, typed fields, tags and canonical photo bytes through revision 7. The other purchase remained sealed at revision 1.
+
+`cargo test --locked --offline --test owner -- lifecycle_recovery:: inventory_drill:: recovery_compare:: snapshot:: contents_correction_ archive_and_restore_` passed six checks. `cargo test --locked --offline --test owner --test collection --test inventory --test photos --test restore --test restore_new_photos` passed 119 tests. All-target Clippy with warnings denied and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (602 tests) passed. These synthetic checks do not establish human accessibility, power-loss recovery or cross-platform qualification.
+
+A separate automated Linux WebKitGTK run on the test build at `8e1e45f` used 200% page zoom (320 CSS px) and 26 synthetic sealed purchases. The owner saved a 7 × 3 photo, confirmed opening and finishing that bottle, archived it, then filtered by status and location. Including archived bottles changed the result count from zero to one. The browser downloaded a filtered CSV and a full ZIP. After server shutdown and moving the source aside, `restore FILE --preview` and `restore FILE --to-new NEW --yes` succeeded. With the ZIP removed, the new server showed the photo read-only until **Restore bottle** re-enabled editing. The three 432-byte CSV downloads (original, recovered and reactivated) matched exactly. All 26 purchases were present and the reactivated bottle remained finished at 0 mL.
+
+After integrating #187, `06103c6` passed the same isolated WebKitGTK drill and the focused owner checks above plus `photo_rejection::` (seven tests). The HTTP drill also checked both archive and restore redirects and the contents editor: absent while archived, available at 0 mL after restoration. All six suites (120 tests), all-target Clippy with warnings denied, formatting, the locked offline build and 606 Honolulu Node tests passed.
 
 ## Owner collection at scale
 
