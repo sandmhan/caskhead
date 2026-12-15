@@ -123,7 +123,7 @@ This option appears in the paired manual draft only if the owner [enabled local 
 
 ## Add a sealed bottle
 
-1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name and brand. The new bottle does not inherit the old bottle’s capacity, purchase date, price, location or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
+1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name, brand and Release ID against the card before saving. The new bottle does not inherit the old bottle’s capacity, purchase date, price, location or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
 2. Enter the full capacity in whole mL (for example, `700`). Location and purchase date are optional. Use `YYYY-MM-DD` for the date (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each.
 3. To record a price, enter whole minor units and select the currency (for USD 12.50, enter `1250` and select USD). Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**.
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. If a warning appears, follow its link, correct the field and review again.
@@ -135,7 +135,7 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 
 ## Add a wish
 
-1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name and brand. The wish refers to the shared release, not the individual bottle.
+1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name, brand and Release ID. The wish refers to the shared release, not the individual bottle.
 2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price. For an unknown price, leave the amount blank and the currency **Unknown**. Changing currency does not convert the amount.
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
 4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
@@ -206,6 +206,8 @@ If the release or count changes, return to the collection for a fresh review. If
 ## Finding bottles
 
 Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
+
+Two catalog entries can have the same name and brand. Compare the full **Release ID** on the card with the one shown when adding another bottle or a catalog wish. All purchases linked to that entry share the same Release ID.
 
 On the native private collection, each card shows a **Bottle ID** of 32 lowercase hexadecimal characters. Compare the entire ID to distinguish purchases even when release, status and location are identical. The ID is also included in the accessible names of purchase-specific card actions. It appears in the **Bottle photo** dialog and the selected bottle summary in **Tasting history**. Check it before acting on a purchase. The ID identifies a collection record, not a physical label: match the record to the actual bottle using your own trusted method. The name-or-brand search does not search bottle IDs.
 
