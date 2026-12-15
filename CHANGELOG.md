@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Add `--json` to `backup`, `restore FILE --preview` or either `export` format for a machine-readable confirmation. Only the selected file receives backup or export data. If confirmation fails, check for a completed file before retrying.
 - Draw a private, unsaved pouring order with `tasting generate --count 3`. Filter opened bottles by name or brand, type, location and tag. Text and `--json` both reveal bottle IDs to the host.
 - Browse saved wishes with `wishlist list`. Continue to older wishes with `--before` or use `--json` for scripts. Prices, notes and references stay out of the summary.
 - Run `collection stats` for a private summary of stock, costs by currency, proof, categories, distilleries, ratings and flavors. Add `--json` for scripts. Missing values stay separate from zero.

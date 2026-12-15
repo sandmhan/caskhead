@@ -22,12 +22,14 @@ const LIMIT: usize = 64 * 1024 * 1024;
 /// Export spreadsheet-safe CSV to a new file in a stable, owner-controlled
 /// folder outside the live data directory. Diagnostic messages omit paths and
 /// collection text. As with CLI backup, directory sync can fail after a complete
-/// file has been published; it never publishes incomplete CSV.
+/// file has been published; it never publishes incomplete CSV. `report_json`
+/// changes only the success confirmation on stdout to `{"exported":true}`.
 pub async fn export_collection_csv(
     dir: &Path,
     output: &Path,
     tag: Option<String>,
     include_archived: bool,
+    report_json: bool,
 ) -> ExitCode {
     let query = CollectionQuery {
         tag,
@@ -49,6 +51,7 @@ pub async fn export_collection_csv(
             &mut io::stdout().lock(),
             &mut io::stderr().lock(),
             "Spreadsheet-safe CSV created; keep the unencrypted file private.",
+            report_json,
         ),
         Err(CsvError::Output(error)) if error.kind() == io::ErrorKind::FileTooLarge => {
             eprintln!(
@@ -69,8 +72,9 @@ pub async fn export_collection_csv(
 /// private, unencrypted file (64 MiB maximum) in a stable, owner-controlled
 /// folder outside the live data directory. Photo files are not included; this is
 /// not a full backup. A directory sync or confirmation failure can leave a
-/// complete file despite a nonzero exit code.
-pub async fn export_collection_json(dir: &Path, output: &Path) -> ExitCode {
+/// complete file despite a nonzero exit code. `report_json` changes only the
+/// success confirmation on stdout to `{"exported":true}`.
+pub async fn export_collection_json(dir: &Path, output: &Path, report_json: bool) -> ExitCode {
     let pool = match open_export_source(dir).await {
         Ok(pool) => pool,
         Err(code) => return code,
@@ -82,6 +86,7 @@ pub async fn export_collection_json(dir: &Path, output: &Path) -> ExitCode {
             &mut io::stdout().lock(),
             &mut io::stderr().lock(),
             "JSON export created; keep the unencrypted file private.",
+            report_json,
         ),
         Err(error) => {
             let message = match error {
@@ -107,7 +112,17 @@ async fn open_export_source(dir: &Path) -> Result<SqlitePool, ExitCode> {
     Ok(pool)
 }
 
-fn announce_success(stdout: &mut impl Write, stderr: &mut impl Write, message: &str) -> ExitCode {
+fn announce_success(
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+    message: &str,
+    report_json: bool,
+) -> ExitCode {
+    let message = if report_json {
+        r#"{"exported":true}"#
+    } else {
+        message
+    };
     if writeln!(stdout, "{message}")
         .and_then(|()| stdout.flush())
         .is_err()
@@ -253,7 +268,7 @@ mod tests {
         let live = root.path().join("collection");
         let output = root.path().join("collection.json");
         assert_eq!(
-            export_collection_json(&live, &output).await,
+            export_collection_json(&live, &output, false).await,
             ExitCode::FAILURE
         );
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
@@ -263,12 +278,12 @@ mod tests {
         let database_before = fs::read(&database).unwrap();
         let unsafe_output = live.join("collection.json");
         assert_eq!(
-            export_collection_json(&live, &unsafe_output).await,
+            export_collection_json(&live, &unsafe_output, false).await,
             ExitCode::FAILURE
         );
         assert!(!unsafe_output.exists());
         assert_eq!(
-            export_collection_json(&live, &output).await,
+            export_collection_json(&live, &output, false).await,
             ExitCode::SUCCESS
         );
         let permissions = fs::metadata(&output).unwrap().permissions().mode();
@@ -280,12 +295,25 @@ mod tests {
         }
 
         assert_eq!(
-            export_collection_json(&live, &output).await,
+            export_collection_json(&live, &output, false).await,
             ExitCode::FAILURE
         );
         assert_eq!(fs::read(&output).unwrap(), bytes);
         assert_eq!(fs::read(database).unwrap(), database_before);
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn export_confirmation_is_exact_and_has_no_diagnostics_on_success() {
+        for (report_json, expected) in [(false, "confirmation\n"), (true, "{\"exported\":true}\n")]
+        {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            let code = announce_success(&mut stdout, &mut stderr, "confirmation", report_json);
+            assert_eq!(code, ExitCode::SUCCESS);
+            assert_eq!(stdout, expected.as_bytes());
+            assert!(stderr.is_empty());
+        }
     }
 
     #[test]
@@ -309,14 +337,21 @@ mod tests {
             }
         }
 
-        for on_write in [true, false] {
-            let mut stderr = Vec::new();
-            let code = announce_success(&mut BrokenPipe { on_write }, &mut stderr, "confirmation");
-            assert_eq!(code, ExitCode::FAILURE);
-            let warning = String::from_utf8(stderr).unwrap();
-            assert!(warning.contains("export created"));
-            assert!(warning.contains("unencrypted"));
-            assert!(!warning.contains("private detail"));
+        for report_json in [false, true] {
+            for on_write in [true, false] {
+                let mut stderr = Vec::new();
+                let code = announce_success(
+                    &mut BrokenPipe { on_write },
+                    &mut stderr,
+                    "confirmation",
+                    report_json,
+                );
+                assert_eq!(code, ExitCode::FAILURE);
+                let warning = String::from_utf8(stderr).unwrap();
+                assert!(warning.contains("export created"));
+                assert!(warning.contains("unencrypted"));
+                assert!(!warning.contains("private detail"));
+            }
         }
     }
 }
