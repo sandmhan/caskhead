@@ -1,6 +1,6 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can [look up typed barcodes](#check-a-barcode) in your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The phone form has no camera or file picker. A separate [paired PNG API](../architecture/API_CONTRACTS.md#decode-a-paired-png) decodes an uploaded PNG without saving it or looking up a release; it is not a qualified phone capture flow.
+Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The form does not request a live camera. Scanning has not yet been verified on Android or iOS.
 
 ## Desktop sign-in (native only)
 
@@ -32,6 +32,14 @@ After pairing, choose the format shown on the label under **Check a barcode (opt
 - **No match or lookup unavailable:** You can continue with manual entry. If the code is invalid, use the linked error to return to the field and correct it before checking again. If access is denied, reload and ask the owner for a fresh PIN before saving.
 
 Editing the format or digits clears the selection and restores any manual release details. A matched review shows the original format and digits, the GTIN-14, the release, the package size and the location. Nothing is written until **Save bottle**. Saving a match adds a sealed bottle without editing the release or the barcode mapping.
+
+### Check a saved PNG
+
+Under **Barcode image (optional)**, choose a still, non-interlaced PNG up to 10 MiB and 20 million pixels. Use one clear barcode with horizontal or vertical bars and space around it. For JPEG or HEIC, convert a copy locally or type the code instead. Choosing a file does not send it.
+
+**Scan PNG** sends the whole file, including any embedded metadata, to your computer over unencrypted HTTP. Use only trusted private Wi-Fi. Crop out private details and remove sensitive metadata first. Caskhead does not save the image or attach it to a bottle.
+
+A readable code fills the format and digits and checks your local catalog. Verify the digits against the label before using a match. Review the result as you would a [typed code](#check-a-barcode); scanning never saves a bottle. If scanning is unavailable, the image has no readable code, or the lookup fails, type the code or continue with manual entry.
 
 ## Add a sealed bottle
 

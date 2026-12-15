@@ -19,6 +19,17 @@
       && result.choices.every(isChoice);
   }
 
+  const scanDigitLengths = new Map([['UPC_A', 12], ['UPC_E', 8], ['EAN_8', 8], ['EAN_13', 13]]);
+
+  function isPngScan(result) {
+    if (!result || typeof result !== 'object' || Object.keys(result).length !== 3) return false;
+    const {format, digits, gtin14} = result;
+    // Validate the wire shape; checksum validation and normalization belong to the server.
+    return typeof digits === 'string' && digits.length === scanDigitLengths.get(format)
+      && !/[^0-9]/.test(digits)
+      && typeof gtin14 === 'string' && gtin14.length === 14 && !/[^0-9]/.test(gtin14);
+  }
+
   function mountPairing(doc, view) {
     const template = doc.getElementById('pairing-template');
     const form = template.content.querySelector('form');
@@ -57,6 +68,25 @@
           if (!controller.signal.aborted) throw error;
         }
       }
+      async function scanPng(file) {
+        if (controller.signal.aborted || !csrf) return {status: 403};
+        try {
+          // Send only PNG bytes, not a multipart filename or metadata fields.
+          const response = await post('/scan/png', {
+            'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf,
+          }, file, controller.signal);
+          if (controller.signal.aborted) return {status: 403};
+          if (response.status !== 200) return {status: response.status};
+          const result = await response.json();
+          if (!controller.signal.aborted && isPngScan(result)) {
+            const {format, digits, gtin14} = result;
+            return {status: 200, format, digits, gtin14};
+          }
+        } catch {
+          // A lost response or invalid JSON is not a scan with no code.
+        }
+        return {status: controller.signal.aborted ? 403 : 502};
+      }
       unmount = mountPhoneEntry(
         async draft => (await postJson('/bottles', draft))?.status ?? 403,
         async barcode => {
@@ -79,6 +109,7 @@
           });
           return response?.status ?? 403;
         },
+        scanPng,
       );
     }
 
