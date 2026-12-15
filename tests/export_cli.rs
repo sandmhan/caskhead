@@ -21,15 +21,19 @@ use tempfile::tempdir;
 const DATABASE: &str = "caskhead.sqlite3";
 const HEADER: &str = "bottle_id,release_id,brand,name,type,distillery,country,region,age_years,abv_percent,batch,capacity_ml,remaining_ml,status,purchase_date,cost_minor,currency,location,tags,notes\r\n";
 
-fn run(root: &Path, live: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_caskhead"))
+fn command(root: &Path, live: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_caskhead"));
+    command
         .current_dir(root)
         // Neither the generic temp directory nor an ignored data-dir setting should be used.
         .env("TMPDIR", live)
         .env("CASKHEAD_DATA_DIR", live)
-        .args(args.iter().map(OsStr::new))
-        .output()
-        .unwrap()
+        .args(args.iter().map(OsStr::new));
+    command
+}
+
+fn run(root: &Path, live: &Path, args: &[&str]) -> Output {
+    command(root, live, args).output().unwrap()
 }
 
 fn assert_redacted(root: &Path, output: &Output) {
@@ -125,6 +129,7 @@ async fn export_csv_all_matching_rows_are_safe_including_committed_wal_data() {
             filename,
             "--tag",
             " GIFT ",
+            "--json",
         ];
         if include {
             args.push("--include-archived");
@@ -133,7 +138,7 @@ async fn export_csv_all_matching_rows_are_safe_including_committed_wal_data() {
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty());
         assert_redacted(root, &output);
-        assert!(String::from_utf8_lossy(&output.stdout).contains("CSV created"));
+        assert_eq!(output.stdout, b"{\"exported\":true}\n");
         let path = root.join(filename);
         let metadata = fs::symlink_metadata(&path).unwrap();
         assert!(metadata.is_file());
@@ -183,6 +188,10 @@ async fn export_csv_no_matches_writes_only_the_header() {
     assert!(output.stderr.is_empty());
     assert_redacted(root, &output);
     assert_eq!(
+        output.stdout,
+        b"Spreadsheet-safe CSV created; keep the unencrypted file private.\n"
+    );
+    assert_eq!(
         fs::read(root.join("private-empty.csv")).unwrap(),
         HEADER.as_bytes()
     );
@@ -202,12 +211,13 @@ fn export_csv_help_and_invalid_arguments_are_redacted_without_accessing_the_stor
         "--output <FILE>",
         "--tag <TAG>",
         "--include-archived",
+        "--json",
         "spreadsheet-safe",
     ] {
         assert!(usage.contains(option), "missing {option} in {usage}");
     }
     for args in [
-        &["export", "--output=private-new.csv"][..],
+        &["export", "--output=private-new.csv", "--json"][..],
         &["export", "--format=csv"],
         &[
             "export",
@@ -239,6 +249,13 @@ fn export_csv_help_and_invalid_arguments_are_redacted_without_accessing_the_stor
             "--format=csv",
             "--output=private-new.csv",
             "--tag=",
+            "--json",
+        ],
+        &[
+            "export",
+            "--format=csv",
+            "--output=private-new.csv",
+            "--json=private-value",
         ],
     ] {
         assert_failed(root, &run(root, &live, args), 2);
@@ -286,7 +303,11 @@ async fn export_csv_rejects_unsafe_destinations_without_touching_previous_files(
     ] {
         assert_failed(
             root,
-            &run(root, &live, &["export", "--format=csv", "--output", path]),
+            &run(
+                root,
+                &live,
+                &["export", "--format=csv", "--output", path, "--json"],
+            ),
             1,
         );
     }
@@ -375,4 +396,36 @@ async fn export_csv_overflow_does_not_publish_or_leave_staging() {
     assert!(!root.join("private-large.csv").exists());
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     assert_eq!(fs::read(&database).unwrap(), before);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn export_csv_json_confirmation_failure_leaves_the_complete_private_file() {
+    let root = tempdir().unwrap();
+    let root = root.path();
+    let live = root.join("private-live");
+    storage::open(&live).await.unwrap().close().await;
+    let full = fs::File::options().write(true).open("/dev/full").unwrap();
+    let output = command(
+        root,
+        &live,
+        &[
+            "export",
+            "--format=csv",
+            "--output=private-export.csv",
+            "--json",
+        ],
+    )
+    .stdout(full)
+    .output()
+    .unwrap();
+    assert_failed(root, &output, 1);
+    let warning = String::from_utf8_lossy(&output.stderr);
+    assert!(warning.contains("export created but the confirmation could not be written"));
+    let path = root.join("private-export.csv");
+    let metadata = fs::symlink_metadata(&path).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.permissions().mode() & 0o077, 0);
+    assert_eq!(fs::read(path).unwrap(), HEADER.as_bytes());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 2);
 }
