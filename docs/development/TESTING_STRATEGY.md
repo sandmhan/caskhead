@@ -5,13 +5,19 @@ Unit: domain invariants, GTIN normalization, money/volume, infinity math, filter
 
 The [F02 traceability](../TRACEABILITY.md) records deterministic pagination, combined filters, empty results and clearing in collection and owner tests, plus synthetic desktop smoke. Its [10,000-purchase CLI drill](../TRACEABILITY.md#command-line-collection-browsing) checked selected pages and a filtered search, but was not timed. Neither establishes native owner HTTP latency, supported-platform coverage or human accessibility. See the [acceptance dashboard](../ACCEPTANCE.md) for remaining qualification work.
 
-From the repository root on documented hardware, without other benchmark or build workloads, run:
+The temporary store contains 10,000 sealed purchases, one per release. Release names sort in the opposite order from bottle IDs; every tenth name has brand Cedar (1,000 matches). To run the fixture, exact pagination and filter regressions, and one untimed list/search pair, leave `CASKHEAD_MEASURE_COLLECTION` unset and run:
 
 ```sh
-CASKHEAD_MEASURE_COLLECTION=1 cargo test --locked --test owner scale_timing:: -- --nocapture --test-threads=1
+cargo test --locked --test owner scale_
 ```
 
-Confirm the output includes both `list n=100` and `search n=100`. Without the environment variable the test checks results once without assessing latency. The temporary store contains 10,000 sealed purchases, one per release. Every tenth release has brand Cedar (1,000 matches). The test checks the applied search and 25 ordered names after each request sequence.
+For the timing run, use documented reference hardware without other benchmark or build workloads. From the repository root, run only the timing test with measurements enabled:
+
+```sh
+CASKHEAD_MEASURE_COLLECTION=1 cargo test --locked --release --test owner scale_timing::list_and_search_ten_thousand_purchases -- --exact --nocapture --test-threads=1
+```
+
+Confirm one test ran and the output includes both `list n=100` and `search n=100`. The test checks the applied search and 25 ordered names after each request sequence.
 
 The native owner HTTP test measures two operations over authenticated loopback: an unfiltered first-page `GET /owner/collection`, and a `Cedar` search from `POST /owner/filters` through the complete first-page GET response. Both include connection setup and response checks by the HTTP helper, not browser rendering. Seeding, login, clearing filters and checking page contents are outside the timers. After five warmup pairs, the test measures 100 pairs and reports nearest-rank p95 (95th sorted duration for each operation). Both p95s must be strictly below 500 ms. Record failures and invalid runs without discarding slow samples.
 

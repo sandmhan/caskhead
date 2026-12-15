@@ -1,15 +1,17 @@
 //! F02 correctness at the N06 fixture size; this is not a latency benchmark.
-use super::{Server, csrf_value, rendered_filter, scale_fixture};
+use super::{
+    Server, csrf_value, rendered_filter,
+    scale_fixture::{BOTTLES, id_for_name_rank, seeded},
+};
 use serde_json::json;
 
-const BOTTLES: u32 = 10_000;
 const PAGE_SIZE: u32 = 25;
 const MATCH_COUNT: u32 = 500;
 const MATCH_STEP: u32 = 20;
 
 #[tokio::test]
 async fn owner_collection_pages_and_filters_ten_thousand_bottles() {
-    let server = scale_fixture::seeded().await;
+    let server = seeded().await;
     let cookie = server.login().await;
     let first = collection(&server, &cookie, 1).await;
     assert_page(&first, 1, BOTTLES, 1);
@@ -32,8 +34,8 @@ async fn owner_collection_pages_and_filters_ten_thousand_bottles() {
     let reply = server.filters(&headers, &selection.to_string(), 303).await;
     assert!(reply.contains("location: /owner/collection\r\n"));
 
-    // Check every filtered ID, not just the count or endpoints: the three
-    // predicates together should select IDs 20, 40, ... 10,000 in name order.
+    // The three predicates together select Sample 00020, 00040, ... 10000.
+    // Verify the exact IDs in that name order, not just the count or endpoints.
     for number in 1..=MATCH_COUNT.div_ceil(PAGE_SIZE) {
         let page = collection(&server, &cookie, number).await;
         assert_page(&page, number, MATCH_COUNT, MATCH_STEP);
@@ -75,7 +77,9 @@ fn assert_page(html: &str, number: u32, total: u32, step: u32) {
     assert!(html.contains(&format!(">Results · Page {number}</p>")));
     let offset = (number - 1) * PAGE_SIZE;
     let end = (offset + PAGE_SIZE).min(total);
-    let expected: Vec<_> = (offset + 1..=end).map(|n| u128::from(n * step)).collect();
+    let expected: Vec<_> = (offset + 1..=end)
+        .map(|n| id_for_name_rank(n * step))
+        .collect();
     let ids: Vec<_> = html
         .split("<p>Bottle ID: ")
         .skip(1)

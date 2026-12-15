@@ -1,20 +1,23 @@
 //! Deterministic 10,000-bottle collection for F02/#7 and N06/#19.
 use caskhead::storage;
 
-// Share the deterministic sequence across the inserts on one connection.
+pub(super) const BOTTLES: u32 = 10_000;
+
+// Share the deterministic sequence on one connection. Insert in ID order,
+// opposite to name order, so the page checks detect a missing name sort.
 const SEED: &str = r"
     CREATE TEMP VIEW scale_rows AS
-    WITH RECURSIVE ids(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM ids WHERE n < 10000)
-    SELECT unhex(printf('%032x', n)) AS id,
+    WITH RECURSIVE ranks(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM ranks WHERE n < 10000)
+    SELECT unhex(printf('%032x', 10001 - n)) AS id,
            printf('Sample %05d', n) AS name,
            CASE WHEN n % 10 = 0 THEN 'Cedar' ELSE 'Elm' END AS brand,
            CASE WHEN n % 2 = 0 THEN 'North' ELSE 'South' END AS location,
            CASE WHEN n % 4 = 0 THEN 'oak' ELSE 'rye' END AS tag
-    FROM ids;
+    FROM ranks;
     INSERT INTO release (id, name, brand)
-    SELECT id, name, brand FROM scale_rows;
+    SELECT id, name, brand FROM scale_rows ORDER BY id;
     INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status, location)
-    SELECT id, id, 750, 750, 'sealed', location FROM scale_rows;
+    SELECT id, id, 750, 750, 'sealed', location FROM scale_rows ORDER BY id;
     INSERT INTO bottle_metadata (bottle_id, revision)
     SELECT id, revision FROM bottle;
     INSERT INTO bottle_tag (bottle_id, revision, tag)
@@ -22,6 +25,10 @@ const SEED: &str = r"
     JOIN bottle_metadata m ON m.bottle_id = s.id;
     DROP VIEW temp.scale_rows;
 ";
+
+pub(super) fn id_for_name_rank(rank: u32) -> u128 {
+    u128::from(BOTTLES + 1 - rank)
+}
 
 /// Start the real owner server with a fresh collection. Seed before timing requests.
 pub(super) async fn seeded() -> super::Server {
@@ -41,7 +48,8 @@ pub(super) async fn seeded() -> super::Server {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(counts, (10_000, 10_000, 10_000, 10_000, 10_000));
+    let n = i64::from(BOTTLES);
+    assert_eq!(counts, (n, n, n, n, n));
     let broken_link = sqlx::query("PRAGMA foreign_key_check")
         .fetch_optional(&pool)
         .await
@@ -69,14 +77,14 @@ async fn scale_fixture_exposes_the_expected_active_collection() {
          JOIN bottle_tag t ON t.bottle_id = b.id AND t.revision = b.revision
          WHERE b.archive_at IS NULL AND r.archive_at IS NULL
            AND b.status = 'sealed' AND b.capacity_ml = 750 AND b.remaining_ml = 750
-         ORDER BY b.id",
+         ORDER BY r.name",
     )
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(rows.len(), 10_000);
-    for (n, (id, name, brand, location, tag)) in (1u128..=10_000).zip(rows) {
-        assert_eq!(id, n.to_be_bytes());
+    assert_eq!(rows.len(), BOTTLES as usize);
+    for (n, (id, name, brand, location, tag)) in (1..=BOTTLES).zip(rows) {
+        assert_eq!(id, id_for_name_rank(n).to_be_bytes());
         assert_eq!(name, format!("Sample {n:05}"));
         assert_eq!(brand, if n % 10 == 0 { "Cedar" } else { "Elm" }, "{n}");
         assert_eq!(location, if n % 2 == 0 { "North" } else { "South" }, "{n}");
