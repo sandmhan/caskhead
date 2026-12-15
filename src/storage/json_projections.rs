@@ -83,7 +83,7 @@ pub(crate) const TABLES: &[(&str, &str)] = &[
 mod tests {
     use std::collections::BTreeSet;
 
-    use sqlx::{Column, Executor, Row};
+    use sqlx::{Column, Executor, Row, SqlSafeStr, Statement};
 
     use super::TABLES;
 
@@ -135,7 +135,7 @@ mod tests {
                 ),
                 "projection must use unconverted native columns and primary-key order for {table}"
             );
-            let description = (&mut *db).describe(projection).await.unwrap();
+            let description = db.prepare(projection.into_sql_str()).await.unwrap();
             let actual: Vec<&str> = description.columns().iter().map(|col| col.name()).collect();
             assert_eq!(actual, names.iter().map(String::as_str).collect::<Vec<_>>());
         }

@@ -12,6 +12,7 @@ mod export;
 pub mod flights;
 /// Owner-authorized library commands for private infinity ledgers.
 pub mod infinity;
+mod json_export;
 pub mod pairing;
 pub mod phone_credentials;
 /// Owner-authorized library operations for private collectible sets.
@@ -33,6 +34,7 @@ pub use csv_preview::{
 };
 pub(crate) use csv_records::MAX_INPUT_BYTES as MAX_CSV_INPUT_BYTES;
 pub use export::{CsvError, CsvMode, export_csv};
+pub use json_export::{JsonExportError, export_json};
 pub use tastings::{add_tasting, tasting};
 pub(crate) use tastings::{add_tasting_at_revision, tasting_history};
 pub use wishlist::{add_wish, wish};

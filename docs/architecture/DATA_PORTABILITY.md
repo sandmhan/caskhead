@@ -31,8 +31,14 @@ The [CLI](../user/CLI_REFERENCE.md#confirm-a-csv-import) requires `--yes` with e
 
 The [native owner API](API_CONTRACTS.md#import-raw-csv) uses the same parser and transactional checks. Preview stores only a random single-use token, SHA-256 digest of the complete file and issue time in the current session. It does not stage a second copy on disk or reserve any IDs. Confirmation requires the same file and an explicit duplicate choice. A new preview, expiration after five minutes or sign-out invalidates the grant. Existing IDs may change between preview and confirmation. Recheck the collection after an uncertain response rather than replaying the request.
 
-## JSON and backup
+## Logical JSON version 1
 
-JSON versioned envelope schema_version, exported_at, entities, stable IDs; validate relationships and reject unsupported versions. Photos included in full backup, not plain CSV/JSON.
+[`application::export_json`](../../src/application/json_export.rs) streams a private snapshot for an authorized owner. Keep the destination private: even unrevealed flight assignments and prior purchases are included. Publish only after success; a failed write may leave a partial document. [ADR 0014](decisions/0014-logical-json.md) explains the scope. There is no JSON import, CLI command or browser download in this library slice.
+
+The UTF-8 object contains integer `schema_version` (1), `exported_at` (UTC `YYYY-MM-DDTHH:MM:SSZ`) and `entities`. The latter has one array per [projection](../../src/storage/json_projections.rs): `distillery`, `release`, `barcode`, `bottle`, `bottle_history`, `bottle_metadata`, `bottle_tag`, `bottle_field`, `tasting`, `tasting_tag`, `wishlist`, `wishlist_link`, `wishlist_conversion`, `flight`, `flight_item`, `infinity`, `infinity_entry`, `collectible_set` and `slot`. No photos, files or derived totals. Arrays are in ascending primary-key order. Object member order is not significant.
+
+Each record contains every named column of that entity in [schema 12](../../migrations/), with unknown values explicitly `null`. UUIDs are lowercase hyphenated strings. Text, including stored UTC timestamps, is preserved. `revision`, `cost_minor`, `target_minor`, `integer_value` and `infinity_entry.position` are decimal strings to avoid precision loss. Other integers are JSON numbers, including 0/1 flags. Retain the [stored units](DATA_MODEL.md). Import must validate relationships and reject unsupported versions.
+
+## JSON and backup
 
 Backup: SQLite online backup API or equivalent consistent snapshot (never copy live WAL DB blindly); coordinate photo writes with snapshot; ZIP manifest schema/app versions, hashes, relative paths, database and photos. Restore into staging, validate hashes, paths, integrity_check, foreign_key_check and supported schema; stop concurrent writers, preserve old directory, atomically switch where supported, rollback on failure. Document manual recovery if platform rename limitations. Test interrupted restore, corrupted archive, old schema, missing photo, concurrent write, cross-platform path handling. No backup/session secrets in exports. User controls backup destination and retention.
