@@ -2,7 +2,7 @@
 
 ## Available now
 
-`caskhead serve [--data-dir PATH] [--port PORT] [--owner [--lan IP:PORT --accept-plaintext]]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Invalid server arguments exit 2 before storage opens. The diagnostic points to `caskhead serve --help` without repeating your input. Arguments may still appear in shell history and process listings. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
+`caskhead serve [--data-dir PATH] [--port PORT] [--owner [--lan IP:PORT --accept-plaintext]]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Malformed `serve` options exit 2 before storage opens. The diagnostic suggests `serve --help` without repeating your input. Arguments may still appear in shell history and process listings. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
 
 The first available setting wins:
 
