@@ -1,5 +1,8 @@
 //! Snapshot, failure and empty-schema contract for private logical exports.
-use caskhead::{application::export_json, storage};
+use caskhead::{
+    application::{JsonExportError, export_json},
+    storage,
+};
 use serde_json::Value;
 use tokio::io::AsyncReadExt;
 
@@ -49,13 +52,42 @@ async fn broken_pipe_is_an_error_and_schema_drift_writes_nothing() {
     let pool = storage::open(dir.path()).await.unwrap();
     let (mut sink, source) = tokio::io::duplex(1);
     drop(source);
-    assert!(export_json(&pool, &mut sink).await.is_err());
+    assert!(matches!(
+        export_json(&pool, &mut sink).await,
+        Err(JsonExportError::Output)
+    ));
     sqlx::query("ALTER TABLE release ADD COLUMN private_extra TEXT")
         .execute(&pool)
         .await
         .unwrap();
     let mut bytes = Vec::new();
     let err = export_json(&pool, &mut bytes).await.unwrap_err();
+    assert!(matches!(err, JsonExportError::Storage));
     assert!(!err.to_string().contains("private_extra"));
+    assert!(bytes.is_empty());
+}
+
+#[tokio::test]
+async fn invalid_references_are_rejected_before_writing_any_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = storage::open(dir.path()).await.unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    // Keep the current schema but simulate an orphan left by an external writer.
+    sqlx::raw_sql(
+        "PRAGMA foreign_keys = OFF;
+         INSERT INTO release(id, distillery_id, name)
+         VALUES (zeroblob(16), zeroblob(16), 'Synthetic orphan');
+         PRAGMA foreign_keys = ON;",
+    )
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    drop(db);
+
+    let mut bytes = Vec::new();
+    assert!(matches!(
+        export_json(&pool, &mut bytes).await,
+        Err(JsonExportError::Storage)
+    ));
     assert!(bytes.is_empty());
 }
