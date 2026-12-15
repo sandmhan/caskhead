@@ -3,7 +3,7 @@ use super::{
     Server, csrf_value, drill_purchases, inventory_drill, json_cli_transfer, json_owner_edits,
 };
 use caskhead::{
-    application::bottle_metadata,
+    application::{bottle, bottle_metadata},
     domain::{BottleId, BottleMetadata, FieldValue},
     storage,
 };
@@ -45,16 +45,14 @@ async fn owner_metadata_survives_independent_cli_json_transfer() {
         assert!(page.contains(&format!(
             r#" data-metadata="{id}" data-revision="{revision}""#
         )));
-        let headers = format!(
-            "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {revision}\r\n"
+        assert_eq!(
+            read_metadata(&server, &cookie, csrf, id, revision).await,
+            expected
         );
-        let reply = server.send("GET /owner/metadata", &headers, "", 200).await;
-        let actual: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
-        assert_eq!(actual, expected);
     }
 
     // The superseded tag must remain in history but must not match current filters.
-    let id = BottleId(u128::from_str_radix(&first, 16).unwrap().to_be_bytes());
+    let id = bottle_id(&first);
     assert_eq!(
         bottle_metadata(&pool, id, 1).await.unwrap(),
         BottleMetadata::default()
@@ -84,5 +82,82 @@ async fn owner_metadata_survives_independent_cli_json_transfer() {
             count
         );
     }
-    inventory_drill::stop(server, pool).await.close().unwrap();
+    // A fresh owner can edit the imported purchase, passing the loaded fields back verbatim.
+    let destination = inventory_drill::stop(server, pool).await;
+    let pool = storage::open(destination.path()).await.unwrap();
+    let server = Server::with_pool(destination, pool.clone()).await;
+    server.send("GET /owner/collection", &cookie, "", 401).await;
+    let cookie = server.login().await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&page);
+    let draft = read_metadata(&server, &cookie, csrf, &first, 3).await;
+    let edit = json!({"csrf": csrf, "confirm": true, "bottle": first,
+        "revision": "3", "tags": ["Oak", "Sherry"], "fields": draft["fields"]});
+    let saved = server
+        .request(
+            "POST /owner/metadata",
+            &format!("{}{cookie}", server.origin()),
+            "application/json",
+            edit.to_string(),
+            303,
+        )
+        .await;
+    assert!(saved.contains("location: /owner/collection\r\n"));
+
+    // Reopen without a writer and check both the imported history and the new current set.
+    let destination = inventory_drill::stop(server, pool).await;
+    let pool = storage::open_current_read_only(destination.path())
+        .await
+        .unwrap();
+    assert_eq!(bottle(&pool, id).await.unwrap().revision, 4);
+    let fields = vec![
+        ("Batch".into(), FieldValue::Text("雪\r\n001".into())),
+        ("Offset".into(), FieldValue::Integer(i64::MIN)),
+        ("Signed".into(), FieldValue::Flag(false)),
+    ];
+    for (revision, expected) in [
+        (1, BottleMetadata::default()),
+        (2, old),
+        (
+            3,
+            BottleMetadata::new(vec!["gift".into(), "oak".into()], fields.clone()).unwrap(),
+        ),
+        (
+            4,
+            BottleMetadata::new(vec!["oak".into(), "sherry".into()], fields).unwrap(),
+        ),
+    ] {
+        assert_eq!(
+            bottle_metadata(&pool, id, revision).await.unwrap(),
+            expected,
+            "metadata at revision {revision}"
+        );
+    }
+    let sibling = bottle_id(&second);
+    assert_eq!(bottle(&pool, sibling).await.unwrap().revision, 1);
+    assert_eq!(
+        bottle_metadata(&pool, sibling, 1).await.unwrap(),
+        BottleMetadata::default()
+    );
+    pool.close().await;
+    drop(pool);
+    destination.close().unwrap();
+}
+
+async fn read_metadata(
+    server: &Server,
+    cookie: &str,
+    csrf: &str,
+    id: &str,
+    revision: i64,
+) -> Value {
+    let headers = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {id}\r\nX-Caskhead-Revision: {revision}\r\n"
+    );
+    let reply = server.send("GET /owner/metadata", &headers, "", 200).await;
+    serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+fn bottle_id(hex: &str) -> BottleId {
+    BottleId(u128::from_str_radix(hex, 16).unwrap().to_be_bytes())
 }
