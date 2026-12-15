@@ -10,11 +10,15 @@ use clap::{
 
 use crate::web::lan_address::LanAddress;
 
+mod browse;
+mod collection;
 mod export;
 mod import;
 mod import_output;
 mod preview_input;
 mod preview_report;
+pub use browse::Browse;
+pub use collection::browse_collection;
 pub use export::{export_collection_csv, export_collection_json};
 pub use import::{confirm_import_csv, confirm_import_json, preview_import_csv};
 
@@ -160,6 +164,12 @@ pub enum Command {
             value_parser = absolute_path_parser()
         )]
         tessdata: Option<PathBuf>,
+    },
+    /// List or search bottles in an existing collection without changing it.
+    Collection {
+        /// Select the collection operation.
+        #[command(subcommand)]
+        command: Browse,
     },
     /// Back up an existing, current collection without initializing or upgrading it.
     Backup {

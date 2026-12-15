@@ -31,6 +31,23 @@ caskhead serve --owner --lan 192.168.1.10:8081 --accept-plaintext \
 
 Use your computer’s own private IPv4 address. Supply trusted absolute paths to the Tesseract executable itself (not a wrapper) and a local directory containing `eng.traineddata`. Nothing is bundled, looked up on `PATH`, downloaded or run at startup. An unavailable engine or missing model produces an OCR error when called; barcode scanning and manual entry remain available. Omit both flags to leave the API off. Providing just one, providing a relative path, or missing the full LAN opt-in is a usage error (exit 2). The desktop and Compose listeners do not expose it. When enabled, paired phones offer [Read label](USER_GUIDE.md#read-a-label-optional) for manual drafts. **Scan PNG** and **Scan JPEG** still read barcodes only.
 
+### List and search bottles
+
+```sh
+caskhead collection list --status opened --sort remaining-least
+caskhead collection search 'single malt' --tag favorite --page-size 10 --json
+```
+
+Both commands read one page from an existing current database. They never create or upgrade the collection. Leave SQLite’s coordination files alone. Keep results private: arguments such as search terms or locations may also appear in shell history or process listings.
+
+- `search TERM` matches a literal substring of a release name or brand. `%` and `_` are not wildcards. `list` has no search term.
+- Combine exact `--tag`, `--type`, `--location` and `--status sealed|opened|finished` filters. Text matches ignore ASCII case. Use nonblank text up to 512 UTF-8 bytes, or 64 bytes for tags (matched after trimming). Archived bottles are hidden unless you add `--include-archived`.
+- Choose `--sort name` (default), `purchase-newest` (unknown dates last) or `remaining-least`. Bottle UUID breaks ties. `--page` starts at 1 and `--page-size` defaults to 25 (1–100). Concurrent edits can shift later pages. Run `collection list` without options to reset.
+
+Text shows bottle UUID, name, state, remaining and total mL, and any archive marker. `--json` prints one object with `page`, `page_size`, `has_more` and `items`. Each item has `bottle_id`, `release_id` (lowercase hyphenated UUIDs), `name`, `brand` and `kind` (null when unknown), `status`, `capacity_ml`, `remaining_ml` and `archived`. Neither format prints acquisition details or notes.
+
+Success, including an empty page, exits 0. Invalid arguments exit 2. Storage or output failures exit 1; discard partial output. Errors go to stderr.
+
 ### Create a backup
 
 `caskhead backup [--data-dir PATH] --output FILE` writes a [private, unencrypted ZIP](BACKUP_RESTORE.md#create-a-backup-from-the-command-line) outside the data directory. The data directory follows the same precedence as `serve`, but the database must already exist and use the current schema. The command never initializes or upgrades it. The output directory must exist and the filename must be new.
@@ -139,4 +156,4 @@ Confirmation errors go to stderr. A rejected batch produces no stdout report. CS
 Errors go to stderr. A failed check is not a usable restore.
 
 ## Target contract (not yet implemented in full)
-`collection list|search|add|stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
+`collection add|stats`; `wishlist list`; `tasting generate --count 3`; live replacement with `restore FILE`. Global `--data-dir` and `--json` where applicable. Restore confirmation requires explicit `--yes` and validation. Diagnostics stderr; machine data stdout.
