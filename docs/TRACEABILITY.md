@@ -847,6 +847,8 @@ On `87e58e7`, `cargo test --locked --offline --lib storage::backup::tests::backu
 
 The isolated Linux drill on `87e58e7` also included two revisions of one photo. At 200% zoom (320 CSS px), WebKitGTK recorded one backup POST (413), no download, a focused result with local backup and preview commands, and a cleared confirmation. After shutdown the CLI made a 69,604,614-byte ZIP. With the source moved aside, preview and restore to a new directory succeeded. In addition to the database checks above, the restored 7 × 3 and 11 × 3 PNGs at revisions 2 and 3 matched the original paths, hashes and bytes. This does not qualify human accessibility, power-loss behavior or other platforms.
 
+After merging `8fe77d3`, on `b6300a9` the same two-revision WebKitGTK and CLI drill passed again with the same archive size. A separate browser session also passed the [busy photo retry](#busy-photo-transfers) through reload. The exact storage regression above and `cargo test --locked --offline --lib --test owner -- backup_download photo_busy::` passed (one plus four checks). `cargo test --locked --offline --test owner --test photos --test backup_cli --test backup_preview_cli --test restore` passed 121 tests. All-target Clippy with warnings denied, the locked offline build and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (496 tests) passed.
+
 ### Desktop download and confirmation
 
 [PR #57](https://github.com/sandmhan/caskhead/pull/57), `12bac7d0b0a6e9f425cf7694399cc70b208cabce` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49329582207)).
