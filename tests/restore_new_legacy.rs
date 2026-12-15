@@ -43,7 +43,7 @@ async fn version(pool: &SqlitePool) -> i64 {
         .unwrap()
 }
 
-async fn database(schema: usize, alteration: &str) -> Vec<u8> {
+async fn database(schema: usize, alteration: &'static str) -> Vec<u8> {
     let dir = tempdir().unwrap();
     let path = dir.path().join(fixture::DB);
     let pool = SqlitePoolOptions::new()
@@ -55,7 +55,7 @@ async fn database(schema: usize, alteration: &str) -> Vec<u8> {
         )
         .await
         .unwrap();
-    for migration in &MIGRATIONS[..schema] {
+    for &migration in &MIGRATIONS[..schema] {
         sqlx::raw_sql(migration).execute(&pool).await.unwrap();
     }
     sqlx::raw_sql(
