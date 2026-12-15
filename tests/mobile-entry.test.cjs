@@ -17,6 +17,7 @@ const controls = [
   'title', 'form', 'fields', 'error', 'error-link', 'result', 'review', 'review-title',
   ...fieldIds, ...fieldIds.map(field => `${field}-value`), 'edit', 'save', ...barcodeIds,
   'matches', 'choice', 'legend', 'reviewed-code', 'camera-file', 'camera-button', 'camera-result',
+  'name-field', 'brand-field', 'matched-identity', 'matched-name', 'matched-brand',
 ];
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
@@ -80,6 +81,16 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         assert.equal(deep, true);
         const nodes = Object.fromEntries([...controls, ...scanIds, ...strengthControls, ...purchaseDateControls, 'amount', 'amount-hint', 'price-value']
           .map(id => [id, new Element(prefix + id)]));
+        // A text input's value sanitization removes CR and LF, as in WebKit.
+        for (const id of ['name', 'brand']) {
+          let value = '';
+          Object.defineProperty(nodes[id], 'value', {
+            get: () => value,
+            set: text => { value = String(text).replace(/[\r\n]/g, ''); },
+          });
+        }
+        nodes['matched-identity'].hidden = true;
+        nodes['matched-identity'].append(nodes['matched-name'], nodes['matched-brand']);
         nodes.currency = new Select(prefix + 'currency');
         nodes.currency.replaceChildren(...['', 'JPY', 'USD'].map(value => ({value})));
         nodes.amount.setAttribute('aria-describedby', nodes['amount-hint'].id);
@@ -729,6 +740,90 @@ test('single match fills locked fields, edits location, and saves only the exact
   }
   for (const id of strengthIds) assert.equal(nodes[`${id}-field`].hidden, false);
   assert.equal(state.focused, nodes.result);
+  cleanup();
+});
+
+test('matched identity preserves multiline literal catalog text through review, edit and confirmed reset', async () => {
+  const multiline = {...single, name: 'First\n<em>Second</em>', brand: 'Brand &\n<b>Co</b>'};
+  const saves = [];
+  const {mount, state} = setup();
+  const cleanup = mount(() => assert.fail('wrong save route'), async () => matches(multiline),
+    async draft => { saves.push(structuredClone(draft)); return 201; });
+  const {nodes} = state.mounted;
+  fill(nodes, {name: 'Manual name', brand: 'Manual brand'});
+  assert.equal(nodes['matched-identity'].hidden, true);
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes['brand-field'].hidden, false);
+  await lookup(nodes);
+  assert.equal(nodes['matched-identity'].hidden, false);
+  assert.equal(nodes['matched-name'].textContent, multiline.name);
+  assert.equal(nodes['matched-brand'].textContent, multiline.brand);
+  assert.equal(nodes['name-field'].hidden, true);
+  assert.equal(nodes['brand-field'].hidden, true);
+  assert.deepEqual(saves, []);
+  review(nodes);
+  assert.equal(nodes['name-value'].textContent, multiline.name);
+  assert.equal(nodes['brand-value'].textContent, multiline.brand);
+  assert.deepEqual(saves, []);
+  nodes.edit.fire('click');
+  assert.equal(nodes['matched-identity'].hidden, false);
+  assert.equal(nodes['matched-name'].textContent, multiline.name);
+  assert.equal(nodes['matched-brand'].textContent, multiline.brand);
+  nodes.save.fire('click');
+  assert.deepEqual(saves, []);
+  review(nodes);
+  nodes.save.fire('click');
+  await turn();
+  assert.equal(saves.length, 1);
+  assert.equal(nodes['matched-identity'].hidden, true);
+  assert.equal(nodes['matched-name'].textContent, '');
+  assert.equal(nodes['matched-brand'].textContent, '');
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes['brand-field'].hidden, false);
+  cleanup();
+});
+
+test('ambiguous identity selection displays exact text and restores manual controls on deselection or code edit', async () => {
+  const first = {...single, name: 'Oak\n<script>literal</script>', brand: null, package_ml: 700};
+  const second = {...single, name: 'Rye\n<i>literal</i>', brand: 'B\n& <b>C</b>'};
+  const saves = [];
+  const {mount, state} = setup();
+  const cleanup = mount(() => assert.fail('wrong save route'), async () => matches(first, second),
+    async draft => { saves.push(structuredClone(draft)); return 201; });
+  const {nodes} = state.mounted;
+  fill(nodes, {name: 'Manual name', brand: 'Manual brand', capacity: '375'});
+  const code = await lookup(nodes);
+  assert.equal(nodes.choice.selectedIndex, -1);
+  assert.equal(nodes['matched-identity'].hidden, true);
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes['brand-field'].hidden, false);
+  pick(nodes, '0');
+  assert.equal(nodes['matched-identity'].hidden, false);
+  assert.equal(nodes['matched-name'].textContent, first.name);
+  assert.equal(nodes['matched-brand'].textContent, 'Not specified');
+  assert.equal(nodes['name-field'].hidden, true);
+  assert.equal(nodes['brand-field'].hidden, true);
+  review(nodes);
+  assert.equal(nodes['name-value'].textContent, first.name);
+  assert.equal(nodes['brand-value'].textContent, 'Not specified');
+  nodes.edit.fire('click');
+  pick(nodes, '1');
+  assert.equal(nodes['matched-name'].textContent, second.name);
+  assert.equal(nodes['matched-brand'].textContent, second.brand);
+  pick(nodes, '');
+  assert.equal(nodes['matched-identity'].hidden, true);
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes['brand-field'].hidden, false);
+  assert.equal(nodes.name.value, 'Manual name');
+  assert.equal(nodes.brand.value, 'Manual brand');
+  pick(nodes, '1');
+  code.type('00000117');
+  assert.equal(nodes['matched-identity'].hidden, true);
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes['brand-field'].hidden, false);
+  assert.equal(nodes.name.value, 'Manual name');
+  assert.equal(nodes.brand.value, 'Manual brand');
+  assert.deepEqual(saves, []);
   cleanup();
 });
 
