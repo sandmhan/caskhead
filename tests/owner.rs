@@ -701,19 +701,112 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     server.filters(&headers, &body, 401).await;
 }
 
-// Like the HTML parser, skip the first LF immediately after the opening tag.
 fn rendered_tag(page: &str) -> &str {
-    page.split_once(r#"<textarea id="filter-tag" name="tag""#)
-        .unwrap()
-        .1
-        .split_once('>')
-        .unwrap()
-        .1
+    rendered_filter(page, "tag")
+}
+
+fn rendered_filter<'a>(page: &'a str, name: &str) -> &'a str {
+    let marker = format!(r#"<textarea id="filter-{name}" name="{name}""#);
+    let field = page.split_once(&marker).unwrap().1;
+    let (attributes, contents) = field.split_once('>').unwrap();
+    let limit = if name == "tag" { 64 } else { 512 };
+    assert!(attributes.contains(&format!(r#"data-max-bytes="{limit}""#)));
+    assert!(!attributes.contains("maxlength"));
+    // HTML parsing drops one initial LF after the opening tag.
+    contents
         .strip_prefix('\n')
         .unwrap()
         .split_once("</textarea>")
         .unwrap()
         .0
+}
+
+#[tokio::test]
+async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_invalid_drafts() {
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name,brand,type) VALUES
+         (zeroblob(16),'Stone'||char(10)||'Mill','Actual','Small'||char(10)||'Batch'),
+         (x'11111111111111111111111111111111','StoneMill','Joined','Small'||char(10)||'Batch'),
+         (x'22222222222222222222222222222222','Stone'||char(10)||'Mill','Other','SmallBatch');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location) VALUES
+         (zeroblob(16),zeroblob(16),750,701,'opened','Upper'||char(10)||'Shelf'),
+         (x'11111111111111111111111111111111',x'11111111111111111111111111111111',750,702,'opened','Upper'||char(10)||'Shelf'),
+         (x'22222222222222222222222222222222',x'22222222222222222222222222222222',750,703,'opened','Upper'||char(10)||'Shelf'),
+         (x'33333333333333333333333333333333',zeroblob(16),750,704,'opened','UpperShelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    let cookie = server.login().await;
+    let first = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&first);
+    let headers = format!("{}{cookie}", server.origin());
+    let mut filters = serde_json::json!({"csrf":csrf,"search":"Stone\nMill","kind":"Small\nBatch","location":"Upper\nShelf","tag":"","status":"opened","sort":"name","archived":false});
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let check_selection = |page: &str| {
+        for name in ["search", "kind", "location"] {
+            assert_eq!(rendered_filter(page, name), filters[name].as_str().unwrap());
+        }
+        assert!(page.contains("701 of 750"));
+        for excluded in ["702 of 750", "703 of 750", "704 of 750"] {
+            assert!(!page.contains(excluded));
+        }
+    };
+    check_selection(&page);
+    let (_, version) = page.split_once("data-filter-version=\"").unwrap();
+    let version = version.split_once('"').unwrap().0;
+    let csv_headers =
+        format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Filters: {version}\r\n");
+    let csv = server
+        .send("GET /owner/export.csv", &csv_headers, "", 200)
+        .await;
+    let csv = csv.split_once("\r\n\r\n").unwrap().1.to_owned();
+    assert!(
+        csv.contains(",701,opened,")
+            && !csv.contains(",702,opened,")
+            && !csv.contains(",703,opened,")
+            && !csv.contains(",704,opened,")
+    );
+    for name in ["search", "kind", "location"] {
+        for invalid in [
+            "bad\rvalue".to_owned(),
+            "bad\r\nvalue".to_owned(),
+            format!("{}\n", "é".repeat(256)),
+            "\n \n".to_owned(),
+        ] {
+            let mut draft = filters.clone();
+            draft[name] = invalid.into();
+            server.filters(&headers, &draft.to_string(), 422).await;
+            let retained = server.send("GET /owner/collection", &cookie, "", 200).await;
+            check_selection(&retained);
+            assert!(retained.contains(&format!("data-filter-version=\"{version}\"")));
+            let after = server
+                .send("GET /owner/export.csv", &csv_headers, "", 200)
+                .await;
+            assert_eq!(after.split_once("\r\n\r\n").unwrap().1, csv);
+        }
+    }
+    let at_limit = format!("\n{}\n", "é".repeat(255));
+    assert_eq!(at_limit.len(), 512);
+    for name in ["search", "kind", "location"] {
+        let mut boundary = filters.clone();
+        boundary[name] = at_limit.as_str().into();
+        server.filters(&headers, &boundary.to_string(), 303).await;
+        let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+        assert_eq!(rendered_filter(&page, name), at_limit);
+    }
+    for name in ["search", "kind", "location"] {
+        filters[name] = "\n</textarea>&".into();
+    }
+    server.filters(&headers, &filters.to_string(), 303).await;
+    let page = server.send("GET /owner/collection", &cookie, "", 200).await;
+    for name in ["search", "kind", "location"] {
+        assert_eq!(rendered_filter(&page, name), "\n&lt;/textarea&gt;&amp;");
+    }
 }
 
 #[tokio::test]
@@ -768,11 +861,11 @@ Rye</li>"#
         ("tag", "Oak\rRye".to_owned()),
         ("tag", "é".repeat(33)),
         ("tag", "x".repeat(65)),
-        ("search", "one\ntwo".to_owned()),
+        ("search", "one\r\ntwo".to_owned()),
         ("search", "one\rtwo".to_owned()),
-        ("kind", "one\ntwo".to_owned()),
+        ("kind", "one\r\ntwo".to_owned()),
         ("kind", "one\rtwo".to_owned()),
-        ("location", "one\ntwo".to_owned()),
+        ("location", "one\r\ntwo".to_owned()),
         ("location", "one\rtwo".to_owned()),
     ] {
         let mut invalid = filters.clone();

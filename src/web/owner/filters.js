@@ -25,9 +25,13 @@ filters.addEventListener('submit', async event => {
   clearError();
   const fields = filters.querySelector('fieldset');
   const clear = event.submitter?.name === 'clear';
-  if (!clear) {
+  let payload;
+  if (clear) {
+    payload = {csrf: filters.elements.namedItem('csrf').value, clear: true};
+  } else {
     // Native maxlength can silently apply a different, truncated filter.
-    for (const input of filters.querySelectorAll('[data-max-bytes]')) {
+    const textareas = filters.querySelectorAll('textarea[data-max-bytes]');
+    for (const input of textareas) {
       const limit = Number(input.dataset.maxBytes);
       if (invalidText(input.value, limit)) {
         const link = document.createElement('a');
@@ -44,13 +48,12 @@ filters.addEventListener('submit', async event => {
         return;
       }
     }
+    payload = {...Object.fromEntries(new FormData(filters)), archived: filters.elements.namedItem('archived').checked};
+    // Use the same LF values that were validated; FormData can normalize them to CRLF.
+    for (const textarea of textareas) {
+      payload[textarea.name] = textarea.value;
+    }
   }
-  const payload = clear ? {csrf: filters.elements.namedItem('csrf').value, clear: true} : {
-    ...Object.fromEntries(new FormData(filters)),
-    // Read the textarea directly so FormData newline handling cannot change the filter.
-    tag: filters.elements.namedItem('tag').value,
-    archived: filters.elements.namedItem('archived').checked,
-  };
   fields.disabled = true;
   try {
     // As on sign-in, send the public root only so WebKit supplies Origin.
