@@ -99,8 +99,10 @@ async function openRelease(button) {
     // Preserve stored CRLF on untouched textareas, even after review and re-edit.
     const text = value === initial[id] ? original[id] : value;
     const limit = id === 'notes' ? 16384 : 512;
-    if ((text || input.required) && (!text.trim() || text.includes('\0') || new TextEncoder().encode(text).length > limit)) {
-      return {message: `Enter text up to ${limit} UTF-8 bytes, not just spaces.`};
+    // Rust trim uses Unicode White_Space, and TextEncoder would replace lone surrogates.
+    if ((text || input.required) && (text.length > limit || !/\P{White_Space}/u.test(text) ||
+        /[\0\uD800-\uDFFF]/u.test(text) || new TextEncoder().encode(text).length > limit)) {
+      return {message: `Enter valid text up to ${limit} UTF-8 bytes, not just whitespace.`};
     }
     return {value: text};
   }

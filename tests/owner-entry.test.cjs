@@ -590,6 +590,44 @@ test('Add new: the required name stays linked through whitespace and over-limit 
   exerciseError(ui, ui.nodes['release-name'], ['', '\u2003', 'é'.repeat(257)], 'é'.repeat(256), ui.nodes.brand);
 });
 
+const maxReleaseNotes = '🥃'.repeat(4095) + '  \n ';
+for (const [field, invalidValues, corrected] of [
+  ['name', ['\u0085', '', ' \u2003\u0085', 'é'.repeat(257)], '\uFEFF'],
+  ['brand', ['\uD800Oak', 'Oak\uDC00', 'Oak\0Rye', '\u0085'], ''],
+  ['notes', [maxReleaseNotes + 'x', '\u0085'], maxReleaseNotes],
+]) {
+  test(`Edit shared release: ${field} errors stay linked until correction and save the exact reviewed text`, async () => {
+    const ui = setup('shared');
+    const {state, nodes, form, review, heading, csrf} = ui;
+    await settle();
+    assert.equal(state.requests.length, 1, 'initial release read only');
+    const cask = '🥃'.repeat(128); // A supplementary character is four UTF-8 bytes.
+    nodes.cask.value = cask;
+    exerciseError(ui, nodes[field], invalidValues, corrected, nodes.batch);
+
+    assert.equal(form.fire('submit'), true);
+    assert.equal(review.hidden, false);
+    assert.equal(state.focused, heading);
+    const terms = nodes.after.children;
+    const index = terms.findIndex((term, i) => i % 2 === 0 && term.textContent === field);
+    assert.notEqual(index, -1);
+    assert.equal(terms[index + 1].textContent, corrected || 'Unknown');
+    assert.equal(state.requests.length, 1, 'review must not write');
+
+    nodes.save.fire('click');
+    nodes.save.fire('click');
+    await settle();
+    assert.equal(state.requests.length, 2);
+    const {url, options} = state.requests[1];
+    assert.equal(url, '/owner/release');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      ...original, batch: original.batch + ' updated', cask, [field]: corrected,
+      csrf, release: releaseId, revision, confirm: true,
+    });
+  });
+}
+
 test('Edit shared release: ABV stays linked through invalid input, then reviews and saves an exact decimal', async () => {
   const ui = setup('shared');
   const {state, nodes, form, review, heading, csrf} = ui;
