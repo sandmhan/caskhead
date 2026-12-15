@@ -1,4 +1,4 @@
-//! Local CSV preview and explicit confirmation against an existing collection.
+//! Local CSV preview and confirmed CSV or JSON import into an existing collection.
 
 use std::{
     io::{self, Write},
@@ -6,26 +6,85 @@ use std::{
     process::ExitCode,
 };
 
-use super::{ImportDuplicates, import_output, preview_input, preview_report};
+use super::{ImportDuplicates, ImportFormat, import_output, preview_input, preview_report};
 use crate::{
     application::{
-        CsvDuplicatePolicy, CsvImportError, CsvPreviewError, import_current_csv, preview_csv,
+        CsvDuplicatePolicy, CsvImportError, CsvPreviewError, JsonImportError, import_current_csv,
+        import_json, preview_csv,
     },
     storage,
 };
 
-async fn read_csv(file: PathBuf) -> Result<Vec<u8>, ExitCode> {
+async fn read_input(file: PathBuf, format: ImportFormat) -> Result<Vec<u8>, ExitCode> {
+    let label = match format {
+        ImportFormat::Csv => "CSV",
+        ImportFormat::Json => "JSON",
+    };
     match tokio::task::spawn_blocking(move || preview_input::read(&file)).await {
         Ok(Ok(bytes)) => Ok(bytes),
         Ok(Err(error)) if error.kind() == io::ErrorKind::FileTooLarge => {
-            eprintln!("caskhead: CSV input exceeds 64 MiB");
+            eprintln!("caskhead: {label} input exceeds 64 MiB");
             Err(ExitCode::from(2))
         }
         _ => {
             eprintln!(
-                "caskhead: could not read a regular CSV file; check the path and permissions"
+                "caskhead: could not read a regular {label} file; check the path and permissions"
             );
             Err(ExitCode::FAILURE)
+        }
+    }
+}
+
+async fn writer(dir: &Path) -> Result<sqlx::SqlitePool, ExitCode> {
+    storage::open_current_writer(dir).await.map_err(|_| {
+        eprintln!(
+            "caskhead: import requires an existing, valid current database; check --data-dir, permissions and the app version"
+        );
+        ExitCode::FAILURE
+    })
+}
+
+/// Import a confirmed logical snapshot into an empty, current collection.
+/// The report describes a committed transaction, never a preview.
+pub async fn confirm_import_json(dir: &Path, file: PathBuf, json: bool) -> ExitCode {
+    let input = match read_input(file, ImportFormat::Json).await {
+        Ok(bytes) => bytes,
+        Err(code) => return code,
+    };
+    let pool = match writer(dir).await {
+        Ok(pool) => pool,
+        Err(code) => return code,
+    };
+    let result = import_json(&pool, &input).await;
+    pool.close().await;
+    match result {
+        Ok(()) => {
+            let report = if json {
+                r#"{"imported":true}"#
+            } else {
+                "JSON collection imported."
+            };
+            let mut stdout = io::stdout().lock();
+            if writeln!(stdout, "{report}")
+                .and_then(|()| stdout.flush())
+                .is_err()
+            {
+                eprintln!(
+                    "caskhead: JSON import committed but the report could not be written; check the collection before retrying"
+                );
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error @ (JsonImportError::Invalid | JsonImportError::NotEmpty)) => {
+            eprintln!("caskhead: {error}");
+            ExitCode::from(2)
+        }
+        Err(JsonImportError::Storage) => {
+            eprintln!(
+                "caskhead: unable to confirm JSON import; check the collection before retrying"
+            );
+            ExitCode::FAILURE
         }
     }
 }
@@ -38,7 +97,7 @@ pub async fn confirm_import_csv(
     duplicates: ImportDuplicates,
     json: bool,
 ) -> ExitCode {
-    let input = match read_csv(file).await {
+    let input = match read_input(file, ImportFormat::Csv).await {
         Ok(bytes) => bytes,
         Err(code) => return code,
     };
@@ -46,11 +105,9 @@ pub async fn confirm_import_csv(
         ImportDuplicates::Reject => CsvDuplicatePolicy::Reject,
         ImportDuplicates::Skip => CsvDuplicatePolicy::Skip,
     };
-    let Ok(pool) = storage::open_current_writer(dir).await else {
-        eprintln!(
-            "caskhead: import requires an existing, valid current database; check --data-dir, permissions and the app version"
-        );
-        return ExitCode::FAILURE;
+    let pool = match writer(dir).await {
+        Ok(pool) => pool,
+        Err(code) => return code,
     };
     let result = import_current_csv(&pool, &input, policy).await;
     pool.close().await;
@@ -93,7 +150,7 @@ pub async fn confirm_import_csv(
 /// Check the local CSV against an existing collection, writing only a redacted
 /// report to stdout or a fixed error to stderr. Never attempt an import.
 pub async fn preview_import_csv(dir: &Path, file: PathBuf, json: bool) -> ExitCode {
-    let input = match read_csv(file).await {
+    let input = match read_input(file, ImportFormat::Csv).await {
         Ok(bytes) => bytes,
         Err(code) => return code,
     };
