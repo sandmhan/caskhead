@@ -62,16 +62,28 @@ function clearError() {
   message.replaceChildren();
 }
 
-function invalidText(value, limit) {
+function textError(input) {
+  const {value} = input;
+  const label = input.labels[0].textContent;
+  const limit = Number(input.dataset.maxBytes);
+  if (value.includes('\0')) return `${label}: remove the null character or retype the filter.`;
   // Check length before encoding so even a large paste has bounded encoding cost.
-  return value.length > limit || /^\p{White_Space}+$/u.test(value) || new TextEncoder().encode(value).length > limit;
+  if (value.length > limit || /^\p{White_Space}+$/u.test(value) || new TextEncoder().encode(value).length > limit) {
+    return `${label}: enter up to ${limit} UTF-8 bytes or leave blank. Spaces alone are not valid.`;
+  }
 }
 
 filters.addEventListener('input', event => {
   resetRawConsent();
   const input = event.target;
-  if (input.getAttribute('aria-invalid') === 'true' && !invalidText(input.value, Number(input.dataset.maxBytes))) {
+  if (input.getAttribute('aria-invalid') !== 'true') return;
+  const error = textError(input);
+  if (!error) {
     clearError();
+  } else {
+    // Keep the same link and only update the alert when the reason changes.
+    const link = message.children[0];
+    if (link && link.textContent !== error) link.textContent = error;
   }
 });
 filters.addEventListener('change', resetRawConsent);
@@ -88,11 +100,11 @@ filters.addEventListener('submit', async event => {
   } else {
     // Native maxlength can silently apply a different, truncated filter.
     for (const input of textareas) {
-      const limit = Number(input.dataset.maxBytes);
-      if (invalidText(input.value, limit)) {
+      const error = textError(input);
+      if (error) {
         const link = document.createElement('a');
         link.href = '#' + input.id;
-        link.textContent = `${input.labels[0].textContent}: enter up to ${limit} UTF-8 bytes or leave blank. Spaces alone are not valid.`;
+        link.textContent = error;
         link.addEventListener('click', event => {
           event.preventDefault();
           focusInvalid(input);
