@@ -42,6 +42,10 @@ Repeat with two different active releases with the exact same name and brand. Co
 
 Use a long release name that wraps onto many lines at 200% (320 CSS px wide). Open the same collection in two tabs. In the second tab, change and save the purchase location. In the first, choose **Edit purchase** on that stale card. Check the change notice receives focus with its entire outline visible, editing stays disabled, and the next Tab reaches **Return to collection**. Return and reopen the purchase: check the saved location. Repeat for **Edit tags and fields** after another location change, then **Edit shared release** after a change to release notes. Only the second tab should write. With a delayed response, move focus to **Return to collection** while loading and verify a failure does not pull it back. Record human keyboard and screen-reader results separately from automated checks.
 
+## Rejected photo regression
+
+Using the [private setup](#setup) at 200% zoom and 320 CSS px wide, save a small synthetic PNG. Reload the collection and reopen **Bottle photo**. Try **Replace photo** with a truncated copy, then with a valid, non-interlaced 5,000 × 4,001 PNG under 10 MiB. Expect re-export guidance for the first and resize guidance for the second. After each rejection, check that the previous photo is visible, the file picker has focus and its error is announced. Tab to the correction link, check that its entire outline fits inside the dialog, then press Enter to return to the picker. Select a valid alternative and check that nothing uploads until you activate **Replace photo**. Record actual focus, speech and results [separately](#evidence-record).
+
 ## Collection filter focus regression
 
 With a synthetic native collection in WebKitGTK, start at a 320 × 682 CSS px viewport and check both themes. Tab forward through the text filters and Shift+Tab back from **Status**. At each step, check that the focused textarea and its entire outline are in view when they fit, including at the top and bottom viewport edges. Repeat at 200% page zoom and record the effective viewport. Check focus and outline visibility separately; a visible caret is not enough.
