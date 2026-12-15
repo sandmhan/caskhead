@@ -135,6 +135,8 @@ async fn replacement_redemption_invalidates_previous_credentials_for_entry() {
     // Paired entry does not expose private owner views or their controls.
     for path in [
         "/owner/dashboard",
+        "/owner/print/0",
+        "/owner/print.css",
         "/owner/flights",
         "/owner/flights.js",
         "/owner/flight-actions.js",

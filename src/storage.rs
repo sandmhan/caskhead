@@ -18,6 +18,7 @@ pub(crate) mod infinity_write;
 pub(crate) mod inventory_totals;
 pub(crate) mod metadata;
 pub(crate) mod photos;
+pub(crate) mod print_selection;
 pub(crate) mod tasting_totals;
 pub(crate) mod tastings;
 pub(crate) mod wishlist;

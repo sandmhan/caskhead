@@ -213,6 +213,12 @@ The normal download protects against formulas. **Never open raw CSV in a spreads
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
+## Print a catalog
+
+1. In the signed-in native desktop **Collection**, choose **Apply filters** and check **Applied filters** and the results. Select **Include archived bottles** and apply it if you want archived purchases included.
+2. Choose **Print catalog**. It uses the applied filters and sort order, not edits you haven’t applied. It lists one entry per matching bottle across all pages, so a release can appear more than once. If filters changed in another tab, return to the collection and check them before opening the print view again. If more than 10,000 bottles match, narrow the filters; Caskhead does not print a partial catalog.
+3. Use your browser’s **Print** command. The preview lists release name, brand, type, and alcohol by volume only. Costs, notes, locations, and filter text aren’t included. Check the preview and turn off browser headers and footers if you don’t want the local URL or date on paper or in a PDF. Review the release text itself before sharing; the app cannot remove private details typed into a label field. Signing out does not erase copies you printed or saved.
+
 ## Bottle photos
 
 1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity and location. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.

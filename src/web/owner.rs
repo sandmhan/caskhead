@@ -20,6 +20,8 @@ mod flights;
 mod metadata;
 mod pair;
 mod photo;
+mod print;
+mod print_layout;
 mod release;
 mod tasting;
 mod tasting_history;
@@ -170,6 +172,8 @@ pub(super) fn build_owner(
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
+        .route("/owner/print/{version}", get(print::page))
+        .route("/owner/print.css", get(print::style))
         .route(
             flights::PATH,
             post(flight_create::save)
