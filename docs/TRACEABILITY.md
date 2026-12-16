@@ -394,6 +394,8 @@ The [full backup](#desktop-backup) downloaded in that session included all 28 bo
 
 ### Failed download preparation
 
+[PR #198](https://github.com/sandmhan/caskhead/pull/198), reviewed `1ac0f8075e5546d911c2f53a4c29263c0f4f574b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49683627397)), integrated at `29128a5`.
+
 F14, F16, N03 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). The [CSV loopback tests](../tests/owner/csv_failed_staging.rs) pause the first database connection after admission and temporarily rename the tag table in a synthetic store. The [ZIP regression](../tests/owner/zip_failed_staging.rs) removes the photo table in a separate fixture. ZIP takes its own SQLite snapshot, so the test pauses the in-process router future while it awaits the ZIP task. A competing request returns 429 before the test resets filters or signs out over loopback.
 
 With the tests wired on `295c8d3`, CSV returned 500 instead of 409 after reset and 500 instead of 401 after reset and sign-out. ZIP also returned 500 instead of 401 after sign-out. On `2e6a872`, `cargo test --locked --offline --lib web::owner::export::` passed four tests on Linux with Rust 1.98.1. These include [unit checks](../src/web/owner/export.rs) for the precedence of session and CSV version checks over 413 and 500, and for idle time updates only on successful preparation. These checks concern completed staging, not the handler timeout or a stream already in progress.
@@ -769,6 +771,22 @@ F01, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7),
 On isolated Linux loopback with WebKitGTK 2.52.6, submitted `00` then typed another `0` for capacity in both add forms and **Edit contents**, price in **Edit purchase** and ABV in **Edit shared release**. Before the fix all five lost their error links. Afterward each retained the link, `aria-invalid` and error description. Enter on the link focused the field. Correcting the value cleared the warning, retaining price help. Only explicit review focused the review heading. All 27 synthetic bottles and the shared release stayed at revision 1.
 
 A second keyboard check kept warnings on February 30 and a spaces-only location. Changing `000` to `0` moved the price warning to the missing currency without moving focus from the amount. After corrections, review left every bottle unchanged. Only **Save changes** advanced one bottle to revision 2, with February 29, 2024, zero cost and the leading spaces in its location preserved. These automated checks do not establish screen-reader announcements or human qualification.
+
+#### Inline warnings in desktop editors
+
+[PR #199](https://github.com/sandmhan/caskhead/pull/199), reviewed `028a25c9611583ac882c87489d20333436259eb5` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49685790478)), integrated at `c35ceb8`.
+
+F01, F03, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). On assembled `efbb01e` with the added [template assertions](../tests/owner-editor-load-markup.test.cjs), Node 24.20.0 on Linux x86_64 passed `TZ=Pacific/Honolulu node --test tests/owner-{acquisition,editor-load-markup,entry,metadata}.test.cjs` (180) and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (761). Six selected simulations failed when only the three editor scripts were replaced by those from base `15546a3` in a temporary copy and passed again with the candidate scripts.
+
+The [purchase](../tests/owner-acquisition.test.cjs), [shared release](../tests/owner-entry.test.cjs) and [tags and fields](../tests/owner-metadata.test.cjs) simulations cover moving the alert beside the invalid control, linked ARIA feedback, focus and a nearest-scroll request on review or link activation, correction without refocus or another scroll, moving a price warning between amount and currency, reusing the alert after removing a metadata row, and no write during correction or review. The template checks cover the initial alert and purchase price help. The [manual keyboard and screen-reader checks](design/ACCESSIBILITY.md#desktop-inline-editor-warnings-regression) remain pending.
+
+On isolated Linux loopback with WebKitGTK at 200% zoom (320 × 360 CSS px), automated Enter on **Review changes** focused an invalid custom integer (`00`), blank shared notes or a blank location. With the original scripts all three warnings were entirely above the viewport. On `e8418fe` the warnings were visible, but the integer textarea began 11.5 CSS px above the viewport. Five simulated checks failed before adding a second scroll for the field itself and room for its outline.
+
+On `26b7fd0`, `cargo build --locked --offline` and `cargo test --locked --offline --test owner --test collection --test inventory -- --test-threads=2` passed (118 tests). In the same browser setup, both the field and its warning fit after review and again after native Tab and Enter on the link. The integer textarea began at y=8. Each warning link had an inset outline. Local axe-core 4.10.3 reported no violations in the three error states. After correction, review showed the new value without saving. A separate run removed an invalid integer row, then reviewed an invalid flag. It also moved the price error to the missing currency after correcting the amount to zero, keeping price help and focus on the amount until review. Only editor GETs were observed, no editor POSTs. These automated checks do not establish speech or WCAG conformance.
+
+With that correction and the template assertions together, `TZ=Pacific/Honolulu node --test tests/owner-{save-focus-markup,editor-load-markup,entry,metadata,acquisition}.test.cjs` passed 186 tests and the full Node command passed 762.
+
+After merging `29128a5`, repeated the full Honolulu Node suite on `b1c9966` (764 passed), the three Rust integration suites above (122 passed), `cargo clippy --locked --offline --all-targets -- -D warnings` and the offline build. Both isolated browser checks passed again on that build, including all three axe scans, the removed-row case and the price-to-currency correction. The accessibility bus was unavailable; these are layout, keyboard and DOM checks only.
 
 ## Desktop catalog save focus
 

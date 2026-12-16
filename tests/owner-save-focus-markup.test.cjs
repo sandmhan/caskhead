@@ -22,6 +22,16 @@ for (const [file, id] of [['entry.html', 'result'], ['another.html', 'result'], 
   });
 }
 
+test('linked editor warnings leave room for input focus and keep their own outlines inside', () => {
+  for (const editor of ['acquisition', 'release', 'metadata']) {
+    assert.match(declarations(`form[action="/owner/${editor}"] [aria-invalid="true"]`), /scroll-margin-block:\s*8px;/);
+  }
+  for (const id of ['purchase-error', 'release-error', 'metadata-error']) {
+    assert.match(declarations(`#${id}`), /scroll-margin-block:\s*7px;/, id);
+    assert.match(declarations(`#${id} a`), /outline-offset:\s*-3px;/, id);
+  }
+});
+
 test('transfer progress and results can receive focus with space for the outline', () => {
   assert.match(declarations('#import-review + a'), /scroll-margin-block:\s*7px;/);
   for (const [file, id] of [

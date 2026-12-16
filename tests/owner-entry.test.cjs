@@ -35,8 +35,10 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     replaceChildren(...children) { this.children = children; }
     after(node) {
       const siblings = this.parentElement.children;
-      const previous = node.parentElement?.children;
-      if (previous) previous.splice(previous.indexOf(node), 1);
+      const previous = node.parentElement.children;
+      const index = previous.indexOf(node);
+      assert.notEqual(index, -1, 'move the existing alert');
+      previous.splice(index, 1);
       siblings.splice(siblings.indexOf(this) + 1, 0, node);
       node.parentElement = this.parentElement;
     }
@@ -84,7 +86,10 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const error = new Element(mode === 'shared' ? 'release-error' : 'error');
   const form = Object.assign(new Element(), {action: mode === 'shared' ? '/owner/release' : '/owner/new'});
   const fields = new Element();
-  if (mode !== 'shared') {
+  if (mode === 'shared') {
+    form.append(error, fields);
+    fields.append(...inputs);
+  } else {
     const mainContent = new Element();
     mainContent.append(form, error);
     form.append(fields);
@@ -864,6 +869,75 @@ for (const [outcome, response, message] of [
     });
   }
 }
+
+test('Edit shared release: move the linked alert to the late invalid field and reveal it on Review and link activation', async () => {
+  const {state, nodes, form, fields, error, review, heading} = setup('shared');
+  await settle();
+  const populatedAfter = [], focusedOnReveal = [];
+  const replaceChildren = error.replaceChildren.bind(error);
+  error.replaceChildren = (...children) => {
+    if (children.length) populatedAfter.push(fields.children[fields.children.indexOf(error) - 1]);
+    replaceChildren(...children);
+  };
+  const scrollIntoView = error.scrollIntoView.bind(error);
+  error.scrollIntoView = options => {
+    focusedOnReveal.push(state.focused);
+    scrollIntoView(options);
+  };
+
+  const {release_year: year, notes, cask} = nodes;
+  const change = (field, value) => { field.value = value; form.fire('input', field); };
+  const assertAdjacent = field => {
+    assert.equal(fields.children.indexOf(error), fields.children.indexOf(field) + 1, 'alert directly follows ' + field.id);
+    assert.equal(fields.children.filter(child => child === error).length, 1);
+    assert.equal(form.children.includes(error), false, 'no alert left at the top of the form');
+  };
+  year.value = '0';
+  notes.value = ' \t';
+  cask.value = '  First fill\nOak  ';
+  assert.equal(form.fire('submit'), true);
+  assertAdjacent(year);
+  assert.equal(state.focused, year);
+  change(year, '2025');
+  assert.equal(year.getAttribute('aria-describedby'), null);
+
+  assert.equal(form.fire('submit'), true);
+  assertAdjacent(notes);
+  assert.deepEqual(populatedAfter, [year, notes], 'move the alert before inserting the link');
+  assert.equal(state.focused, notes);
+  assert.equal(notes.getAttribute('aria-describedby'), error.id);
+  assert.equal(notes.getAttribute('aria-invalid'), 'true');
+  assert.equal(error.children.length, 1);
+  const [link] = error.children;
+  assert.equal(link.href, '#notes');
+  link.focus();
+  assert.equal(link.fire('click'), true, 'prevent fragment navigation');
+  assert.equal(state.focused, notes);
+  assert.deepEqual(focusedOnReveal, [year, notes, notes]);
+  assert.deepEqual(state.scrolls, [error, year, error, notes, error, notes].map(el => [el, {block: 'nearest'}]));
+
+  const {focusCalls} = state;
+  change(notes, '\u0085');
+  assert.equal(error.children[0], link, 'still-invalid edits keep the link');
+  change(notes, '  Draft notes\nSecond line  ');
+  assert.deepEqual(error.children, []);
+  assert.equal(notes.getAttribute('aria-describedby'), null);
+  assert.equal(notes.getAttribute('aria-invalid'), null);
+  assert.equal(state.focused, notes);
+  assert.equal(state.focusCalls, focusCalls, 'typing does not call focus');
+  assert.equal(state.scrolls.length, 6, 'typing does not scroll');
+  assert.equal(review.hidden, true);
+  assert.equal(form.fire('submit'), true);
+  assert.equal(review.hidden, false);
+  assert.equal(state.focused, heading);
+  for (const [id, expected] of [['release_year', '2025'], ['cask', '  First fill\nOak  '], ['notes', '  Draft notes\nSecond line  ']]) {
+    const terms = nodes.after.children;
+    const index = terms.findIndex((term, i) => i % 2 === 0 && term.textContent === id);
+    assert.notEqual(index, -1);
+    assert.equal(terms[index + 1].textContent, expected);
+  }
+  assert.equal(state.requests.length, 1, 'review and correction do not write');
+});
 
 const maxReleaseNotes = '🥃'.repeat(4095) + '  \n ';
 for (const [field, invalidValues, corrected] of [
