@@ -93,7 +93,8 @@ function openHistory(button) {
       });
       if (!isLive()) return;
       if (response.status !== 200) {
-        const message = response.status === 401 ? 'Session expired. Restart Caskhead to sign in.' :
+        const message = response.status === 401 ?
+          (document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.') :
           [404, 409].includes(response.status) ? 'Bottle changed or unavailable. Return to the collection and check the current bottle.' :
             cannotLoad;
         showPage(message, [], undefined, focusFrom);
