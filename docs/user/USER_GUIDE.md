@@ -363,9 +363,11 @@ The desktop request has a five-second deadline; the CSV limits remain 64 MiB per
 
 ## Print a catalog
 
-1. To print or save a PDF, [sign in to the separate browser preview](#desktop-sign-in-native-only). The native window can display the catalog but does not provide a print command. In **Collection**, choose **Apply filters** and check **Applied filters** and the results. Select **Include archived bottles** and apply it if you want archived purchases included.
+1. In **Collection**, choose **Apply filters** and check **Applied filters** and the results. Select **Include archived bottles** and apply it if you want archived purchases included.
 2. Open **Print and export** and choose **Print catalog**. It uses the applied filters and sort order, not edits you haven’t applied. It lists one entry per matching bottle across all pages, so a release can appear more than once. If filters changed in another tab, return to the collection and check them before opening the print view again. If more than 10,000 bottles match, narrow the filters; Caskhead does not print a partial catalog.
-3. Use your browser’s **Print** command. The Caskhead wordmark, **Back to collection** link, and print instructions appear on screen only. The black-and-white preview lists release name, brand, type, and alcohol by volume for each entry. Costs, notes, locations, and filter text aren’t included. Check the preview and turn off browser headers and footers if you don’t want the local URL or date on paper or in a PDF. Review the release text itself before sharing; the app cannot remove private details typed into a label field. Signing out does not erase copies you printed or saved.
+3. In the Linux desktop window, wait for the catalog to load, then press **Ctrl+P**. Check the destination before printing or choosing PDF output if your system offers it. Cancel to return without printing. If you see **Catalog not printed**, check the destination before trying again. In the [separate browser service](#desktop-sign-in-native-only), use your browser’s **Print** command instead. The macOS native preview can display the catalog but cannot print it; close the app before switching to the browser service.
+
+The black-and-white print layout lists release name, brand, type, and alcohol by volume. It omits the Caskhead wordmark, navigation, instructions, costs, notes, locations, and filter text. Review the preview if available. In the browser service, turn off browser headers and footers if you don’t want the local URL or date on paper or in a PDF. The app cannot remove private details typed into a label field. Signing out does not erase copies you printed or saved.
 
 ## Bottle photos
 

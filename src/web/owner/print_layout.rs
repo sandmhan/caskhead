@@ -137,6 +137,34 @@ mod tests {
     }
 
     #[test]
+    fn desktop_instructions_change_only_the_screen_chrome() {
+        let label = Label {
+            name: "Sample Rye".into(),
+            brand: None,
+            kind: None,
+            abv_bp: Some(4750),
+        };
+        let browser = render(std::slice::from_ref(&label), false);
+        let desktop = render(&[label], true);
+        let start = "<div class=\"screen-only\">\n";
+        let (browser_before, browser_rest) = browser.split_once(start).unwrap();
+        let (browser_chrome, browser_after) = browser_rest.split_once("</div>\n").unwrap();
+        let (before, rest) = desktop.split_once(start).unwrap();
+        let (chrome, after) = rest.split_once("</div>\n").unwrap();
+        if cfg!(target_os = "linux") {
+            assert!(chrome.contains("Press Ctrl+P to open the print dialog."));
+        } else {
+            assert!(chrome.contains("This window shows a preview only."));
+            assert!(!chrome.contains("Ctrl+P"));
+        }
+        assert!(!chrome.contains("browser’s Print command"));
+        assert!(!before.contains("Ctrl+P"));
+        assert!(!after.contains("Ctrl+P"));
+        assert!(browser_chrome.contains("browser’s Print command"));
+        assert_eq!((before, after), (browser_before, browser_after));
+    }
+
+    #[test]
     fn printable_catalog_styles_hide_only_screen_chrome_in_print_and_wrap_labels() {
         let css = include_str!("print.css");
         let (screen, paper) = css.split_once("@media print {").unwrap();

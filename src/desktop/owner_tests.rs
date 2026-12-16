@@ -9,6 +9,7 @@ use hyper_util::service::TowerToHyperService;
 const HOST: &str = "127.0.0.1:8080";
 const ORIGIN: &str = "http://127.0.0.1:8080";
 const COLLECTION: &str = "/owner/collection";
+const CATALOG: &str = "/owner/print/0";
 
 fn read(path: &str, cookie: Option<&str>) -> Request<Body> {
     let mut req = Request::get(path).header(header::HOST, HOST);
@@ -45,6 +46,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     }));
     for path in [
         COLLECTION,
+        CATALOG,
         "/owner",
         "/owner/form.js",
         "/owner/draft-links.js",
@@ -167,11 +169,9 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             "{path}"
         );
     }
-    let catalog = service
-        .call(read("/owner/print/0", Some(&cookie)))
-        .await
-        .unwrap();
+    let catalog = service.call(read(CATALOG, Some(&cookie))).await.unwrap();
     assert_eq!(catalog.status(), StatusCode::OK);
+    assert_eq!(catalog.headers()[header::CACHE_CONTROL], "no-store");
     let body = to_bytes(catalog.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
     assert!(!html.contains("browser’s Print command"));
@@ -198,6 +198,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     for (path, cookie, expected) in [
         (DISCONNECTED_PATH, None, StatusCode::UNAUTHORIZED),
         (COLLECTION, Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
+        (CATALOG, Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
         ("/owner", Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
     ] {
         let reply = service.call(read(path, cookie)).await.unwrap();

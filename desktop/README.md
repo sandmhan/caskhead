@@ -21,7 +21,7 @@ The same descriptor lease and app origin apply. The helper must set up a private
 
 ## Verification
 
-Run `python3 -B desktop/test_linux.py Policy PageZoom` for the URI, flight-return, launch-record and zoom shortcut rules. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure. Do not disable the sandbox.
+Run `python3 -B desktop/test_linux.py Policy PageZoom CatalogPrint` for the URI, flight-return, launch-record, zoom and catalog print rules. These mocked print cases do not open a GTK dialog. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:
 
@@ -33,6 +33,13 @@ CASKHEAD_TEST_MACOS_HELPER="$viewer/bin/caskhead-window" python3 -B desktop/maco
 Do not count skipped cases. Check invalid descriptors, lease termination, an unrelated browser, cookie visibility, POST, direct navigation and redirects. Confirm an actual Finder launch, idle return, draft protection, disconnect and relaunch with synthetic data. Verify that unavailable file actions report failure rather than claiming a save. A failed proxy probe is a launch failure, not permission to disable isolation.
 
 Run the [router tests](../src/desktop/owner_tests.rs) and [listener test](../src/desktop/window.rs) with `cargo test --locked --lib desktop`. Test the packaged entry on a fresh private synthetic directory: confirm a write, disconnect, close and relaunch. Check that a separate HTTP client receives no session. Exercise draft cancellation, **Back to private flight** and, on Linux, private exports. Record [observations and outstanding qualification](../docs/TRACEABILITY.md#private-linux-desktop-adapter) separately from physical device and human accessibility evidence.
+
+### Native catalog print regression
+
+**Graphical procedure, not a test result.** On packaged Linux, use a synthetic collection with more matches than one page, one excluded bottle, and recognizable private costs and notes. Follow [Print a catalog](../docs/user/USER_GUIDE.md#print-a-catalog).
+
+1. With the collection or an editor focused, press **Ctrl+P**; no dialog should open. Open the catalog and wait for the complete page. Check that **Ctrl+P** opens only one native dialog, then cancel and verify that you can reopen it. A stale or failed catalog must not open a dialog.
+2. If the system offers print-to-file, explicitly choose PDF output to a new private file. Check that all matching bottles appear and the excluded bottle, costs, notes, navigation and instructions do not. If a print failure is observed, check that the app reports a generic notice and does not retry. Record the exact candidate and WebKitGTK version separately from physical printer and human accessibility checks.
 
 ### Native page zoom regression
 

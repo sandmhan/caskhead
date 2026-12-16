@@ -197,7 +197,8 @@ class CatalogPrint(unittest.TestCase):
             self.ready(uri)
             self.press()
             self.assertEqual(self.operation.run_dialog.call_count, 3, uri)
-        for status, mime in ((409, 'text/html'), (500, 'text/html'), (200, 'text/plain')):
+        for status, mime in ((401, 'text/html'), (409, 'text/html'), (413, 'text/html'),
+                             (500, 'text/html'), (200, 'text/plain')):
             self.ready(status=status, mime=mime)
             self.press()
             self.assertEqual(self.operation.run_dialog.call_count, 3)
@@ -225,6 +226,14 @@ class CatalogPrint(unittest.TestCase):
         self.view.get_uri.return_value = self.ORIGIN + '/owner/collection'
         self.press()
         self.assertFalse(self.operation.run_dialog.called)
+
+    def test_finished_document_must_match_the_successful_response(self):
+        self.printer.started()
+        self.printer.response(self.uri, 200, 'text/html')
+        self.view.get_uri.return_value = self.ORIGIN + '/owner/print/1'
+        self.printer.finished()
+        self.assertTrue(self.press())
+        self.operation.run_dialog.assert_not_called()
 
     def test_script_print_signal_is_suppressed(self):
         from linux import deny_page_print
