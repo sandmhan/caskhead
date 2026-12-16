@@ -15,6 +15,7 @@ const privateText = '<img src=x onerror=alert(1)>private';
 const csv = new File(['name,notes\r\nSample,"one\ntwo"\r\n'], `${privateText}.csv`, {type: 'application/octet-stream'});
 const other = new File(['different'], csv.name);
 const maxSize = 64 * 1024 * 1024;
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const settle = () => new Promise(setImmediate);
 const template = () => readFileSync(join(root, 'src/web/owner/import.html'), 'utf8');
 
@@ -56,7 +57,8 @@ function setup(nativeRecovery, nativeFilesUnavailable = false) {
     document: {
       documentElement: {
         dataset: nativeRecovery ? {nativeRecovery} : {},
-        hasAttribute: name => name === 'data-native-files-unavailable' && nativeFilesUnavailable,
+        hasAttribute: name => name === 'data-native-desktop' ? Boolean(nativeRecovery || nativeFilesUnavailable)
+          : name === 'data-native-files-unavailable' && nativeFilesUnavailable,
       },
       get activeElement() { return focused; },
       hasFocus: () => pageFocused,
@@ -73,6 +75,7 @@ function setup(nativeRecovery, nativeFilesUnavailable = false) {
   }, {filename: 'import.js'});
   return {
     get, window, requests, dataset: elements.get('csv-import').dataset, focused: () => focused?.id,
+    unconfirmedVisible: () => elements.get('import-unconfirmed')?.hidden === false,
     returnLink, reveals, activeElement: () => focused, blurPage() { pageFocused = false; },
     focusHeaderLink(href) {
       const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
@@ -150,6 +153,7 @@ test('macOS desktop preview explains unavailable CSV import without requests or 
   const ui = setup(undefined, true);
   assertLocked(ui);
   assert.equal(ui.get('selection').hidden, true);
+  assert.equal(ui.unconfirmedVisible(), false);
   assert.match(template(), /<div id="import-selection">\s*<p>Make a full ZIP backup[\s\S]*?<\/fieldset>\s*<\/div>\s*<p id="import-status"/);
   assert.equal(setup().get('selection').hidden, false);
   assert.match(ui.get('status').textContent, /macOS.*preview/i);
@@ -447,20 +451,23 @@ test('commit conflict consumes the preview and instructs manual re-preview and c
   assert.equal(ui.click('confirm').options.headers['X-Caskhead-Preview'], 'b'.repeat(64));
 });
 
-test('definite import rejections leave the CSV selected for a new preview, not an uncertain write', async () => {
-  const ui = setup();
-  for (const status of [400, 403, 413, 415, 422]) {
-    await preview(ui);
-    ui.choose('skip');
-    const req = ui.click('confirm');
-    await reply(req, response(null, {status}));
-    assert.equal(ui.dataset.draftState, 'dirty', `status ${status}`);
-    assert.match(ui.get('error').textContent, /import rejected.*preview again/i);
-    assert.equal(ui.get('file').files[0], csv);
-    assert.equal(ui.get('confirm').disabled, true);
-    assert.equal(ui.requests.at(-1), req, 'nothing retries the write');
-  }
-});
+for (const recovery of [undefined, nativeRecovery]) {
+  test(`${recovery ? 'native' : 'browser'} rejection leaves the CSV selected for a new preview, not an uncertain write`, async () => {
+    const ui = setup(recovery);
+    for (const status of [400, 403, 413, 415, 422]) {
+      await preview(ui);
+      ui.choose('skip');
+      const req = ui.click('confirm');
+      await reply(req, response(null, {status}));
+      assert.equal(ui.dataset.draftState, 'dirty', `status ${status}`);
+      assert.equal(ui.unconfirmedVisible(), false);
+      assert.match(ui.get('error').textContent, /import rejected.*preview again/i);
+      assert.equal(ui.get('file').files[0], csv);
+      assert.equal(ui.get('confirm').disabled, true);
+      assert.equal(ui.requests.at(-1), req, 'nothing retries the write');
+    }
+  });
+}
 
 for (const button of ['preview', 'confirm']) {
   test(`busy ${button} (429) focuses wait guidance and requires a fresh Preview and choice`, async () => {
@@ -563,6 +570,7 @@ for (const [failure, answer] of [
       await settle();
     }
     assert.deepEqual(ui.dataset, {csrf, draftState: 'uncertain'});
+    assert.equal(ui.unconfirmedVisible(), false, 'the browser service keeps its existing feedback');
     const message = ui.get('error').textContent;
     assert.match(message, /not confirmed.*check the collection/i);
     assert.match(message, /may still finish.*choose Preview.*unchanged.*without changing the collection/i);
@@ -636,18 +644,83 @@ test('a definite result for a different CSV does not resolve an earlier unconfir
   assert.equal(ui.requests.length, 6);
 });
 
+test('native timeout warning remains visible through manual previews, selection changes and later commits', async () => {
+  const ui = setup(nativeRecovery);
+  const assertWarning = () => assert.equal(ui.unconfirmedVisible(), true, 'the earlier import is still unconfirmed');
+  assert.equal(ui.unconfirmedVisible(), false);
+  await preview(ui);
+  assert.equal(ui.unconfirmedVisible(), false);
+  assert.equal(ui.get('review-title').getAttribute('aria-describedby'), null);
+  assert.equal(ui.get('confirm').getAttribute('aria-describedby'), null);
+  ui.choose('skip');
+  await reply(ui.click('confirm'), response(null, {status: 408}));
+  assertWarning();
+  assert.equal(ui.requests.length, 2);
+  assert.match(ui.get('error').textContent, /not confirmed.*choose Preview.*without changing the collection/i);
+
+  const recheck = ui.click('preview');
+  assertPost(recheck, 'preview', csv);
+  assertWarning();
+  await reply(recheck, response(report()));
+  assertWarning();
+  assert.match(ui.get('status').textContent, /preview ready/i);
+  assert.equal(ui.get('error').textContent, '');
+  assert.equal(ui.focused(), 'import-review-title');
+  for (const id of ['review-title', 'confirm']) {
+    assert.ok(ui.get(id).getAttribute('aria-describedby')?.split(/\s+/).includes('import-unconfirmed'), id);
+  }
+  assert.equal(ui.get('confirm').disabled, true);
+
+  ui.select();
+  assertWarning();
+  assert.equal(ui.get('preview').disabled, true);
+  ui.select(other);
+  assertWarning();
+  ui.click('confirm');
+  assert.equal(ui.requests.length, 3, 'neither selection nor the stale confirmation sends a request');
+
+  const answers = [
+    [response(null, {status: 429}), 'error', /did not read the CSV or change the collection for this request/i],
+    [response({inserted: 3, skipped: 0}), 'status', /import complete.*inserted 3/i],
+  ];
+  for (const [index, [answer, feedback, message]] of answers.entries()) {
+    const freshToken = String(index + 1).repeat(64);
+    const req = ui.click('preview');
+    assertPost(req, 'preview', other);
+    await reply(req, response({...report(), token: freshToken}));
+    assertWarning();
+    assert.equal(ui.get('skip').checked, false);
+    assert.equal(ui.get('confirm').disabled, true);
+    ui.click('confirm');
+    ui.choose('skip');
+    assert.equal(ui.requests.length, 4 + index * 2, 'fresh consent alone does not send a request');
+    const commit = ui.click('confirm');
+    assertPost(commit, 'commit', other, {
+      'X-Caskhead-Preview': freshToken, 'X-Caskhead-Duplicates': 'skip', 'X-Caskhead-Confirm': 'import',
+    });
+    assertWarning();
+    await reply(commit, answer);
+    assertWarning();
+    assert.match(ui.get(feedback).textContent, message);
+    assert.equal(ui.dataset.draftState, 'uncertain', 'the departure guard still warns about the earlier write');
+    assert.equal(ui.get('confirm').disabled, true);
+    assert.equal(ui.requests.length, 5 + index * 2);
+  }
+});
+
 test('native import recovery distinguishes a failed preview from an uncertain save', async () => {
-  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
-  const read = setup(recovery);
+  const read = setup(nativeRecovery);
   read.select(csv);
   await reply(read.click('preview'), response(null, {status: 401}));
-  assert.equal(read.get('error').textContent, recovery);
+  assert.equal(read.get('error').textContent, nativeRecovery);
   assert.equal(read.dataset.draftState, 'dirty');
-  const ui = setup(recovery);
+  assert.equal(read.unconfirmedVisible(), false);
+  const ui = setup(nativeRecovery);
   await preview(ui);
   ui.choose('skip');
   await reply(ui.click('confirm'), response(null, {status: 401}));
-  assert.equal(ui.get('error').textContent, `${recovery} Check the collection before trying again.`);
+  assert.equal(ui.get('error').textContent, `${nativeRecovery} Check the collection before trying again.`);
+  assert.equal(ui.unconfirmedVisible(), true);
   assert.equal(ui.dataset.draftState, 'uncertain');
   assert.equal(ui.focused(), 'import-error');
   assert.equal(ui.requests.length, 2);
