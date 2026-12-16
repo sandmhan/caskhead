@@ -149,6 +149,9 @@ test('the import page exposes labeled, initially locked controls and keyboard fe
 test('macOS desktop preview explains unavailable CSV import without requests or a draft', () => {
   const ui = setup(undefined, true);
   assertLocked(ui);
+  assert.equal(ui.get('selection').hidden, true);
+  assert.match(template(), /<div id="import-selection">\s*<p>Make a full ZIP backup[\s\S]*?<\/fieldset>\s*<\/div>\s*<p id="import-status"/);
+  assert.equal(setup().get('selection').hidden, false);
   assert.match(ui.get('status').textContent, /macOS.*preview/i);
   assert.match(ui.get('status').textContent, /CSV.*(?:unavailable|not available)/i);
   assert.equal(ui.get('error').textContent, '');

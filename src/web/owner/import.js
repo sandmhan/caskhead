@@ -228,6 +228,7 @@
   if (document.documentElement.hasAttribute('data-native-files-unavailable')) {
     // This preview has no native file chooser; never start a draft or request.
     picker.disabled = preview.disabled = policy.disabled = confirm.disabled = true;
+    get('selection').hidden = true;
     feedback('CSV import is not available in the macOS desktop preview.');
     return;
   }
