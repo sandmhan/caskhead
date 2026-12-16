@@ -172,8 +172,8 @@ legend { font-weight: bold; }
 .cellar-entry-review dd { margin-inline-start: 1rem; }
 @media (max-width: 40rem) {
   /* Leave the first field in view below the navigation at 200% zoom. */
-  .session:has(> #entry-title) { margin-block-start: 0; }
-  #entry-title { font-size: 1.5rem; margin-block: 0.5rem; }
+  .session:has(> :is(#entry-title, #tasting-title, #tasting-history-title)) { margin-block-start: 0; }
+  #entry-title, #tasting-title, #tasting-history-title { font-size: 1.5rem; margin-block: 0.5rem; }
   .session form[action="/owner/new"] { margin-block-start: 0.5rem; }
 }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
