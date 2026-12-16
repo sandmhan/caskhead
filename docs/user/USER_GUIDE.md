@@ -349,11 +349,13 @@ When ready, [confirm in the CLI](CLI_REFERENCE.md#confirm-a-csv-import) with `ca
 
 ### Desktop CSV import
 
+The macOS desktop preview cannot pick files. The collection does not offer **Import CSV** there, and the import page shows an unavailable message if reached directly. To import, close the app first, then [sign in to the separate browser service](#desktop-sign-in-native-only) with the same data directory or [use the local CLI](CLI_REFERENCE.md#confirm-a-csv-import).
+
 Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) first. CSV does not restore photos, custom fields, archive state or history. Use only raw Caskhead CSV. The spreadsheet-safe download can introduce extra apostrophes in imported text.
 
 If **Preview** or **Confirm import** reports a busy transfer, this attempt did not import anything. Wait for the other CSV transfer or backup to finish, then choose **Preview** again and review the duplicate policy before confirming. A busy message cannot tell you whether an earlier import succeeded. If you lost an earlier confirmation, check the collection as described below before deciding whether to import.
 
-On the native owner collection page, open **Cellar menu** and choose **Import CSV**. At the top of the import page, **Collection** returns to your bottles and **Desktop settings** (**Owner session** in the browser service) opens settings. If you’re using the keyboard, activate the first link, **Skip to import**, to bypass those links; then Tab to **CSV file**.
+In the Linux app or the separate browser service, open **Cellar menu** on the collection page and choose **Import CSV**. At the top of the import page, **Collection** returns to your bottles and **Desktop settings** (**Owner session** in the browser service) opens settings. If you’re using the keyboard, activate the first link, **Skip to import**, to bypass those links; then Tab to **CSV file**.
 
 Select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
 
@@ -379,7 +381,9 @@ The black-and-white print layout lists release name, brand, type, and alcohol by
 
 ## Bottle photos
 
-1. In the native collection, open **More actions** on the purchase you want and choose **Bottle photo**. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
+The macOS desktop preview can show saved bottle photos but cannot add or replace them. In the preview, follow step 1 to view the photo and choose **Close** to return. To add or replace a photo, close the app first and [sign in to the separate browser service](#desktop-sign-in-native-only) with the same data directory.
+
+1. In the collection, open **More actions** on the purchase you want and choose **Bottle photo**. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
 2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
 3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
 

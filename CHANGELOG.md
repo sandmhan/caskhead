@@ -92,6 +92,7 @@
 ### Changed
 - The Linux app reports when [CSV exports](docs/user/USER_GUIDE.md#exporting-a-collection) and [full ZIP backups](docs/user/BACKUP_RESTORE.md#download-a-full-backup-native-desktop) are prepared. Check the private file you chose in the save dialog before relying on it.
 - The macOS desktop preview disables CSV and ZIP downloads and explains how to use the separate browser service after closing the app.
+- The macOS desktop preview no longer offers [CSV import](docs/user/USER_GUIDE.md#desktop-csv-import) from the collection. The import page explains the limitation, and [saved bottle photos](docs/user/USER_GUIDE.md#bottle-photos) remain viewable without offering photo uploads.
 - In **Desktop settings**, **Skip to full backup** goes straight to the backup section. **Desktop access** keeps disconnect feedback beside its button. The disconnected screen follows light or dark preference and explains how to check an interrupted save after reopening.
 - Enter USD prices in dollars and cents on desktop and paired phone, and see them in purchase reviews, the wishlist and the dashboard. Other currencies still use whole minor units. Storage, exports and CLI amounts are unchanged.
 - Collection and settings links warn before discarding a CSV selection or preview, and while a CSV import, bottle archive or restore, or release retirement or restore is pending or unconfirmed.

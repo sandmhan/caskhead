@@ -163,6 +163,8 @@ test('macOS desktop preview explains unavailable CSV import without requests or 
   assert.match(ui.get('status').textContent, /macOS.*preview/i);
   assert.equal(ui.dataset.draftState, undefined);
   assert.equal(ui.requests.length, 0);
+  assert.equal(ui.activeElement(), undefined, 'do not move focus to the unavailable message');
+  assert.deepEqual(ui.reveals, []);
   ui.returnLink.focus();
   assert.equal(ui.activeElement(), ui.returnLink);
 });
