@@ -1762,6 +1762,7 @@ for (const download of [false, true]) {
     await settle();
     const staleFeedback = download ? ui.alert : ui.result;
     assertReloadLink(ui, staleFeedback);
+    assert.match(staleFeedback.textContent, /reload/i);
 
     if (download) ui.download.fire('click');
     else ui.apply();
@@ -1772,6 +1773,7 @@ for (const download of [false, true]) {
     assert.equal(feedback.textContent, nativeRecovery);
     assert.equal(feedback.children.length, 0);
     assert.equal(staleFeedback.children.length, 0);
+    assert.equal(staleFeedback.textContent, '', 'remove the obsolete advice along with its reload link');
     assert.equal(ui.reload.hidden, true);
     assert.equal(ui.document.activeElement, ui.print);
     assert.equal(ui.requests.length, 3);

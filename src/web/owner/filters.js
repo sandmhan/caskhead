@@ -12,9 +12,8 @@ function showSessionFailure(feedback) {
   if (!nativeDesktop) return;
   // A revoked native session cannot recover in this window, even after a later lost reply.
   nativeDisconnected = true;
-  for (const target of [message, result]) {
-    target.querySelector('a[href="/owner/collection"]')?.remove();
-  }
+  const otherFeedback = feedback === message ? result : message;
+  if (otherFeedback.querySelector('a[href="/owner/collection"]')) otherFeedback.textContent = '';
   const deferredReload = document.querySelector('#filter-reload');
   if (deferredReload) deferredReload.hidden = true;
 }
