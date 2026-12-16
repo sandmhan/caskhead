@@ -1584,6 +1584,18 @@ Review follow-up `a4c3878`: the original viewer did not reliably preserve an exi
 
 Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
+### Session isolation regressions
+
+N03, F05, F14, F16 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On x86_64 Linux, `bb8a696` includes `839f8ef6` and adds these synthetic checks without changing the native lease, session deadlines, export format or phone routes:
+
+- [Linux WebKit smoke](../desktop/test_linux.py) checks two helper launches on the same listener and origin, each with its own synthetic HttpOnly owner cookie. The first must write and read a harmless, persistent marker cookie scoped to the collection path; the second must not find it. Both helpers must exit on lease EOF. See the [graphical test command](../desktop/README.md#verification).
+- [Native export router test](../src/desktop/owner_tests.rs), `cargo test --locked --lib native_exports_exclude_launcher_proof_and_csrf`, checks spreadsheet-safe and raw CSV, the ZIP container and its decoded members for the exact launch proof and CSRF value. It parses the CSV and reopens the extracted SQLite database read-only to check the expected synthetic purchase. It does not drive the file chooser or qualify restore.
+- [Phone entry router test](../src/web/phone_entry.rs), `cargo test --locked --lib idle_expiry_requires_pairing_and_an_explicit_save`, marks a session idle-expired with a synthetic future policy check. `POST /bottles` must reject its original credentials without a write, even after fresh PIN redemption. The fresh credentials still require confirmation; only a confirmed save creates one release and one bottle.
+
+With only loopback available, `python3 -B desktop/test_linux.py -v` passed 20 tests, none skipped, under Xvfb with the Nix-built viewer and WebKitGTK 2.54.3. The first launch could read its marker; after lease EOF the second had no marker and sent only its fresh proof. This tests the private cookie jar, not IndexedDB, which the viewer disables. `cargo test --locked --offline --lib --test owner --test mobile_pair --test mapped_phone` passed 598 tests including both router cases. Formatting, all-target Clippy with warnings denied, the offline build and all 1,467 Node tests (`TZ=Pacific/Honolulu`) passed.
+
+With the same viewer, a separate Xvfb run of the debug Rust launcher opened an empty synthetic collection directly. AT-SPI activated **Disconnect desktop** in settings and observed the disconnected page. A fresh process opened the collection again. On both launches a separate client without the proof received 401, an invalid Host received 400 and a foreign Origin received 403. No new device, installed desktop, macOS or phase qualification is claimed.
+
 ### Private macOS viewer preparation
 
 N01, N02, N03 (preparation only) — [#204](https://github.com/sandmhan/caskhead/issues/204). Input `3fe9706bed19ffb1603bb36f17876b31c7425a08` adds the [WKWebView helper and qualification runbook](../desktop/macos/README.md). The helper uses the same inherited socket and lease as the Linux launcher. Its [synthetic tests](../desktop/macos/test_viewer.py) check that a cookieless 401 probe precedes the authenticated load and an unexpected probe status exits without sending an owner cookie. They also cover destination restrictions, same-origin POST and lease teardown. These are test cases, not macOS observations.

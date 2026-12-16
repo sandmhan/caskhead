@@ -54,6 +54,20 @@ struct PhoneSession {
 }
 
 impl PhoneSessions {
+    #[cfg(test)]
+    pub(crate) fn observe_idle_expiry(&mut self) {
+        use crate::application::pairing::SessionRejection;
+
+        // Expiry is terminal. Leave the original credentials in place so the
+        // entry handler must reject a matching but expired session.
+        let session = self.current.as_mut().expect("paired phone");
+        let later = Instant::now() + std::time::Duration::from_secs(30 * 60);
+        assert_eq!(
+            session.policy.check(later),
+            Err(SessionRejection::IdleExpired)
+        );
+    }
+
     /// Issue a replacement PIN for the authenticated owner to display. This does
     /// not displace an active phone until the new PIN is successfully redeemed.
     pub fn challenge(&mut self) -> Result<PairingPin, getrandom::Error> {

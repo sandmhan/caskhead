@@ -340,6 +340,11 @@ mod tests {
         let pool = crate::storage::open(dir.path()).await.unwrap();
         let address = LanAddress::parse("192.168.1.2", 8080).unwrap();
         let mut sessions = PhoneSessions::default();
+        let headers = pair(&address, &mut sessions);
+        (dir, pool, address, Arc::new(Mutex::new(sessions)), headers)
+    }
+
+    fn pair(address: &LanAddress, sessions: &mut PhoneSessions) -> HeaderMap {
         let pin = sessions.challenge().unwrap();
         let creds = sessions
             .redeem("192.168.1.3".parse().unwrap(), pin.digits())
@@ -355,7 +360,7 @@ mod tests {
                 .unwrap(),
         );
         headers.insert("x-caskhead-csrf", hex(creds.csrf()).parse().unwrap());
-        (dir, pool, address, Arc::new(Mutex::new(sessions)), headers)
+        headers
     }
 
     async fn counts(pool: &SqlitePool) -> (i64, i64) {
@@ -715,6 +720,56 @@ mod tests {
         );
         assert_eq!(counts(&pool).await, (1, 1));
         pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn idle_expiry_requires_pairing_and_an_explicit_save() {
+        use axum::{body::Body, extract::ConnectInfo, http::Request};
+        use hyper::service::Service;
+        use hyper_util::service::TowerToHyperService;
+        use std::net::SocketAddr;
+
+        let (_dir, pool, address, sessions, old) = fixture().await;
+        let router = crate::web::phone_router_with_entry(address.clone(), sessions.clone(), &pool);
+        let service = TowerToHyperService::new(router);
+        let request = |headers: &HeaderMap, body: Body| {
+            let peer: SocketAddr = "192.168.1.3:12345".parse().unwrap();
+            let mut post = Request::post("/bottles")
+                .extension(ConnectInfo(peer))
+                .body(body)
+                .unwrap();
+            *post.headers_mut() = headers.clone();
+            post.headers_mut()
+                .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+            post
+        };
+        sessions.lock().await.observe_idle_expiry();
+        let denied = service.call(request(&old, Body::from(BODY))).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert_eq!(counts(&pool).await, (0, 0));
+
+        let fresh = {
+            let mut gate = sessions.lock().await;
+            pair(&address, &mut gate)
+        };
+        let denied = service.call(request(&old, Body::from(BODY))).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        let unconfirmed = std::str::from_utf8(BODY)
+            .unwrap()
+            .replace(r#""confirm":true"#, r#""confirm":false"#);
+        let rejected = service
+            .call(request(&fresh, Body::from(unconfirmed)))
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(counts(&pool).await, (0, 0));
+
+        let saved = service
+            .call(request(&fresh, Body::from(BODY)))
+            .await
+            .unwrap();
+        assert_eq!(saved.status(), StatusCode::CREATED);
+        assert_eq!(counts(&pool).await, (1, 1));
     }
 
     #[tokio::test]
