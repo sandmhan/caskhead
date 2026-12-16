@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Private WebKitGTK viewer; launched only by `caskhead desktop` via inherited FDs."""
+import os
+import re
+import socket
+import sys
+from urllib.parse import urlsplit
+
+
+def launch_record(record):
+    if re.fullmatch(rb'[a-f0-9]{64}\n', record) is None:
+        raise ValueError('invalid desktop launch record')
+    return record[:-1].decode('ascii')
+
+
+def app_uri(origin, uri):
+    if not isinstance(uri, str) or not uri.startswith(origin + '/owner'):
+        return False
+    tail = uri[len(origin):].split('#', 1)[0]
+    return (re.fullmatch(r'/owner(?:/[A-Za-z0-9._-]+)*/?', tail) is not None
+            and not any(part in ('.', '..') for part in tail.split('/')))
+
+
+def run(origin, credential):
+    import gi
+    gi.require_version('Gtk', '3.0')
+    gi.require_version('WebKit2', '4.1')
+    gi.require_version('Soup', '3.0')
+    from gi.repository import Gio, GLib, GLibUnix, Gtk, Soup, WebKit2
+
+    GLib.set_prgname('caskhead')
+    GLib.set_application_name('Caskhead')
+    if not Gtk.init_check()[0]:
+        return 1
+    window = Gtk.Window(title='Caskhead')
+    window.set_default_size(1080, 760)
+    context = WebKit2.WebContext.new_ephemeral()
+    context.set_sandbox_enabled(True)
+    context.get_website_data_manager().set_network_proxy_settings(WebKit2.NetworkProxyMode.NO_PROXY, None)
+    view = WebKit2.WebView.new_with_context(context)
+    if not context.is_ephemeral() or not view.is_ephemeral():
+        return 1
+    settings = view.get_settings()
+    settings.set_enable_developer_extras(False)
+    settings.set_enable_html5_local_storage(False)
+    settings.set_enable_html5_database(False)
+    settings.set_enable_page_cache(False)
+    # The collection UI needs no GPU; permit ordinary software-rendered desktops.
+    settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+    settings.set_enable_webrtc(False)
+    settings.set_javascript_can_open_windows_automatically(False)
+    window.add(view)
+    failed = False
+    closing = False
+    active_downloads = set()
+
+    def alert(primary, secondary, kind=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE):
+        dialog = Gtk.MessageDialog(transient_for=window, modal=True, destroy_with_parent=True,
+                                   message_type=kind, buttons=buttons, text=primary)
+        dialog.format_secondary_text(secondary)
+        return dialog
+
+    def on_close(*_):
+        if closing:
+            return False
+        dialog = alert('Close Caskhead?', 'Unsaved changes in this window will be lost. '
+                       'If a save was interrupted, check the collection after reopening before trying again.',
+                       Gtk.MessageType.QUESTION, Gtk.ButtonsType.NONE)
+        dialog.add_button('Keep open', Gtk.ResponseType.CANCEL)
+        dialog.add_button('Close', Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        close = dialog.run() == Gtk.ResponseType.ACCEPT
+        dialog.destroy()
+        return not close
+
+    def destroyed(*_):
+        nonlocal closing
+        closing = True
+        for download in tuple(active_downloads):
+            download.cancel()
+        Gtk.main_quit()
+
+    def parent_gone(*_):
+        # The only legal post-provisioning pipe event is EOF. Never accept any
+        # second record, attempt to renew, or read from the pipe in WebKit.
+        window.destroy()
+        return GLib.SOURCE_REMOVE
+
+    def decide(_view, decision, kind):
+        if kind == WebKit2.PolicyDecisionType.RESPONSE:
+            uri = decision.get_response().get_uri()
+            if decision.is_main_frame_main_resource() and (not app_uri(origin, uri)
+                                                            or not decision.is_mime_type_supported()):
+                decision.ignore()
+                return True
+            return False
+        action = decision.get_navigation_action()
+        request = action.get_request()
+        uri = request.get_uri()
+        if kind == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
+            decision.ignore()
+            # The app has one view. Open app-owned, user-clicked GET links in
+            # that view, never a popup, external browser or helper application.
+            if app_uri(origin, uri) and action.is_user_gesture() and request.get_http_method() == 'GET':
+                view.load_uri(uri)
+            return True
+        if app_uri(origin, uri):
+            return False
+        if uri and uri.startswith('blob:' + origin + '/'):
+            # App-owned CSV/ZIP links use `download`. Do not render blob pages.
+            # A supported blob response is still blocked by the response rule.
+            return False
+        decision.ignore()
+        return True
+
+    def download_started(_context, download):
+        uri = download.get_request().get_uri()
+        if download.get_web_view() != view or not (
+            (uri and uri.startswith('blob:' + origin + '/'))
+            or (app_uri(origin, uri) and urlsplit(uri).path in ('/owner/export.csv', '/owner/backup.zip'))
+        ):
+            download.cancel()
+            return
+        active_downloads.add(download)
+        download.connect('finished', lambda item: active_downloads.discard(item))
+
+        def destination(item, filename):
+            if filename not in ('caskhead.csv', 'caskhead-raw.csv', 'caskhead.zip'):
+                item.cancel()
+                return True
+            chooser = Gtk.FileChooserNative.new('Save private export', window,
+                                                Gtk.FileChooserAction.SAVE, 'Save', 'Cancel')
+            chooser.set_local_only(True)
+            chooser.set_current_name(filename)
+            if chooser.run() == Gtk.ResponseType.ACCEPT and not closing and chooser.get_filename():
+                item.set_allow_overwrite(False)
+                item.set_destination(Gio.File.new_for_path(chooser.get_filename()).get_uri())
+            else:
+                item.cancel()
+            chooser.destroy()
+            return True
+
+        download.connect('decide-destination', destination)
+
+    def web_process_terminated(*_):
+        nonlocal failed
+        failed = True
+        window.destroy()
+
+    def deny_permission(_view, permission):
+        permission.deny()
+        return True
+
+    view.connect('permission-request', deny_permission)
+    view.connect('context-menu', lambda *_: True)
+    view.connect('decide-policy', decide)
+    view.connect('web-process-terminated', web_process_terminated)
+    context.connect('download-started', download_started)
+    window.connect('delete-event', on_close)
+    window.connect('destroy', destroyed)
+    GLibUnix.fd_add_full(GLib.PRIORITY_HIGH, 0, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, parent_gone)
+    manager = context.get_cookie_manager()
+    cookie = Soup.Cookie.new('caskhead_owner', credential, '127.0.0.1', '/owner', -1)
+    cookie.set_http_only(True)
+    cookie.set_same_site_policy(Soup.SameSitePolicy.STRICT)
+
+    def provisioned(source, result):
+        nonlocal failed
+        try:
+            ready = source.add_cookie_finish(result)
+        except GLib.Error:
+            ready = False
+        if not ready:
+            failed = True
+            window.destroy()
+        elif not closing:
+            view.load_uri(origin + '/owner/collection')
+
+    # Start only after the isolated jar contains the cookie. Neither page JS
+    # nor an HTTP response ever receives or injects the launcher proof.
+    manager.add_cookie(cookie, None, provisioned)
+    window.show_all()
+    Gtk.main()
+    return int(failed)
+
+
+def main():
+    # FD 1 is a listening socket, not an output stream. Keep it reserved for
+    # the lifetime of the WebKit context even if the parent process dies.
+    with socket.socket(fileno=1) as listener:
+        if listener.family != socket.AF_INET or not listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+            return 1
+        host, port = listener.getsockname()
+        if host != '127.0.0.1' or not 0 < port < 65536:
+            return 1
+        # Avoid a file, tty or command line as an alternate credential channel.
+        import stat
+        if not stat.S_ISFIFO(os.fstat(0).st_mode):
+            return 1
+        # Do not leak the lease sockets to WebKit subprocesses.
+        os.set_inheritable(0, False)
+        os.set_inheritable(1, False)
+        record = os.read(0, 65)
+        origin = 'http://127.0.0.1' + (f':{port}' if port != 80 else '')
+        return run(origin, launch_record(record))
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception:
+        # Do not print exceptions that may contain a URL, path or launch data.
+        sys.stderr.write('Caskhead private viewer could not start.\n')
+        sys.exit(1)
