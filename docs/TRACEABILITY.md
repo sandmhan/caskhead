@@ -68,7 +68,11 @@ At zoom in each theme, Enter on the skip link focused the heading and Tab reache
 
 F09, N04 (partial) — [#203](https://github.com/sandmhan/caskhead/issues/203), input `b02ab4a` on `85565c1` with integration edits. The [markup regressions](../tests/owner-wishlist-ledger.test.cjs) cover local header links, focusable skip targets with outline clearance in the shared stylesheet, and navigation outside the forms hidden on review. The [wish entry](../tests/owner-wish.test.cjs) and [conversion](../tests/owner-convert.test.cjs) simulations cover delayed save replies updating status without moving focus from a header link. The wishlist APIs and save requests are unchanged.
 
-On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-wish*.test.cjs tests/owner-convert*.test.cjs` passed 65 tests; `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 833. These are source and simulated-client checks, not native HTTP or rendered behavior. [Browser keyboard, zoom and human screen-reader checks](design/ACCESSIBILITY.md#desktop-wishlist-navigation-regression) remain pending for this candidate.
+On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-wish*.test.cjs tests/owner-convert*.test.cjs` passed 65 tests; `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 833. These are source and simulated-client checks.
+
+After joining the dashboard and journal on `27278ab`, the same full Node command passed 836 tests. On isolated loopback, `cargo test --locked --offline --test owner --test serve -- --test-threads=2` passed 113 owner and 11 serve tests. All-target Clippy with warnings denied and the offline debug build passed.
+
+Inspected synthetic WebKitGTK captures before and after the change in both themes at 1280 × 800, 320 × 720 and 200% zoom (320 × 360 CSS px). The new headers fit without horizontal scrolling on wish entry, the empty wishlist and conversion. At zoom, Enter on the skip links reached the headings. After entering a draft name, reviewing and saving, the wish appeared on the wishlist. After converting it with a capacity of 700 mL, the collection grew from six bottles to seven and showed the draft name. Review and skip navigation made no writes; each save sent one POST. Tab from the result reached **Return to collection**. Axe-core found no violations in the three views or the two reviews. This does not cover induced network delay in WebKit or the full [human accessibility procedure](design/ACCESSIBILITY.md#desktop-wishlist-navigation-regression).
 
 ### Dashboard and tasting navigation follow-up
 
