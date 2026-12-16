@@ -1,0 +1,103 @@
+(() => {
+  'use strict';
+
+  const paths = ['/owner/collection', '/owner'];
+  let active;
+
+  function destination(link) {
+    if (!link || link.hasAttribute('download')) return;
+    const target = link.getAttribute('target') ?? document.querySelector('base[target]')?.getAttribute('target');
+    if (target && target.toLowerCase() !== '_self') return;
+    const href = link.getAttribute('href');
+    for (const path of paths) {
+      const url = location.origin + path;
+      if ((href === path || href === url) && link.href === url) return url;
+    }
+  }
+
+  function draftsNow() {
+    return Array.from(document.querySelectorAll('form[data-draft-state]'),
+      form => [form, form.dataset.draftState])
+      .filter(([, state]) => state === 'dirty' || state === 'saving' || state === 'uncertain');
+  }
+
+  function guardClick(event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const link = event.target?.closest?.('a[href]');
+    const url = destination(link);
+    if (!url) return;
+    const drafts = draftsNow();
+    if (!drafts.length) return;
+    if (active?.dialog.open) {
+      event.preventDefault();
+      return;
+    }
+    active?.dismiss(false);
+
+    const template = document.querySelector('#draft-links-template');
+    const dialog = template?.content?.querySelector('dialog')?.cloneNode(true);
+    if (typeof dialog?.showModal !== 'function') return;
+    const keep = dialog.querySelector('#draft-links-keep');
+    const leave = dialog.querySelector('#draft-links-leave');
+    const title = dialog.querySelector('#draft-links-title');
+    const message = dialog.querySelector('#draft-links-message');
+    if (!keep || !leave || !title || !message) return;
+
+    const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
+    title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
+    message.textContent = saveUnconfirmed
+      ? 'The save may already have succeeded. Check the collection before trying again. Leaving does not cancel a save that was already sent.'
+      : 'Your changes have not been saved. Leaving this page will discard the draft.';
+    leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
+
+    function stillCurrent() {
+      const current = draftsNow();
+      return current.length === drafts.length && current.every(([form, state], i) =>
+        form === drafts[i][0] && state === drafts[i][1]);
+    }
+    function dismiss(restoreFocus = true) {
+      if (active !== prompt) return;
+      active = undefined;
+      observer.disconnect();
+      if (restoreFocus && dialog.open && dialog.isConnected) dialog.close();
+      dialog.remove();
+      if (restoreFocus && link.isConnected && document.activeElement !== link) link.focus();
+    }
+
+    const observer = new MutationObserver(() => {
+      if (!stillCurrent()) dismiss();
+    });
+    const prompt = {dialog, dismiss};
+    active = prompt;
+    keep.addEventListener('click', () => dismiss());
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      dismiss();
+    });
+    dialog.addEventListener('close', () => dismiss());
+    leave.addEventListener('click', () => {
+      if (active !== prompt || !dialog.open) return;
+      // A save response or a replaced form invalidates consent to this warning.
+      if (!stillCurrent()) {
+        dismiss();
+        return;
+      }
+      dismiss(false);
+      location.assign(url);
+    });
+
+    document.body.append(dialog);
+    observer.observe(document.body, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ['data-draft-state'],
+    });
+    dialog.showModal();
+    event.preventDefault();
+  }
+
+  document.addEventListener('click', guardClick);
+  window.addEventListener('pagehide', () => {
+    document.removeEventListener('click', guardClick);
+    active?.dismiss(false);
+  }, {once: true});
+})();
