@@ -119,7 +119,7 @@
         'This does not prove that an earlier import succeeded or that the stored fields match this file. ' +
         'You can return to the collection without confirming another import.');
     } else if (nativeDesktop && dataset.draftState === 'uncertain') {
-      feedback('Preview ready. Check saved details before importing again.');
+      feedback('Preview ready. This preview made no changes.');
     } else {
       feedback('Preview ready. Choose a duplicate policy to continue.');
     }

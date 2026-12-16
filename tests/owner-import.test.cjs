@@ -691,7 +691,7 @@ test('native timeout warning remains visible through manual previews, selection 
     assertPost(req, 'preview', other);
     await reply(req, response({...report(), token: freshToken}));
     assertWarning();
-    assert.match(ui.get('status').textContent, /check saved details/i);
+    assert.equal(ui.get('status').textContent, 'Preview ready. This preview made no changes.');
     assert.doesNotMatch(ui.get('status').textContent, /choose a duplicate policy|continue|retry/i);
     assert.equal(ui.get('skip').checked, false);
     assert.equal(ui.get('confirm').disabled, true);
