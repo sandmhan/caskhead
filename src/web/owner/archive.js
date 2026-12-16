@@ -7,7 +7,9 @@ for (const button of document.querySelectorAll('button[data-archive]')) {
 
 function review(button) {
   const {archive: bottle, revision, action} = button.dataset;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#archive-review').content);
@@ -18,6 +20,7 @@ function review(button) {
   document.title = `${button.textContent} · Caskhead`;
   heading.textContent = `${button.textContent}?`;
   main.querySelector('#purchase').textContent = details.join(' · ');
+  main.querySelector('#archive-release-id').textContent = releaseId?.textContent ?? '';
   main.querySelector('#effect').textContent = archive
     ? 'Hide it from the default collection. Select Include archived bottles and apply filters to find and restore it.'
     : 'Show it in the default collection and allow edits again.';

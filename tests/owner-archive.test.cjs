@@ -7,8 +7,14 @@ const {runInNewContext} = require('node:vm');
 const script = readFileSync(`${__dirname}/../src/web/owner/archive.js`, 'utf8');
 const template = readFileSync(`${__dirname}/../src/web/owner/archive.html`, 'utf8');
 const origin = 'http://127.0.0.1:9090';
-const bottle = '0123456789abcdef'.repeat(2);
-const revision = '9223372036854775807';
+const purchases = [
+  {bottle: '0123456789abcdef'.repeat(2), revision: '9223372036854775807'},
+  {bottle: 'fedcba9876543210'.repeat(2), revision: '9007199254740993'},
+];
+const name = 'Synthetic <Rye>\nSmall  Batch';
+const brand = 'Release ID: <Brand & Co.>';
+const release = 'Release ID: ' + 'a2'.repeat(16);
+const shelf = 'Location: Upper  <shelf>\nRow 2';
 const csrf = 'a1'.repeat(32);
 const changed = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
 const rejected = 'Save rejected. Return to the collection before trying again.';
@@ -16,41 +22,58 @@ const uncertain = 'Save not confirmed. Return to the collection, select Include 
 const redirected = {type: 'opaqueredirect'};
 const settle = () => new Promise(setImmediate);
 
-function review(action) {
+function review(action, selected = 0) {
+  const {bottle, revision} = purchases[selected];
+  const status = `${action === 'restore' ? 'Archived · ' : ''}Finished · 0 of 700 mL remaining`;
   const requests = [], focusCalls = [], scrolls = [];
   class Element extends EventTarget {
     isConnected = true;
     textContent = '';
+    set innerHTML(_) { assert.fail('render review data as literal text'); }
     focus() { focusCalls.push(this); document.activeElement = this; }
     scrollIntoView({block}) { scrolls.push({element: this, block}); }
     // Dispatch even when disabled to verify the once-only handler independently of the browser.
     click() { this.dispatchEvent(new Event('click')); }
   }
   const heading = new Element(), confirm = new Element(), result = new Element(), returnLink = new Element();
+  const summary = new Element(), disclosure = Object.assign(new EventTarget(), {open: false});
   result.nextElementSibling = returnLink;
   returnLink.scrolls = [];
   returnLink.scrollIntoView = ({block}) => returnLink.scrolls.push(block);
   const controls = {h1: heading, '#confirm-archive': confirm, '#result': result,
-    '#purchase': new Element(), '#effect': new Element()};
+    '#purchase': new Element(), '#effect': new Element(), '#archive-release-id': new Element(),
+    '.release-reference': disclosure, '.release-reference summary': summary};
   const content = {};
   const main = {
     dataset: {}, isConnected: true,
     replaceChildren(fragment) { assert.equal(fragment, content); },
     querySelector: selector => controls[selector],
   };
-  const trigger = Object.assign(new Element(), {
-    dataset: {archive: bottle, revision, action},
-    textContent: action === 'archive' ? 'Archive bottle' : 'Restore bottle',
-    closest: () => ({querySelectorAll: () => [
-      {textContent: 'Synthetic Rye'}, {textContent: 'Bottle ID: ' + bottle},
-      {textContent: 'Release ID: full-release-id'}, {textContent: 'Location: top shelf'},
-    ]}),
+  const label = action === 'archive' ? 'Archive bottle' : 'Restore bottle';
+  const triggers = purchases.map(({bottle, revision}) => {
+    const releaseId = {textContent: release};
+    const card = {
+      querySelector(selector) {
+        assert.equal(selector, '[id^="release-"] .bottle-id');
+        return releaseId;
+      },
+      querySelectorAll(selector) {
+        assert.equal(selector, 'h2, p');
+        return [{textContent: name}, {textContent: brand}, releaseId,
+          {textContent: status}, {textContent: 'Bottle ID: ' + bottle}, {textContent: shelf}];
+      },
+    };
+    return Object.assign(new Element(), {
+      dataset: {archive: bottle, revision, action}, textContent: label,
+      closest(selector) { assert.equal(selector, 'li'); return card; },
+    });
   });
+  const trigger = triggers[selected];
   const page = {'[name=csrf]': {value: csrf}, main, '#archive-review': {content}};
   const document = {
     activeElement: trigger, foreground: true, hasFocus: () => document.foreground,
     querySelector: selector => page[selector],
-    querySelectorAll(selector) { assert.equal(selector, 'button[data-archive]'); return [trigger]; },
+    querySelectorAll(selector) { assert.equal(selector, 'button[data-archive]'); return triggers; },
   };
   const window = new EventTarget();
   const fetch = (url, options) => new Promise((resolve, reject) => {
@@ -59,8 +82,21 @@ function review(action) {
   runInNewContext(script, {document, window, fetch, location: {origin}});
   trigger.click();
   assert.equal(document.activeElement, heading);
-  assert.equal(controls['#purchase'].textContent, `Synthetic Rye · Bottle ID: ${bottle} · Release ID: full-release-id · Location: top shelf`);
+  assert.equal(heading.textContent, `${label}?`);
   assert.equal(requests.length, 0, 'opening the review must not save');
+
+  // Model native <summary> activation; rendered keyboard behavior belongs to browser checks.
+  function pressSummaryKey(key) {
+    assert.equal(document.activeElement, summary);
+    const press = type => summary.dispatchEvent(Object.assign(new Event(type, {cancelable: true}), {key}));
+    const down = press('keydown');
+    const up = press('keyup');
+    if (down && (key === 'Enter' || (key === ' ' && up)) &&
+        summary.dispatchEvent(new Event('click', {cancelable: true}))) {
+      disclosure.open = !disclosure.open;
+      disclosure.dispatchEvent(new Event('toggle'));
+    }
+  }
 
   function submit() {
     confirm.focus();
@@ -78,11 +114,13 @@ function review(action) {
     });
     return request;
   }
-  return {document, window, main, result, returnLink, submit, focusCalls, scrolls, assertNoRetry() {
-    assert.equal(confirm.disabled, true);
-    confirm.click();
-    assert.equal(requests.length, 1);
-  }};
+  return {document, window, main, result, returnLink, submit, focusCalls, scrolls,
+    controls, disclosure, summary, pressSummaryKey, requests, status,
+    assertNoRetry() {
+      assert.equal(confirm.disabled, true);
+      confirm.click();
+      assert.equal(requests.length, 1);
+    }};
 }
 
 test('native 401 after archive offers reopening without retrying', async () => {
@@ -101,7 +139,39 @@ test('archive review provides a focusable live status and a Return link', () => 
   assert.match(template, /<a href="\/owner\/collection">Return to the collection<\/a>/);
 });
 
+test('only the Release ID is in a closed native disclosure after the visible purchase', () => {
+  assert.match(template, /<p id="purchase"><\/p>\s*<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id" id="archive-release-id"><\/p>\s*<\/details>\s*<p id="effect"><\/p>\s*<p>Only this bottle changes\. Its history, release and other purchases are kept\.<\/p>\s*<button type="button" id="confirm-archive"><\/button>/);
+});
+
 for (const action of ['archive', 'restore']) {
+  test(`${action} distinguishes matching purchases; toggling Release ID does not confirm either one`, async () => {
+    for (const [selected, {bottle}] of purchases.entries()) {
+      const ui = review(action, selected);
+      const purchase = ui.controls['#purchase'];
+      const expected = [name, brand, ui.status, `Bottle ID: ${bottle}`, shelf].join(' · ');
+      assert.equal(purchase.textContent, expected);
+      assert.equal(ui.controls['#archive-release-id'].textContent, release);
+      assert.equal(ui.controls['#effect'].textContent, action === 'archive'
+        ? 'Hide it from the default collection. Select Include archived bottles and apply filters to find and restore it.'
+        : 'Show it in the default collection and allow edits again.');
+      assert.equal(ui.controls['#confirm-archive'].textContent, `Confirm ${action}`);
+      assert.equal(ui.disclosure.open, false);
+      ui.summary.focus();
+      for (const [key, open] of [['Enter', true], [' ', false]]) {
+        ui.pressSummaryKey(key);
+        assert.equal(ui.disclosure.open, open);
+        assert.equal(ui.document.activeElement, ui.summary);
+        assert.equal(purchase.textContent, expected);
+        assert.equal(ui.requests.length, 0);
+        assert.equal(Object.hasOwn(ui.main.dataset, 'draftState'), false);
+      }
+      ui.submit().resolve(redirected);
+      await settle();
+      assert.equal(ui.result.textContent, action === 'archive' ? 'Bottle archived.' : 'Bottle restored.');
+      ui.assertNoRetry();
+    }
+  });
+
   test(`${action} review is unguarded until explicit confirmation, then warns while pending`, () => {
     const ui = review(action);
     assert.equal(Object.hasOwn(ui.main.dataset, 'draftState'), false, 'review has no departure marker');

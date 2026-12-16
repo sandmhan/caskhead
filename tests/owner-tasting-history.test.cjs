@@ -54,13 +54,19 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
       this.append(...nodes);
     }
     cloneNode(deep) {
-      const copy = Object.assign(new Element(this.tag, this.id, this.text), {hidden: this.hidden});
+      const copy = Object.assign(new Element(this.tag, this.id, this.text), {hidden: this.hidden, className: this.className});
       if (deep) copy.append(...this.children.map(node => node.cloneNode(true)));
       return copy;
     }
     querySelectorAll(selector) {
+      if (selector === '[id^="release-"] .bottle-id') {
+        return this.children.flatMap(node => [
+          ...(node.id?.startsWith('release-') ? node.querySelectorAll('.bottle-id') : []),
+          ...node.querySelectorAll(selector),
+        ]);
+      }
       const matches = node => selector.split(', ').some(part => part.startsWith('#')
-        ? node.id === part.slice(1) : node.tag === part);
+        ? node.id === part.slice(1) : part.startsWith('.') ? node.className === part.slice(1) : node.tag === part);
       return this.children.flatMap(node => [...(matches(node) ? [node] : []), ...node.querySelectorAll(selector)]);
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
@@ -79,7 +85,8 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
   function addCard(index, tastingHistory, revision) {
     const card = new Element('li');
     const release = new Element('div', `release-${index}`);
-    release.append(new Element('h2', '', cardName), new Element('p', '', brand));
+    release.append(new Element('h2', '', cardName), new Element('p', '', brand),
+      Object.assign(new Element('p', '', 'Release ID: <shared&literal>'), {className: 'bottle-id'}));
     const details = new Element('div', `details-${index}`);
     details.append(new Element('p', '', 'Sealed · 700 of 700 mL remaining'),
       new Element('p', '', `Bottle ID: ${tastingHistory}`),
@@ -98,7 +105,10 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
   main.append(title, cards);
   tree.append(main);
   const content = new Element('fragment');
-  content.append(new Element('h1', '', 'Tasting history'), new Element('strong', 'selected'),
+  const reference = new Element('details', 'release-reference');
+  reference.append(new Element('summary', '', 'Release ID'),
+    Object.assign(new Element('p', 'release-id'), {className: 'bottle-id'}));
+  content.append(new Element('h1', '', 'Tasting history'), new Element('strong', 'selected'), reference,
     new Element('p', 'history-status'), new Element('ol', 'history-notes'),
     Object.assign(new Element('button', 'older', 'Older notes'), {hidden: true}),
     new Element('a', 'return', 'Return to collection'));
@@ -233,6 +243,31 @@ for (const [action, selected] of [['button', bottle], ['second', secondBottle]])
     assert.equal(ui.requests[0].options.headers['X-Caskhead-Bottle'], selected);
   });
 }
+
+test('release reference is local and preserves selected purchase across paging', async () => {
+  for (const action of ['button', 'second']) {
+    const ui = fixture();
+    ui[action].click();
+    const reference = ui.get('release-reference'), id = ui.get('release-id');
+    const selected = ui.get('selected').textContent;
+    assert.ok(!reference.open);
+    assert.equal(id.textContent, 'Release ID: <shared&literal>');
+    assert.equal(id.children.length, 0);
+    reference.open = true;
+    reference.dispatchEvent(new Event('toggle'));
+    assert.equal(ui.requests.length, 1);
+    ui.requests[0].resolve(page([sample(10)], true));
+    await settle();
+    ui.get('older').click();
+    ui.requests[1].resolve(page([sample(9)]));
+    await settle();
+    reference.open = false;
+    reference.dispatchEvent(new Event('toggle'));
+    assert.equal(ui.requests.length, 2);
+    assert.equal(ui.get('selected').textContent, selected);
+    assert.equal(id.textContent, 'Release ID: <shared&literal>');
+  }
+});
 
 test('older sends the last displayed ID once, replaces the page, and puts focus before the results', async () => {
   const ui = fixture();
