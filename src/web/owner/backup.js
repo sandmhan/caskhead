@@ -56,8 +56,9 @@ download.addEventListener('click', async () => {
       body: new URLSearchParams({csrf: document.querySelector('[name=csrf]').value, confirm: 'full'}),
     });
     if (!active) return;
-    if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
-    else if (response.status === 408) {
+    if (response.status === 401) {
+      result.textContent = document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
+    } else if (response.status === 408) {
       result.textContent = 'Preparing the backup timed out. Preparation may still be running. ' +
         `Wait before trying again in the browser. ${localBackupGuidance}`;
     } else if (response.status === 413) {

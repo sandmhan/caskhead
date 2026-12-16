@@ -1,4 +1,5 @@
 const filters = document.querySelector('form');
+const sessionFailure = () => document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
 const message = filters.querySelector('#filter-error');
 const filterProgress = filters.querySelector('#filter-progress');
 const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
@@ -183,7 +184,7 @@ filters.addEventListener('submit', async event => {
       const reload = document.querySelector('#filter-reload');
       if (reload) reload.hidden = false;
     } else {
-      failure = response.status === 401 ? 'Session expired. Restart Caskhead to sign in.'
+      failure = response.status === 401 ? sessionFailure()
         : 'Cannot apply filters. Check your entries or reload the collection.';
     }
   } catch {
@@ -262,7 +263,7 @@ download.addEventListener('click', async () => {
       mode: 'same-origin', redirect: 'error', headers,
     });
     if (!csvIsActive()) return;
-    if (response.status === 401) result.textContent = 'Session expired. Restart Caskhead to sign in.';
+    if (response.status === 401) result.textContent = sessionFailure();
     else if (response.status === 409) result.textContent = 'Filters changed. Reload the collection and check the filters.';
     else if ([408, 413].includes(response.status)) {
       const reason = response.status === 408 ? 'CSV preparation timed out.' : 'CSV file is too large (64 MiB limit).';

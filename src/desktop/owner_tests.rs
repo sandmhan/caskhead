@@ -83,7 +83,9 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     assert_eq!(account.status(), StatusCode::OK);
     let body = to_bytes(account.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
+    const NATIVE_ROOT: &str = r#"<html lang="en" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.">"#;
     assert!(html.contains("Desktop settings"));
+    assert!(html.contains(NATIVE_ROOT));
     let csrf = html
         .split_once("name=\"csrf\" value=\"")
         .unwrap()
@@ -105,7 +107,6 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             StatusCode::FORBIDDEN
         );
     }
-    const NATIVE_ROOT: &str = r#"<html lang="en" data-native-desktop>"#;
     for _ in 0..2 {
         let reply = service.call(read(COLLECTION, Some(&cookie))).await.unwrap();
         assert_eq!(reply.status(), StatusCode::OK);
@@ -146,7 +147,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         let html = std::str::from_utf8(&body).unwrap();
         if matches!(
             path,
-            "/owner/new" | "/owner/flights" | "/owner/infinity" | "/owner/sets"
+            "/owner/new" | "/owner/import" | "/owner/flights" | "/owner/infinity" | "/owner/sets"
         ) {
             assert!(html.contains(NATIVE_ROOT), "{path}");
             assert!(

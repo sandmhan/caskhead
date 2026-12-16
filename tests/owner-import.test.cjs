@@ -18,7 +18,7 @@ const maxSize = 64 * 1024 * 1024;
 const settle = () => new Promise(setImmediate);
 const template = () => readFileSync(join(root, 'src/web/owner/import.html'), 'utf8');
 
-function setup() {
+function setup(nativeRecovery) {
   const html = template();
   const script = readFileSync(join(root, 'src/web/owner/import.js'), 'utf8');
   let focused, pageFocused = true;
@@ -54,6 +54,7 @@ function setup() {
   const requests = [];
   runInNewContext(script, {
     document: {
+      documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
       get activeElement() { return focused; },
       hasFocus: () => pageFocused,
       getElementById: (id) => assertElement(elements, id),
@@ -63,10 +64,12 @@ function setup() {
       },
     },
     window, location: {origin},
-    fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
+    fetch: (url, options) => new Promise((reply, reject) => requests.push({
+      url, options, reply, reject, draftState: elements.get('csv-import').dataset.draftState,
+    })),
   }, {filename: 'import.js'});
   return {
-    get, window, requests, focused: () => focused?.id,
+    get, window, requests, dataset: elements.get('csv-import').dataset, focused: () => focused?.id,
     returnLink, reveals, activeElement: () => focused, blurPage() { pageFocused = false; },
     focusHeaderLink(href) {
       const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
@@ -140,6 +143,16 @@ test('the import page exposes labeled, initially locked controls and keyboard fe
   assert.match(html, /id="import-error" role="alert" tabindex="-1"/);
 });
 
+test('only the draft state is exposed on the import landmark; clearing an unsubmitted selection removes it', () => {
+  const ui = setup();
+  assert.deepEqual(ui.dataset, {csrf});
+  ui.select(csv);
+  assert.deepEqual(ui.dataset, {csrf, draftState: 'dirty'});
+  ui.select();
+  assert.deepEqual(ui.dataset, {csrf});
+  assert.equal(ui.requests.length, 0);
+});
+
 for (const policy of ['reject', 'skip']) {
   test(`only explicit Preview and Confirm POST, with the exact File and ${policy} policy`, async () => {
     const ui = setup();
@@ -151,6 +164,7 @@ for (const policy of ['reject', 'skip']) {
     assert.equal(ui.get('preview').disabled, false);
     const req = ui.click('preview');
     assertPost(req, 'preview', csv);
+    assert.equal(req.draftState, 'dirty', 'read-only preview is not a pending save');
     assertLocked(ui);
     ui.click('preview');
     ui.choose(policy);
@@ -170,11 +184,14 @@ for (const policy of ['reject', 'skip']) {
     assert.match(ui.get('status').textContent, /preview ready.*choose a duplicate policy/i);
     assert.doesNotMatch(ui.get('status').textContent, /all bottle IDs already exist/i);
     assert.equal(ui.focused(), 'import-review-title');
+    assert.deepEqual(ui.dataset, {csrf, draftState: 'dirty'}, 'do not expose the preview token in the dataset');
     ui.click('confirm');
     ui.choose(policy);
+    assert.deepEqual(ui.dataset, {csrf, draftState: 'dirty'});
     assert.equal(ui.get('confirm').disabled, false);
     assert.equal(ui.requests.length, 1);
     const commit = ui.click('confirm');
+    assert.equal(commit.draftState, 'saving', 'the guard can see the save before it is sent');
     assertPost(commit, 'commit', csv, {
       'X-Caskhead-Preview': token, 'X-Caskhead-Duplicates': policy, 'X-Caskhead-Confirm': 'import',
     });
@@ -182,13 +199,20 @@ for (const policy of ['reject', 'skip']) {
     ui.click('confirm');
     ui.click('preview');
     assert.equal(ui.requests.length, 2);
+    assert.equal(ui.dataset.draftState, 'saving');
     await reply(commit, response({inserted: 3 - issues.length, skipped: issues.length}));
+    assert.deepEqual(ui.dataset, {csrf}, 'verified success removes the guard attribute even with the file still selected');
     assert.match(ui.get('status').textContent, new RegExp(`inserted ${3 - issues.length}.*skipped ${issues.length}`, 'i'));
     assert.equal(ui.focused(), 'import-status');
     assert.equal(ui.get('preview').disabled, false);
     assert.equal(ui.get('file').disabled, false);
     ui.click('confirm');
     assert.equal(ui.requests.length, 2);
+    const next = ui.click('preview');
+    assertPost(next, 'preview', csv);
+    assert.equal(next.draftState, 'dirty', 'reusing the selected file starts a new draft');
+    await reply(next, response(report()));
+    assert.equal(ui.dataset.draftState, 'dirty');
   });
 }
 
@@ -278,6 +302,7 @@ test('header-only preview shows zero counts and cannot be committed', async () =
 test('size limit is local, accepts exactly 64 MiB, and links the picker error without uploading', () => {
   const ui = setup();
   ui.select({name: privateText, size: maxSize + 1});
+  assert.equal(ui.dataset.draftState, 'dirty', 'even an invalid selected file is a draft');
   assert.equal(ui.get('preview').disabled, true);
   ui.click('preview');
   assert.equal(ui.requests.length, 0);
@@ -340,20 +365,37 @@ test('replacing the picker File without a change event cannot commit with the ol
   assertPost(ui.click('preview'), 'preview', other);
 });
 
-test('a changed selection does not present a late commit result as belonging to the new file', async () => {
-  const ui = setup();
-  await preview(ui);
-  ui.choose('skip');
-  const commit = ui.click('confirm');
-  ui.select(other);
-  assertLocked(ui);
-  await reply(commit, response({inserted: 3, skipped: 0}));
-  assert.match(ui.get('error').textContent, /previous file.*check the collection/i);
-  assert.doesNotMatch(ui.get('status').textContent, /inserted/i);
-  assert.equal(ui.focused(), 'import-status');
-  assert.equal(ui.requests.length, 2);
-  assertPost(ui.click('preview'), 'preview', other);
-});
+for (const changeEvent of [true, false]) {
+  test(`a changed selection ${changeEvent ? 'with' : 'without'} a change event cannot settle a stale commit as confirmed`, async () => {
+    const ui = setup();
+    await preview(ui);
+    ui.choose('skip');
+    const commit = ui.click('confirm');
+    let finishJson;
+    commit.reply({status: 200, headers: new Headers({'Content-Type': 'application/json'}),
+      json: () => new Promise(resolve => { finishJson = resolve; })});
+    await settle();
+    assert.equal(typeof finishJson, 'function');
+    if (changeEvent) ui.select(other);
+    else ui.get('file').files = [other];
+    assertLocked(ui);
+    assert.equal(ui.dataset.draftState, 'saving');
+    finishJson({inserted: 3, skipped: 0});
+    await settle();
+    assert.equal(ui.dataset.draftState, 'uncertain');
+    assert.match(ui.get('error').textContent, /previous file.*check the collection/i);
+    assert.doesNotMatch(ui.get('status').textContent, /inserted/i);
+    assert.equal(ui.focused(), 'import-status');
+    assert.equal(ui.requests.length, 2);
+    const req = ui.click('preview');
+    assertPost(req, 'preview', other);
+    assert.equal(req.draftState, 'uncertain');
+    await reply(req, response(report()));
+    ui.choose('reject');
+    assert.deepEqual(ui.dataset, {csrf, draftState: 'uncertain'});
+    assert.equal(ui.requests.length, 3);
+  });
+}
 
 test('commit conflict consumes the preview and instructs manual re-preview and choice', async () => {
   const ui = setup();
@@ -362,6 +404,7 @@ test('commit conflict consumes the preview and instructs manual re-preview and c
   const commit = ui.click('confirm');
   assert.equal(commit.options.headers['X-Caskhead-Duplicates'], 'reject');
   await reply(commit, response({message: privateText}, {status: 409}));
+  assert.equal(ui.dataset.draftState, 'dirty', 'a definite conflict leaves a draft, not a possible write');
   assert.match(ui.get('error').textContent, /preview again/i);
   assert.ok(!ui.get('error').textContent.includes(privateText));
   assert.equal(ui.focused(), 'import-error');
@@ -376,6 +419,21 @@ test('commit conflict consumes the preview and instructs manual re-preview and c
   assert.equal(ui.requests.length, 3);
   ui.choose('reject');
   assert.equal(ui.click('confirm').options.headers['X-Caskhead-Preview'], 'b'.repeat(64));
+});
+
+test('definite import rejections leave the CSV selected for a new preview, not an uncertain write', async () => {
+  const ui = setup();
+  for (const status of [400, 403, 413, 415, 422]) {
+    await preview(ui);
+    ui.choose('skip');
+    const req = ui.click('confirm');
+    await reply(req, response(null, {status}));
+    assert.equal(ui.dataset.draftState, 'dirty', `status ${status}`);
+    assert.match(ui.get('error').textContent, /import rejected.*preview again/i);
+    assert.equal(ui.get('file').files[0], csv);
+    assert.equal(ui.get('confirm').disabled, true);
+    assert.equal(ui.requests.at(-1), req, 'nothing retries the write');
+  }
 });
 
 for (const button of ['preview', 'confirm']) {
@@ -393,6 +451,7 @@ for (const button of ['preview', 'confirm']) {
       json() { assert.fail('Busy guidance must not read a response body'); },
     });
 
+    assert.equal(ui.dataset.draftState, 'dirty', 'this busy attempt did not write');
     const message = ui.get('error').textContent;
     assert.match(message, /busy with another CSV preview, import, export, or backup/i);
     assert.match(message, /did not read the CSV or change the collection for this request/i);
@@ -464,6 +523,7 @@ for (const [failure, answer] of [
   ['wrong total', response({inserted: 2, skipped: 0})],
   ['skips with reject', response({inserted: 2, skipped: 1})],
   ['wrong media type', response({inserted: 3, skipped: 0}, {type: 'text/html'})],
+  ['invalid JSON', new Response('{', {headers: {'Content-Type': 'application/json'}})],
   ['server error', response({message: privateText}, {status: 500})],
 ]) {
   test(`uncertain commit (${failure}) suggests manual read-only Preview, never an automatic request`, async () => {
@@ -476,6 +536,7 @@ for (const [failure, answer] of [
       req.reject(new Error(privateText));
       await settle();
     }
+    assert.deepEqual(ui.dataset, {csrf, draftState: 'uncertain'});
     const message = ui.get('error').textContent;
     assert.match(message, /not confirmed.*check the collection/i);
     assert.match(message, /may still finish.*choose Preview.*unchanged.*without changing the collection/i);
@@ -490,6 +551,7 @@ for (const [failure, answer] of [
     assert.equal(ui.requests.length, 2);
     const recheck = ui.click('preview');
     assertPost(recheck, 'preview', csv);
+    assert.equal(recheck.draftState, 'uncertain');
     assert.equal(ui.requests.length, 3);
     await reply(recheck, response({
       ...report([2, 3, 4].map(record => ({record, kind: 'existing_bottle'}))),
@@ -502,14 +564,75 @@ for (const [failure, answer] of [
     assert.equal(ui.get('confirm').disabled, true);
     ui.click('confirm');
     assert.equal(ui.requests.length, 3, 're-preview requires a fresh explicit choice before any confirmation');
+    assert.equal(ui.dataset.draftState, 'uncertain', 'preview verifies IDs, not the commit outcome');
+    ui.select();
+    assert.equal(ui.dataset.draftState, 'uncertain', 'clearing the file does not resolve the previous write');
   });
 }
+
+test('a different file and definite preview failures do not resolve an earlier lost commit', async () => {
+  const ui = setup();
+  await preview(ui);
+  ui.choose('skip');
+  ui.click('confirm').reject(new Error(privateText));
+  await settle();
+  ui.select(other);
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.dataset.draftState, 'uncertain');
+  for (const status of [409, 429]) {
+    const req = ui.click('preview');
+    assertPost(req, 'preview', other);
+    assert.equal(req.draftState, 'uncertain');
+    await reply(req, response(null, {status}));
+    assert.equal(ui.dataset.draftState, 'uncertain');
+    assert.equal(ui.get('confirm').disabled, true);
+  }
+  assert.equal(ui.requests.length, 4);
+});
+
+test('a definite result for a different CSV does not resolve an earlier unconfirmed commit', async () => {
+  const ui = setup();
+  await preview(ui);
+  ui.choose('skip');
+  ui.click('confirm').reject(new Error(privateText));
+  await settle();
+  ui.select(other);
+  for (const answer of [response(null, {status: 429}), response({inserted: 3, skipped: 0})]) {
+    await reply(ui.click('preview'), response(report()));
+    ui.choose('skip');
+    const req = ui.click('confirm');
+    assert.equal(req.options.body, other);
+    assert.equal(ui.dataset.draftState, 'saving');
+    await reply(req, answer);
+    assert.equal(ui.dataset.draftState, 'uncertain');
+    assert.equal(ui.get('confirm').disabled, true);
+  }
+  assert.equal(ui.requests.length, 6);
+});
+
+test('native import recovery distinguishes a failed preview from an uncertain save', async () => {
+  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  const read = setup(recovery);
+  read.select(csv);
+  await reply(read.click('preview'), response(null, {status: 401}));
+  assert.equal(read.get('error').textContent, recovery);
+  assert.equal(read.dataset.draftState, 'dirty');
+  const ui = setup(recovery);
+  await preview(ui);
+  ui.choose('skip');
+  await reply(ui.click('confirm'), response(null, {status: 401}));
+  assert.equal(ui.get('error').textContent, `${recovery} Check the collection before trying again.`);
+  assert.equal(ui.dataset.draftState, 'uncertain');
+  assert.equal(ui.focused(), 'import-error');
+  assert.equal(ui.requests.length, 2);
+});
 
 test('a commit 401 cannot be treated as proof nothing was written', async () => {
   const ui = setup();
   await preview(ui);
   ui.choose('skip');
   await reply(ui.click('confirm'), response(null, {status: 401}));
+  assert.equal(ui.dataset.draftState, 'uncertain');
   assert.match(ui.get('error').textContent, /session expired.*check the collection/i);
   assert.equal(ui.focused(), 'import-error');
   assert.equal(ui.get('confirm').disabled, true);
@@ -548,31 +671,35 @@ test('preview does not scroll the return link in an inactive tab', async () => {
 });
 
 for (const action of ['preview', 'commit']) {
-  test(`deferred ${action} JSON after pagehide cannot update or move focus`, async () => {
-    const ui = setup();
-    if (action === 'commit') {
-      await preview(ui);
-      ui.choose('skip');
-    } else {
-      ui.select(csv);
-    }
-    ui.reveals.length = 0; // Ignore the completed preview that enables confirmation.
-    const req = ui.click(action === 'commit' ? 'confirm' : 'preview');
-    let finishJson;
-    req.reply({status: 200, headers: new Headers({'Content-Type': 'application/json'}),
-      json: () => new Promise(resolve => { finishJson = resolve; })});
-    await settle();
-    assert.equal(typeof finishJson, 'function');
-    ui.returnLink.focus();
-    ui.window.fire('pagehide');
-    finishJson(action === 'commit' ? {inserted: 3, skipped: 0} : report());
-    await settle();
-    assert.equal(ui.activeElement(), ui.returnLink);
-    assert.deepEqual(ui.reveals, []);
-    assert.equal(ui.get('review').hidden, true);
-    assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
-    assert.equal(ui.requests.length, action === 'commit' ? 2 : 1);
-  });
+  for (const exit of action === 'commit' ? ['pagehide', 'Leave page before pagehide'] : ['pagehide']) {
+    test(`deferred ${action} JSON after ${exit} cannot update or move focus`, async () => {
+      const ui = setup();
+      if (action === 'commit') {
+        await preview(ui);
+        ui.choose('skip');
+      } else {
+        ui.select(csv);
+      }
+      ui.reveals.length = 0; // Ignore the completed preview that enables confirmation.
+      const req = ui.click(action === 'commit' ? 'confirm' : 'preview');
+      let finishJson;
+      req.reply({status: 200, headers: new Headers({'Content-Type': 'application/json'}),
+        json: () => new Promise(resolve => { finishJson = resolve; })});
+      await settle();
+      assert.equal(typeof finishJson, 'function');
+      ui.returnLink.focus();
+      if (exit === 'pagehide') ui.window.fire('pagehide');
+      else ui.dataset.leaveRequested = 'true';
+      finishJson(action === 'commit' ? {inserted: 3, skipped: 0} : report());
+      await settle();
+      assert.equal(ui.dataset.draftState, action === 'commit' ? 'saving' : 'dirty', 'never update a discarded page');
+      assert.equal(ui.activeElement(), ui.returnLink);
+      assert.deepEqual(ui.reveals, []);
+      assert.equal(ui.get('review').hidden, true);
+      assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
+      assert.equal(ui.requests.length, action === 'commit' ? 2 : 1);
+    });
+  }
 
   for (const outcome of ['success', 'error']) {
     for (const focusTarget of ['result', 'return link', 'header navigation']) {
@@ -600,6 +727,7 @@ for (const action of ['preview', 'commit']) {
         await reply(req, outcome === 'error'
           ? response(null, {status: 409})
           : response(action === 'commit' ? {inserted: 3, skipped: 0} : report()));
+        assert.equal(ui.dataset.draftState, action === 'commit' && outcome === 'success' ? undefined : 'dirty');
         if (movedFocus) assert.equal(ui.activeElement(), movedFocus);
         else assert.equal(ui.focused(), outcome === 'error' ? 'import-error'
           : action === 'commit' ? 'import-status' : 'import-review-title');

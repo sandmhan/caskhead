@@ -1,5 +1,7 @@
 const csrf = document.querySelector('[name=csrf]').value;
 const path = '/owner/retirement';
+let pageLeft = false;
+window.addEventListener('pagehide', () => { pageLeft = true; });
 for (const button of document.querySelectorAll('button[data-retirement]')) {
   button.addEventListener('click', () => review(button));
 }
@@ -27,10 +29,11 @@ async function review(button) {
   heading.addEventListener('blur', () => { leftHeading = true; }, {once: true});
 
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
-  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const expired = document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
   const options = {mode: 'same-origin', cache: 'no-store'};
+  const live = () => !pageLeft && main.isConnected && result.isConnected && main.dataset.leaveRequested !== 'true';
   function showImpactError(message) {
-    if (!result.isConnected) return;
+    if (!live()) return;
     result.textContent = message;
     if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus({preventScroll: true});
@@ -55,12 +58,14 @@ async function review(button) {
     showImpactError('Cannot check purchases. Return to the collection to try again.');
     return;
   }
-  if (!result.isConnected) return;
+  if (!live()) return;
   main.querySelector('#impact').textContent = `Linked purchases: ${purchases}, including archived and filtered-out bottles. Their details and histories will not change.`;
   result.textContent = '';
   confirm.disabled = false;
   confirm.addEventListener('click', async () => {
+    if (!live()) return;
     confirm.disabled = true;
+    main.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
     const uncertain = 'Save not confirmed. Return to the collection and check the release before trying again.';
@@ -70,11 +75,23 @@ async function review(button) {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({csrf, release, revision, purchases, action, confirm: true}),
       });
-      if (response.type === 'opaqueredirect') result.textContent = retiring ? 'Release retired.' : 'Release restored.';
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
-      else if (response.status === 401) result.textContent = expired;
-      else result.textContent = uncertain;
+      if (!live()) return;
+      if (response.type === 'opaqueredirect') {
+        delete main.dataset.draftState;
+        result.textContent = retiring ? 'Release retired.' : 'Release restored.';
+      } else if ([404, 409, 401].includes(response.status)) {
+        delete main.dataset.draftState;
+        result.textContent = response.status === 401 ? expired : changed;
+      } else if ([400, 403, 413, 415, 422].includes(response.status)) {
+        delete main.dataset.draftState;
+        result.textContent = 'Save rejected. Return to the collection before trying again.';
+      } else {
+        main.dataset.draftState = 'uncertain';
+        result.textContent = uncertain;
+      }
     } catch {
+      if (!live()) return;
+      main.dataset.draftState = 'uncertain';
       result.textContent = uncertain;
     }
     // A longer message can push the focused return link below the viewport.
