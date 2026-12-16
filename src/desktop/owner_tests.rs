@@ -147,7 +147,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         let html = std::str::from_utf8(&body).unwrap();
         if matches!(
             path,
-            "/owner/new" | "/owner/flights" | "/owner/infinity" | "/owner/sets"
+            "/owner/new" | "/owner/import" | "/owner/flights" | "/owner/infinity" | "/owner/sets"
         ) {
             assert!(html.contains(NATIVE_ROOT), "{path}");
             assert!(

@@ -21,7 +21,7 @@
   }
 
   function draftsNow() {
-    return Array.from(document.querySelectorAll('form[data-draft-state]'),
+    return Array.from(document.querySelectorAll('form[data-draft-state], main[data-draft-state]'),
       form => [form, form.dataset.draftState])
       .filter(([, state]) => state === 'dirty' || state === 'saving' || state === 'uncertain');
   }
@@ -64,6 +64,8 @@
         check = 'Check the code on a paired phone.';
       }
       message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
+    } else if (drafts.some(([root]) => root.id === 'csv-import')) {
+      message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
     }

@@ -91,6 +91,7 @@
 
 ### Changed
 - Enter USD prices in dollars and cents on desktop and paired phone, and see them in purchase reviews, the wishlist and the dashboard. Other currencies still use whole minor units. Storage, exports and CLI amounts are unchanged.
+- Collection and settings links warn before discarding a CSV selection or preview, and while a CSV import, bottle archive or restore, or release retirement or restore is pending or unconfirmed.
 - [Confirm before leaving](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) a draft via desktop collection or settings links. This covers new bottles, tastings, wishes, wish conversions, shared releases, barcode mappings and edits to a bottle’s purchase, contents, tags or custom fields. Private flights, infinity bottles and collectible sets also warn before paging or opening another record in the same window. Leaving does not cancel a pending save.
 - The [print catalog](docs/user/USER_GUIDE.md#print-a-catalog) uses the cellar’s light and dark themes on screen. The wordmark and return link stay off the black-and-white printout.
 - Skip to the main content on private flight, infinity bottle and collectible set pages. **Review draw** brings the focused heading into view without saving; the score sheet and revealed results stay separate from the private navigation. These tools, the dashboard and CSV import now link to **Desktop settings** in the native window.

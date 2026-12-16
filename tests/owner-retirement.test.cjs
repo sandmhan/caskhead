@@ -14,6 +14,7 @@ const labels = ['Long release <label> '.repeat(24), 'Long brand / location '.rep
 const settle = () => new Promise(setImmediate);
 const expired = 'Session expired. Restart Caskhead to sign in.';
 const changed = 'Release or purchase count changed. Return to the collection and review again.';
+const rejected = 'Save rejected. Return to the collection before trying again.';
 const unavailable = 'Cannot check purchases. Return to the collection to try again.';
 const uncertain = 'Save not confirmed. Return to the collection and check the release before trying again.';
 
@@ -60,6 +61,7 @@ function setup(action) {
   const content = {};
   let children = {};
   const main = {
+    dataset: {}, isConnected: true,
     replaceChildren(fragment) { assert.equal(fragment, content); children = review; },
     querySelector: selector => children[selector] ?? null,
   };
@@ -71,7 +73,8 @@ function setup(action) {
   };
   const requests = [];
   const fetch = (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}));
-  runInNewContext(script, {document, fetch, location: {origin}});
+  const window = new EventTarget();
+  runInNewContext(script, {document, window, fetch, location: {origin}});
   trigger.click();
   assert.equal(document.activeElement, heading);
   assert.equal(selected.textContent, labels.join(' · '));
@@ -83,7 +86,8 @@ function setup(action) {
   assert.deepEqual({...requests[0].options.headers}, {
     'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
   });
-  return {document, heading, impact, confirm, result, returnLink, nav, requests, scrolls, disconnect() {
+  return {document, window, main, heading, impact, confirm, result, returnLink, nav, requests, scrolls, disconnect() {
+    main.isConnected = false;
     for (const element of [...Object.values(review), returnLink]) element.isConnected = false;
     children = {};
     document.activeElement = new Element(); // Focus falls back to the body after page exit.
@@ -183,8 +187,10 @@ for (const action of ['retire', 'restore']) {
     assert.equal(ui.document.activeElement, ui.heading);
     assert.deepEqual(ui.scrolls, []);
     assert.equal(ui.requests.length, 1);
+    assert.equal(ui.main.dataset.draftState, undefined);
 
     ui.confirm.click();
+    assert.equal(ui.main.dataset.draftState, 'saving');
     ui.confirm.click();
     assert.equal(ui.requests.length, 2);
     assert.equal(ui.confirm.disabled, true);
@@ -195,6 +201,7 @@ for (const action of ['retire', 'restore']) {
     ui.requests[1].resolve({type: 'opaqueredirect'});
     await settle();
     assert.equal(ui.result.textContent, retired ? 'Release restored.' : 'Release retired.');
+    assert.equal(ui.main.dataset.draftState, undefined);
     assert.equal(ui.document.activeElement, ui.result);
     assert.equal(ui.requests.length, 2);
   });
@@ -222,7 +229,7 @@ for (const action of ['retire', 'restore']) {
         const focusCount = focused.focusCount;
         respond(ui.requests[1]);
         await settle();
-        assert.equal(ui.result.textContent, message);
+        assert.equal(ui.result.textContent, focusTarget === 'disconnected' ? 'Saving…' : message);
         assert.equal(ui.document.activeElement, focused);
         assert.equal(focused.focusCount, focusCount);
         const expected = ['result', 'returnLink'].includes(focusTarget)
@@ -232,6 +239,87 @@ for (const action of ['retire', 'restore']) {
         assert.equal(ui.requests.length, 2);
       });
     }
+  }
+
+  for (const [outcome, respond, state, message] of [
+    ['success', request => request.resolve({type: 'opaqueredirect'}), undefined],
+    ['not found', request => request.resolve({status: 404}), undefined],
+    ['conflict', request => request.resolve({status: 409}), undefined],
+    ['expired', request => request.resolve({status: 401}), undefined],
+    ...[400, 403, 413, 415, 422].map(status => [
+      `rejected (${status})`, request => request.resolve({status}), undefined, rejected,
+    ]),
+    ['timeout', request => request.resolve({status: 408}), 'uncertain', uncertain],
+    ['unknown status', request => request.resolve({status: 500}), 'uncertain'],
+    ['lost response', request => request.reject(new Error('lost')), 'uncertain'],
+  ]) {
+    test(`${action}: ${outcome} sets departure state for the save outcome`, async () => {
+      const ui = setup(action);
+      assert.equal(ui.main.dataset.draftState, undefined);
+      ui.requests[0].resolve(reply('3'));
+      await settle();
+      assert.equal(ui.main.dataset.draftState, undefined);
+      ui.confirm.click();
+      assert.equal(ui.main.dataset.draftState, 'saving');
+      respond(ui.requests[1]);
+      await settle();
+      assert.equal(ui.main.dataset.draftState, state);
+      if (message) assert.equal(ui.result.textContent, message);
+      ui.confirm.click();
+      assert.equal(ui.requests.length, 2);
+    });
+  }
+
+  test(`${action}: Leave page suppresses a result delivered before pagehide`, async () => {
+    const ui = setup(action);
+    ui.requests[0].resolve(reply('3'));
+    await settle();
+    ui.confirm.click();
+    ui.returnLink.focus();
+    ui.main.dataset.leaveRequested = 'true';
+    ui.requests[1].resolve({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.main.dataset.draftState, 'saving');
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.document.activeElement, ui.returnLink);
+    assert.deepEqual(ui.scrolls, []);
+    assert.equal(ui.requests.length, 2);
+  });
+
+  for (const exit of ['pagehide', 'detachment']) {
+    for (const [outcome, respond] of [
+      ['success', request => request.resolve({type: 'opaqueredirect'})],
+      ['rejection', request => request.resolve({status: 409})],
+      ['lost response', request => request.reject(new Error('lost'))],
+    ]) {
+      test(`${action}: ${outcome} after ${exit} does not update the old view`, async () => {
+        const ui = setup(action);
+        ui.requests[0].resolve(reply('3'));
+        await settle();
+        ui.confirm.click();
+        if (exit === 'pagehide') ui.window.dispatchEvent(new Event('pagehide'));
+        else ui.disconnect();
+        const focused = ui.document.activeElement;
+        respond(ui.requests[1]);
+        await settle();
+        assert.equal(ui.main.dataset.draftState, 'saving');
+        assert.equal(ui.result.textContent, 'Saving…');
+        assert.equal(ui.document.activeElement, focused);
+        assert.deepEqual(ui.scrolls, []);
+        assert.equal(ui.requests.length, 2);
+      });
+    }
+    test(`${action}: impact after ${exit} does not update the old view`, async () => {
+      const ui = setup(action);
+      if (exit === 'pagehide') ui.window.dispatchEvent(new Event('pagehide'));
+      else ui.disconnect();
+      ui.requests[0].resolve(reply('3'));
+      await settle();
+      assert.equal(ui.main.dataset.draftState, undefined);
+      assert.equal(ui.impact.textContent, '');
+      assert.equal(ui.result.textContent, 'Checking purchases…');
+      assert.equal(ui.confirm.disabled, true);
+    });
   }
 
   test(`${action}: losing the save response reports uncertainty without sending another POST`, async () => {
@@ -245,6 +333,7 @@ for (const action of ['retire', 'restore']) {
     ui.requests[1].reject(new Error('response lost'));
     await settle();
     assert.equal(ui.result.textContent, uncertain);
+    assert.equal(ui.main.dataset.draftState, 'uncertain');
     assert.equal(ui.document.activeElement, ui.result);
     assert.equal(ui.confirm.disabled, true);
     ui.confirm.click();
