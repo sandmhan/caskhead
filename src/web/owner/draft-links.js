@@ -22,8 +22,12 @@
   }
 
   function guardClick(event) {
-    if (event.defaultPrevented || event.button !== 0 ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.defaultPrevented) return;
+    // The single-window desktop can redirect new-window gestures back into this view.
+    const primary = event.type === 'click' && event.button === 0;
+    if (document.documentElement.hasAttribute('data-native-desktop')) {
+      if (!primary && event.button !== 1) return;
+    } else if (!primary || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const link = event.target?.closest?.('a[href]');
     const url = destination(link);
     if (!url) return;
@@ -101,8 +105,10 @@
   }
 
   document.addEventListener('click', guardClick);
+  document.addEventListener('auxclick', guardClick);
   window.addEventListener('pagehide', () => {
     document.removeEventListener('click', guardClick);
+    document.removeEventListener('auxclick', guardClick);
     active?.dismiss(false);
   }, {once: true});
 })();
