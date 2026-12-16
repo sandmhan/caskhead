@@ -42,13 +42,16 @@ pub(super) async fn page(
     };
     query.page = page;
     let result = application::collection(&pool, &query).await;
-    // Don't hold the session lock during I/O. Sign-out or expiry wins the race.
+    // Recheck after I/O even on storage errors. Sign-out or expiry takes precedence.
     let csrf = {
         let mut access = state
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         let now = Instant::now();
         let owner = authenticate(&mut access, &headers, now)?;
+        if owner.filter_version != filter_version {
+            return Ok(problem(StatusCode::CONFLICT, "Collection filters changed"));
+        }
         owner.last = now;
         owner.csrf.clone()
     };
@@ -290,4 +293,75 @@ fn render(
     html.push_str(include_str!("wishlist.html"));
     html.push_str("</main></body></html>");
     Ok(html)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::web::owner::{Access, COOKIE, Session};
+    use std::{
+        future::poll_fn,
+        sync::{Arc, Mutex},
+        task::Poll,
+    };
+
+    #[tokio::test]
+    async fn collection_read_error_rechecks_filters_and_session() {
+        // No schema: the read will fail once the only connection is released.
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for (change_filters, logout, expected) in [
+            (false, false, StatusCode::INTERNAL_SERVER_ERROR),
+            (true, false, StatusCode::CONFLICT),
+            (true, true, StatusCode::UNAUTHORIZED),
+        ] {
+            let now = Instant::now();
+            let state = Arc::new(Mutex::new(Access::Active(Session {
+                session: "test-owner".into(),
+                csrf: "test-csrf".into(),
+                start: now,
+                last: now,
+                filters: Default::default(),
+                filter_version: 0,
+                preview: None,
+            })));
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::COOKIE,
+                format!("{COOKIE}=test-owner").parse().unwrap(),
+            );
+            let connection = pool.acquire().await.unwrap();
+            let mut read = Box::pin(page(
+                State(state.clone()),
+                Extension(pool.clone()),
+                headers,
+                Uri::from_static("/owner/collection"),
+            ));
+            // With the connection held, the first poll stops after capturing filters.
+            poll_fn(|cx| {
+                assert!(read.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+            {
+                let mut access = state.lock().unwrap();
+                if change_filters {
+                    let Access::Active(owner) = &mut *access else {
+                        panic!("expected an active session");
+                    };
+                    owner.filters.search = "Changed".into();
+                    owner.filter_version += 1;
+                }
+                if logout {
+                    *access = Access::Closed;
+                }
+            }
+            drop(connection);
+            let response = read.await.unwrap_or_else(IntoResponse::into_response);
+            assert_eq!(response.status(), expected);
+        }
+    }
 }

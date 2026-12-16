@@ -22,6 +22,8 @@ mod drill_purchases;
 mod drill_restored;
 #[path = "owner/export_count.rs"]
 mod export_count;
+#[path = "owner/filter_race.rs"]
+mod filter_race;
 #[path = "owner/flights.rs"]
 mod flights;
 #[path = "owner/import.rs"]
