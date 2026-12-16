@@ -12,7 +12,7 @@ const csrf = 'a1'.repeat(32);
 const flightPath = `/owner/flights/${flight}`;
 
 function setup({reply = async () => ({status: 204}), metadata = {}, scoring = true, count = 24} = {}) {
-  let focused;
+  let focused, documentFocused = true;
   class Element extends EventTarget {
     parentElement = null;
     hidden = false;
@@ -55,7 +55,14 @@ function setup({reply = async () => ({status: 204}), metadata = {}, scoring = tr
   const reload = Object.assign(new Element(), {hidden: true, href: flightPath});
   const page = {'#scoring': scoring ? form : null, '#flight-review': review, '#flight-problem': problem,
     '#flight-progress': progress, '#flight-reload': reload};
-  const document = {querySelector: selector => page[selector] ?? null, createElement: () => new Element()};
+  const collection = Object.assign(new Element(), {href: '/owner/collection'});
+  const document = {
+    querySelector: selector => page[selector] ?? null,
+    createElement: () => new Element(),
+    hasFocus: () => documentFocused,
+    // Hiding the review removes its heading from the document's active focus.
+    get activeElement() { return focused === heading && review.hidden ? null : focused; },
+  };
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
   let reloads = 0;
@@ -63,7 +70,8 @@ function setup({reply = async () => ({status: 204}), metadata = {}, scoring = tr
   const window = new EventTarget();
   runInNewContext(readFileSync(path, 'utf8'), {document, fetch, location, window});
   return {form, slot, rating, score, clear, reveal, review, heading, summary, edit, confirm, problem, progress, reload,
-    requests, window, reloads: () => reloads, focused: () => focused};
+    requests, window, collection, deactivate: () => { documentFocused = false; },
+    reloads: () => reloads, focused: () => document.activeElement};
 }
 
 function focusIs(ui, element) {
@@ -77,6 +85,19 @@ function body(ui) {
 
 const settle = () => new Promise(setImmediate);
 const base = {csrf, confirm: true, flight, revision};
+
+function pendingChange(action) {
+  let respond, disconnect;
+  const ui = setup({reply: () => new Promise((resolve, reject) => {
+    respond = status => resolve({status});
+    disconnect = () => reject(new Error('lost reply after sending the confirmed change'));
+  })});
+  ui.slot.value = '2';
+  ui.rating.value = '7.5';
+  ui[action].fire('click');
+  ui.confirm.fire('click');
+  return {ui, respond, disconnect};
+}
 
 test('owner CSS hides the recovery link until the script offers manual reload', () => {
   const css = readFileSync(`${__dirname}/../src/web/owner/collection.css`, 'utf8');
@@ -270,6 +291,53 @@ for (const [name, reply, message] of [
   });
 }
 
+for (const [result, action, finish, message, editable] of [
+  ['rejected score', 'score', ({respond}) => respond(422), /rejected as invalid/i, true],
+  ['conflicting clear', 'clear', ({respond}) => respond(409), /changed.*revealed/i, false],
+  ['lost reveal reply', 'reveal', ({disconnect}) => disconnect(), /may have been saved.*do not resubmit/i, false],
+]) {
+  for (const moveToCollection of [true, false]) {
+    const context = moveToCollection ? 'focus moves to Collection' : 'the window becomes inactive';
+    test(`delayed ${result} updates recovery without moving focus or scrolling when ${context}`, async () => {
+      const pending = pendingChange(action);
+      const {ui} = pending;
+      focusIs(ui, ui.heading);
+      if (moveToCollection) ui.collection.focus();
+      else ui.deactivate();
+      finish(pending);
+      await settle();
+
+      assert.equal(ui.problem.scrolled, undefined, 'must not scroll to the late warning');
+      assert.ok(ui.focused() !== ui.problem, 'must not focus the late warning');
+      if (moveToCollection) {
+        assert.equal(ui.focused(), ui.collection);
+        assert.equal(ui.collection.scrolled, false);
+      }
+      assert.match(ui.problem.textContent, message);
+      assert.equal(ui.progress.textContent, '');
+      assert.equal(ui.review.hidden, editable);
+      assert.equal(ui.form.parentElement.hidden, !editable);
+      assert.equal(ui.reload.hidden, editable);
+      assert.equal(ui.slot.value, '2');
+      assert.equal(ui.rating.value, '7.5');
+      assert.equal(ui.reloads(), 0);
+      ui.confirm.fire('click');
+      assert.equal(ui.requests.length, 1);
+    });
+  }
+}
+
+test('a delayed 204 still reloads the live host page after focus moves to Collection', async () => {
+  const {ui, respond} = pendingChange('reveal');
+  ui.collection.focus();
+  respond(204);
+  await settle();
+  assert.equal(ui.reloads(), 1);
+  assert.equal(ui.focused(), ui.collection);
+  assert.equal(ui.problem.scrolled, undefined);
+  assert.equal(ui.requests.length, 1);
+});
+
 test('no scoring form or malformed server-supplied identity never enables a write', () => {
   assert.equal(setup({scoring: false}).requests.length, 0);
   for (const metadata of [{csrf: ''}, {flight: flight.toUpperCase()}, {flight: flight + '\n'}, {flight: 'xyz'},
@@ -286,23 +354,41 @@ test('no scoring form or malformed server-supplied identity never enables a writ
   }
 });
 
-test('leaving the private page prevents a later confirm or navigation from a pending write', async () => {
-  const idle = setup();
-  idle.reveal.fire('click');
-  idle.window.dispatchEvent(new Event('pagehide'));
-  idle.confirm.fire('click');
-  assert.equal(idle.requests.length, 0);
+test('pagehide before confirmation prevents a write', () => {
+  const ui = setup();
+  ui.reveal.fire('click');
+  ui.window.dispatchEvent(new Event('pagehide'));
+  ui.confirm.fire('click');
+  assert.equal(ui.requests.length, 0);
+});
 
-  for (const finish of [ui => ui.window.dispatchEvent(new Event('pagehide')), ui => { ui.form.isConnected = false; }]) {
-    let respond;
-    const ui = setup({reply: () => new Promise(resolve => { respond = resolve; })});
-    ui.reveal.fire('click');
-    ui.confirm.fire('click');
-    finish(ui);
-    respond({status: 204});
+test('pagehide ignores late success, rejection, conflict and lost replies', async () => {
+  for (const finish of [({respond}) => respond(204), ({respond}) => respond(422),
+    ({respond}) => respond(409), ({disconnect}) => disconnect()]) {
+    const pending = pendingChange('reveal');
+    const {ui} = pending;
+    const progress = ui.progress.textContent;
+    ui.window.dispatchEvent(new Event('pagehide'));
+    finish(pending);
     await settle();
+    assert.equal(ui.progress.textContent, progress);
+    assert.equal(ui.problem.textContent, '');
+    assert.equal(ui.problem.scrolled, undefined);
+    assert.equal(ui.focused(), ui.heading);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.reload.hidden, true);
     assert.equal(ui.reloads(), 0);
     ui.confirm.fire('click');
     assert.equal(ui.requests.length, 1);
   }
+});
+
+test('a detached scoring form ignores even a successful reply', async () => {
+  const {ui, respond} = pendingChange('reveal');
+  ui.form.isConnected = false;
+  respond(204);
+  await settle();
+  assert.equal(ui.reloads(), 0);
+  ui.confirm.fire('click');
+  assert.equal(ui.requests.length, 1);
 });

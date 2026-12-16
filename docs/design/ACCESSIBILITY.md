@@ -68,6 +68,16 @@ Record the rendered focus and viewport separately from any screen-reader speech 
 
 Record rendered focus and actual speech separately using the [evidence record](#evidence-record). This procedure does not qualify flight, blend or set storage behavior.
 
+### Delayed host, blend and set saves
+
+**Procedure only; not run.** Use the same private collector setup with synthetic data. On the host page test **Save score**, **Clear score** and **Reveal flight**; on infinity bottles test creation, addition and withdrawal; on collectible sets test creation, linking and clearing a link. Use fresh fixtures when needed for reveal and other committed changes.
+
+1. Confirm with Enter and hold the reply on isolated loopback. Check that the review heading receives focus while the page shows it is saving. For a rejection (422), conflict (409) and lost reply, repeat with focus left on the heading, after tabbing to **Collection** without activating it, and with the window or tab inactive. The warning should update in all three paths; it should receive focus and be scrolled into view only if the heading still has focus in the active window. Check the navigation outline and watch for unwanted scrolling.
+2. After a 422, check the draft is available for a fresh review. After a conflict or lost reply, use **Reload flight**, **Check saved ledger**, or **Check saved set** to inspect what was saved before making another change. Verify one POST per confirmation and no automatic retry.
+3. Verify that confirmed success reloads the live private host or opens the saved blend or set. In a separate run, follow **Collection** before releasing the reply: neither success nor failure should redirect you or change focus on the destination page. Inspect the saved state before attempting another write.
+
+Record actual keyboard, scroll and speech observations separately using the [evidence record](#evidence-record). See the [Node simulations](../TRACEABILITY.md#delayed-host-blend-and-set-saves); they do not establish browser behavior or speech.
+
 ## Desktop editor navigation regression
 
 **Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:

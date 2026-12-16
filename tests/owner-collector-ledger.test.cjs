@@ -50,6 +50,15 @@ test('the collector shortcut stays out of layout and the skip and review targets
   }
 });
 
+test('collector navigation, pending reviews and save warnings leave room for the focus outline at high zoom', () => {
+  for (const selector of [
+    '.collector-header .cellar-nav a', '#flight-review > h2', '#collector-content #review > h2',
+    '#flight-problem', '#collector-content #problem',
+  ]) {
+    assert.match(declarations(selector), /scroll-margin-block:\s*1rem;/, selector);
+  }
+});
+
 test('collector Skip to content focuses and scrolls without replacing the prior host URL with a fragment', () => {
   const handlers = new Map();
   const calls = [];

@@ -109,6 +109,8 @@ function setup(form) {
       // The transaction might already have committed. Never retry automatically.
     }
     if (!form.isConnected || left) return;
+    // Capture focus before a rejection hides the review heading.
+    const waiting = document.hasFocus() && document.activeElement === heading;
     progress.textContent = '';
     if (status === (draft.action === 'create' ? 201 : 204)) {
       location.replace(check.querySelector('a').href);
@@ -126,7 +128,7 @@ function setup(form) {
       problem.textContent = message + ' Check the saved set first.';
       check.hidden = false;
     }
-    focus(problem);
+    if (waiting) focus(problem);
   });
   form.hidden = false;
 }

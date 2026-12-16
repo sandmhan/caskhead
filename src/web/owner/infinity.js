@@ -13,8 +13,9 @@ function setup(form) {
   const heading = review.querySelector('h2');
   let draft, trigger, invalid;
   let locked = false;
-  window.addEventListener('pagehide', () => { locked = true; });
-  const live = () => form.isConnected && !locked;
+  let left = false;
+  window.addEventListener('pagehide', () => { left = true; });
+  const live = () => form.isConnected && !left && !locked;
   function focus(el) {
     el.focus();
     el.scrollIntoView({block: 'nearest'});
@@ -105,7 +106,8 @@ function setup(form) {
     } catch {
       // A lost response does not imply a rolled-back transfer.
     }
-    if (!form.isConnected) return;
+    if (!form.isConnected || left) return;
+    const waiting = document.hasFocus() && document.activeElement === heading;
     progress.textContent = '';
     if (status === (draft.action === 'create' ? 201 : 204)) {
       location.replace(check.querySelector('a').href);
@@ -123,7 +125,7 @@ function setup(form) {
       problem.textContent = message + ' Check the saved ledger first.';
       check.hidden = false;
     }
-    focus(problem);
+    if (waiting) focus(problem);
   });
   form.hidden = false;
 }
