@@ -54,8 +54,14 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
     }
     for cookie in [None, Some(cookie.as_str())] {
+        // The guard covers the fallback as well as registered routes.
+        let denied = if cookie.is_some() {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::UNAUTHORIZED
+        };
         let login = service.call(read("/owner/login", cookie)).await.unwrap();
-        assert_eq!(login.status(), StatusCode::NOT_FOUND);
+        assert_eq!(login.status(), denied);
         assert!(!login.headers().contains_key(header::SET_COOKIE));
         let reply = service
             .call(submit(
@@ -66,7 +72,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             ))
             .await
             .unwrap();
-        assert_eq!(reply.status(), StatusCode::NOT_FOUND);
+        assert_eq!(reply.status(), denied);
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
     }
     let mut rebound = read(COLLECTION, Some(&cookie));
