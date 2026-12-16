@@ -726,11 +726,17 @@
       const feedback = page.status.textContent;
       assert.match(feedback, outcome);
       assert.doesNotMatch(feedback, /not for display|01234567/);
-      page.input('00123456');
-      assert.equal(page.status.textContent, feedback);
+      assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+      assert.equal(page.pin.getAttribute('aria-invalid'), null);
+      page.input('0');
+      assert.equal(page.status.textContent, '');
       assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
       assert.equal(page.pin.getAttribute('aria-invalid'), null);
+      assert.equal(page.pin.value, '0');
+      page.input('00123456');
       assert.equal(page.pin.value, '00123456');
+      assert.equal(page.status.textContent, '');
+      assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
       assert.equal(requests, previous + 1);
     }
   });
@@ -752,6 +758,8 @@
       finish(reply);
       await done;
       assert.match(page.status.textContent, feedback);
+      assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+      assert.equal(page.pin.getAttribute('aria-invalid'), null);
       assert.doesNotMatch(page.status.textContent, /not for display|01234567/);
       assert.equal(page.form.hidden, false);
       assert.equal(page.pin.value, '');
@@ -761,6 +769,30 @@
       assert.equal(page.pinFocusCalls, 0, 'no focus call that could scroll the inactive page');
     });
   }
+
+  test('retry and pagehide remove stale retry advice without replay', async () => {
+    const replies = [];
+    const page = fixture(() => {
+      const reply = Promise.withResolvers();
+      replies.push(reply);
+      return reply.promise;
+    });
+    const first = page.submit('01234567');
+    replies[0].resolve({ status: 401 });
+    await first;
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+    const second = page.submit('02345678');
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
+    assert.match(page.status.textContent, /Pairing phone/);
+    assert.equal(replies.length, 2);
+    replies[1].reject(new Error('private'));
+    await second;
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+    page.pagehide();
+    assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
+    assert.equal(page.status.textContent, '');
+    assert.equal(replies.length, 2);
+  });
 
   test('pagehide clears PIN and ignores a late pairing response', async () => {
     let finish;
