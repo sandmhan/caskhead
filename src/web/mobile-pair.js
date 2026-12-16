@@ -237,7 +237,7 @@
           if (!csrf) {
             pin.readOnly = false;
             button.disabled = false;
-            if (doc.hasFocus()) pin.focus();
+            if (doc.visibilityState === 'visible' && doc.hasFocus()) pin.focus();
           }
         }
       }

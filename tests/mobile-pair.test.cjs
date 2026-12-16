@@ -10,6 +10,7 @@
     const events = {};
     const attributes = new Map([['aria-describedby', 'pairing-hint']]);
     let documentFocused = true;
+    let visibility = 'visible';
     let pinFocusCalls = 0;
     const pin = {
       value: '',
@@ -37,7 +38,11 @@
     };
     runInNewContext(script, {
       AbortController, TextEncoder, mountPhoneEntry,
-      document: { getElementById: (id) => elements[id], hasFocus: () => documentFocused },
+      document: {
+        getElementById: (id) => elements[id],
+        get visibilityState() { return visibility; },
+        hasFocus: () => documentFocused,
+      },
       window: {
         location: { origin: 'http://192.168.1.10:8080' },
         fetch,
@@ -48,6 +53,7 @@
       pin, button, status, form,
       get pinFocusCalls() { return pinFocusCalls; },
       setDocumentFocus(focused) { documentFocused = focused; },
+      setVisibility(state) { visibility = state; },
       input(value) {
         pin.value = value;
         events.input?.({ target: pin });
@@ -741,9 +747,13 @@
     }
   });
 
-  for (const [outcome, finish, feedback] of [
-    ['declined PIN', reply => reply.resolve({ status: 401 }), /declined.*fresh PIN/],
-    ['lost response', reply => reply.reject(new Error('not for display')), /could not be confirmed.*fresh PIN/],
+  for (const [outcome, finish, feedback, leave] of [
+    ['declined PIN in an unfocused window', reply => reply.resolve({ status: 401 }), /declined.*fresh PIN/,
+      page => page.setDocumentFocus(false)],
+    ['lost response in an unfocused window', reply => reply.reject(new Error('not for display')), /could not be confirmed.*fresh PIN/,
+      page => page.setDocumentFocus(false)],
+    ['declined PIN in a hidden tab', reply => reply.resolve({ status: 401 }), /declined.*fresh PIN/,
+      page => page.setVisibility('hidden')],
   ]) {
     test(`late ${outcome} leaves the PIN ready without focusing an inactive page`, async () => {
       const reply = Promise.withResolvers();
@@ -754,7 +764,7 @@
       assert.equal(page.button.disabled, true);
       assert.equal(page.pin.readOnly, true);
 
-      page.setDocumentFocus(false);
+      leave(page);
       finish(reply);
       await done;
       assert.match(page.status.textContent, feedback);

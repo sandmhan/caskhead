@@ -183,6 +183,16 @@ On `78681ea` in both themes, a simulated delayed HTTP 401 in WebKitGTK returned 
 
 After refreshing against `8174621`, `b24d309` passed 935 Honolulu Node checks, 144 offline Rust tests (`mapped_phone`, `mobile_pair`, `owner`, `pairing`, `phone_png`, `photos`, `serve`) and all-target Clippy with warnings denied. Repeated manual entry through save, delayed photo rejection and simulated PIN denial in WebKitGTK in both themes on the rebuilt binary. The focused heading started 16 CSS pixels below the top and the saved status stayed visible. Reviewed all four captures. Matched review, late phone barcode results and preview timing remain simulated. The [phone](design/ACCESSIBILITY.md#paired-phone-review-and-late-feedback-regression) and [desktop](design/ACCESSIBILITY.md#desktop-save-focus-regression) procedures, physical phone capture and human accessibility qualification remain open.
 
+### Owner pairing and paired phone results
+
+F05, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). The candidate joins `ad0ae0c` (owner result and separate PIN), `9933333` (manual and matched phone save results) and `68f2c9a` (phone PIN retry advice) on `e5b5b0d`. Integration also checks tab visibility before focusing the PIN after failed pairing. No change to routes, credentials, PIN lifetime, confirmation or retry policy.
+
+- [Owner controls](../tests/owner-pair-ui.test.cjs) simulate revealing the focused result and PIN when both fit, prioritizing the result when only it fits, clearing expired or revoked PINs, and suppressing queued reveals after focus loss or departure.
+- [Phone pairing](../tests/mobile-pair.test.cjs) checks that failed redemption leaves the cleared PIN editable, links retry advice alongside the original hint without flagging a format error, and clears the advice on input, resubmission or page exit. A hidden or unfocused page still updates the feedback without focusing the PIN.
+- [Phone entry](../tests/mobile-entry.test.cjs) checks delayed success, denial, conflict and lost replies for both save paths. Only success resets the form. Denial explains that reloading to pair again discards unsaved details; neither path retries. The result is explicitly scrolled into view only when it still has focus in the active page.
+
+On Node 24.20.0 with `TZ=Pacific/Honolulu`, `node --test tests/owner-pair-ui.test.cjs tests/mobile-pair.test.cjs tests/mobile-entry.test.cjs tests/phone-ledger.test.cjs` passed 156 checks, and `node --test tests/*.test.cjs` passed 1,384. One targeted check per changed script failed with that script replaced by its base version in temporary copies. The hidden-tab PIN check also failed before the integration visibility guard. These are simulation and source checks only. The [owner](design/ACCESSIBILITY.md#owner-pairing-result-visibility-regression) and [phone](design/ACCESSIBILITY.md#paired-phone-review-and-late-feedback-regression) rendered checks, human keyboard and screen-reader verification, and real phone qualification remain pending.
+
 ## Offline owner assets
 
 [PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.
