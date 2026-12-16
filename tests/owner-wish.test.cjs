@@ -20,7 +20,7 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, textContent: ''});
+      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, dataset: {}, textContent: ''});
     }
     set innerHTML(_) { assert.fail('render all user text without parsing markup'); }
     append(...children) {
@@ -140,6 +140,40 @@ function assertError(ui, field, hint = '') {
   assert.equal(ui.requests.length, 0);
   return link;
 }
+
+test('draft state protects editing, valid review and unconfirmed save', async () => {
+  let complete;
+  const ui = setup({dataset: catalogDraft, reply: () => new Promise(resolve => { complete = resolve; })});
+  ui.button.fire('click');
+  assert.equal(ui.form.dataset.draftState, undefined);
+  submit(ui);
+  assert.equal(ui.form.dataset.draftState, 'dirty', 'valid defaults are a draft');
+  ui.edit.fire('click');
+  ui.priority.fire('change');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  ui.priority.fire('input');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  submit(ui);
+  ui.save.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  complete({status: 409});
+  await settle();
+  assert.equal(ui.form.dataset.draftState, 'uncertain');
+});
+
+test('late confirmed wish save clears only a live editor', async () => {
+  for (const leave of [false, true]) {
+    let complete;
+    const ui = setup({dataset: catalogDraft, reply: () => new Promise(resolve => { complete = resolve; })});
+    ui.button.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    if (leave) ui.window.dispatchEvent(new Event('pagehide'));
+    complete({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.form.dataset.draftState, leave ? 'saving' : undefined);
+  }
+});
 
 test('named wish opens locally, reviews literal text and sends the reviewed snapshot only once', async () => {
   const ui = setup();
@@ -397,6 +431,7 @@ for (const [description, reply, message] of [
     submit(ui);
     ui.save.fire('click');
     await settle();
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.match(ui.result.textContent, message);
     assert.match(ui.result.textContent, /do not resubmit/i);
     assert.ok(ui.result.textContent.includes(draft));

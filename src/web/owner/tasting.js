@@ -108,9 +108,12 @@ function openEditor(button) {
     }
     focusVisible(input);
   }
+  const markDirty = () => { if (!editor.hidden && !pageLeft) form.dataset.draftState = 'dirty'; };
   form.addEventListener('input', ({target}) => {
+    markDirty();
     if (reported?.input === target && !reported.invalid(target.value)) clearError();
   });
+  form.addEventListener('change', markDirty);
 
   add.addEventListener('click', () => {
     if (editor.hidden || tags.childElementCount >= tagLimit) return;
@@ -153,6 +156,7 @@ function openEditor(button) {
       if (invalid(input.value)) return showError(input, invalid, message);
     }
     clearError();
+    form.dataset.draftState = 'dirty';
     reviewed = {
       date: date.value, rating: ratingValue(rating.value) || null,
       tags: [...new Set(tagInputs.map(input => normalizeTag(input.value)))].sort(compareTags),
@@ -178,10 +182,12 @@ function openEditor(button) {
   save.addEventListener('click', async () => {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     save.disabled = edit.disabled = true;
+    form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     focusVisible(result);
     const checkHistory = `Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${draft}`;
     let message = `Save not confirmed. ${checkHistory}`;
+    let saved = false;
     try {
       const response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
@@ -191,6 +197,7 @@ function openEditor(button) {
         body: JSON.stringify({csrf, confirm: true, draft, bottle, revision, ...reviewed}),
       });
       if (response.type === 'opaqueredirect') {
+        saved = true;
         message = 'Tasting saved.';
       } else if ([404, 409].includes(response.status)) {
         message = `The bottle changed, is unavailable, or this tasting was already saved. ${checkHistory}`;
@@ -199,6 +206,8 @@ function openEditor(button) {
       // A lost response does not establish that the write failed. Never retry it here.
     }
     if (pageLeft || !result.isConnected) return;
+    if (saved) delete form.dataset.draftState;
+    else form.dataset.draftState = 'uncertain';
     result.textContent = message;
     // A longer status can move the return link; never scroll an inactive page.
     const active = document.activeElement;

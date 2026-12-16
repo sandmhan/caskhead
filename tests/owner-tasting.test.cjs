@@ -10,7 +10,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, textContent: ''});
+      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, dataset: {}, textContent: ''});
     }
     set innerHTML(_) { assert.fail('render tasting and bottle text without parsing markup'); }
     append(...children) {
@@ -56,7 +56,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
       const event = new Event(type, {cancelable: true});
       Object.defineProperty(event, 'target', {value: this});
       this.dispatchEvent(event);
-      if (type === 'input') for (let node = this.parent; node; node = node.parent) node.dispatchEvent(event);
+      if (type === 'input' || type === 'change') for (let node = this.parent; node; node = node.parent) node.dispatchEvent(event);
       return event;
     }
   }
@@ -140,6 +140,37 @@ function assertError(ui, target, extra = '') {
   assert.equal(ui.requests.length, 0);
   return link;
 }
+
+test('draft state protects editing, review, pending and unconfirmed saves', async () => {
+  let complete;
+  const ui = setup(() => new Promise(resolve => { complete = resolve; }));
+  assert.equal(ui.form.dataset.draftState, undefined);
+  ui.date.fire('change');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  enter(ui.date, '2026-03-18');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  submit(ui);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  ui.save.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  complete({status: 409});
+  await settle();
+  assert.equal(ui.form.dataset.draftState, 'uncertain');
+});
+
+test('late confirmed save clears state only while the editor remains live', async () => {
+  for (const leave of [false, true]) {
+    let complete;
+    const ui = setup(() => new Promise(resolve => { complete = resolve; }));
+    enter(ui.date, '2026-03-18');
+    submit(ui);
+    ui.save.fire('click');
+    if (leave) ui.window.dispatchEvent(new Event('pagehide'));
+    complete({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.form.dataset.draftState, leave ? 'saving' : undefined);
+  }
+});
 
 test('opening either purchase is local; back to edit, then save sends only the reviewed draft once', async () => {
   const first = setup(undefined, 0);
@@ -335,6 +366,7 @@ for (const [description, response, message] of [
     submit(ui);
     ui.save.fire('click');
     await settle();
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.match(ui.result.textContent, message);
     if (description !== 'expired session') {
       assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));

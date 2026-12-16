@@ -22,7 +22,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, text: '', validity: {valid: true}});
+      Object.assign(this, {tag, id, children: [], value: '', attributes: {}, dataset: {}, text: '', validity: {valid: true}});
     }
     set innerHTML(_) { assert.fail('display user input as text, not parsed HTML'); }
     append(...nodes) {
@@ -149,6 +149,36 @@ function startSave(ui, wish = draftWish) {
   ui.save.fire('click');
   assert.equal(ui.requests.length, 1);
 }
+
+test('draft state protects editing, review and an unconfirmed conversion', async () => {
+  let complete;
+  const ui = setup({reply: () => new Promise(resolve => { complete = resolve; })});
+  ui.open();
+  assert.equal(ui.form.dataset.draftState, undefined);
+  enter(ui.capacity, '700', 'change');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  enter(ui.capacity, '700');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  submit(ui);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  ui.save.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  complete({status: 409});
+  await settle();
+  assert.equal(ui.form.dataset.draftState, 'uncertain');
+});
+
+test('late confirmed conversion clears only a live editor', async () => {
+  for (const leave of [false, true]) {
+    let complete;
+    const ui = setup({reply: () => new Promise(resolve => { complete = resolve; })});
+    startSave(ui);
+    if (leave) ui.window.dispatchEvent(new Event('pagehide'));
+    complete({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.form.dataset.draftState, leave ? 'saving' : undefined);
+  }
+});
 
 test('draft wish shows the exact name, starts with blank actuals and confirms only the reviewed snapshot', async () => {
   let complete;
@@ -341,6 +371,7 @@ for (const [name, reply, message] of [
     const ui = setup({reply});
     startSave(ui, catalogWish);
     await settle();
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.match(ui.result.textContent, message);
     assert.match(ui.result.textContent, /do not resubmit/i);
     assert.ok(ui.result.textContent.includes(id));
@@ -412,6 +443,7 @@ test('page exit prevents idle activation and late results cannot update an exite
     complete({type: 'opaqueredirect'});
     await settle();
     assert.equal(ui.result.textContent, pending);
+    assert.equal(ui.form.dataset.draftState, 'saving');
     assert.equal(ui.focus(), focusBeforeLeaving);
     ui.save.fire('click');
     assert.equal(ui.requests.length, 1);
