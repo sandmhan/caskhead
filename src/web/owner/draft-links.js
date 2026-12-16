@@ -30,7 +30,8 @@
     if (event.defaultPrevented) return;
     // The single-window desktop can redirect new-window gestures back into this view.
     const primary = event.type === 'click' && event.button === 0;
-    if (document.documentElement.hasAttribute('data-native-desktop')) {
+    const nativeDesktop = document.documentElement.hasAttribute('data-native-desktop');
+    if (nativeDesktop) {
       if (!primary && event.button !== 1) return;
     } else if (!primary || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const link = event.target?.closest?.('a[href]');
@@ -53,12 +54,19 @@
     const message = dialog.querySelector('#draft-links-message');
     if (!keep || !leave || !title || !message) return;
 
+    const nativeWish = nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/wishlist');
+    const nativeConversion = nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/wishlist/convert');
+    // Even a definitively rejected wishlist review remains locked.
+    if (nativeWish || nativeConversion) keep.textContent = 'Stay here';
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
     title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
     if (saveUnconfirmed) {
       // Collection cards do not show collector changes or saved barcode mappings.
       let check = 'Check the collection before trying again.';
-      if (document.querySelector('#collector-content')) {
+      if (nativeWish || nativeConversion) {
+        const ids = nativeConversion ? 'Wish ID and proposed Bottle ID' : 'Wish ID';
+        check = `Do not resubmit. Note the ${ids}. Check View wishlist in a fresh Caskhead window on the same collection.`;
+      } else if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';

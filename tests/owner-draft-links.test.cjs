@@ -291,6 +291,20 @@ test('only explicit departure notifies the pending save before navigation begins
   assert.deepEqual(ui.visits, [origin + settings]);
 });
 
+test('native rejected wish reviews can be kept open but cannot be edited or resubmitted', () => {
+  for (const path of ['/owner/wishlist', '/owner/wishlist/convert']) {
+    const ui = setup(() => {}, true);
+    ui.form('dirty').action = origin + path;
+    ui.link(collection).activate();
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Stay here');
+    assert.equal(dialog.leave.textContent, 'Discard draft');
+    assert.doesNotMatch(dialog.message.textContent, /may have succeeded/);
+    dialog.escape();
+    assert.deepEqual(ui.visits, []);
+  }
+});
+
 test('only an explicit discard navigates, once, to the captured destination', () => {
   for (const href of [collection, settings, origin + settings]) {
     const ui = setup();
@@ -319,6 +333,29 @@ for (const state of ['saving', 'uncertain']) {
     assert.match(textContent, /may .*have succeeded/i);
     assert.match(textContent, /check the code on a paired phone/i);
     assert.doesNotMatch(textContent, /check the collection/i);
+  });
+
+  test(`${state} points native wish editors to exact-ID readback without changing browser prompts`, () => {
+    for (const [path, hint] of [['/owner/wishlist', /note the Wish ID/i],
+      ['/owner/wishlist/convert', /note the Wish ID and proposed Bottle ID/i]]) {
+      for (const native of [true, false]) {
+        const ui = setup(() => {}, native);
+        ui.form(state).action = origin + path;
+        assert.equal(ui.link(collection).activate(), true);
+        const [dialog] = ui.dialogs;
+        assert.equal(dialog.leave.textContent, 'Leave page');
+        assert.match(dialog.message.textContent, /leaving .*cancel/i);
+        assert.doesNotMatch(dialog.message.textContent, /[0-9a-f]{32}/);
+        if (native) {
+          assert.equal(dialog.keep.textContent, 'Stay here');
+          assert.match(dialog.message.textContent, /Do not resubmit/);
+          assert.match(dialog.message.textContent, hint);
+          assert.match(dialog.message.textContent, /View wishlist.*fresh Caskhead window on the same collection/i);
+        } else {
+          assert.match(dialog.message.textContent, /check the collection before trying again/i);
+        }
+      }
+    }
   });
 
   test(`${state} directs collector verification to the saved record, not to shelf cards`, () => {

@@ -513,7 +513,7 @@ test('reference lines enforce inert domain rules, no blank rows, and UTF-8/count
   assert.equal(ui.requests.length, 0);
 });
 
-for (const [description, reply, message, pageDataset] of [
+for (const [description, reply, message] of [
   ['unexpected non-redirect success', async () => ({status: 200}), /save not confirmed/i],
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i],
   ['conflict', async () => ({status: 409}), /changed|already saved/i],
@@ -588,14 +588,15 @@ for (const dataset of [nameDraft, catalogDraft]) {
   });
 }
 
-for (const [description, reply, dataset, stale] of [
+for (const [description, reply, dataset, stale, outcome = 'Save not confirmed.', state = 'uncertain'] of [
   ['lost reply', async () => { throw new Error('synthetic transport failure'); }, catalogDraft, false],
   ['timeout', async () => ({status: 408}), catalogDraft, false],
   ['unexpected reply', async () => ({status: 200}), nameDraft, false],
-  ['catalog conflict', async () => ({status: 409}), catalogDraft, true],
-  ['missing release', async () => ({status: 404}), catalogDraft, true],
-  ['named wish conflict', async () => ({status: 409}), nameDraft, false],
-  ['disconnect', async () => ({status: 401}), catalogDraft, false],
+  ['catalog conflict', async () => ({status: 409}), catalogDraft, true, 'This submission was rejected.', 'dirty'],
+  ['missing release', async () => ({status: 404}), catalogDraft, true, 'This submission was rejected.', 'dirty'],
+  ['named wish conflict', async () => ({status: 409}), nameDraft, false, 'This submission was rejected.', 'dirty'],
+  ['denial', async () => ({status: 403}), catalogDraft, false, 'Save not authorized.', 'dirty'],
+  ['disconnect', async () => ({status: 401}), catalogDraft, false, nativePage.nativeRecovery],
 ]) {
   test(`native ${description} retains the locked proposal and requires manual wishlist readback`, async () => {
     const ui = setup({dataset, reply, pageDataset: nativePage});
@@ -605,8 +606,7 @@ for (const [description, reply, dataset, stale] of [
     const values = reviewValues(ui);
     ui.save.fire('click');
     await settle();
-    assert.equal(ui.form.dataset.draftState, 'uncertain');
-    const outcome = description === 'disconnect' ? nativePage.nativeRecovery : 'Save not confirmed.';
+    assert.equal(ui.form.dataset.draftState, state);
     assert.equal(ui.result.textContent, `${outcome} Do not resubmit. See the review.`);
     focusIs(ui, ui.result);
     assert.equal(ui.review.hidden, false);

@@ -241,8 +241,9 @@ function openEditor(button) {
     const saved = response?.type === 'opaqueredirect';
     const status = response?.status;
     const conflict = status === 404 || status === 409;
+    // A rejected proposal can be discarded; only an uncertain write needs Leave page.
     if (saved) delete form.dataset.draftState;
-    else form.dataset.draftState = 'uncertain';
+    else form.dataset.draftState = native && (conflict || status === 403) ? 'dirty' : 'uncertain';
     if (native) {
       if (saved) {
         get('wish-id-label').textContent = 'Saved Wish ID:';
@@ -250,9 +251,10 @@ function openEditor(button) {
       } else {
         if (catalog && conflict) get('wish-release-warning').hidden = false;
         get('wish-readback').hidden = false;
-        const outcome = status === 401
-          ? (page.nativeRecovery ?? 'Desktop disconnected. Close this window and reopen Caskhead.')
-          : 'Save not confirmed.';
+        let outcome = 'Save not confirmed.';
+        if (status === 401) outcome = page.nativeRecovery ?? 'Desktop disconnected. Close this window and reopen Caskhead.';
+        else if (status === 403) outcome = 'Save not authorized.';
+        else if (conflict) outcome = 'This submission was rejected.';
         result.textContent = `${outcome} Do not resubmit. See the review.`;
       }
     } else {

@@ -88,6 +88,7 @@ test('native readback details stay in the review, outside the live status and fo
   const [, note] = element(review, 'p', 'convert-stale');
   assert.match(note, /reviewed details may be out of date/i);
   assert.match(note, /note both IDs before leaving/i);
+  assert.match(note, /fresh Caskhead window on the same collection.*View wishlist.*compare.*Wish ID and Bottle ID/i);
   assert.match(note, /different Bottle ID.*another purchase/i);
   assert.match(note, /no Bottle ID.*does not prove/i);
   assert.match(template, /<p id="result" role="status" tabindex="-1"><\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);

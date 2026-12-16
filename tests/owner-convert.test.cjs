@@ -516,26 +516,27 @@ for (const [target, wish] of [['draft name', draftWish], ['catalog', catalogWish
   });
 }
 
-for (const [name, reply, message, wish] of [
-  ['conflict', async () => ({status: 409}), /submission was rejected.*already.*converted/i, catalogWish],
+for (const [name, reply, message, wish, state = 'uncertain'] of [
+  ['conflict', async () => ({status: 409}), /submission was rejected.*already.*converted/i, catalogWish, 'dirty'],
+  ['missing wish', async () => ({status: 404}), /submission was rejected.*unavailable/i, draftWish, 'dirty'],
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i, draftWish],
   ['timeout', async () => ({status: 408}), /save not confirmed/i, catalogWish],
   ['disconnection', async () => ({status: 401}), nativePage.nativeRecovery, draftWish],
-  ['denial', async () => ({status: 403}), /^Save not authorized\./, catalogWish],
+  ['denial', async () => ({status: 403}), /^Save not authorized\./, catalogWish, 'dirty'],
 ]) {
   test(`native ${name} keeps a locked review for comparing both IDs without exposing them in the status`, async () => {
     const ui = setup({pageDataset: nativePage, reply});
     startSave(ui, wish);
     const proposal = values(ui);
     await settle();
-    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(ui.form.dataset.draftState, state);
     assert.equal(ui.stale.hidden, false, 'earlier details are marked as potentially stale');
     assertNativeReview(ui, 'Proposed Bottle ID');
     assert.deepEqual(values(ui), proposal);
     if (typeof message === 'string') assert.ok(ui.result.textContent.startsWith(message));
     else assert.match(ui.result.textContent, message);
     assert.match(ui.result.textContent, /Do not resubmit\./);
-    assert.match(ui.result.textContent, /fresh Caskhead window on the same collection.*View wishlist.*compare.*Wish ID and Bottle ID/i);
+    assert.match(ui.result.textContent, /See the review\.$/);
     assert.doesNotMatch(ui.result.textContent, /[0-9a-f]{32}/);
     assert.equal(ui.returnLink.href, '/owner/collection');
     focusIs(ui, ui.result);

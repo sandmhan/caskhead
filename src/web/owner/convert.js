@@ -195,7 +195,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     focusVisible(result);
     let message = 'Save not confirmed.';
     let check = 'Use Return to collection, then View wishlist';
-    let saved = false;
+    let saved = false, rejected = false;
     try {
       const response = await fetch('/owner/wishlist/convert', {
         method: 'POST', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
@@ -207,14 +207,17 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
       });
       // The owner route redirects to the collection only after the transaction commits.
       saved = response.type === 'opaqueredirect';
+      rejected = nativeDesktop && [403, 404, 409].includes(response.status);
       const recovery = document.documentElement?.dataset?.nativeRecovery;
       if (response.status === 401) {
         message = recovery ?? 'Session expired. Restart Caskhead to sign in.';
         if (recovery != null) check = 'After reopening, use View wishlist';
       } else if (response.status === 403) {
         message = recovery == null ? 'Save not authorized. Check your owner session.' : 'Save not authorized.';
+      } else if (nativeDesktop && response.status === 404) {
+        message = 'This submission was rejected. The wish or release is unavailable.';
       } else if (nativeDesktop && response.status === 409) {
-        message = 'This submission was rejected. The wish or release may have changed, or the wish may already be converted.';
+        message = 'This submission was rejected. The wish may already be converted or the release changed.';
       } else if ([404, 409].includes(response.status)) {
         message = 'The wish or release changed, is unavailable, or was already converted.';
       }
@@ -227,11 +230,10 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
       if (nativeDesktop) bottleId.textContent = `Saved Bottle ID: ${bottle}`;
       result.textContent = nativeDesktop ? 'Bottle saved.' : `Bottle saved. Wish ID: ${wish}`;
     } else {
-      form.dataset.draftState = 'uncertain';
+      form.dataset.draftState = rejected ? 'dirty' : 'uncertain';
       if (nativeDesktop) {
         stale.hidden = false;
-        result.textContent = `${message} Do not resubmit. In a fresh Caskhead window on the same collection, ` +
-          'open Cellar menu, choose View wishlist, and compare the Wish ID and Bottle ID from this review.';
+        result.textContent = `${message} Do not resubmit. See the review.`;
       } else {
         result.textContent = `${message} Do not resubmit. ${check} to check this wish ID: ${wish}`;
       }
