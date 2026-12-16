@@ -25,6 +25,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   });
   const frames = [];
   const scrolls = [];
+  const reveals = [];
   const focuses = [];
   let scrollTop = 0;
   function bounds() {
@@ -42,6 +43,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
+    parentElement = null;
     textContent = '';
     disabled = false;
     get hidden() { return this.hasAttribute('hidden'); }
@@ -53,8 +55,41 @@ function setup({ rendered = {}, restored = {} } = {}) {
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
-    append(child) { this.children.push(child); }
-    replaceChildren() { this.children = []; this.textContent = ''; }
+    get isConnected() { return this === document.body || this.parentElement?.isConnected === true; }
+    get nextElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) + 1] ?? null;
+    }
+    remove() {
+      const siblings = this.parentElement?.children;
+      if (!siblings) return;
+      siblings.splice(siblings.indexOf(this), 1);
+      this.parentElement = null;
+    }
+    append(...children) {
+      for (const child of children) {
+        child.remove();
+        this.children.push(child);
+        child.parentElement = this;
+      }
+    }
+    after(child) {
+      const parent = this.parentElement;
+      if (!parent || child === this) return;
+      child.remove();
+      parent.children.splice(parent.children.indexOf(this) + 1, 0, child);
+      child.parentElement = parent;
+    }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parentElement = null;
+      this.children = [];
+      this.textContent = '';
+      this.append(...children);
+    }
+    scrollIntoView({block} = {}) {
+      // Record native scroll requests separately from the simulated scrollBy geometry.
+      reveals.push({target: this, parent: this.parentElement, block});
+    }
     focus() {
       focuses.push(this);
       if (document.activeElement === this) return;
@@ -82,7 +117,8 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const newest = input('sort', 'newest', {type: 'radio', checked: true, defaultChecked: true});
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
-  const inputs = [input('csrf', csrf), ...textareas, tag, status, newest, byName, archived];
+  const csrfInput = input('csrf', csrf);
+  const inputs = [csrfInput, ...textareas, tag, status, newest, byName, archived];
   const fields = element({localName: 'fieldset'});
   const alert = element({id: 'filter-error', tabIndex: -1});
   alert.setAttribute('role', 'alert');
@@ -102,12 +138,14 @@ function setup({ rendered = {}, restored = {} } = {}) {
       return localName === input.localName && (!maxBytes || input.dataset?.maxBytes !== undefined);
     })),
   });
-  filters.append(fields);
-  filters.append(progress);
-  filters.append(alert);
-  for (const node of [...textareas, tag, alert, progress]) {
-    Object.defineProperty(node, 'isConnected', {get: () => filters.isConnected});
+  // The renderer puts each textarea in its own wrapper inside the fieldset.
+  for (const field of [...textareas, tag]) {
+    const wrapper = element({localName: 'div'});
+    wrapper.append(field);
+    fields.append(wrapper);
   }
+  fields.append(status, newest, byName, archived);
+  filters.append(csrfInput, fields, progress, alert);
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
   const result = element({id: 'csv-result', top: 640, height: 24, getBoundingClientRect: bounds});
@@ -124,13 +162,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   main.append(reload);
   document.body = element();
   document.body.append(main);
-  // Editors replace main's children; history.js clears body on pagehide.
-  for (const node of [filters, csv, reload]) {
-    Object.defineProperty(node, 'isConnected', {
-      get: () => document.body.children.includes(main) && main.children.includes(node),
-    });
-  }
-  Object.defineProperty(result, 'isConnected', {get: () => csv.isConnected});
+  csv.append(raw, download, result);
   document.querySelector = (selector) => {
     if (selector === 'dialog' || selector === 'dialog[open]') {
       return document.body.children.find((node) => node.localName === 'dialog' && (selector === 'dialog' || node.open)) ?? null;
@@ -188,7 +220,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   }
   return {
     document, window, filters, reload, tag, status, archived, fields, alert, progress, csv, raw, download, result, print,
-    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
+    requests, navigations, files, clicks, revoked, timeouts, scrolls, reveals, focuses,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -528,6 +560,69 @@ test('invalid submission and following the error link reveal Tag without moving 
   ui.apply(); // Revalidation with the field already in view should not scroll.
   ui.paint();
   assert.equal(ui.scrolls.length, 2);
+});
+
+for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
+  test(`${label} reveals its inline filter warning on Apply and on error-link activation`, () => {
+    const ui = setup({restored: {[name]: ' \n\t'}});
+    const field = ui.field(name);
+    assert.ok(ui.progress.nextElementSibling === ui.alert, 'the alert starts after progress');
+    ui.apply();
+    ui.paint();
+    assert.ok(field.nextElementSibling === ui.alert, 'move the existing alert directly after the invalid field');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(ui.document.activeElement, field);
+    const reveal = {target: ui.alert, parent: field.parentElement, block: 'nearest'};
+    assert.deepEqual(ui.reveals.splice(0), [reveal], 'reveal the alert in its inline location on submission');
+    assert.equal(ui.requests.length, 0, 'invalid submission must not POST');
+
+    const [link] = ui.alert.children;
+    assert.equal(link.href, `#filter-${name}`);
+    ui.tabTo(link);
+    ui.paint();
+    ui.reveals.length = 0;
+    assert.equal(link.fire('click').defaultPrevented, true, 'keep the fragment out of the URL');
+    ui.paint();
+    assert.equal(ui.document.activeElement, field);
+    assert.deepEqual(ui.reveals.splice(0), [reveal], 'reveal the alert again after following the link');
+    assert.equal(ui.requests.length, 0, 'following the link must not POST');
+
+    const focusCount = ui.focuses.length;
+    const scrollCount = ui.scrolls.length;
+    field.top = 649; // A new outline correction would scroll if improperly queued by this edit.
+    ui.editFilter(name, 'Oak\nRye');
+    ui.paint();
+    assertCleared(ui, field);
+    assert.ok(ui.progress.nextElementSibling === ui.alert, 'return the cleared alert to its form-level position');
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(ui.focuses.length, focusCount, 'do not refocus on correction');
+    assert.equal(ui.scrolls.length, scrollCount, 'do not scroll on correction');
+    assert.deepEqual(ui.reveals, [], 'do not reveal the alert on correction');
+    assert.equal(ui.requests.length, 0, 'correction must not POST');
+  });
+}
+
+test('Clear filters restores the inline filter warning before a server rejection', async () => {
+  const ui = setup({restored: {tag: 'x'.repeat(65)}});
+  ui.apply();
+  ui.paint();
+  assert.ok(ui.tag.nextElementSibling === ui.alert, 'start with a warning inside the fieldset');
+  assert.equal(ui.requests.length, 0);
+
+  ui.apply('clear');
+  assertCleared(ui);
+  assert.ok(ui.progress.nextElementSibling === ui.alert, 'restore the alert outside the disabled fieldset while pending');
+  assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.document.activeElement, ui.progress);
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, clear: true});
+
+  ui.requests[0].reply(new Response(null, {status: 422}));
+  await settle();
+  assert.ok(ui.progress.nextElementSibling === ui.alert, 'report the server error after progress, not beside Tag');
+  assert.match(ui.alert.textContent, /cannot apply filters/i);
+  assert.equal(ui.document.activeElement, ui.alert);
+  assert.equal(ui.requests.length, 1, 'do not retry the reset');
 });
 
 test('does not scroll for visible or oversized textareas or pointer focus', () => {
