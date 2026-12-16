@@ -583,6 +583,116 @@ class WebKitSmoke(unittest.TestCase):
                 app.shutdown()
                 thread.join()
 
+    def test_lease_eof_does_not_replay_interrupted_save_on_relaunch(self):
+        first, fresh = secrets.token_hex(32), secrets.token_hex(32)
+        self.assertTrue(first != fresh, 'synthetic proofs must differ')
+        events = queue.Queue()
+        with self.interrupted_save_app(first, fresh, events) as app:
+            with self.viewer(app, first):
+                self.assertEqual(events.get(timeout=15), 'first collection')
+                self.assertEqual(events.get(timeout=8), 'POST received')
+                self.assertEqual(events.get(timeout=5), 'save pending')
+            # The first helper must exit with status 0 before the fixture can
+            # send any reply. Keep that response held through the fresh launch.
+            with self.viewer(app, fresh):
+                self.assertEqual(events.get(timeout=15), 'fresh collection')
+                self.assertEqual(events.get(timeout=8), 'fresh page ready')
+        # Count requests through listener and handler teardown, not just up to
+        # the ready marker; replay with an invalid or stale proof fails too.
+        with self.assertRaises(queue.Empty, msg='unexpected request or expired POST hold'):
+            events.get_nowait()
+
+    @contextmanager
+    def interrupted_save_app(self, first, fresh, events):
+        from select import select
+
+        first_cookie = 'caskhead_owner=' + first
+        fresh_cookie = 'caskhead_owner=' + fresh
+        payload = b'confirm=synthetic'
+        release = threading.Event()
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5
+
+            def respond(self, status, body=b'', content_type='text/html'):
+                try:
+                    self.send_response(status)
+                    self.send_header('Content-Type', content_type)
+                    self.send_header('Content-Security-Policy',
+                                     "default-src 'none'; script-src 'self'; connect-src 'self'")
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # The viewer can cancel an outstanding request on exit.
+
+            def do_GET(self):
+                cookies = self.headers.get_all('Cookie')
+                if self.path == '/owner/collection' and cookies == [first_cookie]:
+                    events.put('first collection')
+                    self.respond(200, b'<!doctype html><title>Synthetic collection</title>'
+                                 b'<script src="/owner/save.js"></script>')
+                elif self.path == '/owner/collection' and cookies == [fresh_cookie]:
+                    events.put('fresh collection')
+                    self.respond(200, b'<!doctype html><title>Fresh synthetic collection</title>'
+                                 b'<script src="/owner/ready.js"></script>')
+                elif self.path == '/owner/save.js' and cookies == [first_cookie]:
+                    self.respond(200, b'fetch("/owner/confirm", {method: "POST", mode: "same-origin",'
+                                 b' referrer: location.origin + "/", referrerPolicy: "same-origin",'
+                                 b' body: "confirm=synthetic"});', 'text/javascript')
+                elif self.path == '/owner/ready.js' and cookies == [fresh_cookie]:
+                    self.respond(200, b'fetch("/owner/ready");', 'text/javascript')
+                elif self.path == '/owner/ready' and cookies == [fresh_cookie]:
+                    self.respond(204)
+                    events.put('fresh page ready')
+                else:
+                    events.put('unexpected GET or wrong cookie')
+                    self.respond(403)
+
+            def do_POST(self):
+                # Count every POST before authorization or body validation.
+                events.put('POST received')
+                if not (self.path == '/owner/confirm'
+                        and self.headers.get_all('Cookie') == [first_cookie]
+                        and self.headers.get_all('Origin') == [origin]
+                        and self.headers.get_all('Content-Length') == [str(len(payload))]
+                        and self.rfile.read(len(payload)) == payload):
+                    events.put('invalid save request')
+                    self.respond(403)
+                    return
+                events.put('save pending')
+                # Do not send even response headers until both helpers exit.
+                if release.wait(timeout=45):
+                    self.respond(204)
+                else:
+                    events.put('POST hold expired')
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            origin = f'http://127.0.0.1:{app.server_port}'
+            app.daemon_threads = False  # server_close joins all admitted requests.
+            thread = threading.Thread(target=app.serve_forever)
+            thread.start()
+            try:
+                yield app
+            finally:
+                release.set()
+                app.shutdown()
+                thread.join(timeout=5)
+                self.assertFalse(thread.is_alive(), 'fixture server did not stop')
+                # A request opened just before the last exit could still be in
+                # the accept queue. Drain without a sleep or a quiet-period wait.
+                app.timeout = 0
+                for _ in range(16):
+                    if not select([app.socket], [], [], 0)[0]:
+                        break
+                    app.handle_request()
+                else:
+                    self.fail('fixture listener did not drain')
+
     def test_uses_private_cookie_and_does_not_follow_cross_origin_navigation(self):
         for destination in ('direct', 'redirect'):
             with self.subTest(destination=destination):
