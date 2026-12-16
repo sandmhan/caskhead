@@ -347,7 +347,7 @@ class ExportChooser(unittest.TestCase):
     def handler(self, obj, signal):
         return next(call.args[1] for call in obj.connect.call_args_list if call.args[0] == signal)
 
-    def run_viewer(self, scenario):
+    def run_viewer(self, scenario, expected_status=0):
         from linux import run
 
         def main_loop():
@@ -356,7 +356,21 @@ class ExportChooser(unittest.TestCase):
 
         self.gtk.main.side_effect = main_loop
         with patch.dict(sys.modules, self.modules):
-            self.assertEqual(run(self.ORIGIN, 'a' * 64), 0)
+            self.assertEqual(run(self.ORIGIN, 'a' * 64), expected_status)
+
+    def test_stalled_collection_exits_without_a_chooser_or_retry(self):
+        def scenario(_parent_gone):
+            manager = self.context.get_cookie_manager()
+            manager.add_cookie.call_args.args[-1](manager, Mock())
+            glib = self.modules['gi.repository'].GLib
+            seconds, expire = glib.timeout_add_seconds.call_args.args
+            self.assertEqual(seconds, 15)
+            self.assertEqual(expire(), glib.SOURCE_REMOVE)
+            self.view.load_uri.assert_called_once_with(self.ORIGIN + '/owner/collection')
+            self.gtk.FileChooserNative.new.assert_not_called()
+            self.window.destroy.assert_called_once_with()
+
+        self.run_viewer(scenario, expected_status=1)
 
     def open_chooser(self):
         self.handler(self.context, 'download-started')(self.context, self.download)

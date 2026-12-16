@@ -285,6 +285,12 @@ def run(origin, credential):
             failed = True
             window.destroy()
 
+    def startup_timeout():
+        # Bound both cookie installation and the first document, never idle time.
+        if not startup_accepted or starting:
+            fail_viewer()
+        return GLib.SOURCE_REMOVE
+
     def decide(_view, decision, kind):
         nonlocal startup_accepted
         if closing:
@@ -354,11 +360,17 @@ def run(origin, credential):
         if event == WebKit2.LoadEvent.STARTED:
             catalog_print.started()
             back.hide()
-        elif event == WebKit2.LoadEvent.FINISHED:
-            if starting and not startup_accepted:
+        elif event == WebKit2.LoadEvent.COMMITTED and starting:
+            # The page can already be interactive while images are pending.
+            # A normal navigation then cancels this load before FINISHED.
+            if not startup_accepted or view.get_uri() != collection:
                 fail_viewer()
                 return
             starting = False
+        elif event == WebKit2.LoadEvent.FINISHED:
+            if starting:
+                fail_viewer()
+                return
             catalog_print.finished()
             back.set_visible(can_return_to_flight())
 
@@ -483,6 +495,7 @@ def run(origin, credential):
 
     # Start only after the isolated jar contains the cookie. Neither page JS
     # nor an HTTP response ever receives or injects the launcher proof.
+    GLib.timeout_add_seconds(15, startup_timeout)
     manager.add_cookie(cookie, None, provisioned)
     window.show_all()
     Gtk.main()
