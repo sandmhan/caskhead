@@ -188,6 +188,14 @@ function setup(dataset = {}) {
   return {
     dialogs, requests, decodes, draws, reveals, active: () => active, cards,
     escape: () => modals.at(-1)?.requestClose(),
+    escapeKey(repeat = false) {
+      const event = Object.assign(new Event('keydown', {cancelable: true}), {key: 'Escape', repeat});
+      Object.defineProperty(event, 'target', {value: active});
+      // A real keydown bubbles from the focused control to window. Simulate
+      // the default close only when the handler has not consumed the key.
+      if (window.dispatchEvent(event)) modals.at(-1)?.requestClose();
+      return event;
+    },
     leavePage: () => window.dispatchEvent(new Event('pagehide')),
     setFocused: value => { focused = value; },
     open(i) {
@@ -457,9 +465,35 @@ for (const [mode, dataset] of photoModes) {
   }
 }
 
+test('photo Escape keydown keeps the selection and restores the picker without acting on repeats', async () => {
+  const ui = setup(photoModes[0][1]);
+  const dialog = ui.open(0);
+  ui.requests[0].respond(photo(purchases[0].revision));
+  await settle();
+  const file = dialog.querySelector('input'), warning = dialog.querySelector('#photo-departure');
+  const selected = {name: 'draft.png', size: 100};
+  dialog.select(selected);
+  file.focus();
+
+  assert.equal(ui.escapeKey().defaultPrevented, true, 'handle Escape before the native cancel');
+  assert.equal(ui.active(), warning.querySelector('#photo-keep'));
+  assert.equal(ui.escapeKey(true).defaultPrevented, true);
+  assert.equal(warning.open, true, 'holding Escape does not dismiss the warning');
+  assert.equal(ui.escapeKey().defaultPrevented, true);
+  assert.equal(warning.open, false);
+  assert.equal(ui.active(), file);
+  assert.equal(ui.escapeKey(true).defaultPrevented, true);
+  assert.equal(warning.open, false, 'holding Escape does not reopen the warning');
+  assert.equal(dialog.open, true);
+  assert.equal(file.files[0], selected);
+  assert.equal(ui.requests.length, 1);
+});
+
 for (const [settlement, finish, nextAction] of [
   ['busy', post => post.respond({status: 429}), 'Discard selection'],
+  ['invalid PNG', post => post.respond({status: 422}), 'Discard selection'],
   ['lost reply', post => post.fail(new Error('lost')), 'Close anyway'],
+  ['timeout response', post => post.respond({status: 408}), 'Close anyway'],
   ['confirmed save', post => post.respond({type: 'opaqueredirect'}), null],
 ]) {
   test(`photo POST settlement (${settlement}) invalidates an open departure warning`, async () => {
@@ -479,21 +513,24 @@ for (const [settlement, finish, nextAction] of [
     staleDiscard.dispatchEvent(new Event('click'));
     await settle();
     assert.equal(dialog.open, true, 'settlement and stale consent must not close Bottle photo');
-    if (settlement === 'busy') {
+    if (nextAction === 'Discard selection') {
       assert.equal(dialog.querySelector('input').files[0], post.options.body);
-      assert.equal(dialog.querySelector('#photo-save').disabled, false);
-    } else if (settlement === 'confirmed save') {
-      const check = ui.requests[2];
-      assert.equal(check.options.method ?? 'GET', 'GET');
-      check.respond(photo(purchases[1].revision, async () => bitmap('saved')));
-      await settle();
+      assert.equal(dialog.querySelector('input').disabled, false);
+      assert.equal(dialog.querySelector('#photo-save').disabled, settlement !== 'busy');
+    } else if (nextAction === 'Close anyway') {
+      assert.match(dialog.querySelector('#photo-status').textContent, /^Save not confirmed/);
+      assert.equal(dialog.querySelector('fieldset').hidden, true);
     }
     if (nextAction) {
       const updated = warnBeforeClosing(ui, dialog, 'Escape', nextAction);
       updated.querySelector('#photo-discard').click();
     } else {
+      const check = ui.requests[2];
+      assert.equal(check.options.method ?? 'GET', 'GET');
       depart(ui, dialog, 'Escape');
-      assert.equal(warning.open, false, 'a confirmed save no longer needs consent');
+      assert.equal(dialog.open, false, 'a confirmed save needs no consent even during readback');
+      assert.equal(warning.open, false);
+      check.respond(photo(purchases[1].revision, async () => bitmap('saved')));
     }
     await settle();
     assert.equal(ui.dialogs.length, 0);

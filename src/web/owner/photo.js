@@ -37,7 +37,7 @@ function openPhoto(button) {
   const expired = document.documentElement?.dataset?.nativeRecovery ??
     'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed. Reload the collection before editing.';
-  let posting = false;
+  let upload = 'idle';
   let returnFocus;
 
   function dispose() {
@@ -57,16 +57,17 @@ function openPhoto(button) {
 
   function needsDeparture() {
     // A busy or rejected upload still leaves an editable file selection.
-    return departure && (departure.open || posting || (!fields.hidden && !file.disabled && file.files.length));
+    return departure && (departure.open || upload !== 'idle' || (!fields.hidden && !file.disabled && file.files.length));
   }
 
   function showDeparture(source) {
     if (departure.open) return;
-    warning.textContent = posting ? 'Photo save not confirmed' : 'Discard photo selection?';
-    message.textContent = posting
-      ? 'Closing won’t cancel the save. It may still succeed. Reopen Bottle photo and check the current photo before trying again.'
+    const unconfirmed = upload !== 'idle';
+    warning.textContent = unconfirmed ? 'Photo save not confirmed' : 'Discard photo selection?';
+    message.textContent = unconfirmed
+      ? 'Your save may still succeed. Reopen Bottle photo and check before trying again.'
       : 'Closing clears your selection without saving a photo. Your original file stays unchanged.';
-    discard.textContent = posting ? 'Close anyway' : 'Discard selection';
+    discard.textContent = unconfirmed ? 'Close anyway' : 'Discard selection';
     returnFocus = dialog.contains(source) ? source : close;
     departure.showModal();
   }
@@ -215,12 +216,16 @@ function openPhoto(button) {
 
   save.addEventListener('click', async () => {
     if (filesUnavailable || save.disabled || fields.hidden || !file.files.length) return;
-    posting = true;
+    upload = 'posting';
     save.disabled = file.disabled = true;
     canvas.hidden = true;
     status.textContent = 'Saving…';
     status.focus();
-    const uncertain = 'Save not confirmed. Close and reopen to check the current photo before trying again.';
+    function unconfirmed() {
+      upload = 'uncertain';
+      fields.hidden = true;
+      status.textContent = 'Save not confirmed. Close and reopen to check the current photo before trying again.';
+    }
     try {
       let response;
       try {
@@ -232,7 +237,7 @@ function openPhoto(button) {
       } finally {
         // The confirmation GET is read-only. Consent to closing during a POST
         // does not carry over to its settled result, including a rejected file.
-        posting = false;
+        upload = 'idle';
         dismissDeparture();
       }
       if (!isLive()) return;
@@ -262,11 +267,10 @@ function openPhoto(button) {
       else if (response.status === 409) {
         status.textContent = changed;
         offerReload();
-      } else status.textContent = uncertain;
+      } else unconfirmed();
     } catch {
       if (!isLive()) return;
-      fields.hidden = true;
-      status.textContent = uncertain;
+      unconfirmed();
     } finally {
       revealSaveFocus();
     }

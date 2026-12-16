@@ -533,6 +533,12 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 ### Bottle photo dialog
 
+#### Photo dialog departure
+
+F03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#7](https://github.com/sandmhan/caskhead/issues/7). Candidate `9b209b26c9` on base `0b839752` joins `ce1df0a2` (Close/Escape guard), `2778e08e` (regressions) and `d2120fbd` (warning dialog), with an integration fix for uncertain saves. The guard protects selected files and pending or uncertain uploads in the Linux desktop and owner browser service. Any POST settlement dismisses its stale warning. Busy and invalid-file replies retain the selection; a lost or timed-out reply requires fresh consent. The confirmed readback is read-only and can be closed directly. No change to routes, authorization, storage or retry behavior.
+
+On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-photo.test.cjs` passed 90 checks and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 1,482 checks (both run with `--test-reporter=spec`). Before the integration fix, the lost-reply and HTTP 408 settlement regressions both closed the photo dialog without a fresh warning. The tests also simulate Escape keydown, focus return, and ignoring a late result without retry. The [in-window and human accessibility procedure](design/ACCESSIBILITY.md#photo-dialog-departure-regression) remains pending; these results do not qualify native focus, keyboard behavior or screen-reader output.
+
 #### Rejected photo replacements
 
 [PR #187](https://github.com/sandmhan/caskhead/pull/187), reviewed `96186a2e2bf2310b9d87c160dcc09a290e6f6c9d` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49657693697)), integrated at `d6be328`.
