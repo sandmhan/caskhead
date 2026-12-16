@@ -70,7 +70,10 @@
     const pin = form.querySelector('#pairing-pin');
     const button = form.querySelector('button');
     const status = doc.getElementById('pairing-status');
+    const heading = doc.getElementById('pairing-title');
+    const unpairedHeading = heading?.textContent;
     const hint = pin.getAttribute('aria-describedby');
+    const hintElement = doc.getElementById(hint);
     const unconfirmed = 'Pairing could not be confirmed. Check your connection and ask the owner for a fresh PIN.';
     let pending;
     let csrf;
@@ -152,6 +155,12 @@
       return digits.length === 8 && /^[0-9]{8}$/.test(digits);
     }
 
+    function setPaired(paired) {
+      form.hidden = paired;
+      if (heading) heading.textContent = paired ? 'Phone paired' : unpairedHeading;
+      if (hintElement) hintElement.hidden = paired;
+    }
+
     function clearPinError() {
       if (!pin.hasAttribute('aria-invalid')) return;
       pin.removeAttribute('aria-invalid');
@@ -194,7 +203,7 @@
           if (pending !== request) return;
           if (secret.length === 64 && /^[0-9a-f]{64}$/.test(secret)) {
             csrf = secret;
-            form.hidden = true;
+            setPaired(true);
             if (typeof mountPhoneEntry === 'function') {
               status.textContent = 'Phone paired.';
               startEntry();
@@ -236,7 +245,7 @@
       clearPinError();
       pin.readOnly = false;
       button.disabled = false;
-      form.hidden = false;
+      setPaired(false);
       status.textContent = needsFreshPin ? 'Ask the owner for a fresh PIN to pair this page again.' : '';
     });
 
