@@ -10,7 +10,12 @@ const origin = 'http://127.0.0.1:9090';
 const release = '0123456789abcdef'.repeat(2);
 const revision = '9223372036854775807';
 const csrf = 'a1'.repeat(32);
-const labels = ['Long release <label> '.repeat(24), 'Long brand / location '.repeat(23)];
+const labels = ['Long  release <label>\n' + 'x'.repeat(480), 'Long <brand> & company\nLocation:  still the brand'];
+const cards = [release, `${release.slice(0, -1)}e`].map((id, index) => ({
+  id, identity: [...labels, `Release ID: ${id}`],
+  purchase: ['Opened · 350 of 700 mL remaining', `Bottle ID: ${String(index + 1).padStart(32, '0')}`,
+    'Location: Shelf  <north>\nSecond & row'],
+}));
 const settle = () => new Promise(setImmediate);
 const expired = 'Session expired. Restart Caskhead to sign in.';
 const changed = 'Release or purchase count changed. Return to the collection and review again.';
@@ -22,7 +27,17 @@ test('the focusable retirement status immediately precedes Return to the collect
   assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to the collection<\/a>/);
 });
 
-function setup(action, nativeRecovery) {
+const disclosureMarkup = template.match(/<details\b([^>]*)>\s*<summary>Source purchase<\/summary>\s*<p id="retirement-source" class="purchase-values"><\/p>\s*<\/details>/);
+
+test('only the source purchase summary is in a closed native disclosure', () => {
+  assert.ok(disclosureMarkup, 'Source purchase contains exactly one paragraph');
+  assert.equal(disclosureMarkup[1], ' class="release-reference"');
+  const [before, after] = template.split(disclosureMarkup[0]);
+  assert.match(before, /<p id="selected"><\/p>\s*$/);
+  assert.match(after, /^\s*<p id="effect"><\/p>\s*<p id="impact"><\/p>\s*<button\b[^>]*id="confirm-retirement"[^>]*aria-describedby="effect impact"[^>]*disabled/);
+});
+
+function setup(action, nativeRecovery, cardIndex = 0) {
   const label = action === 'retire' ? 'Retire shared release' : 'Restore shared release';
   const scrolls = [];
   let viewportTop = 0;
@@ -46,18 +61,41 @@ function setup(action, nativeRecovery) {
     // Dispatch even when disabled so the test can detect a prematurely installed handler.
     click() { this.dispatchEvent(new Event('click')); }
   }
-  const trigger = Object.assign(new Element(), {
-    dataset: {retirement: release, revision, action}, textContent: label,
-    closest: () => ({querySelectorAll: () => labels.map(textContent => ({textContent}))}),
+  const nodes = (texts, hasHeading) => texts.map((textContent, index) => ({
+    textContent, tag: hasHeading && index === 0 ? 'h2' : 'p',
+  }));
+  const group = children => ({querySelectorAll: selector => children.filter(({tag}) => selector.split(/,\s*/).includes(tag))});
+  const triggers = cards.map(({id, identity, purchase}) => {
+    const releaseNodes = nodes(identity, true), purchaseNodes = nodes(purchase);
+    const groups = {'[id^="release-"]': group(releaseNodes), '[id^="details-"]': group(purchaseNodes)};
+    const card = {
+      ...group([...releaseNodes, ...purchaseNodes, ...nodes(['An unrelated card paragraph'])]),
+      querySelector: selector => groups[selector] ?? null,
+    };
+    return Object.assign(new Element(), {
+      dataset: {retirement: id, revision, action}, textContent: label,
+      closest(selector) { assert.equal(selector, 'li'); return card; },
+    });
   });
+  const trigger = triggers[cardIndex];
   const heading = new Element(), selected = new Element(), effect = new Element(), impact = new Element();
+  const source = new Element();
+  const disclosure = Object.assign(new Element(), {open: disclosureMarkup?.[1].includes(' open') ?? false});
+  const summary = Object.assign(new Element(), {
+    click() {
+      if (!this.dispatchEvent(new Event('click', {cancelable: true}))) return;
+      disclosure.open = !disclosure.open;
+      disclosure.dispatchEvent(new Event('toggle'));
+    },
+  });
   const confirm = Object.assign(new Element(840), {disabled: /<button\b[^>]*id="confirm-retirement"[^>]*\bdisabled\b/.test(template)});
   const result = Object.assign(new Element(880), {textContent: 'Checking purchases…'});
   const returnLink = new Element(920);
   const nav = {skip: new Element(), collection: new Element(), session: new Element()};
   result.nextElementSibling = returnLink;
-  const review = {h1: heading, '#selected': selected, '#effect': effect, '#impact': impact,
-    '#confirm-retirement': confirm, '#result': result};
+  disclosure.querySelector = selector => ({summary, p: source})[selector] ?? null;
+  const review = {h1: heading, '#selected': selected, '.release-reference': disclosure, summary,
+    '#retirement-source': source, '#effect': effect, '#impact': impact, '#confirm-retirement': confirm, '#result': result};
   const content = {};
   let children = {};
   const main = {
@@ -70,7 +108,7 @@ function setup(action, nativeRecovery) {
     documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
     activeElement: trigger, hasFocus: () => document.foreground, foreground: true,
     querySelector: selector => page[selector] ?? null,
-    querySelectorAll(selector) { assert.equal(selector, 'button[data-retirement]'); return [trigger]; },
+    querySelectorAll(selector) { assert.equal(selector, 'button[data-retirement]'); return triggers; },
   };
   const requests = [];
   const fetch = (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}));
@@ -78,16 +116,16 @@ function setup(action, nativeRecovery) {
   runInNewContext(script, {document, window, fetch, location: {origin}});
   trigger.click();
   assert.equal(document.activeElement, heading);
-  assert.equal(selected.textContent, labels.join(' · '));
   assert.equal(confirm.disabled, true);
   assert.equal(result.offscreen, true);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, '/owner/retirement');
   assert.equal(requests[0].options.method ?? 'GET', 'GET');
   assert.deepEqual({...requests[0].options.headers}, {
-    'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
+    'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': cards[cardIndex].id, 'X-Caskhead-Revision': revision,
   });
-  return {document, window, main, heading, impact, confirm, result, returnLink, nav, requests, scrolls, disconnect() {
+  return {document, window, main, heading, selected, source, disclosure, summary, effect, impact, confirm,
+    result, returnLink, nav, requests, scrolls, disconnect() {
     main.isConnected = false;
     for (const element of [...Object.values(review), returnLink]) element.isConnected = false;
     children = {};
@@ -105,6 +143,59 @@ function remainsReadOnly(ui) {
 for (const action of ['retire', 'restore']) {
   const retired = action === 'restore';
   const reply = (purchases, state = retired) => ({status: 200, json: async () => ({retired: state, purchases})});
+
+  test(`${action}: same-name releases keep their literal labels and distinct full IDs outside Source purchase`, async () => {
+    for (const [index, card] of cards.entries()) {
+      const ui = setup(action, undefined, index);
+      assert.equal(ui.disclosure.open, false);
+      assert.equal(ui.selected.textContent, card.identity.join(' · '));
+      assert.equal(ui.source.textContent, card.purchase.join(' · '));
+      assert.match(ui.effect.textContent, retired ? /^Allow new purchases/ : /^Stop new purchases/);
+      ui.summary.focus();
+      async function toggle(open, requests, disabled, draftState) {
+        const focusCount = ui.summary.focusCount;
+        const impact = ui.impact.textContent;
+        const result = ui.result.textContent;
+        ui.summary.click();
+        await settle();
+        assert.equal(ui.disclosure.open, open);
+        assert.equal(ui.selected.textContent, card.identity.join(' · '));
+        assert.equal(ui.source.textContent, card.purchase.join(' · '));
+        assert.equal(ui.document.activeElement, ui.summary);
+        assert.equal(ui.summary.focusCount, focusCount);
+        assert.deepEqual(ui.scrolls, []);
+        assert.equal(ui.requests.length, requests);
+        assert.equal(ui.confirm.disabled, disabled);
+        assert.equal(ui.main.dataset.draftState, draftState);
+        assert.equal(ui.impact.textContent, impact);
+        assert.equal(ui.result.textContent, result);
+      }
+      await toggle(true, 1, true);
+      await toggle(false, 1, true);
+      await toggle(true, 1, true);
+
+      ui.requests[0].resolve(reply('3'));
+      await settle();
+      assert.match(ui.impact.textContent, /^Linked purchases: 3, including archived and filtered-out bottles\./);
+      await toggle(false, 1, false);
+      await toggle(true, 1, false);
+      ui.confirm.click();
+      assert.equal(ui.requests.length, 2);
+      assert.equal(ui.requests[1].options.method, 'POST');
+      assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+        csrf, release: card.id, revision, purchases: '3', action, confirm: true,
+      });
+      ui.summary.focus();
+      await toggle(false, 2, true, 'saving');
+      ui.requests[1].resolve({type: 'opaqueredirect'});
+      await settle();
+      assert.equal(ui.result.textContent, retired ? 'Release restored.' : 'Release retired.');
+      assert.equal(ui.main.dataset.draftState, undefined);
+      assert.equal(ui.document.activeElement, ui.summary);
+      assert.deepEqual(ui.scrolls, []);
+    }
+  });
+
   for (const [failure, respond, message] of [
     ['401', request => request.resolve({status: 401}), expired],
     ['404', request => request.resolve({status: 404}), changed],
@@ -136,11 +227,14 @@ for (const action of ['retire', 'restore']) {
     assert.deepEqual(ui.scrolls, []);
   });
 
-  for (const destination of ['skip', 'collection', 'session', 'skip-activated', 'background']) {
+  for (const destination of ['skip', 'collection', 'session', 'skip-activated', 'source purchase', 'background']) {
     test(`${action}: late impact failure respects ${destination} navigation`, async () => {
       const ui = setup(action);
       if (destination === 'background') ui.document.foreground = false;
-      else {
+      else if (destination === 'source purchase') {
+        ui.summary.focus();
+        ui.summary.click();
+      } else {
         ui.nav[destination === 'skip-activated' ? 'skip' : destination].focus();
         if (destination === 'skip-activated') ui.heading.focus();
       }
