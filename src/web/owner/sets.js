@@ -143,12 +143,14 @@ function setup(form) {
       if (status === 409) message = 'The set or bottle changed, or the set already exists.';
       else if (status === 404) message = 'The set was not found.';
       else if (status === 401 || status === 403) {
-        const recovery = document.documentElement?.dataset?.nativeRecovery;
-        message = !recovery ? 'Check your owner session.' :
-          status === 403 ? 'This change was not authorized.' : recovery;
+        message = status === 403 && document.documentElement?.dataset?.nativeRecovery
+          ? 'This change was not authorized.' : 'Check your owner session.';
       }
-      problem.textContent = message + ' Check the saved set first.';
-      check.hidden = false;
+      const disconnected = status === 401 && document.documentElement?.dataset?.nativeRecovery;
+      check.hidden = Boolean(disconnected);
+      problem.textContent = disconnected
+        ? `${disconnected} After reopening, check the saved set first.`
+        : `${message} Check the saved set first.`;
     }
     if (waiting) focus(problem);
   });

@@ -68,7 +68,8 @@ test('session failures preserve browser wording and native denial with ledger ch
     } else assert.equal(message, 'Check your owner session. Check the saved ledger first.');
     assert.match(message, /check the saved ledger first/i);
     assert.equal(ui.nodes.blend.dataset.draftState, 'uncertain');
-    assert.equal(ui.nodes.check.hidden, false);
+    assert.equal(ui.nodes.check.hidden, native && status === 401);
+    if (native && status === 401) assert.match(message, /after reopening.*check the saved ledger/i);
     assert.equal(ui.active(), ui.nodes.problem);
     assert.equal(ui.location.next, undefined);
     ui.nodes.confirm.click();

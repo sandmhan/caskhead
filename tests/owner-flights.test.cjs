@@ -91,7 +91,8 @@ test('session responses preserve browser wording or show native recovery and dis
       if (status === 403) assert.match(message, /not authorized/i);
     } else assert.equal(message, 'Session no longer valid. Sign in again before checking this flight.');
     assert.equal(app.form.dataset.draftState, 'uncertain');
-    assert.equal(app.nodes['#check'].hidden, false);
+    assert.equal(app.nodes['#check'].hidden, native && status === 401);
+    if (native && status === 401) assert.match(message, /after reopening.*saved flights/i);
     assert.equal(app.focus(), '#problem');
     assert.equal(app.location.next, undefined);
     await app.confirm();

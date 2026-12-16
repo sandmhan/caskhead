@@ -110,7 +110,8 @@ test('session failures preserve browser wording and native denial with set check
     } else assert.equal(message, 'Check your owner session. Check the saved set first.');
     assert.match(message, /check the saved set first/i);
     assert.equal(app.controls.set.dataset.draftState, 'uncertain');
-    assert.equal(app.controls.check.hidden, false);
+    assert.equal(app.controls.check.hidden, native && status === 401);
+    if (native && status === 401) assert.match(message, /after reopening.*check the saved set/i);
     assert.equal(app.focused(), app.controls.problem);
     assert.deepEqual(app.navigations, []);
     app.click('confirm');
