@@ -85,14 +85,20 @@ async function openEditor(button) {
   }
   function invalid(input, message) {
     reported = input;
+    function focusInvalid() {
+      input.focus();
+      error.scrollIntoView({block: 'nearest'});
+    }
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = message;
-    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    link.addEventListener('click', event => { event.preventDefault(); focusInvalid(); });
+    // Move the empty alert first, even if its previous row was removed.
+    input.after(error);
     error.replaceChildren(link);
     input.setAttribute('aria-invalid', 'true');
     input.setAttribute('aria-describedby', error.id);
-    input.focus();
+    focusInvalid();
   }
   // Editing a different name or changing a value's type can also resolve the error.
   function refreshError() {
