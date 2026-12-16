@@ -115,6 +115,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- When the Linux desktop launcher shuts down, an open **Save private export** dialog closes without saving a CSV or ZIP or waiting for a response.
 - When the native desktop disconnects, [reopen Caskhead](docs/user/USER_GUIDE.md#if-the-desktop-disconnects) instead of signing in. Check any unconfirmed save before trying again. The separate browser service keeps its sign-in guidance.
 - Modified clicks and middle clicks on the [native window’s collection and settings links](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) now ask before leaving a draft. The browser service keeps its usual click behavior.
 - Delayed tasting saves, tasting history reads and wishlist reads still show their results without moving focus or scrolling an inactive tab or window.

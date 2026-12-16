@@ -21,7 +21,7 @@ The same descriptor lease and app origin apply. The helper must set up a private
 
 ## Verification
 
-Run `python3 -B desktop/test_linux.py Policy PageZoom CatalogPrint` for the URI, flight-return, launch-record, zoom and catalog print rules. These mocked print cases do not open a GTK dialog. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure. Do not disable the sandbox.
+Run `python3 -B desktop/test_linux.py Policy PageZoom CatalogPrint ExportChooser`, the same suite selected by the Linux offline flake check. It covers URI, flight-return, launch-record, zoom, catalog print and export chooser rules without opening a GTK dialog. The chooser uses WebKitGTK 2.40+ support for deferring the destination until a response. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure, but do not open an export chooser. Follow the [Linux private window regression](../docs/development/TESTING_STRATEGY.md#linux-private-window-regression) to exercise that case. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:
 
