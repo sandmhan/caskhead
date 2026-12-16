@@ -22,15 +22,16 @@ function ordered(source, ...markers) {
 test('collection keeps navigation compact, with a direct add action and a direct path to results', () => {
   const nav = collection.match(/<nav class="cellar-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   assert.ok(nav, 'collection navigation');
-  ordered(nav, 'href="#results">Skip to results', '{skip_pages}', 'href="/owner/dashboard"', 'id="show-wishlist"');
-  const advanced = nav.match(/<details\b[^>]*>\s*<summary>Collector tools<\/summary>([\s\S]*?)<\/details>/)?.[1];
-  assert.ok(advanced, 'collector tools use native disclosure');
+  ordered(nav, 'href="#results">Skip to results', '{skip_pages}', '<summary>Cellar menu</summary>', 'href="/owner/dashboard"', 'id="show-wishlist"', 'href="/owner">Owner session');
+  const advanced = nav.match(/<details\b[^>]*>\s*<summary>Cellar menu<\/summary>([\s\S]*?)<\/details>/)?.[1];
+  assert.ok(advanced, 'cellar menu uses native disclosure');
   for (const route of ['flights', 'infinity', 'sets', 'import']) {
     assert.ok(advanced.includes(`href="/owner/${route}"`), route);
   }
   assert.match(advanced, /<button type="button" hidden data-wish="" data-draft="\{named_wish\}">/);
-  ordered(collection, '<header class="cellar-header">', '<h1>Collection</h1>',
-    '<a class="cellar-add" href="/owner/new">Add a sealed bottle</a>', '<div class="cellar-tools">',
+  // The shelf menu must leave with main's children, including one-use draft buttons.
+  ordered(collection, '<main>', '<header class="cellar-header">', '<nav class="cellar-nav"', '</header>', '<h1>Collection</h1>',
+    '<a class="cellar-add" href="/owner/new">Add bottle</a>', '<div class="cellar-tools">',
     '{controls}', 'id="results" tabindex="-1"', '<ul class="cellar-grid" role="list">');
 });
 
@@ -38,10 +39,10 @@ test('search is visible and advanced controls stay in the same private POST and 
   const form = filters.match(/<form\b[^>]*method="post" action="\/owner\/filters"[^>]*>([\s\S]*?)<\/form>/)?.[1];
   assert.ok(form, 'private filter form');
   ordered(form, 'name="csrf"', '<fieldset', 'for="filter-search"',
-    '<textarea id="filter-search" name="search"', '<details class="cellar-advanced">',
+    '<textarea id="filter-search" name="search" rows="1"', '<button type="submit">Apply filters</button>', '<details class="cellar-advanced">',
     '<summary>Advanced filters</summary>', 'name="kind"', 'name="location"', 'name="tag"',
     'name="status"', 'name="sort"', 'name="archived"', '</details>',
-    '<button type="submit">Apply filters</button>', 'name="clear" formnovalidate',
+    'name="clear" formnovalidate',
     '</fieldset>', 'id="filter-progress" role="status" tabindex="-1"', 'id="filter-error" role="alert" tabindex="-1"');
 });
 

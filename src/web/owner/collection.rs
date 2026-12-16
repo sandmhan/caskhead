@@ -150,24 +150,25 @@ fn render(
 <script type="module" src="/owner/wish.js"></script>
 <script type="module" src="/owner/convert.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
-<body><header class="cellar-header"><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
-<main>
+<body><main><header class="cellar-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Collection shortcuts">
 <a class="cellar-skip" href="#results">Skip to results</a>{skip_pages}
+<details class="cellar-links">
+<summary>Cellar menu</summary>
+<div class="cellar-links-list">
 <a href="/owner/dashboard">Dashboard</a>
 <button type="button" id="show-wishlist" hidden>View wishlist</button>
-<details class="cellar-links">
-<summary>Collector tools</summary>
-<div class="cellar-links-list">
 <a href="/owner/flights">Blind flights</a>
 <a href="/owner/infinity">Infinity bottles</a>
 <a href="/owner/sets">Collectible sets</a>
 <a href="/owner/import">Import CSV</a>
 <button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button>
-</div></details></nav>
-<div class="cellar-title"><h1>Collection</h1><a class="cellar-add" href="/owner/new">Add a sealed bottle</a></div>
+<a href="/owner">Owner session</a>
+</div></details></nav></header>
+<div class="cellar-title"><h1>Collection</h1><a class="cellar-add" href="/owner/new">Add bottle</a></div>
 <div class="cellar-tools">
 {controls}
+</div><div class="cellar-meta">
 <details class="cellar-output">
 <summary>Print and export</summary>
 <p><a href="/owner/print/{filter_version}">Print catalog</a> (all matches for the applied filters)</p>
@@ -176,8 +177,8 @@ fn render(
 <label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
 <button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
 <p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
-</details></div>
-<p id="results" tabindex="-1">Results · Page {page}</p>
+</details>
+<p id="results" tabindex="-1">Results · Page {page}</p></div>
 <p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"##
     );
     if results.items.is_empty() {
@@ -203,7 +204,7 @@ fn render(
             let bottle = u128::from_be_bytes(item.bottle.id.0);
             let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
             // Editors read h2 and p nodes in order and use the first paragraph as the brand.
-            // Keep both IDs visible and in the label groups even when More actions is closed.
+            // Keep both IDs in the label groups even when More actions is closed.
             html.push_str(&format!(
                 r#"<li class="bottle-card"><div id="release-{index}"><h2>{}</h2><p>{}</p><p class="bottle-id">Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p class="bottle-id">Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
