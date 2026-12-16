@@ -87,6 +87,12 @@ Record actual keyboard, scroll and speech observations separately using the [evi
 3. With the barcode save warning open, deliver a 422 rejection. Check that the stale warning closes without navigation and the entered values and linked warning remain available for correction. Reopen a collection or settings link and check that it now offers **Discard draft**. Fix the code and confirm a new review; only that confirmation should send another POST.
 4. In the native window, repeat the edited-draft check with Ctrl-click on Linux (Command-click on macOS), Shift-click and middle-click. Confirm **Keep editing** retains the draft and restores link focus, and **Discard draft** follows the link without a POST. Also try middle-click while **Save and add next** is pending, and check that **Leave page** takes priority over opening another form. In the browser service, verify modified and middle clicks keep the browser’s default behavior. Check **Skip to content** in both modes. Record keyboard, pointer and screen-reader results separately using the [evidence record](#evidence-record).
 
+### CSV import, bottle archive and release retirement
+
+**Procedure only; not run.** Use the same themes, zoom and owner modes as above. For CSV, try the file selection and a completed preview: **Keep editing** and Escape preserve them, and **Discard draft** leaves without a commit or changes to the CSV file. For bottle archive/restore and release retire/restore, open the review and leave without confirming: no warning and no write. Include a delayed, read-only retirement impact check.
+
+Repeat the delayed-save checks from step 2 for each confirmation. Include a definite rejection, a timeout or lost reply, and choosing **Leave page** just before a reply arrives. Check for one write per confirmation, no retry or late focus change on departure, and current state in the collection afterward. For CSV, a new read-only preview after a lost reply must not remove the unconfirmed-save warning. Record focus and screen-reader results separately.
+
 ## Desktop editor navigation regression
 
 **Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:

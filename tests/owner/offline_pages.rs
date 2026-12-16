@@ -40,8 +40,8 @@ async fn desktop_pages_serve_their_local_assets() {
             "<h1>Import CSV</h1>",
             &[
                 "/owner/collection.css",
-                "/owner/history.js",
                 "/owner/draft-links.js",
+                "/owner/history.js",
                 "/owner/import.js",
             ],
         ),

@@ -31,7 +31,7 @@ async function review(button) {
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const options = {mode: 'same-origin', cache: 'no-store'};
-  const live = () => !pageLeft && main.isConnected && result.isConnected;
+  const live = () => !pageLeft && main.isConnected && result.isConnected && main.dataset.leaveRequested !== 'true';
   function showImpactError(message) {
     if (!live()) return;
     result.textContent = message;
@@ -82,6 +82,9 @@ async function review(button) {
       } else if ([404, 409, 401].includes(response.status)) {
         delete main.dataset.draftState;
         result.textContent = response.status === 401 ? expired : changed;
+      } else if ([400, 403, 413, 415, 422].includes(response.status)) {
+        delete main.dataset.draftState;
+        result.textContent = 'Save rejected. Return to the collection before trying again.';
       } else {
         main.dataset.draftState = 'uncertain';
         result.textContent = uncertain;

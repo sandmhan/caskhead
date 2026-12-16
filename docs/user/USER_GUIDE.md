@@ -217,7 +217,7 @@ When you activate **Collection**, **Return to collection**, or **Desktop setting
 
 In the native window, modifier-clicking or middle-clicking these links also asks before leaving. The browser service leaves those clicks to your browser.
 
-While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If a barcode was rejected and the editor reopened, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. This also applies after confirming a CSV import, bottle archive or restore, or shared release retirement or restore. Opening an archive, restore or retirement review alone does not prompt. Leaving does not cancel a request already sent. Check the saved state before trying again. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If a barcode was rejected and the editor reopened, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ## Navigate desktop editors
 
@@ -341,13 +341,15 @@ Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) fi
 
 If **Preview** or **Confirm import** reports a busy transfer, this attempt did not import anything. Wait for the other CSV transfer or backup to finish, then choose **Preview** again and review the duplicate policy before confirming. A busy message cannot tell you whether an earlier import succeeded. If you lost an earlier confirmation, check the collection as described below before deciding whether to import.
 
-On the native owner collection page, open **Cellar menu** and choose **Import CSV**. At the top of the import page, **Collection** returns to your bottles and **Owner session** opens the session page. If you’re using the keyboard, activate the first link, **Skip to import**, to bypass those links; then Tab to **CSV file**.
+On the native owner collection page, open **Cellar menu** and choose **Import CSV**. At the top of the import page, **Collection** returns to your bottles and **Desktop settings** (**Owner session** in the browser service) opens settings. If you’re using the keyboard, activate the first link, **Skip to import**, to bypass those links; then Tab to **CSV file**.
 
 Select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
 
+When a file is selected or previewed, following a collection or settings link asks before leaving. **Keep editing** keeps the selection and any completed preview. **Discard draft** clears the selection and preview without changing the CSV file or importing anything.
+
 Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab.
 
-If confirmation times out or its reply is lost, **do not blindly retry**. The request may still finish after the first check. The outcome is uncertain, not a confirmed rollback. Keep the original file unchanged and private.
+If confirmation times out or its reply is lost, **do not blindly retry**. Choose **Leave page** when prompted to continue to the collection or settings. The request may still finish after the first check. Neither another preview nor a later import result establishes what happened to the earlier request. Keep the original file unchanged and private.
 
 1. Return to the collection. Choose **Clear filters**, then select **Include archived bottles** and choose **Apply filters**. Check all pages and compare full bottle IDs and available details with the file. Ignore the hyphens in CSV IDs when comparing them with the cards. Clearing filters alone hides archived bottles again.
 2. Choose **Import CSV** and **Preview** the same file with unchanged bytes. This is read-only and saves nothing. Use the record numbers to find existing IDs and other issues in your file. Preview reflects the collection at the time it runs, not the final outcome of a request that may still be running.
