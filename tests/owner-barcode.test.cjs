@@ -10,18 +10,19 @@ const owner = resolve(__dirname, '../src/web/owner');
 const read = name => readFileSync(resolve(owner, name), 'utf8');
 const release = '00000000000040008000000000000021';
 const revision = '9007199254740993';
-const name = '<img src=x> Synthetic rye';
-const brand = 'Brand & Co.';
+const name = '<img src=x> Synthetic\n  rye';
+const brand = 'Brand  & Co.';
 const origin = 'http://127.0.0.1:9876';
 
 function setup(reply = async () => ({type: 'opaqueredirect'})) {
-  let active;
-  const actions = [];
+  let active, pageFocused = true;
+  const actions = [], navigation = [];
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], attributes: {}, value: '', textContent: '', scrolls: [], isConnected: true});
+      Object.assign(this, {tag, id, children: [], attributes: {}, value: '', textContent: ''});
     }
+    get isConnected() { return this.tag === 'main' || !!this.parent?.isConnected; }
     replaceChildren(...children) {
       for (const child of this.children) child.parent = null;
       this.children = children;
@@ -34,14 +35,13 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
       element.parent = this.parent;
     }
     get nextElementSibling() {
-      return this._next ?? this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null;
+      return this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null;
     }
-    set nextElementSibling(value) { this._next = value; }
     get firstElementChild() { return this.children[0] ?? null; }
     setAttribute(key, value) { this.attributes[key] = value; }
     removeAttribute(key) { delete this.attributes[key]; }
     focus(options) { active = this; actions.push(['focus', this.id, {...options}]); }
-    scrollIntoView(options) { this.scrolls.push(options); actions.push(['scroll', this.id, options.block]); }
+    scrollIntoView(options) { actions.push(['scroll', this.id, options.block]); }
     querySelector(selector) {
       for (const child of this.children) {
         if (selector === child.tag || selector === '#' + child.id) return child;
@@ -73,7 +73,12 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   const main = el('main');
   const content = el('fragment');
   content.cloneNode = () => content; // Each setup opens this fixture exactly once.
-  const heading = el('h1');
+  const header = el('header');
+  const skip = el('a', 'skip');
+  const collectionLink = el('a', 'collection');
+  const ownerLink = el('a', 'owner');
+  header.replaceChildren(skip, collectionLink, ownerLink);
+  const heading = el('h1', 'barcode-title');
   const target = el('bdi', 'barcode-release');
   const form = el('form'); form.action = origin + '/owner/barcode';
   const fields = el('fieldset');
@@ -84,27 +89,33 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   const error = el('p', 'barcode-error');
   form.replaceChildren(error, fields);
   const review = Object.assign(el('section', 'barcode-review'), {hidden: true});
-  const reviewHeading = el('h2');
+  const reviewHeading = el('h2', 'barcode-confirm-heading');
   const proposed = el('p', 'barcode-proposed');
   const edit = el('button', 'barcode-edit');
   const save = el('button', 'barcode-save');
   review.replaceChildren(reviewHeading, proposed, edit, save);
   const result = el('p', 'barcode-result');
-  const returnLink = el('a');
-  result.nextElementSibling = returnLink;
-  content.replaceChildren(heading, target, form, review, result, returnLink);
+  const returnLink = el('a', 'return');
+  content.replaceChildren(header, heading, target, form, review, result, returnLink);
   const document = {
     get activeElement() { return active; },
+    hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-barcode]' ? [button] : [],
     createElement: tag => el(tag),
   };
   const requests = [];
   const fetch = async (...args) => { requests.push(args); return reply(); };
-  runInNewContext(read('barcode.js'), {document, location: {origin}, fetch});
+  const location = {
+    origin, assign: path => navigation.push(path), replace: path => navigation.push(path),
+    set href(path) { navigation.push(path); },
+    reload: () => navigation.push('reload'),
+  };
+  runInNewContext(read('barcode.js'), {document, location, fetch});
   button.fire('click');
-  return {heading, target, form, fields, format, digits, size, error, review, reviewHeading,
-    proposed, edit, save, result, returnLink, requests, actions, active: () => active};
+  return {skip, collectionLink, ownerLink, heading, target, form, fields, format, digits, size, error, review,
+    reviewHeading, proposed, edit, save, result, returnLink, requests, actions, navigation,
+    active: () => active, background: () => { pageFocused = false; }, discard: () => main.replaceChildren()};
 }
 
 function linked(ui, field, message) {
@@ -230,14 +241,22 @@ test('only separate confirmation sends the exact reviewed release, format, origi
   const ui = setup();
   fill(ui);
   ui.form.fire('input');
+  ui.actions.length = 0;
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.reviewHeading);
+  assert.deepEqual(ui.actions, [
+    ['focus', 'barcode-confirm-heading', {preventScroll: true}], ['scroll', 'barcode-confirm-heading', 'nearest'],
+  ]);
   assert.equal(ui.review.hidden, false);
   assert.equal(ui.fields.hidden, true);
   assert.equal(ui.fields.disabled, true);
-  assert.match(ui.proposed.textContent, /Synthetic rye/);
-  assert.ok(ui.proposed.textContent.includes(release));
-  assert.match(ui.proposed.textContent, /EAN-8.*00000116.*750 mL/);
+  assert.equal(ui.proposed.textContent, `${name} · ${brand} · ${release} · EAN-8 00000116 · 750 mL`);
+  for (const link of [ui.skip, ui.collectionLink, ui.ownerLink]) {
+    const action = link.fire('click');
+    assert.equal(action.defaultPrevented, false, 'navigation remains native');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.requests.length, 0);
+  }
   ui.edit.fire('click');
   assert.equal(ui.active(), ui.format);
   assert.equal(ui.fields.disabled, false);
@@ -289,6 +308,7 @@ test('server validation returns to the draft with a linked, focused error and re
   ui.form.fire('input');
   assert.equal(ui.error.firstElementChild, null);
   ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
   assert.equal(ui.requests.length, 1);
 });
 
@@ -300,7 +320,7 @@ test('delayed save updates status without stealing focus and keeps the focused s
     [{status: 500}, /save not confirmed/i],
     [new Error('offline'), /save not confirmed/i],
   ]) {
-    for (const target of ['result', 'returnLink', 'heading']) {
+    for (const target of ['result', 'returnLink', 'skip', 'collectionLink', 'ownerLink', 'heading']) {
       let resolveReply, rejectReply;
       const pending = new Promise((resolve, reject) => { resolveReply = resolve; rejectReply = reject; });
       const ui = setup(() => pending);
@@ -310,31 +330,94 @@ test('delayed save updates status without stealing focus and keeps the focused s
       assert.equal(ui.active(), ui.result);
       assert.match(ui.result.textContent, /saving/i);
       ui[target].focus();
+      ui.actions.length = 0;
       if (reply instanceof Error) rejectReply(reply); else resolveReply(reply);
       await settled();
       assert.match(ui.result.textContent, message);
       assert.equal(ui.active(), ui[target]);
-      assert.equal(ui[target].scrolls.length, target === 'heading' ? 0 : 1);
-      if (target !== 'heading') assert.equal(ui[target].scrolls[0].block, 'nearest');
+      const keepVisible = target === 'result' || target === 'returnLink';
+      assert.deepEqual(ui.actions, keepVisible ? [['scroll', ui[target].id, 'nearest']] : []);
+      assert.deepEqual(ui.navigation, []);
       assert.equal(ui.requests.length, 1);
     }
   }
 });
 
-test('delayed validation response explicitly returns focus to the rejected digits', async () => {
-  let resolveReply;
-  const ui = setup(() => new Promise(resolve => { resolveReply = resolve; }));
-  fill(ui, {digits: '00000117'});
-  ui.form.fire('submit');
-  ui.save.fire('click');
-  ui.returnLink.focus();
-  resolveReply({status: 422});
-  await settled();
-  linked(ui, ui.digits, /check digit/i);
-  assert.equal(ui.active(), ui.digits);
-  assert.equal(ui.fields.disabled, false);
-  assert.equal(ui.review.hidden, true);
-});
+for (const target of ['returnLink', 'skip', 'collectionLink', 'ownerLink', 'heading', 'background']) {
+  test(`delayed rejection keeps the linked digits warning without taking focus from ${target}`, async () => {
+    const pending = Promise.withResolvers();
+    const ui = setup(() => pending.promise);
+    fill(ui, {digits: '00000117'});
+    ui.form.fire('submit');
+    ui.save.fire('click');
+    if (target === 'background') ui.background();
+    else ui[target].focus(); // The heading also represents having activated Skip.
+    const focused = ui.active();
+    ui.actions.length = 0;
+    pending.resolve({status: 422});
+    await settled();
+    linked(ui, ui.digits, /check digit/i);
+    assert.equal(ui.error, ui.digits.nextElementSibling);
+    assert.equal(ui.active()?.id, focused.id);
+    assert.deepEqual(ui.actions, target === 'returnLink' ? [['scroll', 'return', 'nearest']] : []);
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.review.hidden, true);
+    assert.equal(ui.digits.value, '00000117');
+    assert.match(ui.result.textContent, /barcode digits/i);
+    ui.save.fire('click');
+    ui.actions.length = 0;
+    ui.digits.value = '00000116';
+    ui.form.fire('input');
+    assert.equal(ui.error.firstElementChild, null);
+    assert.equal(ui.result.textContent, '');
+    assert.equal(ui.review.hidden, true);
+    assert.deepEqual(ui.actions, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+for (const [reply, message] of [[{type: 'opaqueredirect'}, /mapping saved/i], [new Error('offline'), /save not confirmed/i]]) {
+  test(`a background save still reports ${message} without scrolling to the retained active element`, async () => {
+    for (const target of ['result', 'returnLink']) {
+      const pending = Promise.withResolvers();
+      const ui = setup(() => pending.promise);
+      fill(ui);
+      ui.form.fire('submit');
+      ui.save.fire('click');
+      ui[target].focus();
+      ui.background();
+      ui.actions.length = 0;
+      if (reply instanceof Error) pending.reject(reply); else pending.resolve(reply);
+      await settled();
+      assert.match(ui.result.textContent, message);
+      assert.equal(ui.active(), ui[target]);
+      assert.deepEqual(ui.actions, []);
+      assert.deepEqual(ui.navigation, []);
+      assert.equal(ui.requests.length, 1);
+    }
+  });
+}
+
+for (const reply of [{type: 'opaqueredirect'}, {status: 422}, new Error('offline')]) {
+  test(`a discarded barcode editor ignores a late ${reply.type ?? reply.status ?? reply.message} reply`, async () => {
+    const pending = Promise.withResolvers();
+    const ui = setup(() => pending.promise);
+    fill(ui);
+    ui.form.fire('submit');
+    ui.save.fire('click');
+    ui.discard();
+    assert.equal(ui.result.isConnected, false);
+    ui.actions.length = 0;
+    if (reply instanceof Error) pending.reject(reply); else pending.resolve(reply);
+    await settled();
+    assert.match(ui.result.textContent, /saving/i);
+    assert.equal(ui.error.firstElementChild, null);
+    assert.deepEqual(ui.actions, []);
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}
 
 test('stale and uncertain replies focus recovery text without retrying', async () => {
   for (const [reply, message] of [

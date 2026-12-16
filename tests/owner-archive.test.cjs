@@ -39,11 +39,14 @@ function review(action) {
   const trigger = Object.assign(new Element(), {
     dataset: {archive: bottle, revision, action},
     textContent: action === 'archive' ? 'Archive bottle' : 'Restore bottle',
-    closest: () => ({querySelectorAll: () => [{textContent: 'Synthetic Rye'}]}),
+    closest: () => ({querySelectorAll: () => [
+      {textContent: 'Synthetic Rye'}, {textContent: 'Bottle ID: ' + bottle},
+      {textContent: 'Release ID: full-release-id'}, {textContent: 'Location: top shelf'},
+    ]}),
   });
   const page = {'[name=csrf]': {value: csrf}, main, '#archive-review': {content}};
   const document = {
-    activeElement: trigger,
+    activeElement: trigger, foreground: true, hasFocus: () => document.foreground,
     querySelector: selector => page[selector],
     querySelectorAll(selector) { assert.equal(selector, 'button[data-archive]'); return [trigger]; },
   };
@@ -51,6 +54,7 @@ function review(action) {
   runInNewContext(script, {document, fetch, location: {origin}});
   trigger.click();
   assert.equal(document.activeElement, heading);
+  assert.equal(controls['#purchase'].textContent, `Synthetic Rye · Bottle ID: ${bottle} · Release ID: full-release-id · Location: top shelf`);
   assert.equal(requests.length, 0, 'opening the review must not save');
 
   confirm.focus();
@@ -113,6 +117,24 @@ test('restore focuses Saving immediately and scrolls the settled status without 
   assert.deepEqual(ui.scrolls, [{element: ui.result, block: 'nearest'}]);
   ui.assertNoRetry();
 });
+
+for (const target of ['header', 'background']) {
+  test(`late archive result does not move focus or scroll in ${target}`, async () => {
+    const ui = review('archive');
+    if (target === 'header') ui.document.activeElement = {scrollIntoView() { assert.fail('header scrolled'); }};
+    else ui.document.foreground = false;
+    const focused = ui.document.activeElement;
+    const count = ui.focusCalls.length;
+    ui.request.resolve(redirected);
+    await settle();
+    assert.equal(ui.result.textContent, 'Bottle archived.');
+    assert.equal(ui.document.activeElement, focused);
+    assert.equal(ui.focusCalls.length, count);
+    assert.deepEqual(ui.scrolls, []);
+    assert.deepEqual(ui.returnLink.scrolls, []);
+    ui.assertNoRetry();
+  });
+}
 
 test('settlement does not scroll or focus a disconnected result', async () => {
   const ui = review('archive');

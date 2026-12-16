@@ -13,9 +13,12 @@ function declarations(selector) {
     .map(([, , body]) => body).join('\n');
 }
 
-for (const [file, id] of [['entry.html', 'result'], ['another.html', 'result'], ['barcode.html', 'barcode-result']]) {
+for (const [file, id, initial = ''] of [
+  ['entry.html', 'result'], ['another.html', 'result'], ['barcode.html', 'barcode-result'],
+  ['archive.html', 'result'], ['retirement.html', 'result', 'Checking purchases…'],
+]) {
   test(`${file}: focusable save status precedes the return link, with room for both outlines`, () => {
-    const statusAndReturn = new RegExp(`<p id="${id}" role="status" tabindex="-1"></p>\\s*<a href="/owner/collection">`);
+    const statusAndReturn = new RegExp(`<p id="${id}" role="status" tabindex="-1">${initial}</p>\\s*<a href="/owner/collection">`);
     assert.match(read(file), statusAndReturn);
     assert.match(declarations(`.session #${id}`), /scroll-margin-block:\s*1rem;/);
     assert.match(declarations(`.session #${id} + a[href="/owner/collection"]`), /outline-offset:\s*-3px;/);
@@ -33,6 +36,21 @@ test('cellar editor skip and review headings leave room for keyboard focus', () 
   // A wrapped row disappearing on blur can move the fragment above the viewport.
   assert.match(declarations('.session .cellar-nav'), /position:\s*relative;/);
   assert.match(declarations('.session .cellar-skip:focus'), /position:\s*absolute;/);
+});
+
+for (const file of ['barcode', 'archive', 'retirement']) {
+  test(`${file}: the cellar heading leaves room for the skip target outline`, () => {
+    const id = `${file}-title`;
+    const html = read(`${file}.html`);
+    assert.ok(html.includes(`href="#${id}"`));
+    assert.ok(html.includes(`<h1 id="${id}" tabindex="-1">`));
+    assert.match(declarations(`#${id}`), /scroll-margin-block:\s*1rem;/);
+  });
+}
+
+test('barcode review heading leaves room for the focus outline after the draft is hidden', () => {
+  assert.match(read('barcode.html'), /<section id="barcode-review"[^>]*>\s*<h2 id="barcode-confirm-heading" tabindex="-1"/);
+  assert.match(declarations('#barcode-confirm-heading'), /scroll-margin-block:\s*1rem;/);
 });
 
 test('linked editor warnings leave room for input focus and keep their own outlines inside', () => {
