@@ -106,6 +106,7 @@ test('native wish ID, earlier release warning and manual readback are in the rev
   assert.match(id, /\sclass="bottle-id"/, 'use the existing wrapping style for long IDs');
   assert.match(warningText, /earlier release details may be out of date/i);
   assert.match(advice, /fresh Caskhead window on the same collection.*Cellar menu.*View wishlist.*exact Wish ID/is);
+  assert.match(advice, /unconfirmed save can still finish/i, 'do not suggest a rejected submission is still pending');
   assert.doesNotMatch(advice, /href=|Return to collection/i, 'no link from the locked review');
   assert.equal(element(template, 'p', 'result')[1], '', 'the short live status starts empty');
 });
