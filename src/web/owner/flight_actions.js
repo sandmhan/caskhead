@@ -169,7 +169,7 @@ function initFlightActions(form) {
       let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
       if (status === 409) message = 'This flight changed or was already revealed.';
       else if (status === 404) message = 'This flight was not found.';
-      else if (status === 401) message = 'Your owner session expired.';
+      else if (status === 401) message = document.documentElement?.dataset?.nativeRecovery ?? 'Your owner session expired.';
       else if (status === 403) message = 'This change was not authorized.';
       problem.textContent = `${message} Reload the flight to check its current state.`;
       reload.hidden = false;

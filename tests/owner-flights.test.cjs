@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const script = readFileSync(require.resolve('../src/web/owner/flights.js'), 'utf8');
 
-function setup(status, deferred = false) {
+function setup(status, deferred = false, nativeRecovery) {
   const calls = [];
   let resolveFetch, rejectFetch;
   let pagehide, focused = true;
@@ -55,7 +55,7 @@ function setup(status, deferred = false) {
   select('#check').hidden = true;
   const location = {origin: 'http://127.0.0.1:1234', replace(url) { this.next = url; }};
   vm.runInNewContext(script, {
-    document: {querySelector: select, get activeElement() { return nodes[focus]; }, hasFocus: () => focused},
+    document: {documentElement: {dataset: nativeRecovery === undefined ? {} : {nativeRecovery}}, querySelector: select, get activeElement() { return nodes[focus]; }, hasFocus: () => focused},
     window: {addEventListener(type, fn) { if (type === 'pagehide') pagehide = fn; }}, TextEncoder, location,
     async fetch(path, options) {
       calls.push({path, options, draftState: form.dataset.draftState});
@@ -77,6 +77,27 @@ function setup(status, deferred = false) {
       return button.click();
     }};
 }
+
+test('session responses preserve browser wording or show native recovery and distinct denial', async () => {
+  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  for (const native of [false, true]) for (const status of [401, 403]) {
+    const app = setup(status, false, native ? recovery : undefined);
+    app.review();
+    await app.confirm();
+    const message = app.nodes['#problem'].textContent;
+    if (native) {
+      assert.equal(message.includes(recovery), status === 401);
+      assert.match(message, /check.*flight/i);
+      if (status === 403) assert.match(message, /not authorized/i);
+    } else assert.equal(message, 'Session no longer valid. Sign in again before checking this flight.');
+    assert.equal(app.form.dataset.draftState, 'uncertain');
+    assert.equal(app.nodes['#check'].hidden, false);
+    assert.equal(app.focus(), '#problem');
+    assert.equal(app.location.next, undefined);
+    await app.confirm();
+    assert.equal(app.calls.length, 1);
+  }
+});
 
 for (const event of ['input', 'change']) {
   test(`draw ${event} marks a pristine form dirty without sending a request`, () => {
