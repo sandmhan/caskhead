@@ -50,9 +50,15 @@
 
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
     title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
-    message.textContent = saveUnconfirmed
-      ? 'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.'
-      : 'Your changes have not been saved. Leaving this page will discard the draft.';
+    if (saveUnconfirmed) {
+      // Collection cards do not list the saved barcode mappings.
+      const check = drafts.some(([form]) => form.action === location.origin + '/owner/barcode')
+        ? 'Check the code on a paired phone.'
+        : 'Check the collection before trying again.';
+      message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
+    } else {
+      message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
+    }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
 
     function stillCurrent() {

@@ -196,6 +196,17 @@ test('only an explicit discard navigates, once, to the captured destination', ()
 });
 
 for (const state of ['saving', 'uncertain']) {
+  test(`${state} directs barcode verification to the paired phone, not the collection`, () => {
+    const ui = setup();
+    ui.form(state).action = origin + '/owner/barcode';
+    assert.equal(ui.link(collection).activate(), true);
+    const {textContent} = ui.dialogs[0].message;
+    assert.match(textContent, /leaving .*cancel/i);
+    assert.match(textContent, /may .*have succeeded/i);
+    assert.match(textContent, /check the code on a paired phone/i);
+    assert.doesNotMatch(textContent, /check the collection/i);
+  });
+
   test(`${state} warns that a save may have succeeded without preventing deliberate departure`, () => {
     const ui = setup();
     ui.form('dirty');
