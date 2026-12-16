@@ -340,6 +340,11 @@ mod tests {
         let pool = crate::storage::open(dir.path()).await.unwrap();
         let address = LanAddress::parse("192.168.1.2", 8080).unwrap();
         let mut sessions = PhoneSessions::default();
+        let headers = pair(&address, &mut sessions);
+        (dir, pool, address, Arc::new(Mutex::new(sessions)), headers)
+    }
+
+    fn pair(address: &LanAddress, sessions: &mut PhoneSessions) -> HeaderMap {
         let pin = sessions.challenge().unwrap();
         let creds = sessions
             .redeem("192.168.1.3".parse().unwrap(), pin.digits())
@@ -355,7 +360,7 @@ mod tests {
                 .unwrap(),
         );
         headers.insert("x-caskhead-csrf", hex(creds.csrf()).parse().unwrap());
-        (dir, pool, address, Arc::new(Mutex::new(sessions)), headers)
+        headers
     }
 
     async fn counts(pool: &SqlitePool) -> (i64, i64) {
@@ -715,6 +720,29 @@ mod tests {
         );
         assert_eq!(counts(&pool).await, (1, 1));
         pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn idle_expiry_requires_pairing_and_an_explicit_save() {
+        let (_dir, pool, address, sessions, old) = fixture().await;
+        sessions.lock().await.observe_idle_expiry();
+        assert_eq!(
+            save(&address, &sessions, &pool, &old, BODY).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(counts(&pool).await, (0, 0));
+
+        let fresh = pair(&address, &mut *sessions.lock().await);
+        assert_eq!(
+            save(&address, &sessions, &pool, &old, BODY).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(counts(&pool).await, (0, 0));
+        assert_eq!(
+            save(&address, &sessions, &pool, &fresh, BODY).await,
+            StatusCode::CREATED
+        );
+        assert_eq!(counts(&pool).await, (1, 1));
     }
 
     #[tokio::test]
