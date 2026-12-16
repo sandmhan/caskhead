@@ -2,6 +2,7 @@ const backup = document.querySelector('#backup');
 const confirmed = document.querySelector('#backup-confirm');
 const download = document.querySelector('#backup-download');
 const result = document.querySelector('#backup-result');
+const filesUnavailable = document.documentElement?.hasAttribute?.('data-native-files-unavailable');
 const localBackupGuidance = 'No backup was downloaded. Keep earlier backups. ' +
   'Try caskhead backup --data-dir PATH --output NEW_ZIP with your collection’s data folder ' +
   'and a new filename in a private folder outside it. Archive limits still apply. ' +
@@ -37,13 +38,20 @@ window.addEventListener('pagehide', () => {
   releaseFile();
 });
 confirmed.checked = false;
+// The macOS preview refuses downloads; don't stage an archive it cannot save.
+if (filesUnavailable) {
+  confirmed.disabled = download.disabled = true;
+  result.textContent = 'ZIP downloads are unavailable in this macOS preview. ' +
+    'Close the Caskhead app, then start the separate browser service with caskhead serve --owner using the same data folder. ' +
+    'Sign in and open Owner session to download a full backup.';
+}
 confirmed.addEventListener('change', () => {
-  if (backup.disabled || !active) confirmed.checked = false;
+  if (filesUnavailable || backup.disabled || !active) confirmed.checked = false;
   download.disabled = !confirmed.checked;
 });
 
 download.addEventListener('click', async () => {
-  if (!active || !confirmed.checked || backup.disabled) return;
+  if (filesUnavailable || !active || !confirmed.checked || backup.disabled) return;
   confirmed.checked = false;
   download.disabled = backup.disabled = true;
   result.textContent = 'Preparing full backup…';
