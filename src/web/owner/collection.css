@@ -27,15 +27,24 @@ a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages, .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
 /* Leave room for the 3px outline and its 4px offset when revealing focus. */
+form[action="/owner/new"] #error,
+form[action="/owner/contents"] #contents-error,
+form[action="/owner/barcode"] #barcode-error,
 #purchase-error, #release-error, #metadata-error,
 #photo-close, #photo-status, #backup-result, #csv-result,
 #import-status, #import-error, #import-review-title, #import-review + a { scroll-margin-block: 7px; }
 /* Reserve an extra pixel for rounding when zoomed. Reveal the field last
    so its outline takes priority if the warning and field cannot both fit. */
+form[action="/owner/new"] [aria-invalid="true"],
+form[action="/owner/contents"] [aria-invalid="true"],
+form[action="/owner/barcode"] [aria-invalid="true"],
 form[action="/owner/acquisition"] [aria-invalid="true"],
 form[action="/owner/release"] [aria-invalid="true"],
 form[action="/owner/metadata"] [aria-invalid="true"] { scroll-margin-block: 8px; }
 /* Tab can align these links flush with the viewport or dialog edge. */
+form[action="/owner/new"] #error a,
+form[action="/owner/contents"] #contents-error a,
+form[action="/owner/barcode"] #barcode-error a,
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],
 #purchase-error a, #release-error a, #metadata-error a,

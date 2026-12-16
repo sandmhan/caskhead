@@ -16,7 +16,7 @@ const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
-  const state = {focused: null, focusCalls: 0, scrolls: [], formDataCalls: 0, requests: [], navigation: []};
+  const state = {focused: null, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -28,10 +28,29 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
-    append(...children) { this.children.push(...children); }
+    append(...children) {
+      for (const child of children) child.parentElement = this;
+      this.children.push(...children);
+    }
     replaceChildren(...children) { this.children = children; }
-    focus() { state.focused = this; state.focusCalls++; }
-    scrollIntoView(options) { state.scrolls.push([this, {...options}]); }
+    after(node) {
+      const siblings = this.parentElement.children;
+      const previous = node.parentElement.children;
+      const index = previous.indexOf(node);
+      assert.notEqual(index, -1, 'move the existing alert');
+      previous.splice(index, 1);
+      siblings.splice(siblings.indexOf(this) + 1, 0, node);
+      node.parentElement = this.parentElement;
+    }
+    focus(options) {
+      state.focused = this;
+      state.focusCalls++;
+      state.interactions.push(['focus', this, {...options}]);
+    }
+    scrollIntoView(options) {
+      state.scrolls.push([this, {...options}]);
+      state.interactions.push(['scroll', this, {...options}]);
+    }
     fire(type, target = this) {
       const event = new Event(type, {cancelable: true});
       if (target !== this) Object.defineProperty(event, 'target', {value: target});
@@ -70,14 +89,13 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   if (mode === 'shared') {
     form.append(error, fields);
     fields.append(...inputs);
+  } else {
+    const mainContent = new Element();
+    mainContent.append(form, error);
+    form.append(fields);
     for (const input of inputs) {
-      input.after = node => {
-        const siblings = form.children.includes(node) ? form.children : fields.children;
-        const index = siblings.indexOf(node);
-        assert.notEqual(index, -1, 'move the existing alert');
-        siblings.splice(index, 1);
-        fields.children.splice(fields.children.indexOf(input) + 1, 0, node);
-      };
+      fields.append(input);
+      if (hints[input.id]) fields.append(new Element(hints[input.id]));
     }
   }
   fields.hidden = fields.disabled = mode === 'shared';
@@ -544,7 +562,50 @@ function openEntry(mode) {
   return ui;
 }
 
+function assertWarningReveal({state, error}, input, action) {
+  const before = state.interactions.length;
+  assert.equal(action(), true, 'handle the action without native submission or navigation');
+  assert.deepEqual(state.interactions.slice(before), [
+    ['focus', input, {preventScroll: true}],
+    ['scroll', error, {block: 'nearest'}],
+    ['scroll', input, {block: 'nearest'}],
+  ]);
+  assert.equal(state.focused, input);
+}
+
 for (const mode of ['new', 'another']) {
+  test(`Add ${mode}: review and warning link reveal the capacity field and adjacent warning`, () => {
+    const ui = openEntry(mode);
+    const {state, nodes, fields, form, error, review} = ui;
+    const input = nodes.capacity;
+    input.value = '0';
+    assertWarningReveal(ui, input, () => form.fire('submit'));
+    assert.equal(error.parentElement, fields, 'the warning must stay outside the wrapping label');
+    assert.equal(input.parentElement, fields);
+    assert.equal(fields.children[fields.children.indexOf(input) + 1], error);
+    assert.equal(input.labels[0].textContent, 'Capacity in mL');
+    assert.equal(input.getAttribute('aria-invalid'), 'true');
+    assert.equal(input.getAttribute('aria-describedby'), error.id);
+    const [link] = error.children;
+    assert.equal(link.href, '#capacity');
+
+    // Revisiting Review with the same error must reveal it again, as must following the link.
+    assertWarningReveal(ui, input, () => form.fire('submit'));
+    link.focus();
+    assertWarningReveal(ui, input, () => link.fire('click'));
+    const beforeCorrection = state.interactions.length;
+    input.value = '700';
+    form.fire('input', input);
+    assert.deepEqual(error.children, []);
+    assert.equal(input.getAttribute('aria-invalid'), null);
+    assert.equal(input.getAttribute('aria-describedby'), null);
+    assert.equal(state.interactions.length, beforeCorrection, 'correction does not focus or scroll');
+    assert.equal(state.focused, input);
+    assert.equal(review.hidden, true);
+    assert.equal(state.formDataCalls, 0);
+    assert.equal(state.requests.length, 0);
+  });
+
   test(`Add ${mode}: a non-calendar purchase date keeps its link and hint until corrected`, () => {
     const ui = openEntry(mode);
     exerciseError(ui, ui.nodes['entry-date'], ['2023-02-29', '0000-01-01', '2024-04-31', '2024-02-3', ' 2024-02-29'],
@@ -552,11 +613,15 @@ for (const mode of ['new', 'another']) {
   });
 
   test(`Add ${mode}: linked price errors follow the missing or invalid side without moving focus`, () => {
-    const {state, nodes, form, review, error} = openEntry(mode);
+    const ui = openEntry(mode);
+    const {state, nodes, fields, form, review, error} = ui;
     const amount = nodes['entry-amount'], currency = nodes['entry-currency'];
     const update = (input, value, event = 'input') => { input.value = value; form.fire(event, input); };
     const linked = (input, message) => {
       const other = input === amount ? currency : amount;
+      const index = fields.children.indexOf(input);
+      assert.equal(fields.children[index + 1], error, 'the warning follows the invalid side of the pair');
+      if (input === amount) assert.equal(fields.children[index + 2].id, 'entry-amount-hint');
       assert.equal(error.children.length, 1);
       const [link] = error.children;
       assert.equal(link.href, '#' + input.id);
@@ -570,9 +635,8 @@ for (const mode of ['new', 'another']) {
     };
     update(amount, '00');
     assert.equal(error.children.length, 0);
-    form.fire('submit');
-    assert.equal(state.focused, amount);
-    const before = state.focusCalls;
+    assertWarningReveal(ui, amount, () => form.fire('submit'));
+    const before = state.interactions.length;
     const firstLink = linked(amount, /leading zeros/i);
     for (const invalid of ['000', '+1', '-1', '1.0', '1e3', '１', ' 1', '9223372036854775808']) {
       update(amount, invalid);
@@ -584,25 +648,25 @@ for (const mode of ['new', 'another']) {
     linked(amount, /leading zeros/i);
     update(amount, '0');
     const currencyLink = linked(currency, /choose a currency/i);
-    assert.equal(state.focusCalls, before);
-    assert.equal(currencyLink.fire('click'), true);
-    assert.equal(state.focused, currency);
-    const afterLink = state.focusCalls;
+    assert.equal(state.interactions.length, before, 'typing neither focuses nor scrolls, even when the warning moves');
+    assert.equal(state.focused, amount);
+    currencyLink.focus();
+    assertWarningReveal(ui, currency, () => currencyLink.fire('click'));
+    const afterLink = state.interactions.length;
     update(amount, ''); // Clearing the price also resolves the missing currency.
     assert.equal(error.children.length, 0);
     assert.equal(currency.getAttribute('aria-invalid'), null);
     assert.equal(currency.getAttribute('aria-describedby'), null);
-    assert.equal(state.focusCalls, afterLink);
+    assert.equal(state.interactions.length, afterLink);
     update(currency, 'USD', 'change');
-    form.fire('submit');
-    assert.equal(state.focused, amount);
+    assertWarningReveal(ui, amount, () => form.fire('submit'));
     linked(amount, /enter a price/i);
-    const beforeUnknown = state.focusCalls;
+    const beforeUnknown = state.interactions.length;
     update(currency, '', 'change'); // Selecting Unknown also resolves the missing price.
     assert.equal(error.children.length, 0);
     assert.equal(amount.getAttribute('aria-invalid'), null);
     assert.equal(amount.getAttribute('aria-describedby'), 'entry-amount-hint');
-    assert.equal(state.focusCalls, beforeUnknown);
+    assert.equal(state.interactions.length, beforeUnknown);
     assert.equal(review.hidden, true);
     nodes.save.fire('click');
     assert.equal(state.requests.length, 0);

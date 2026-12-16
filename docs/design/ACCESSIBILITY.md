@@ -61,6 +61,16 @@ Check success, stale revisions and lost responses. Verify one POST per confirmat
 
 Record browser focus and visibility separately from actual screen-reader announcements using the [evidence record](#evidence-record); this procedure is not a qualification result.
 
+## Desktop field warning visibility regression
+
+**Procedure only; not run.** Use the private desktop [setup](#setup) with synthetic data, at 320 CSS px wide and again at 200% page zoom with an effective width of 320 CSS px. Use a long release name so it wraps above the forms. In each case, activate Review with Enter. Check that the invalid field has focus and the linked warning is immediately below it, outside any wrapping label. When both fit, check that both are visible with the field’s full outline; otherwise the field takes priority. Tab to the link, check its full outline, then activate it with Enter. Focus should return to the field without changing the URL fragment. Record the field’s name and actual warning announcement separately.
+
+- In **Add a sealed bottle** and **Add another of this release**, fill any earlier required fields, then enter `0` for capacity and trigger the warning. Correct it to `700`, enter `00` for price with currency **Unknown** and review again. Change the price to `0`. The warning should move beside **Currency** without taking focus from **Price**. Check that the price hint remains available and choosing a currency clears the warning without opening review.
+- In **Edit contents**, trigger a **Capacity** warning with `0`. Then enter `700` for capacity, `300` for remaining and set **Status** to **Sealed**. Review to trigger the **Remaining** warning. Changing Status to **Opened** should clear it without moving focus or opening review.
+- In **Save barcode**, test a missing format, too few digits and package size `0` in turn. Then review and confirm EAN-8 `00000117` at `750` mL. Check that a single 422 returns to **Barcode digits** with the linked warning. Correct to `00000116` and check that nothing retries or opens review. Return to the collection without confirming a corrected mapping.
+
+Only the deliberately confirmed rejection should send a POST. Record browser rendering, focus, requests and human screen-reader speech separately using the [evidence record](#evidence-record).
+
 ## Desktop download focus regression
 
 **Procedure only; not run.** Use the private native desktop [setup](#setup) with synthetic data at normal size and at 200% page zoom with an effective width of 320 CSS px. Delay delivery of the response headers or body on isolated loopback so the operation stays pending while you test focus. Exercise **Download CSV** with filters applied and **Download full backup** with fresh privacy confirmation on the Owner session page.

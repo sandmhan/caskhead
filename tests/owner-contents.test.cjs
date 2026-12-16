@@ -16,8 +16,14 @@ test('contents review has a focusable live status followed by Return to collecti
   assert.doesNotMatch(status, /\shidden(?:[\s=>])/);
 });
 
+test('contents editor has a pre-existing live error alert', () => {
+  const alert = template.match(/<p\b(?=[^>]*\sid="contents-error")[^>]*>/)?.[0] ?? '';
+  assert.match(alert, /\srole="alert"/);
+});
+
 function setup(respond = () => ({type: 'opaqueredirect'})) {
   let active;
+  const navigation = [];
   class Element extends EventTarget {
     constructor(tag, id) {
       super(); Object.assign(this, {tag, id, children: [], attributes: {}, value: '', focusCount: 0, scrolls: []});
@@ -30,11 +36,28 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
     }
     get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
     get firstElementChild() { return this.children[0] || null; }
+    get nextElementSibling() {
+      const siblings = this.parent?.children;
+      return siblings?.[siblings.indexOf(this) + 1] || null;
+    }
+    after(child) {
+      if (!this.parent || child === this) return;
+      if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1);
+      child.parent = this.parent;
+      const siblings = this.parent.children;
+      siblings.splice(siblings.indexOf(this) + 1, 0, child);
+    }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
-    focus() { active = this; this.focusCount++; }
-    scrollIntoView(options) { this.scrolls.push({...options}); }
+    focus(options) {
+      active = this; this.focusCount++;
+      navigation.push(['focus', this.id, {...options}]);
+    }
+    scrollIntoView(options) {
+      this.scrolls.push({...options});
+      navigation.push(['scroll', this.id, {...options}]);
+    }
     querySelector(selector) {
       const matches = el => selector.startsWith('#') ? el.id === selector.slice(1) :
         selector === '[aria-invalid]' ? el.hasAttribute('aria-invalid') : el.tag === selector;
@@ -56,12 +79,11 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   form.action = '/owner/contents';
   const size = el('input', 'capacity'), left = el('input', 'remaining'), state = el('select', 'state');
   state.selectedOptions = [{textContent: 'Opened'}];
-  fields.append(size, state, left);
+  fields.append(size, state, left, el('p'), el('button'));
   const error = el('p', 'contents-error'); form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
   const edit = el('button', 'edit'), save = el('button', 'save'), result = el('p', 'result');
   const returnLink = Object.assign(el('a'), {href: '/owner/collection'});
-  result.nextElementSibling = returnLink;
   review.append(el('h2'), el('p', 'proposed'), edit, save);
   content.append(el('h1'), el('strong', 'current-bottle'), form, review, result, returnLink);
   const button = el('button');
@@ -76,7 +98,7 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   const fetch = (...args) => { requests.push(args); return respond(); };
   runInNewContext(script, {document, location: {origin: 'http://localhost'}, fetch});
   button.fire('click');
-  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, active: () => active};
+  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, navigation, active: () => active};
 }
 
 function linked(ui, field, message) {
@@ -146,6 +168,79 @@ test('invalid capacity does not dismiss an existing remaining warning', () => {
   linked(ui, ui.left, /enter a valid capacity/); quiet(ui, ui.size);
   ui.size.value = '900'; ui.size.fire('input');
   assert.equal(ui.error.children.length, 0); assert.equal(ui.left.hasAttribute('aria-invalid'), false); quiet(ui, ui.size);
+});
+
+test('Review puts the linked alert immediately after Capacity or Remaining as needed', () => {
+  const ui = setup();
+  ui.size.value = '0'; ui.form.fire('submit');
+  linked(ui, ui.size, /Capacity/);
+  assert.equal(ui.size.nextElementSibling?.id, ui.error.id);
+  quiet(ui, ui.size);
+
+  ui.size.value = '200'; ui.size.fire('input');
+  ui.form.fire('submit');
+  assert.equal(ui.size.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.size.hasAttribute('aria-describedby'), false);
+  linked(ui, ui.left, /0 to 200/);
+  assert.equal(ui.left.nextElementSibling?.id, ui.error.id);
+  quiet(ui, ui.left);
+});
+
+test('invalid Remaining on Review and its warning link reveal the field and alert in order', () => {
+  const ui = setup();
+  ui.state.focus(); ui.state.value = 'sealed'; ui.state.fire('change');
+  assert.equal(ui.error.firstElementChild, null, 'changing Status alone does not start review');
+  quiet(ui, ui.state);
+
+  const expected = [
+    ['focus', 'remaining', {preventScroll: true}],
+    ['scroll', 'contents-error', {block: 'nearest'}],
+    ['scroll', 'remaining', {block: 'nearest'}],
+  ];
+  ui.navigation.length = 0;
+  ui.form.fire('submit');
+  linked(ui, ui.left, /equal capacity/);
+  assert.deepEqual(ui.navigation, expected);
+  quiet(ui, ui.left);
+
+  const link = ui.error.firstElementChild;
+  link.focus();
+  ui.navigation.length = 0;
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.deepEqual(ui.navigation, expected);
+  quiet(ui, ui.left);
+});
+
+test('correcting Remaining via Status or Capacity never refocuses, scrolls or saves', () => {
+  const ui = setup();
+  ui.state.value = 'sealed'; ui.state.fire('change'); ui.form.fire('submit');
+  linked(ui, ui.left, /equal capacity/);
+
+  ui.state.focus();
+  ui.navigation.length = 0;
+  ui.state.value = 'finished'; ui.state.fire('change');
+  linked(ui, ui.left, /must be 0/);
+  ui.state.value = 'opened'; ui.state.fire('change');
+  assert.equal(ui.error.firstElementChild, null);
+  assert.deepEqual(ui.navigation, []);
+  quiet(ui, ui.state);
+
+  ui.state.value = 'sealed'; ui.state.fire('change'); ui.form.fire('submit');
+  linked(ui, ui.left, /equal capacity/);
+  ui.size.focus();
+  ui.navigation.length = 0;
+  ui.size.value = '400'; ui.size.fire('input');
+  linked(ui, ui.left, /equal capacity/);
+  ui.size.value = '300'; ui.size.fire('input');
+  assert.equal(ui.error.firstElementChild, null);
+  assert.equal(ui.left.hasAttribute('aria-invalid'), false);
+  assert.equal(ui.left.hasAttribute('aria-describedby'), false);
+  assert.deepEqual(ui.navigation, []);
+  quiet(ui, ui.size);
+
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.requests.length, 0);
 });
 
 const saved = 'Changes saved. Return to the collection and clear filters if needed.';

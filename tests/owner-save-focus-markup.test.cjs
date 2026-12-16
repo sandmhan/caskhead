@@ -43,6 +43,21 @@ test('transfer progress and results can receive focus with space for the outline
   }
 });
 
+for (const [template, action, id] of [
+  ['entry', 'new', 'error'], ['another', 'new', 'error'],
+  ['contents', 'contents', 'contents-error'], ['barcode', 'barcode', 'barcode-error'],
+]) {
+  test(`${template}: linked warnings and invalid controls have room for keyboard focus`, () => {
+    const html = read(`${template}.html`);
+    const form = `form[action="/owner/${action}"]`;
+    assert.ok(html.includes(`action="/owner/${action}"`));
+    assert.ok(html.includes(`<p id="${id}" role="alert"></p>`));
+    assert.match(declarations(`${form} [aria-invalid="true"]`), /scroll-margin-block:\s*8px;/);
+    assert.match(declarations(`${form} #${id}`), /scroll-margin-block:\s*7px;/);
+    assert.match(declarations(`${form} #${id} a`), /outline-offset:\s*-3px;/);
+  });
+}
+
 test('photo dialog: the initial Close control and save status have room for their outlines', () => {
   const html = read('photo.html');
   assert.match(html, /<button id="photo-close" type="button" autofocus>/);
