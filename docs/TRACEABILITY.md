@@ -204,11 +204,12 @@ F18, N03, N04 (partial) — [#14](https://github.com/sandmhan/caskhead/issues/14
 
 ### Print catalog screen follow-up
 
-[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F18 and N04, input `32c55b6` on `02ab9ce` with integration edits. The screen uses the cellar palette, serif headings and a decorative CSS barrel mark. Print CSS hides the wordmark, return link and instructions. The owner route, applied-filter version and release-only selection are unchanged.
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F18 and N04, input `32c55b6`, checked at `ba98abf` on `618dabf`. The screen uses the cellar palette, a serif heading stack and a decorative CSS barrel mark. Print CSS hides the wordmark, return link and instructions. The owner route, applied-filter version and release-only selection are unchanged.
 
 - Node 24.20.0: `TZ=Pacific/Honolulu node --test tests/owner-print-ledger.test.cjs` passed all three [source checks](../tests/owner-print-ledger.test.cjs); `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 938. Against the base files, the palette and screen-brand checks failed as expected and the paper rules check passed.
-- Rustfmt passed for the renderer. A standalone Rust 1.98.1 test under `/tmp` loaded the actual [renderer](../src/web/owner/print_layout.rs) with the `Label` type and text escaper extracted from source. All four renderer tests passed; this did not exercise HTTP, authorization or storage.
-- Browser and PDF checks above describe the earlier print implementation, not this restyle. On the final candidate, check keyboard return and visible focus, empty and populated catalogs, and long-label wrapping at 320 CSS px and 200% zoom in both themes. Recheck print preview/PDF for all applied matches, legible monochrome labels, and omission of screen branding, navigation and private fields. Human accessibility and platform qualification remain pending.
+- `cargo fmt --check`, `cargo test --offline --locked --lib web::owner` (87, including all four [renderer tests](../src/web/owner/print_layout.rs)), `cargo clippy --offline --locked --all-targets -- -D warnings` and the locked offline debug build passed.
+- In loopback-only WebKitGTK browser sessions, compared the six-bottle screen before and after the restyle in both themes at 1280 and 320 CSS px and at 200% (320 CSS px). Tab showed a full outline around **Back to collection** without horizontal overflow. At 200%, filtered to two matches with 512-byte names and brands, then to zero matches. Long labels wrapped; Enter on the return link preserved each applied filter.
+- In both themes, printed to PDF through WebKitGTK. Ghostscript text extraction found all four name and brand end markers once each in the filtered PDF, without the excluded sample, location, wordmark, return link, browser instructions or loopback address. This exercised the browser preview, not a native print command. Physical printer, human accessibility and platform qualification remain pending.
 
 ## Desktop infinity bottles
 
