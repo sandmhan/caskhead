@@ -35,16 +35,22 @@ function editBarcode(button) {
     invalidField = null;
     error.replaceChildren();
   }
+  function revealError(field) {
+    field.focus();
+    error.scrollIntoView({block: 'nearest'});
+    field.scrollIntoView({block: 'nearest'});
+  }
   function showError(field, message) {
+    field.after(error);
     const link = document.createElement('a');
     link.href = '#' + field.id;
     link.textContent = message;
-    link.addEventListener('click', event => { event.preventDefault(); field.focus(); });
+    link.addEventListener('click', event => { event.preventDefault(); revealError(field); });
     error.replaceChildren(link);
     invalidField = field;
     field.setAttribute('aria-invalid', 'true');
     field.setAttribute('aria-describedby', error.id);
-    field.focus();
+    revealError(field);
   }
   function validationError(field) {
     const kind = formats.get(format.value);

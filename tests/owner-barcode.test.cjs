@@ -16,17 +16,32 @@ const origin = 'http://127.0.0.1:9876';
 
 function setup(reply = async () => ({type: 'opaqueredirect'})) {
   let active;
+  const actions = [];
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
       Object.assign(this, {tag, id, children: [], attributes: {}, value: '', textContent: '', scrolls: [], isConnected: true});
     }
-    replaceChildren(...children) { this.children = children; }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parent = null;
+      this.children = children;
+      for (const child of children) child.parent = this;
+    }
+    after(element) {
+      if (element.parent) element.parent.children.splice(element.parent.children.indexOf(element), 1);
+      const index = this.parent.children.indexOf(this);
+      this.parent.children.splice(index + 1, 0, element);
+      element.parent = this.parent;
+    }
+    get nextElementSibling() {
+      return this._next ?? this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null;
+    }
+    set nextElementSibling(value) { this._next = value; }
     get firstElementChild() { return this.children[0] ?? null; }
     setAttribute(key, value) { this.attributes[key] = value; }
     removeAttribute(key) { delete this.attributes[key]; }
-    focus() { active = this; }
-    scrollIntoView(options) { this.scrolls.push(options); }
+    focus() { active = this; actions.push(['focus', this.id]); }
+    scrollIntoView(options) { this.scrolls.push(options); actions.push(['scroll', this.id, options.block]); }
     querySelector(selector) {
       for (const child of this.children) {
         if (selector === child.tag || selector === '#' + child.id) return child;
@@ -89,7 +104,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   runInNewContext(read('barcode.js'), {document, location: {origin}, fetch});
   button.fire('click');
   return {heading, target, form, fields, format, digits, size, error, review, reviewHeading,
-    proposed, edit, save, result, returnLink, requests, active: () => active};
+    proposed, edit, save, result, returnLink, requests, actions, active: () => active};
 }
 
 function linked(ui, field, message) {
@@ -154,6 +169,59 @@ test('validation links and focuses invalid fields without sending or inferring t
   ui.save.fire('click');
   assert.equal(ui.review.hidden, true);
   assert.equal(ui.requests.length, 0);
+});
+
+test('invalid review and warning link place and reveal the alert beside each field without disturbing correction', () => {
+  for (const [values, fieldName] of [
+    [{format: ''}, 'format'], [{digits: '12'}, 'digits'], [{size: '0'}, 'size'],
+  ]) {
+    const ui = setup();
+    fill(ui, values);
+    ui.actions.length = 0;
+    ui.form.fire('submit');
+    const field = ui[fieldName];
+    const link = linked(ui, field, /.+/);
+    assert.equal(field.nextElementSibling, ui.error);
+    assert.deepEqual(ui.actions, [['focus', field.id], ['scroll', 'barcode-error', 'nearest'], ['scroll', field.id, 'nearest']]);
+    ui.heading.focus();
+    ui.actions.length = 0;
+    link.fire('click');
+    assert.deepEqual(ui.actions, [['focus', field.id], ['scroll', 'barcode-error', 'nearest'], ['scroll', field.id, 'nearest']]);
+    ui.actions.length = 0;
+    ui.form.fire('input');
+    ui.form.fire('change');
+    assert.deepEqual(ui.actions, []);
+    assert.equal(ui.active(), field);
+    fill(ui);
+    ui.form.fire('input');
+    assert.equal(ui.error.firstElementChild, null);
+    assert.deepEqual(ui.actions, []);
+    assert.equal(ui.requests.length, 0);
+  }
+});
+
+test('server rejection reveals the linked alert at digits, and editing does not refocus or scroll', async () => {
+  const ui = setup(async () => ({status: 422}));
+  fill(ui, {digits: '00000117'});
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  ui.actions.length = 0;
+  await settled();
+  const link = linked(ui, ui.digits, /check digit/i);
+  assert.equal(ui.digits.nextElementSibling, ui.error);
+  assert.deepEqual(ui.actions, [['focus', 'barcode-digits'], ['scroll', 'barcode-error', 'nearest'], ['scroll', 'barcode-digits', 'nearest']]);
+  ui.heading.focus();
+  ui.actions.length = 0;
+  link.fire('click');
+  assert.deepEqual(ui.actions, [['focus', 'barcode-digits'], ['scroll', 'barcode-error', 'nearest'], ['scroll', 'barcode-digits', 'nearest']]);
+  ui.actions.length = 0;
+  ui.size.value = '700'; ui.form.fire('input');
+  linked(ui, ui.digits, /check digit/i);
+  ui.digits.value = '00000116'; ui.form.fire('input');
+  assert.equal(ui.error.firstElementChild, null);
+  assert.deepEqual(ui.actions, []);
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.review.hidden, true);
 });
 
 test('only separate confirmation sends the exact reviewed release, format, original digits and size', async () => {
