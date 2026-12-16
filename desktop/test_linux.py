@@ -594,6 +594,67 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
                 for server in (other, app):
                     server.shutdown()
 
+    def test_invalid_initial_collection_exits_with_live_lease(self):
+        # If either HTML response is rendered, it tries to load this probe.
+        body = b'<!doctype html><title>Synthetic collection</title><img src="/owner/startup-probe.png">'
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5  # Bound reads after accepting a connection.
+            wbufsize = -1  # Send headers and probe body together.
+
+            def parse_request(self):
+                if not super().parse_request():
+                    return False
+                requests.append(self.command == 'GET' and self.path == '/owner/collection'
+                                and self.headers.get_all('Cookie') == ['caskhead_owner=' + proof])
+                return True
+
+            def do_GET(self):
+                nonlocal response_sent
+                if requests != [True]:
+                    self.send_error(403)
+                    return
+                self.send_response(status)
+                self.send_header('Content-Type', mime)
+                if attachment:
+                    self.send_header('Content-Disposition', 'attachment; filename="collection.html"')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
+                response_sent = True
+
+            def log_message(self, *_):
+                pass
+
+        for status, mime, attachment in ((200, 'text/plain', False),
+                                         (200, 'text/html', True),
+                                         (401, 'text/html', False)):
+            with self.subTest(status=status, mime=mime, attachment=attachment):
+                requests = []
+                response_sent = False
+                proof = secrets.token_hex(32)
+                with http.server.HTTPServer(('127.0.0.1', 0), App) as app, \
+                        subprocess.Popen([os.environ['CASKHEAD_TEST_LINUX_HELPER']],
+                                         stdin=subprocess.PIPE, stdout=app.socket) as process:
+                    try:
+                        process.stdin.write((proof + '\n').encode())
+                        process.stdin.flush()
+                        app.timeout = 15
+                        app.handle_request()
+                        self.assertEqual(requests, [True], 'expected an authenticated collection GET')
+                        self.assertTrue(response_sent, 'fixture did not send its invalid response')
+                        # Do not close the lease to induce exit.
+                        self.assertEqual(process.wait(timeout=5), 1, 'expected startup failure')
+                        # A retry or probe may already be queued on the listener.
+                        app.timeout = 0.2
+                        app.handle_request()
+                        self.assertEqual(requests, [True], 'unexpected retry or subresource request')
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+
 
 if __name__ == '__main__':
     unittest.main()
