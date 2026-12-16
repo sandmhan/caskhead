@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Private WebKitGTK viewer; launched only by `caskhead desktop` via inherited FDs."""
+import fcntl
 import os
 import re
+import select
 import socket
 import sys
 import tempfile
@@ -13,6 +15,27 @@ def launch_record(record):
     if re.fullmatch(rb'[a-f0-9]{64}\n', record) is None:
         raise ValueError('invalid desktop launch record')
     return record[:-1].decode('ascii')
+
+
+def read_launch(fd, timeout_ms=3000):
+    # Linux reports named FIFOs as S_IFIFO too. Only an anonymous pipe
+    # has this kernel-generated descriptor target, even after unlink.
+    if (not re.fullmatch(r'pipe:\[[0-9]+\]', os.readlink(f'/proc/self/fd/{fd}'))
+            or fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE != os.O_RDONLY):
+        raise ValueError('invalid desktop launch pipe')
+    os.set_blocking(fd, False)
+    lease = select.poll()
+    lease.register(fd, select.POLLIN)
+    if not lease.poll(timeout_ms):
+        raise ValueError('missing desktop launch record')
+    # Rust sends one atomic 65-byte pipe write. Reject short records,
+    # queued extra input and a lease already closed before provisioning.
+    # A packet-mode pipe discards the rest of a short read. Read one
+    # byte past the record so a long packet cannot look valid at poll().
+    proof = launch_record(os.read(fd, 66))
+    if lease.poll(0):
+        raise ValueError('desktop lease ended')
+    return proof
 
 
 def app_uri(origin, uri):
@@ -511,16 +534,12 @@ def main():
         host, port = listener.getsockname()
         if host != '127.0.0.1' or not 0 < port < 65536:
             return 1
-        # Avoid a file, tty or command line as an alternate credential channel.
-        import stat
-        if not stat.S_ISFIFO(os.fstat(0).st_mode):
-            return 1
-        # Do not leak the lease sockets to WebKit subprocesses.
+        # Do not leak the lease or listener to WebKit subprocesses.
         os.set_inheritable(0, False)
         os.set_inheritable(1, False)
-        record = os.read(0, 65)
+        proof = read_launch(0)
         origin = 'http://127.0.0.1' + (f':{port}' if port != 80 else '')
-        return run(origin, launch_record(record))
+        return run(origin, proof)
 
 
 if __name__ == '__main__':
