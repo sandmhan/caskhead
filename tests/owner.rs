@@ -703,7 +703,7 @@ async fn collection_is_private_escaped_and_paged() {
             .unwrap();
         let results = format!(r#"<p id="results" tabindex="-1">Results · Page {number}</p>"#);
         let notice = r#"<p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"#;
-        assert!(before_cards.contains(&format!("{results}\n{notice}")));
+        assert!(before_cards.contains(&format!("{results}</div>\n{notice}")));
         assert_eq!(page.matches(r#"id="filter-reload""#).count(), 1);
         let before_notice = page.split_once(notice).unwrap().0;
         assert_eq!(

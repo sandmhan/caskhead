@@ -287,6 +287,29 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<p id="filter-reload" role="status" hidden>[^<]*<a href="\/owner\/collection">Reload the collection<\/a>/);
 });
 
+test('invalid advanced drafts reopen before focus on Apply and on error link activation', () => {
+  for (const name of ['kind', 'location', 'tag']) {
+    const ui = setup();
+    const field = ui.field(name);
+    ui.advanced.open = false;
+    field.value = ' ';
+    const focused = [];
+    const focus = field.focus.bind(field);
+    field.focus = () => { focused.push(ui.advanced.open); focus(); };
+    ui.apply();
+    assert.deepEqual(focused, [true]);
+    ui.advanced.open = false;
+    ui.alert.children[0].fire('click');
+    assert.deepEqual(focused, [true, true]);
+    assert.equal(ui.requests.length, 0);
+  }
+  const ui = setup();
+  ui.advanced.open = false;
+  ui.field('search').value = ' ';
+  ui.apply();
+  assert.equal(ui.advanced.open, false);
+});
+
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {
   const ui = setup({rendered: {tag: ''}});
   ui.editTag('Oak\nRye');
