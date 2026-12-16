@@ -1,5 +1,7 @@
 # ADR 0011: Native owner sign-in
 
+**Scope update:** [ADR 0015](0015-native-window.md) replaces the launch file and browser session deadlines only for the private desktop app. This decision still governs `serve --owner`. The shared owner routes retain their Host, Origin, CSRF, history and data protections.
+
 Accepted for the N03 prerequisite of #7. The default listener and Compose still expose only health. Native owners can browse, add sealed bottles to new or existing releases, correct contents and purchase details, archive or restore individual bottles and submit or check a bottle photo via the owner API. No phone pairing.
 
 ## Decision

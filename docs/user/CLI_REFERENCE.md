@@ -2,6 +2,8 @@
 
 ## Available now
 
+`caskhead desktop [--data-dir PATH]` opens the collection in a private window on the default Linux Nix build. The [desktop entry](INSTALLATION.md#linux-desktop) invokes the same command. No launch file or login URL is created. The viewer uses a temporary loopback port; service flags such as `--owner`, `--port` and `--lan` are not accepted. Close the window to quit. Builds without the bundled viewer fail instead of opening an external browser.
+
 `caskhead serve [--data-dir PATH] [--port PORT] [--owner [--lan IP:PORT --accept-plaintext]]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Malformed `serve` options exit 2 before storage opens. The diagnostic suggests `serve --help` without repeating your input. Arguments may still appear in shell history and process listings. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
 
 The first available setting wins:

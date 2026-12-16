@@ -2,7 +2,25 @@
 
 ## Nix
 
-Use a Git checkout with a recent Nix and the `nix-command` and `flakes` features enabled. Start in the checkout directory. The first build needs internet access for pinned sources and tools. Run as your normal user:
+Use a Git checkout with a recent Nix and the `nix-command` and `flakes` features enabled. Start in the checkout directory. The first build needs internet access for pinned sources and tools. Run as your normal user.
+
+### Linux desktop
+
+In a trusted graphical session, install the app into your user profile once:
+
+```sh
+nix profile install .#desktop
+```
+
+Open **Caskhead** from the applications menu. If the menu does not include Nix applications, check that the profile's `share` directory is in your desktop session's `XDG_DATA_DIRS` and sign back in to the desktop. You can also run `nix run .#desktop` from the checkout to try the app without installing. The profile keeps the installed build available offline. The package includes a private WebKitGTK viewer; a running service and a separate browser are not needed.
+
+**Switching from the browser preview?** Back up first and stop the old service. The app uses the [same data directory settings](CLI_REFERENCE.md). If you previously passed `--data-dir`, set `CASKHEAD_DATA_DIR` to that absolute path in your graphical session before launching from the menu, or use `nix run .#desktop -- --data-dir /absolute/private/path`. A different folder opens a different collection. Never copy a launch file. There is no desktop-specific data conversion.
+
+The private window is Linux-only for now. macOS, Windows, Docker, plain Cargo and the optional OCR build do not include this viewer. The [separate browser service](USER_GUIDE.md#desktop-sign-in-native-only) still requires explicit owner access; no browser receives a desktop session.
+
+### Local health service
+
+To test just the service:
 
 ```sh
 nix run . -- serve

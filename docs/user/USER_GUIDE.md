@@ -1,12 +1,22 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
+[Open the Linux app](#open-the-linux-app), or use the [separate browser preview](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.
 
 You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
 
+## Open the Linux app
+
+After [installing the desktop app](INSTALLATION.md#linux-desktop), open **Caskhead**. The first screen is **Collection**. Use **Add bottle** to start an empty cellar. Your OS account controls access. Lock your screen when away. Returning after a break does not require signing in again.
+
+Use **Cellar menu** → **Desktop settings** for tools and backups. Where this guide refers to **Owner session**, use those settings in the app. **Disconnect desktop** ends access in this window. Close it and open Caskhead again to return. No code file is needed. For phone pairing use the separate browser service below instead.
+
+Finish or cancel edits before leaving the page. Closing asks for confirmation; choose **Keep open** if you still need to save. Drafts are not recovered after a crash. If interrupted while saving, reopen the app and check the collection first. The app does not repeat a save automatically.
+
 ## Desktop sign-in (native only)
+
+These sign-in steps are **only for the separate `serve --owner` browser preview**, not the Linux private window.
 
 This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
