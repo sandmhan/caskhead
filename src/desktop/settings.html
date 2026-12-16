@@ -39,6 +39,11 @@
       <button id="backup-download" type="button" disabled>Download full backup</button>
     </fieldset>
     <p id="backup-result" role="status" tabindex="-1"></p>
+    <details id="backup-help" hidden>
+      <summary>Command-line backup</summary>
+      <p>Close the app first if needed. Run <code>caskhead backup --data-dir PATH --output NEW_ZIP</code> with the same data directory as the app and a new filename in a private folder outside it. Archive limits still apply.</p>
+      <p>Verify the completed ZIP with <code>caskhead restore NEW_ZIP --preview</code> before relying on it.</p>
+    </details>
   </section>
 </main></body>
 </html>

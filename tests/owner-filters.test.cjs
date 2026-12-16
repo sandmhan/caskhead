@@ -11,6 +11,7 @@ const history = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8'
 const origin = 'http://localhost:8080';
 const csrf = 'a'.repeat(64);
 const appliedTag = 'Oak\nRye';
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const settle = () => new Promise(setImmediate);
 const multilineFilters = [
   ['search', 'Search name or brand', 'North\nDistillery'],
@@ -25,7 +26,10 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   if (nativeFilesUnavailable) rootAttributes.add('data-native-files-unavailable');
   const document = Object.assign(new EventTarget(), {
     activeElement: null, hasFocus: () => pageFocused, visibilityState: 'visible',
-    documentElement: {clientHeight: 682, hasAttribute: (name) => rootAttributes.has(name)},
+    documentElement: {
+      clientHeight: 682, hasAttribute: (name) => rootAttributes.has(name),
+      dataset: nativeDesktop ? {nativeRecovery} : {},
+    },
   });
   const frames = [];
   const scrolls = [];
@@ -47,8 +51,17 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
     attributes = new Map();
     children = [];
     parentElement = null;
-    textContent = '';
+    #text = '';
     disabled = false;
+    get textContent() { return this.#text + this.children.map(child => child.textContent).join(''); }
+    set textContent(text) {
+      this.replaceChildren();
+      this.#text = text;
+    }
+    querySelector(selector) {
+      if (selector !== 'a[href="/owner/collection"]') throw new Error(`Unexpected selector: ${selector}`);
+      return this.children.find(child => child.localName === 'a' && child.href === '/owner/collection') ?? null;
+    }
     get hidden() { return this.hasAttribute('hidden'); }
     set hidden(value) {
       if (value) this.setAttribute('hidden', '');
@@ -90,7 +103,7 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
     replaceChildren(...children) {
       for (const child of this.children) child.parentElement = null;
       this.children = [];
-      this.textContent = '';
+      this.#text = '';
       this.append(...children);
     }
     focus() {
@@ -162,7 +175,8 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   filters.append(csrfInput, fields, progress, alert);
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
-  const result = element({id: 'csv-result', top: 640, height: 24, getBoundingClientRect: bounds});
+  const result = element({id: 'csv-result', tabIndex: -1, top: 640, height: 24, getBoundingClientRect: bounds});
+  result.setAttribute('aria-live', 'polite');
   const csv = element({
     dataset: {filterVersion: '17'},
     querySelector: (selector) => ({'#csv-raw': raw, '#csv-download': download, '#csv-result': result})[selector],
@@ -287,6 +301,21 @@ function assertCleared({tag, alert}, field = tag) {
   assert.equal(field.getAttribute('aria-describedby'), null);
   assert.equal(alert.children.length, 0);
   assert.equal(alert.textContent, '');
+}
+
+function assertReloadLink(ui, feedback) {
+  assert.equal(feedback.children.length, 1, 'one action beside the feedback');
+  const [link] = feedback.children;
+  assert.equal(link.localName, 'a');
+  assert.equal(link.href, '/owner/collection');
+  assert.equal(link.textContent, 'Reload collection');
+  assert.equal(link.isConnected, true);
+  const count = ui.requests.length;
+  ui.tabTo(link);
+  assert.equal(ui.document.activeElement, link);
+  assert.equal(link.fire('click').defaultPrevented, false, 'leave the GET to normal link navigation');
+  assert.equal(ui.requests.length, count, 'the link must not replay the operation');
+  assert.deepEqual(ui.navigations, [], 'no scripted navigation');
 }
 
 function assertCsvBlocked(ui, expectedRequests = 0) {
@@ -1054,6 +1083,7 @@ for (const [action, submitter] of filterActions) {
         assert.equal(ui.reload.hidden, true);
         assert.equal(ui.requests.length, 1, 'do not retry on failure');
         assert.match(ui.alert.textContent, feedback);
+        assert.equal(ui.alert.children.length, 0, 'browser-service feedback is still text only');
         assert.equal(ui.fields.disabled, false);
         assert.equal(ui.progress.textContent, '', 'clear progress after failure');
         assert.equal(ui.tag.value, draft, 'retain the draft after a failed request');
@@ -1074,17 +1104,62 @@ for (const [action, submitter] of filterActions) {
   }
 }
 
-test('a lost filter reply after leaving the collection leaves the editor untouched', async () => {
-  const ui = setup();
-  ui.apply();
-  const editor = ui.openEditor();
-  ui.requests[0].reject(new Error('Network error'));
-  await settle();
-  assert.equal(ui.document.activeElement, editor);
-  assert.equal(ui.alert.textContent, '', 'do not publish a failure on the detached form');
-  assert.deepEqual(ui.navigations, []);
-  assert.equal(ui.requests.length, 1);
-});
+for (const [action, submitter] of filterActions) {
+  for (const [failure, status, text] of [
+    ['rejects the request', 422, /cannot apply filters/i],
+    ['loses the reply', null, /cannot confirm filters/i],
+  ]) {
+    test(`native ${action} offers Reload collection when Caskhead ${failure}`, async () => {
+      const draft = ' Oak\nRye ';
+      const ui = setup({nativeDesktop: true, restored: {tag: draft}});
+      selectRaw(ui);
+      ui.apply(submitter);
+      assertRawReset(ui);
+      assert.equal(ui.alert.children.length, 0);
+      // A reply must not move focus out of an open photo dialog.
+      const expectedFocus = status === null ? ui.openDialog() : ui.alert;
+      if (status === null) ui.requests[0].reject(new Error('Network error'));
+      else ui.requests[0].reply(new Response(null, {status}));
+      await settle();
+
+      assert.equal(ui.alert.getAttribute('role'), 'alert');
+      assert.equal(ui.alert.previousElementSibling, ui.progress);
+      assert.match(ui.alert.textContent, text);
+      assert.equal(ui.document.activeElement, expectedFocus);
+      assert.equal(ui.progress.textContent, '');
+      assert.equal(ui.fields.disabled, false);
+      assert.equal(ui.tag.value, draft);
+      assert.equal(ui.reload.hidden, true, 'reserve the separate notice for deferred success');
+      assert.equal(ui.requests.length, 1);
+      assert.deepEqual(ui.navigations, []);
+      if (status === null) ui.document.querySelector('dialog[open]').open = false;
+      assertReloadLink(ui, ui.alert);
+
+      // A new submission replaces the request error with local validation.
+      ui.editTag(' ');
+      ui.apply();
+      assert.equal(ui.alert.children.length, 1);
+      assert.equal(ui.alert.children[0].href, '#filter-tag');
+      assert.equal(ui.document.activeElement, ui.tag);
+      assert.equal(ui.requests.length, 1);
+    });
+  }
+}
+
+for (const nativeDesktop of [false, true]) {
+  test(`a lost ${nativeDesktop ? 'native' : 'browser-service'} filter reply after leaving the collection leaves the editor untouched`, async () => {
+    const ui = setup({nativeDesktop});
+    ui.apply();
+    const editor = ui.openEditor();
+    ui.requests[0].reject(new Error('Network error'));
+    await settle();
+    assert.equal(ui.document.activeElement, editor);
+    assert.equal(ui.alert.textContent, '', 'do not publish a failure on the detached form');
+    assert.equal(ui.alert.children.length, 0);
+    assert.deepEqual(ui.navigations, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}
 
 test('CSV blocks a restored Tag even when it differs from the applied Tag only by LF', () => {
   for (const tag of ['', 'OakRye']) assertCsvBlocked(setup({restored: {tag}}));
@@ -1355,6 +1430,7 @@ function macPreview() {
 function assertCsvUnavailable(ui) {
   assert.match(ui.result.textContent, /CSV export is unavailable in this macOS preview/i);
   assert.match(ui.result.textContent, /Close Caskhead, then start the separate browser service.*caskhead serve --owner.*sign in/i);
+  assert.equal(ui.result.children.length, 0, 'do not offer CSV reload in the macOS preview');
   assert.equal(ui.result.hidden, false);
   assert.equal(ui.csv.hidden, false, 'keep the guidance in the Print and export disclosure');
   assert.equal(ui.result.parentElement, ui.csv);
@@ -1415,8 +1491,10 @@ test('macOS preview keeps CSV guidance and controls unchanged through edits, App
   assert.match(ui.alert.textContent, /cannot apply filters/i);
   assert.equal(ui.fields.disabled, false);
   assertCsvUnavailable(ui);
+  assertReloadLink(ui, ui.alert);
 
   ui.apply('clear');
+  assert.equal(ui.alert.children.length, 0);
   assertCsvUnavailable(ui);
   assert.equal(ui.requests.length, 2);
   assertPost(ui.requests[1], {csrf, clear: true});
@@ -1629,21 +1707,90 @@ for (const success of [true, false]) {
   });
 }
 
-test('native filters and CSV downloads explain how to reopen without retrying a 401', async () => {
-  const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
-  for (const download of [false, true]) {
-    const ui = setup();
-    ui.document.documentElement = {dataset: {nativeRecovery}};
+for (const [failure, reply, feedback] of [
+  ['stale filters', request => request.reply(new Response(null, {status: 409})), /filters changed/i],
+  ['server error', request => request.reply(new Response(null, {status: 500})), /could not download CSV/i],
+  ['network error', request => request.reject(new Error('Network error')), /could not download CSV/i],
+  ['incomplete file', request => request.reply(csvResponse({raw: true, size: csvFile.size + 1})), /could not download CSV/i],
+]) {
+  test(`native CSV offers Reload collection for ${failure} and clears it on the next attempt`, async () => {
+    const ui = setup({nativeDesktop: true});
+    selectRaw(ui);
+    ui.download.fire('click');
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Csv'], 'raw-confirmed');
+    assertRawReset(ui);
+    reply(ui.requests[0]);
+    await settle();
+
+    assert.equal(ui.result.getAttribute('aria-live'), 'polite');
+    assert.match(ui.result.textContent, feedback);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.csv.disabled, false);
+    assert.equal(ui.requests.length, 1, 'no automatic retry');
+    assert.deepEqual(ui.navigations, []);
+    assert.deepEqual(ui.clicks, []);
+    assert.deepEqual(ui.files, []);
+    assertReloadLink(ui, ui.result);
+
+    ui.download.fire('click');
+    assert.equal(ui.result.children.length, 0, 'clear the stale link while preparing again');
+    assert.equal(ui.result.textContent, 'Preparing CSV…');
+    assert.equal(ui.requests.length, 2);
+    assert.equal(ui.requests[1].options.headers['X-Caskhead-Csv'], undefined);
+    ui.requests[1].reply(new Response(null, {status: 429}));
+    await settle();
+    assert.equal(ui.result.children.length, 0, 'busy guidance does not offer a reload');
+    assert.match(ui.result.textContent, /wait for it to finish/i);
+  });
+}
+
+for (const download of [false, true]) {
+  test(`native ${download ? 'CSV' : 'filters'} removes stale reload actions and explains how to reopen on 401`, async () => {
+    const ui = setup({nativeDesktop: true});
+    ui.apply();
+    ui.openDialog();
+    ui.requests[0].reply({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.reload.hidden, false, 'an open photo dialog defers confirmed filter reload');
+    ui.document.querySelector('dialog[open]').open = false;
+
+    // Leave a reload link in the other feedback area before learning of the disconnect.
+    if (download) ui.apply();
+    else ui.download.fire('click');
+    ui.requests[1].reject(new Error('Network error'));
+    await settle();
+    const staleFeedback = download ? ui.alert : ui.result;
+    assertReloadLink(ui, staleFeedback);
+    assert.match(staleFeedback.textContent, /reload/i);
+
     if (download) ui.download.fire('click');
     else ui.apply();
-    ui.requests[0].reply(new Response(null, {status: 401}));
+    ui.print.focus();
+    ui.requests[2].reply(new Response(null, {status: 401}));
     await settle();
-    assert.equal((download ? ui.result : ui.alert).textContent, nativeRecovery);
-    assert.equal(ui.requests.length, 1);
+    const feedback = download ? ui.result : ui.alert;
+    assert.equal(feedback.textContent, nativeRecovery);
+    assert.equal(feedback.children.length, 0);
+    assert.equal(staleFeedback.children.length, 0);
+    assert.equal(staleFeedback.textContent, '', 'remove the obsolete advice along with its reload link');
+    assert.equal(ui.reload.hidden, true);
+    assert.equal(ui.document.activeElement, ui.print);
+    assert.equal(ui.requests.length, 3);
     assert.deepEqual(ui.navigations, []);
     assert.deepEqual(ui.files, []);
-  }
-});
+
+    // A later lost reply cannot undo a confirmed native disconnection.
+    if (download) ui.download.fire('click');
+    else ui.apply();
+    ui.requests[3].reject(new Error('Network error'));
+    await settle();
+    assert.equal(feedback.textContent, nativeRecovery);
+    assert.equal(feedback.children.length, 0);
+    assert.equal(ui.requests.length, 4);
+    assert.deepEqual(ui.navigations, []);
+  });
+}
 
 for (const raw of [false, true]) {
   test(`${raw ? 'raw' : 'safe'} CSV sign-out (401) requires sign-in, not a filter change or retry`, async () => {
@@ -1680,6 +1827,7 @@ for (const raw of [false, true]) {
     await settle();
     assertRawReset(ui);
     assert.match(ui.result.textContent, /filters changed.*reload the collection/i);
+    assert.equal(ui.result.children.length, 0, 'browser-service feedback is still text only');
     assert.equal(ui.document.activeElement, ui.result);
     assert.equal(ui.requests.length, 1, 'do not retry against the changed scope');
     assert.deepEqual(ui.navigations, []);
@@ -1769,9 +1917,9 @@ test('pagehide clears the body, releases the previous URL and prevents a late CS
   assert.deepEqual(ui.scrolls, []);
 });
 
-for (const failure of [false, true]) {
-  test(`pagehide ignores ${failure ? 'a late CSV failure' : 'late CSV headers'}`, async () => {
-    const ui = setup();
+for (const [nativeDesktop, failure] of [[false, false], [false, true], [true, true]]) {
+  test(`pagehide ignores ${failure ? `a late ${nativeDesktop ? 'native' : 'browser-service'} CSV failure` : 'late CSV headers'}`, async () => {
+    const ui = setup({nativeDesktop});
     ui.download.fire('click');
     ui.window.fire('pagehide', {persisted: true});
     const focusCount = ui.focuses.length;
@@ -1784,6 +1932,7 @@ for (const failure of [false, true]) {
 
     if (body) assert.equal(body.read, false, 'do not begin a body read after pagehide');
     assert.equal(ui.result.textContent, message, 'do not update a departed page');
+    assert.equal(ui.result.children.length, 0);
     assert.equal(ui.focuses.length, focusCount);
     assert.deepEqual(ui.scrolls, []);
     assert.deepEqual(ui.files, []);
