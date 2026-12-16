@@ -31,7 +31,9 @@ The `serve --owner` browser preview lets you sign in, browse bottles, add sealed
 
 On flight setup and the private host page, use Tab then Enter on **Skip to content** to move to the main content. **Collection** and **Desktop settings** (**Owner session** in the browser preview) remain available during review. The same navigation is available on the infinity bottle and collectible set lists and details, but not on the anonymous sheet or the revealed results.
 
-If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
+After **Draw and save flight**, focus moves to **Review before saving** while Caskhead waits. A confirmed save opens the private flight. If the draw is rejected or the save is unconfirmed, the page shows what to do next without pulling focus back from a navigation link or moving focus in an inactive window.
+
+If a score or reveal change conflicts or you lose its response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
 
 ## Manage collectible sets
 
