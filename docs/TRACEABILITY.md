@@ -1054,6 +1054,12 @@ F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR 
 
 On isolated Linux loopback, `cargo test --locked --offline --test owner` passed 66 tests. Separately, [keyboard checks](design/ACCESSIBILITY.md#collection-filter-focus-regression) in WebKitGTK 2.52.6 covered Tab, Shift+Tab, invalid submission and the error link. At 320 × 682 CSS px, Type, Location and Tag previously ended at 688, 713 and 713 px. With the fix they ended at 675 px, leaving room for the 7 px outline. Reverse navigation to Search and both returns to invalid Tag left 7 px above the field instead of clipping it. End then Backspace corrected the 65-byte Tag to 64 bytes and cleared the error. All four focus paths and correction also passed at 200% page zoom (320 × 360 CSS px). Both runs checked light and dark modes. [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) remains pending.
 
+#### Inline filter warnings
+
+F02, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs` passed 121 checks on Node 24.20.0; `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 785. The [filter simulations](../tests/owner-filters.test.cjs) cover warning placement and the description association for Search, Type, Location and Tag; the modeled scroll bounds on Apply and on following the link; priority for a field when the warning does not fit; and correction without focus movement or a request. They also check that a rejected Clear reports the server error after progress, outside the fieldset.
+
+The [browser regression procedure](design/ACCESSIBILITY.md#inline-filter-warnings) for the updated warnings has not been executed. Actual layout, outline visibility at zoom, keyboard navigation and screen-reader speech are not established by these simulations.
+
 #### Invisible null characters in collection filters
 
 [PR #177](https://github.com/sandmhan/caskhead/pull/177), reviewed `8e8ceabee862f17000cdec2c35632e3878edee6b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49632870251)), integrated at `9a64cab`.

@@ -25,7 +25,6 @@ function setup({ rendered = {}, restored = {} } = {}) {
   });
   const frames = [];
   const scrolls = [];
-  const reveals = [];
   const focuses = [];
   let scrollTop = 0;
   function bounds() {
@@ -60,6 +59,10 @@ function setup({ rendered = {}, restored = {} } = {}) {
       const siblings = this.parentElement?.children;
       return siblings?.[siblings.indexOf(this) + 1] ?? null;
     }
+    get previousElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) - 1] ?? null;
+    }
     remove() {
       const siblings = this.parentElement?.children;
       if (!siblings) return;
@@ -86,9 +89,11 @@ function setup({ rendered = {}, restored = {} } = {}) {
       this.textContent = '';
       this.append(...children);
     }
-    scrollIntoView({block} = {}) {
-      // Record native scroll requests separately from the simulated scrollBy geometry.
-      reveals.push({target: this, parent: this.parentElement, block});
+    scrollIntoView({block}) {
+      assert.equal(block, 'nearest');
+      const {top, bottom} = this.getBoundingClientRect();
+      const delta = top < 0 ? top : Math.max(0, bottom - document.documentElement.clientHeight);
+      if (delta) window.scrollBy({top: delta, behavior: 'instant'});
     }
     focus() {
       focuses.push(this);
@@ -120,7 +125,11 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const csrfInput = input('csrf', csrf);
   const inputs = [csrfInput, ...textareas, tag, status, newest, byName, archived];
   const fields = element({localName: 'fieldset'});
-  const alert = element({id: 'filter-error', tabIndex: -1});
+  const alert = element({id: 'filter-error', tabIndex: -1, getBoundingClientRect() {
+    // Model an inline warning whose layout follows the previous textarea.
+    const top = this.previousElementSibling.getBoundingClientRect().bottom + 8;
+    return {top, bottom: top + 64, height: 64};
+  }});
   alert.setAttribute('role', 'alert');
   const progress = element({id: 'filter-progress', tabIndex: -1});
   progress.setAttribute('role', 'status');
@@ -220,7 +229,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   }
   return {
     document, window, filters, reload, tag, status, archived, fields, alert, progress, csv, raw, download, result, print,
-    requests, navigations, files, clicks, revoked, timeouts, scrolls, reveals, focuses,
+    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -544,7 +553,7 @@ test('invalid submission and following the error link reveal Tag without moving 
   ui.apply();
   assert.equal(ui.document.activeElement, ui.tag);
   ui.paint();
-  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}]);
+  assert.deepEqual(ui.scrolls, [{top: 103, behavior: 'instant'}]);
 
   const [link] = ui.alert.children;
   link.focus();
@@ -553,7 +562,7 @@ test('invalid submission and following the error link reveal Tag without moving 
   assert.equal(ui.document.activeElement, ui.tag);
   ui.nativeScrollTo(677); // Following the link can also leave the top clipped.
   ui.paint();
-  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}, {top: -35, behavior: 'instant'}]);
+  assert.deepEqual(ui.scrolls, [{top: 103, behavior: 'instant'}, {top: -35, behavior: 'instant'}]);
   assert.equal(ui.document.activeElement, ui.tag);
   assert.equal(ui.requests.length, 0);
 
@@ -566,30 +575,35 @@ for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
   test(`${label} reveals its inline filter warning on Apply and on error-link activation`, () => {
     const ui = setup({restored: {[name]: ' \n\t'}});
     const field = ui.field(name);
+    field.top = 600; // The textarea fits, but its warning starts out clipped.
+    function assertVisibleWarning() {
+      const {top, bottom} = field.getBoundingClientRect();
+      assert.ok(top >= 7 && bottom <= 675, 'the field and its outline are visible');
+      assert.ok(ui.alert.getBoundingClientRect().bottom <= 682, 'the whole inline warning is visible');
+    }
     assert.ok(ui.progress.nextElementSibling === ui.alert, 'the alert starts after progress');
     ui.apply();
     ui.paint();
     assert.ok(field.nextElementSibling === ui.alert, 'move the existing alert directly after the invalid field');
     assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
     assert.equal(ui.document.activeElement, field);
-    const reveal = {target: ui.alert, parent: field.parentElement, block: 'nearest'};
-    assert.deepEqual(ui.reveals.splice(0), [reveal], 'reveal the alert in its inline location on submission');
+    assertVisibleWarning();
     assert.equal(ui.requests.length, 0, 'invalid submission must not POST');
 
     const [link] = ui.alert.children;
     assert.equal(link.href, `#filter-${name}`);
     ui.tabTo(link);
     ui.paint();
-    ui.reveals.length = 0;
     assert.equal(link.fire('click').defaultPrevented, true, 'keep the fragment out of the URL');
+    ui.nativeScrollTo(0); // Native focus restores the field, but not the warning.
     ui.paint();
     assert.equal(ui.document.activeElement, field);
-    assert.deepEqual(ui.reveals.splice(0), [reveal], 'reveal the alert again after following the link');
+    assertVisibleWarning();
     assert.equal(ui.requests.length, 0, 'following the link must not POST');
 
     const focusCount = ui.focuses.length;
     const scrollCount = ui.scrolls.length;
-    field.top = 649; // A new outline correction would scroll if improperly queued by this edit.
+    field.top = 749; // A new outline correction would scroll if improperly queued by this edit.
     ui.editFilter(name, 'Oak\nRye');
     ui.paint();
     assertCleared(ui, field);
@@ -597,10 +611,40 @@ for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
     assert.equal(ui.document.activeElement, field);
     assert.equal(ui.focuses.length, focusCount, 'do not refocus on correction');
     assert.equal(ui.scrolls.length, scrollCount, 'do not scroll on correction');
-    assert.deepEqual(ui.reveals, [], 'do not reveal the alert on correction');
     assert.equal(ui.requests.length, 0, 'correction must not POST');
   });
 }
+
+test('an inline filter warning prioritizes the focused field when the pair cannot fit', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 45;
+  ui.tag.height = 640;
+  ui.apply();
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: 10, behavior: 'instant'}], 'reveal the field and outline, not the warning');
+  assert.equal(ui.document.activeElement, ui.tag);
+
+  ui.tag.height = 676; // The field plus its outline now exceeds the viewport.
+  const [link] = ui.alert.children;
+  ui.tabTo(link);
+  assert.equal(link.fire('click').defaultPrevented, true);
+  ui.paint();
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.scrolls.length, 1, 'leave native focus scrolling alone for an oversized field');
+  assert.equal(ui.requests.length, 0);
+});
+
+test('correcting an invalid filter before paint cancels its queued reveal', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 649;
+  ui.apply();
+  ui.editTag('Oak');
+  ui.paint();
+  assertCleared(ui);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.deepEqual(ui.scrolls, []);
+  assert.equal(ui.requests.length, 0);
+});
 
 test('Clear filters restores the inline filter warning before a server rejection', async () => {
   const ui = setup({restored: {tag: 'x'.repeat(65)}});

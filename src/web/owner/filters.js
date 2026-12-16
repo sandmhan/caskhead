@@ -4,7 +4,7 @@ const filterProgress = filters.querySelector('#filter-progress');
 const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
 
-function queueReveal(target, tabEvent) {
+function queueReveal(target, {tabEvent, warning} = {}) {
   const reveal = {target, tabEvent};
   pendingReveal = reveal;
   // Measure after native focus scrolling and layout changes. WebKit can leave
@@ -14,6 +14,7 @@ function queueReveal(target, tabEvent) {
     pendingReveal = undefined;
     const {target} = reveal;
     if (tabEvent?.defaultPrevented || !target?.isConnected || document.activeElement !== target) return;
+    if (warning && warning.previousElementSibling !== target) return;
 
     // The collection scrolls the document, not the fieldsets.
     const {top, bottom, height} = target.getBoundingClientRect();
@@ -22,7 +23,13 @@ function queueReveal(target, tabEvent) {
     const outset = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
     if (!height || height + 2 * outset > viewportHeight) return;
     const above = top - outset;
-    const below = bottom + outset - viewportHeight;
+    let edge = bottom + outset;
+    // Reveal the warning only if it fits together with the field's outline.
+    if (warning) {
+      const warningEdge = warning.getBoundingClientRect().bottom;
+      if (warningEdge - above <= viewportHeight) edge = Math.max(edge, warningEdge);
+    }
+    const below = edge - viewportHeight;
     const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
     if (!delta) return;
     // At 200% zoom WebKit can move the wrapped CSV result half a CSS pixel
@@ -38,7 +45,7 @@ document.addEventListener('keydown', event => {
   // WebKitGTK may identify Shift+Tab only by its physical key code.
   const tab = event.key === 'Tab' || (event.key === 'Unidentified' && event.code === 'Tab');
   if (tab && !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) {
-    queueReveal(null, event);
+    queueReveal(null, {tabEvent: event});
   }
 });
 document.addEventListener('focusin', event => {
@@ -57,9 +64,7 @@ window.addEventListener('blur', cancelReveal);
 
 function focusInvalid(input) {
   input.focus();
-  message.scrollIntoView({block: 'nearest'});
-  // If both cannot fit, keep the focused field and its outline visible.
-  queueReveal(input);
+  queueReveal(input, {warning: message});
 }
 
 function clearError() {
