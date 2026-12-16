@@ -14,6 +14,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const fields = get('fields');
   const errorLink = get('error-link');
   const result = get('result');
+  const jump = get('jump');
   const review = get('review');
   const edit = get('edit');
   const submit = get('save');
@@ -182,6 +183,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   function showFields() {
     draft = undefined;
     review.hidden = true;
+    jump.hidden = false;
     fields.disabled = fields.hidden = barcode.hidden = false;
     edit.disabled = submit.disabled = false;
     reviewTitle.textContent = manualTitle;
@@ -213,6 +215,13 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     draftEdited(input);
     input.focus();
   }
+
+  jump.addEventListener('click', () => {
+    if (jump.hidden) return;
+    const target = barcodeCheck.requiredChoice() ?? (matched ? purchased : name);
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'nearest'});
+  }, {signal});
 
   form.addEventListener('input', event => draftEdited(event.target), {signal});
   form.addEventListener('change', event => {
@@ -280,6 +289,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     barcodeCheck.pause();
     labelCheck?.clear();
     labelCheck?.show(false);
+    jump.hidden = true;
     fields.disabled = fields.hidden = barcode.hidden = true;
     review.hidden = false;
     reviewTitle.focus({preventScroll: true});
@@ -797,10 +807,15 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
     }
   }
 
+  function requiredChoice() {
+    if (!matches.hidden && select.selectedIndex < 0) return select;
+  }
+
   return {
+    requiredChoice,
     canReview() {
       if (lookup && !sameCode(lookup.payload)) edited();
-      if (!matches.hidden && select.selectedIndex < 0) {
+      if (requiredChoice()) {
         showError(select, 'Choose a barcode match or select manual entry.');
         select.focus();
         return false;

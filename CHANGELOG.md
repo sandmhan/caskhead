@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Use **Jump to bottle details** on a [paired phone](docs/user/USER_GUIDE.md#pair-a-phone-native-preview) to skip optional scanning and label reading without changing or submitting the draft.
 - Choose [Saved flights](docs/user/USER_GUIDE.md#reopen-a-saved-flight) to reopen a private pouring order and its saved scores after restarting Caskhead or recovering a full ZIP, without drawing again.
 - [Zoom the native window](docs/user/USER_GUIDE.md#zoom-the-native-window) without reloading a draft, using Linux keyboard shortcuts or the macOS preview’s **View** menu and shortcuts.
 - A separate [macOS 14 desktop preview](docs/user/INSTALLATION.md#macos-desktop-preview) for testing with synthetic data only. Native launch and isolation are unverified. The preview cannot pick files, save downloads or print.
@@ -118,6 +119,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- The phone page shows **Phone paired** instead of PIN instructions after confirmation, keeps the private Wi-Fi warning visible, and uses less space for empty feedback on narrow screens.
 - On **Owner session**, keep the focused pairing result and separate PIN in view when both fit. On the phone, link fresh-PIN advice to the cleared PIN field until you start typing again.
 - Keep the final phone save result in view while you’re still focused on it in the active page. If access is denied, explain how to pair again and warn that reloading discards unsaved details.
 - When the Linux desktop launcher shuts down, an open **Save private export** dialog closes without saving a CSV or ZIP or waiting for a response.

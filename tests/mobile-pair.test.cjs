@@ -5,6 +5,7 @@
   const script = readFileSync(`${__dirname}/../src/web/mobile-pair.js`, 'utf8');
   const test = require('node:test');
   const assert = require('node:assert/strict');
+  const unpairedHeading = 'Pair this phone with Caskhead';
 
   function fixture(fetch, mountPhoneEntry, labelEnabled = false) {
     const events = {};
@@ -22,6 +23,8 @@
       addEventListener: (name, handler) => { events[name] = handler; },
     };
     const button = { disabled: false };
+    const heading = { textContent: unpairedHeading };
+    const hint = { hidden: false };
     const status = { id: 'pairing-status', textContent: '', focus() {} };
     const form = {
       hidden: false,
@@ -33,6 +36,8 @@
         content: { querySelector: () => form },
         replaceWith: (element) => assert.equal(element, form),
       },
+      'pairing-title': heading,
+      'pairing-hint': hint,
       'pairing-status': status,
       'mobile-entry': { hasAttribute: name => labelEnabled && name === 'data-label-reader' },
     };
@@ -50,7 +55,7 @@
       },
     });
     return {
-      pin, button, status, form,
+      pin, button, heading, hint, status, form,
       get pinFocusCalls() { return pinFocusCalls; },
       setDocumentFocus(focused) { documentFocused = focused; },
       setVisibility(state) { visibility = state; },
@@ -69,6 +74,11 @@
     };
   }
 
+  function assertPairingState(page, paired) {
+    assert.equal(page.heading.textContent, paired ? 'Phone paired' : unpairedHeading);
+    assert.equal(page.hint.hidden, paired);
+  }
+
   test('PIN controls are inert without JavaScript and have a label and live outcome', () => {
     const html = readFileSync(`${__dirname}/../src/web/mobile-pair.html`, 'utf8');
     const template = html.match(/<template id="pairing-template">([\s\S]*?)<\/template>/);
@@ -77,11 +87,11 @@
     assert.match(template[1], /<label for="pairing-pin">/);
     assert.match(template[1], /<input[^>]*id="pairing-pin"[^>]*inputmode="numeric"/);
     assert.match(template[1], /<input[^>]*id="pairing-pin"[^>]*aria-describedby="pairing-hint"/);
-    assert.match(html, /id="pairing-hint"/);
     assert.doesNotMatch(template[1], /\b(?:name|action|formaction)=/);
     assert.doesNotMatch(html.replace(template[0], ''), /<(?:form|input)\b/);
     assert.match(html, /id="pairing-status"[^>]*role="status"/);
-    assert.match(html, /trusted[^<]*Wi-Fi/i);
+    // The network warning is a visible sibling, not part of the title, PIN hint or inert form.
+    assert.match(html, /<main>\s*<h1 id="pairing-title">Pair this phone with Caskhead<\/h1>\s*<p><strong>Use only trusted, private Wi-Fi\.<\/strong> This connection is not encrypted\.<\/p>\s*<p id="pairing-hint">[^<]+<\/p>\s*<template/);
   });
 
   test('correcting a reported PIN format error clears only the error and waits for submission', async () => {
@@ -134,6 +144,7 @@
     assert.equal(requests.length, 0);
 
     const done = page.submit('01234567');
+    assertPairingState(page, false);
     assert.equal(page.pin.value, '');
     assert.equal(page.pin.getAttribute('aria-invalid'), null);
     assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint');
@@ -156,15 +167,19 @@
     const token = 'a9'.repeat(32);
     reply({ status: 200, text: async () => token });
     await done;
+    assertPairingState(page, true);
     assert.equal(page.form.hidden, true);
     assert.match(page.status.textContent, /Phone paired/);
     assert.match(page.status.textContent, /entry is not available/);
+    assert.notEqual(page.status.className, 'paired-announcement');
     assert.ok(!page.status.textContent.includes(token));
     assert.ok(!page.status.textContent.includes(options.body));
     await page.submit('01234567');
     assert.equal(requests.length, 1);
+    assertPairingState(page, true);
 
     page.pagehide();
+    assertPairingState(page, false);
     assert.equal(page.form.hidden, false);
     assert.equal(page.button.disabled, false);
     assert.match(page.status.textContent, /fresh PIN/);
@@ -222,6 +237,9 @@
     }, callback => { save = callback; return () => removed++; });
     assert.equal(save, undefined);
     await page.submit('00012345');
+    assertPairingState(page, true);
+    assert.equal(page.status.className, 'paired-announcement');
+    assert.equal(page.status.textContent, 'Phone paired.');
     assert.equal(typeof save, 'function');
     assert.equal(writes.length, 0);
     assert.equal(await save(draft), 201);
@@ -229,9 +247,13 @@
     const { options } = writes[0];
     const stale = save;
     page.pagehide();
+    assertPairingState(page, false);
+    assert.notEqual(page.status.className, 'paired-announcement');
+    assert.match(page.status.textContent, /fresh PIN/);
     assert.equal(removed, 1);
     assert.equal(options.signal.aborted, true);
     await page.submit('00012346');
+    assertPairingState(page, true);
     assert.equal(await stale(draft), 403);
     assert.equal(writes.length, 1);
   });
@@ -728,6 +750,7 @@
       assert.equal(page.pin.readOnly, false);
       assert.equal(page.button.disabled, false);
       assert.equal(page.pinFocusCalls, focusBefore + 1, 'an active page focuses the PIN for retry');
+      assertPairingState(page, false);
       assert.equal(page.form.hidden, false);
       const feedback = page.status.textContent;
       assert.match(feedback, outcome);
@@ -828,6 +851,7 @@
     assert.equal(page.pin.value, '');
     finish({ status: 200, text: async () => 'a'.repeat(64) });
     await done;
+    assertPairingState(page, false);
     assert.equal(page.form.hidden, false);
     assert.equal(page.button.disabled, false);
     assert.equal(page.pinFocusCalls, 1, 'a stale response never returns focus');
