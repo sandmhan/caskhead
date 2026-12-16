@@ -570,6 +570,14 @@ F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, chec
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
 
+### Native CSV and ZIP save guidance
+
+F14, F16, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). `4b29671` on `b991753` combines `070c7d1` (safe and raw CSV) and `86e974f` (ZIP). The native collection and Desktop settings use the same document marker. Their status reports preparation, gives conditional private-save instructions and asks the owner to check the completed file. The separate browser service still directs the owner to browser downloads. This does not change viewer policy, export bytes, authorization or storage.
+
+- Node 24.20.0 passed 148 checks with `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs`, including focus, confirmation, filenames and feedback without a save outcome. The complete Honolulu Node suite and the Rust desktop and owner router tests passed, including the native marker checks.
+- Ran the [Linux save/cancel procedure](development/TESTING_STRATEGY.md#linux-private-window-regression) on isolated loopback with Xvfb, the debug app and the packaged WebKitGTK helper. The binary was identical before and after merging `b991753`. For each CSV mode and the full backup, Escape left no file. A fresh request and confirmation saved a file outside the data directory with no group or other permissions. The page reported preparation after both outcomes. The raw CSV preserved the two synthetic records’ `@`-leading notes; the safe CSV prefixed each with an apostrophe. ZIP integrity and `restore --preview` passed. An unrelated client received no owner access before or after the saves.
+- In separate WebKitGTK browser-service sessions at 200% zoom (320 CSS px), both themes retained the browser download messages for all three formats. Downloads were canceled in this check. Axe 4.10.3 reported no violations in those six states. This does not qualify a real desktop session, human accessibility or [macOS downloads](../desktop/macos/README.md), which the preview does not support.
+
 ### Failed download preparation
 
 [PR #198](https://github.com/sandmhan/caskhead/pull/198), reviewed `1ac0f8075e5546d911c2f53a4c29263c0f4f574b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49683627397)), integrated at `29128a5`.
@@ -1478,7 +1486,7 @@ N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db6
 
 ## Desktop backup
 
-See also [desktop download preparation focus](#desktop-download-preparation-focus) for the shared CSV/ZIP keyboard regressions.
+See also [desktop download preparation focus](#desktop-download-preparation-focus) and [native CSV and ZIP save guidance](#native-csv-and-zip-save-guidance).
 
 ### Backup beyond the browser limit
 

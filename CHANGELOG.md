@@ -90,6 +90,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- The native window reports when [CSV exports](docs/user/USER_GUIDE.md#exporting-a-collection) and [full ZIP backups](docs/user/BACKUP_RESTORE.md#download-a-full-backup-native-desktop) are prepared. Check the private file you chose in the save dialog before relying on it.
 - Enter USD prices in dollars and cents on desktop and paired phone, and see them in purchase reviews, the wishlist and the dashboard. Other currencies still use whole minor units. Storage, exports and CLI amounts are unchanged.
 - Collection and settings links warn before discarding a CSV selection or preview, and while a CSV import, bottle archive or restore, or release retirement or restore is pending or unconfirmed.
 - [Confirm before leaving](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) a draft via desktop collection or settings links. This covers new bottles, tastings, wishes, wish conversions, shared releases, barcode mappings and edits to a bottle’s purchase, contents, tags or custom fields. Private flights, infinity bottles and collectible sets also warn before paging or opening another record in the same window. Leaving does not cancel a pending save.
