@@ -14,7 +14,7 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
     post = async () => ({type: 'opaqueredirect'})) {
   let active, pageFocused = true, focusCount = 0;
   class Element extends EventTarget {
-    constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.value = ''; }
+    constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.dataset = {}; this.value = ''; }
     #value;
     get value() { return this.#value; }
     set value(value) {
@@ -64,8 +64,8 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
       if (type === 'click' && this.disabled) return;
       const event = new Event(type, {cancelable: true});
       this.dispatchEvent(event);
-      // Input events bubble to the form in browsers.
-      if (type === 'input') {
+      // Input and change events bubble to the form in browsers.
+      if (type === 'input' || type === 'change') {
         Object.defineProperty(event, 'target', {value: this});
         for (let p = this.parent; p; p = p.parent) p.dispatchEvent(event);
       }
@@ -191,6 +191,43 @@ test('a successful metadata load enables the editor without moving focus or writ
   assertOnlyLoad(ui);
 });
 
+test('metadata draft tracks user edits, row changes and valid review without dirtying initial population', async () => {
+  const ui = await open({tags: ['oak'], fields: [['Batch', 'text', 'one']]});
+  assert.equal(ui.form.dataset.draftState, undefined);
+  const tag = inputs(ui.tags.children[0])[0];
+  tag.value = 'rye'; tag.fire('input');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  delete ui.form.dataset.draftState;
+  inputs(ui.fields.children[0])[1].fire('change');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  for (const type of ['tag', 'field']) {
+    delete ui.form.dataset.draftState;
+    ui.get('add-' + type).fire('click');
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+    delete ui.form.dataset.draftState;
+    remove(ui[type + 's'].children.at(-1));
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+  }
+  delete ui.form.dataset.draftState;
+  ui.form.fire('submit');
+  assert.equal(ui.form.dataset.draftState, 'dirty', 'review itself creates a protected draft');
+  assertOnlyLoad(ui);
+});
+
+test('late successful metadata load does not populate the discarded editor', async () => {
+  let finish;
+  const ui = setup(undefined, () => new Promise(resolve => { finish = resolve; }));
+  ui.button.fire('click');
+  const result = ui.get('result');
+  ui.leave();
+  finish({status: 200, json: async () => ({tags: ['oak'], fields: []})});
+  await settle();
+  assert.equal(ui.tags.children.length, 0);
+  assert.equal(ui.editor.disabled, true);
+  assert.equal(result.textContent, 'Loading tags and fields…');
+  assert.equal(ui.form.dataset.draftState, undefined);
+});
+
 async function startDelayedSave() {
   let finish, fail;
   const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
@@ -204,6 +241,7 @@ async function startDelayedSave() {
   const beforeSave = ui.focusCount();
   save.fire('click');
   assert.equal(result.textContent, 'Saving…');
+  assert.equal(ui.form.dataset.draftState, 'saving');
   return {ui, save, result, back, finish, fail, beforeSave};
 }
 
@@ -214,6 +252,8 @@ test('the focusable metadata status immediately precedes Return to collection', 
 for (const [outcome, complete, message] of [
   ['success', ({finish}) => finish({type: 'opaqueredirect'}), /Tags and fields saved/],
   ['stale revision', ({finish}) => finish({status: 409}), /Bottle changed or unavailable/],
+  ['expired session', ({finish}) => finish({status: 401}), /Session expired/],
+  ['server error', ({finish}) => finish({status: 500}), /Save not confirmed/],
   ['network failure', ({fail}) => fail(new Error('network')), /Save not confirmed.*check the bottle before editing again/],
 ]) {
   for (const moveToReturn of [false, true]) {
@@ -230,6 +270,7 @@ for (const [outcome, complete, message] of [
       complete(saving);
       await settle();
       assert.match(result.textContent, message);
+      assert.equal(ui.form.dataset.draftState, outcome === 'success' ? undefined : 'uncertain');
       assert.ok(ui.active() === target, 'the reply must not move focus');
       assert.equal(target.scrollBlock, 'nearest');
       assert.equal(other.scrollBlock, undefined);
@@ -252,12 +293,25 @@ for (const destination of ['unrelated controls', 'a background tab', 'a discarde
     const active = ui.active(), beforeReply = ui.focusCount();
     finish({type: 'opaqueredirect'});
     await settle();
+    if (destination === 'a discarded editor') {
+      assert.equal(result.textContent, 'Saving…');
+      assert.equal(ui.form.dataset.draftState, 'saving');
+    }
     assert.ok(ui.active() === active, 'leave keyboard focus alone');
     assert.equal(ui.focusCount(), beforeReply, 'no focus call after settlement');
     for (const element of [active, heading, result, back]) assert.equal(element.scrollBlock, undefined);
     assert.deepEqual(ui.requests.map(({options}) => options.method ?? 'GET'), ['GET', 'POST']);
   });
 }
+
+test('a rejected save after exit does not update the discarded editor', async () => {
+  const {ui, result, fail} = await startDelayedSave();
+  ui.leave();
+  fail(new Error('network'));
+  await settle();
+  assert.equal(result.textContent, 'Saving…');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+});
 
 for (const type of ['tag', 'field']) {
   test(`${type} rows keep stable numbered labels and restore focus on removal`, async () => {
