@@ -16,6 +16,13 @@ test('the shared entry stylesheet uses the ledger hooks and leaves room for head
   assert.match(css, /#entry-title,\s*#entry-review-title[^{}]*\{[^}]*scroll-margin-block:/);
 });
 
+test('entry fields leave space between adjacent labels and the 7px focus ring', () => {
+  const css = readFileSync(join(ownerAssets, 'collection.css'), 'utf8');
+  const rule = css.match(/\.cellar-entry-fields :is\(input, select\)\s*\{([^}]+)\}/)?.[1] ?? '';
+  assert.match(rule, /display:\s*block;/);
+  assert.match(rule, /margin-block:\s*8px;/);
+});
+
 function controlIds(markup) {
   return [...markup.matchAll(/<(?:input|select)\b[^>]*\bid="([^"]+)"/g)].map(([, id]) => id);
 }

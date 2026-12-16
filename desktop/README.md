@@ -21,7 +21,7 @@ The same descriptor lease and app origin apply. The helper must set up a private
 
 ## Verification
 
-Run `python3 -B desktop/test_linux.py Policy` for the URI, flight-return and launch-record rules. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure. Do not disable the sandbox.
+Run `python3 -B desktop/test_linux.py Policy PageZoom` for the URI, flight-return, launch-record and zoom shortcut rules. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:
 
@@ -33,3 +33,11 @@ CASKHEAD_TEST_MACOS_HELPER="$viewer/bin/caskhead-window" python3 -B desktop/maco
 Do not count skipped cases. Check invalid descriptors, lease termination, an unrelated browser, cookie visibility, POST, direct navigation and redirects. Confirm an actual Finder launch, idle return, draft protection, disconnect and relaunch with synthetic data. Verify that unavailable file actions report failure rather than claiming a save. A failed proxy probe is a launch failure, not permission to disable isolation.
 
 Run the [router tests](../src/desktop/owner_tests.rs) and [listener test](../src/desktop/window.rs) with `cargo test --locked --lib desktop`. Test the packaged entry on a fresh private synthetic directory: confirm a write, disconnect, close and relaunch. Check that a separate HTTP client receives no session. Exercise draft cancellation, **Back to private flight** and, on Linux, private exports. Record [observations and outstanding qualification](../docs/TRACEABILITY.md#private-linux-desktop-adapter) separately from physical device and human accessibility evidence.
+
+### Native page zoom regression
+
+**Graphical procedure, not a test result.** Follow the [zoom controls](../docs/user/USER_GUIDE.md#zoom-the-native-window) on the packaged Linux window and the macOS preview with a disposable synthetic collection. Do not use the browser service in place of a native window.
+
+1. Enter an unsaved bottle draft and leave the caret in a populated field. Use both zoom-in shortcuts to reach 200% (four steps from 100%). Check that the page reflows, the same field retains focus, and the draft remains editable. At 200% and 320 CSS px effective width, check that Tab and Shift+Tab still work and the focused control and outline remain visible. Then zoom out and reset. On Linux, also try the keypad controls; on macOS, repeat via the **View** menu and check that the actions do not operate behind a close confirmation sheet.
+2. Repeat on a reviewed but unsaved flight draw. Verify that zoom stays on the same review, does not reload the main document or send a save request, and keeps the draft when you return to editing. Check both bounds (50% and the platform maximum), reset to 100%, and verify a fresh window starts at 100%.
+3. Record OS, exact candidate, WebKit version, keyboard layout, zoom level, effective viewport and actual focus/draft behavior. If using a synthetic request observer, retain only navigation and write counts, not URLs, headers or cookies. Record Orca or VoiceOver observations separately from automated policy checks; see [traceability](../docs/TRACEABILITY.md#native-window-page-zoom).

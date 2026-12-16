@@ -21,4 +21,9 @@ bool ch_proxy_destination(uint16_t app_port, const uint8_t *address, size_t leng
 /* First HTTP line only. Rust never serves a second request on this connection. */
 bool ch_proxy_request_line(const uint8_t *line, size_t length);
 
+/* Native page zoom is window-local; percentages avoid cumulative rounding. */
+enum { CH_PAGE_ZOOM_DEFAULT_PERCENT = 100 };
+typedef enum { CHPageZoomIn, CHPageZoomOut, CHPageZoomReset } CHPageZoomAction;
+int ch_page_zoom_percent(int current_percent, CHPageZoomAction action);
+
 #endif

@@ -10,6 +10,13 @@ You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. 
 
 After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
 
+## Zoom the native window
+
+- **Linux:** press **Ctrl+=** or **Ctrl++** to zoom in, **Ctrl+−** to zoom out, or **Ctrl+0** to return to 100%. The range is 50%–250%.
+- **[macOS 14 preview](INSTALLATION.md#macos-desktop-preview) (synthetic data only):** choose **View** → **Zoom In**, **Zoom Out** or **Reset Zoom (100%)**. The shortcuts are **Command+=** or **Command++**, **Command+−** and **Command+0**. The range is 50%–200%.
+
+Zoom changes the size of the current page in 25-point steps without reloading or submitting a draft. It applies only to the current window. In the separate browser preview, use your browser’s zoom controls.
+
 ## Desktop sign-in (native only)
 
 The `serve --owner` browser preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
@@ -140,6 +147,8 @@ This option appears in the paired manual draft only if the owner [enabled local 
 3. To record a price, enter whole minor units and select the currency (for USD 12.50, enter `1250` and select USD). Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**.
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. In either form, a warning appears beside the invalid field and puts focus on that field. Use the warning link to return to it. For an invalid name, brand or location containing a pasted invisible null character or broken character, clear and retype the affected value instead of pasting it again. Leave an optional field empty if you do not need it. Choose **Review bottle** again.
 5. Choose **Edit** to correct the draft or **Return to collection** to discard it. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
+
+Use Tab and Shift+Tab to move through either draft. At high zoom, the form scrolls to show the focused control and its outline when they fit. Tabbing does not change the draft or save it.
 
 The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. Leaving before confirmation discards the draft. Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
 
