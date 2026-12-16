@@ -187,6 +187,7 @@
 
 ### Security
 - The Linux window now [stops startup](docs/TRACEABILITY.md#lease-shutdown-during-native-startup) if the launcher does not send its record within three seconds or the session pipe is not live and anonymous. This does not time out an open collection.
+- Added [checks for two open desktop windows](docs/TRACEABILITY.md#concurrent-native-window-isolation): each must reject the other’s credentials, and closing or disconnecting one must leave the other usable.
 - Added regression checks for private Linux window relaunch, exclusion of session credentials from CSV and ZIP downloads, and confirmed phone entry after re-pairing. Session rules are unchanged.
 - Recheck the owner session before processing an uploaded photo and before reporting a processing error, so a completed transfer after sign-out does not proceed to PNG validation.
 - Keep malformed server arguments, including mistyped paths and addresses, out of command-line error messages.

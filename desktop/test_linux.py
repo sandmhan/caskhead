@@ -593,13 +593,15 @@ class WebKitSmoke(unittest.TestCase):
             self.assertNotEqual(first_app.server_port, survivor_app.server_port)
             with self.viewer(survivor_app, survivor, stderr=subprocess.DEVNULL) as live:
                 with self.viewer(first_app, first, stderr=subprocess.DEVNULL):
-                    self.assertEqual(first_events.get(timeout=15), 'page rendered', 'first window')
-                    self.assertEqual(survivor_events.get(timeout=15), 'page rendered', 'surviving window')
+                    for window, events in (('first', first_events), ('survivor', survivor_events)):
+                        for expected in ('authenticated collection', 'authenticated script', 'page rendered'):
+                            self.assertEqual(events.get(timeout=15), expected, window)
                     self.assertIsNone(live.poll(), 'survivor exited before the first lease ended')
                 # The first helper has exited successfully; only now may the
                 # survivor's page issue the follow-up authenticated request.
                 first_exited.set()
-                self.assertEqual(survivor_events.get(timeout=8), 'follow-up succeeded')
+                self.assertEqual(survivor_events.get(timeout=8), 'follow-up requested')
+                self.assertEqual(survivor_events.get(timeout=8), 'response confirmed')
         for window, events in (('first', first_events), ('survivor', survivor_events)):
             with self.assertRaises(queue.Empty, msg=f'{window} listener saw an unexpected request or proof'):
                 events.get_nowait()
@@ -632,14 +634,17 @@ class WebKitSmoke(unittest.TestCase):
 
             def do_GET(self):
                 if self.path == '/owner/collection':
+                    events.put('authenticated collection')
                     self.respond(200, b'<!doctype html><title>Synthetic collection</title>'
                                  b'<script src="/owner/window.js"></script>')
                 elif self.path == '/owner/window.js':
-                    self.respond(200, b'document.addEventListener("DOMContentLoaded", () => {'
-                                 b'  fetch("/owner/window-ready").then(response => {'
-                                 b'    if (response.status === 200) return fetch("/owner/window-follow-up");'
-                                 b'  });'
-                                 b'});', 'text/javascript')
+                    events.put('authenticated script')
+                    self.respond(200, b'document.addEventListener("DOMContentLoaded", async () => {'
+                                 b'  const ready = await fetch("/owner/window-ready");'
+                                 b'  if (ready.status !== 200) return;'
+                                 b'  const after = await fetch("/owner/window-follow-up");'
+                                 b'  if (after.status === 204) await fetch("/owner/response-confirmed");'
+                                 b'}, {once: true});', 'text/javascript')
                 elif self.path == '/owner/window-ready':
                     if first_exited is None:
                         self.respond(204)
@@ -651,10 +656,11 @@ class WebKitSmoke(unittest.TestCase):
                         else:
                             events.put('follow-up gate expired')
                             self.respond(504)
-                elif (self.path == '/owner/window-follow-up'
+                elif (self.path in ('/owner/window-follow-up', '/owner/response-confirmed')
                       and first_exited is not None and first_exited.is_set()):
+                    events.put('follow-up requested' if self.path == '/owner/window-follow-up'
+                               else 'response confirmed')
                     self.respond(204)
-                    events.put('follow-up succeeded')
                 else:
                     events.put('unexpected request')
                     self.respond(404)
