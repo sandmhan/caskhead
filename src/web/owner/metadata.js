@@ -38,6 +38,8 @@ async function openEditor(button) {
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
   const heading = main.querySelector('h1');
+  let navigationUsed = false;
+  main.querySelector('.cellar-nav')?.addEventListener('focusin', () => { navigationUsed = true; });
   heading.focus();
   const form = main.querySelector('form'), editor = form.querySelector('fieldset');
   const review = get('review'), edit = get('edit'), save = get('save');
@@ -48,7 +50,7 @@ async function openEditor(button) {
     if (!result.isConnected) return;
     result.textContent = message;
     // Don't steal focus if the owner moved on while loading.
-    if (document.activeElement === heading) {
+    if (!navigationUsed && document.activeElement === heading) {
       result.focus();
       result.scrollIntoView({block: 'nearest'});
     }

@@ -1,5 +1,11 @@
 <template id="metadata-editor">
-<h1 tabindex="-1">Edit tags and fields</h1>
+<header class="cellar-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#metadata-title">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">Owner session</a>
+</nav></header>
+<h1 id="metadata-title" tabindex="-1">Edit tags and fields</h1>
 <p>Selected bottle: <strong id="selected"></strong></p>
 <form method="post" action="/owner/metadata" autocomplete="off" novalidate>
 <p id="metadata-error" role="alert"></p>

@@ -19,6 +19,8 @@ async function openRelease(button) {
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = selected.join(' · ');
   const heading = main.querySelector('h1');
+  let navigationUsed = false;
+  main.querySelector('.cellar-nav')?.addEventListener('focusin', () => { navigationUsed = true; });
   heading.focus();
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
@@ -28,7 +30,7 @@ async function openRelease(button) {
   function loadFailed(message) {
     if (!result.isConnected) return;
     result.textContent = message;
-    if (document.activeElement === heading) {
+    if (!navigationUsed && document.activeElement === heading) {
       result.focus();
       result.scrollIntoView({block: 'nearest'});
     }
