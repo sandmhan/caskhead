@@ -1,0 +1,298 @@
+// Simulate link activation and dialog lifecycle without a server or browser.
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
+
+const origin = 'http://127.0.0.1:3210';
+const collection = '/owner/collection';
+const settings = '/owner';
+const read = path => readFileSync(`${__dirname}/../src/web/${path}`, 'utf8');
+
+test('both owner pages load one local guard and keep its inert dialog outside the replaceable main', () => {
+  const asset = '<script defer src="/owner/draft-links.js"></script>';
+  const entry = read('owner/entry.html');
+  const collectionSource = read('owner/collection.rs');
+  const collectionPage = collectionSource.slice(collectionSource.indexOf('fn render('));
+  for (const page of [entry, collectionPage]) {
+    assert.equal(page.split(asset).length - 1, 1);
+    assert.ok(page.indexOf(asset) < page.indexOf('</head>'));
+  }
+  assert.match(entry, /<\/main>\s*\{draft_links\}\s*<\/body>/);
+  assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links\}", super::DRAFT_LINKS_TEMPLATE\)/);
+  assert.match(collectionPage, /html\.push_str\("<\/main>"\);\s*html\.push_str\(super::DRAFT_LINKS_TEMPLATE\);\s*html\.push_str\("<\/body><\/html>"\)/);
+  const router = read('owner.rs');
+  assert.match(router, /\.route\("\/owner\/draft-links\.js", get\(draft_links_script\)\)/);
+  assert.match(router, /include_str!\("owner\/draft-links\.js"\)/);
+  assert.match(router, /include_str!\("owner\/draft-links\.html"\)/);
+
+  const template = read('owner/draft-links.html');
+  assert.match(template, /^<template id="draft-links-template">\s*<dialog\b[^>]*aria-labelledby="draft-links-title"[^>]*aria-describedby="draft-links-message"/);
+  assert.match(template, /<h2 id="draft-links-title">/);
+  assert.match(template, /<p id="draft-links-message">/);
+  assert.match(template, /<button type="button" id="draft-links-keep" autofocus>Keep editing<\/button>\s*<button type="button" id="draft-links-leave">/);
+  assert.doesNotMatch(template, /<(?:form|a)\b|<dialog\b[^>]*\sopen\b/);
+});
+
+test('the scrollable leave dialog reserves space for the focused button outline', () => {
+  const css = read('owner/collection.css');
+  assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
+});
+
+function setup(onAssign = () => {}) {
+  const script = read('owner/draft-links.js');
+  const document = new EventTarget();
+  const window = new EventTarget();
+  const forms = [], dialogs = [], visits = [], observers = new Set();
+  let templateAvailable = true;
+  let base;
+
+  function activate(target, options = {}) {
+    const {prevented, ...mouse} = options;
+    const event = Object.assign(new Event('click', {cancelable: true}), {button: 0}, mouse);
+    Object.defineProperty(event, 'target', {value: target});
+    if (prevented) event.preventDefault();
+    document.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  function control() {
+    return Object.assign(new EventTarget(), {
+      focus() { document.activeElement = this; },
+      click() { this.dispatchEvent(new Event('click')); },
+    });
+  }
+  function cloneDialog() {
+    // Mirror the server-rendered template's slots and autofocus on Keep editing.
+    const keep = control(), leave = control(), title = {}, message = {};
+    return Object.assign(new EventTarget(), {
+      keep, leave, title, message, open: false, isConnected: false,
+      querySelector: selector => ({
+        '#draft-links-keep': keep, '#draft-links-leave': leave,
+        '#draft-links-title': title, '#draft-links-message': message,
+      })[selector],
+      showModal() { this.open = true; keep.focus(); },
+      close() {
+        this.open = false;
+        setImmediate(() => this.dispatchEvent(new Event('close')));
+      },
+      escape() {
+        if (this.dispatchEvent(new Event('cancel', {cancelable: true}))) this.close();
+      },
+      remove() {
+        this.isConnected = false;
+        dialogs.splice(dialogs.indexOf(this), 1);
+      },
+    });
+  }
+  Object.assign(document, {
+    querySelector: selector => ({
+      '#draft-links-template': templateAvailable
+        ? {content: {querySelector: () => ({cloneNode: cloneDialog})}} : null,
+      'base[target]': base,
+    })[selector],
+    querySelectorAll: selector => {
+      assert.equal(selector, 'form[data-draft-state]');
+      return forms.filter(form => 'draftState' in form.dataset);
+    },
+    body: {append(dialog) { dialogs.push(dialog); dialog.isConnected = true; }},
+  });
+  runInNewContext(script, {
+    document, window, location: {origin, assign(href) { onAssign(); visits.push(href); }},
+    MutationObserver: class {
+      constructor(callback) { this.callback = callback; }
+      observe() { observers.add(this); }
+      disconnect() { observers.delete(this); }
+    },
+    fetch() { assert.fail('the link guard must never send or retry a save'); },
+    get localStorage() { assert.fail('the link guard must not use storage'); },
+    get sessionStorage() { assert.fail('the link guard must not use storage'); },
+  });
+  return {
+    document, dialogs, visits, forms, observers,
+    form(state) { const form = {dataset: {draftState: state}}; forms.push(form); return form; },
+    flushChanges() { for (const observer of [...observers]) observer.callback(); },
+    pagehide() { window.dispatchEvent(new Event('pagehide')); },
+    noTemplate() { templateAvailable = false; },
+    baseTarget(target) { base = {getAttribute: () => target}; },
+    link(href, attrs = {}, resolved = new URL(href, `${origin}/owner/new`).href) {
+      const attributes = {href, ...attrs};
+      const link = Object.assign(control(), {
+        isConnected: true, href: resolved,
+        closest: () => link,
+        getAttribute: name => attributes[name] ?? null,
+        hasAttribute: name => Object.hasOwn(attributes, name),
+      });
+      return {link, activate: options => activate({closest: () => link}, options)};
+    },
+    activate,
+  };
+}
+
+test('ordinary Collection click on a dirty draft opens a modal; Keep editing and Escape restore the opener', async () => {
+  const ui = setup();
+  const form = ui.form('dirty');
+  const opener = ui.link(collection);
+  for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+    // WebKit need not focus an anchor clicked with a pointer.
+    ui.document.activeElement = form;
+    assert.equal(opener.activate(), true);
+    // Let any close event from the previous opening arrive during this one.
+    await new Promise(setImmediate);
+    assert.equal(ui.dialogs.length, 1);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.open, true);
+    assert.equal(ui.document.activeElement, dialog.keep);
+    assert.match(dialog.message.textContent, /not been saved/i);
+    assert.equal(dialog.leave.textContent, 'Discard draft');
+    dismiss(dialog);
+    assert.equal(ui.dialogs.length, 0);
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, 'dirty');
+    assert.deepEqual(ui.visits, []);
+  }
+});
+
+test('only explicit departure notifies the pending save before navigation begins', () => {
+  let atAssign;
+  const ui = setup(() => { atAssign = form.dataset.leaveRequested; });
+  const form = ui.form('saving');
+  const opener = ui.link(settings);
+  opener.activate();
+  ui.dialogs[0].keep.click();
+  assert.equal(form.dataset.leaveRequested, undefined);
+  opener.activate();
+  ui.dialogs[0].leave.click();
+  assert.equal(atAssign, 'true');
+  assert.deepEqual(ui.visits, [origin + settings]);
+});
+
+test('only an explicit discard navigates, once, to the captured destination', () => {
+  for (const href of [collection, settings, origin + settings]) {
+    const ui = setup();
+    ui.form('dirty');
+    const opener = ui.link(href, {target: '_SELF'});
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.deepEqual(ui.visits, []);
+    opener.link.href = origin + '/owner/logout';
+    assert.equal(ui.link(href === collection ? settings : collection).activate(), true);
+    assert.equal(ui.dialogs.length, 1);
+    dialog.leave.click();
+    dialog.leave.click();
+    assert.deepEqual(ui.visits, [new URL(href, origin).href]);
+    assert.equal(ui.dialogs.length, 0);
+  }
+});
+
+for (const state of ['saving', 'uncertain']) {
+  test(`${state} warns that a save may have succeeded without preventing deliberate departure`, () => {
+    const ui = setup();
+    ui.form('dirty');
+    ui.form(state);
+    const opener = ui.link(collection);
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.match(dialog.message.textContent, /may .*have succeeded/i);
+    assert.match(dialog.message.textContent, /leaving .*cancel/i);
+    assert.match(dialog.message.textContent, /check the collection before trying again/i);
+    assert.equal(dialog.leave.textContent, 'Leave page');
+    dialog.escape();
+    assert.deepEqual(ui.visits, []);
+    assert.equal(opener.activate(), true);
+    ui.dialogs[0].leave.click();
+    assert.deepEqual(ui.visits, [origin + collection]);
+  });
+}
+
+test('rechecking state dismisses stale warnings and saved or untracked forms do not block navigation', () => {
+  const ui = setup();
+  const opener = ui.link(settings);
+  const form = ui.form('clean');
+  assert.equal(opener.activate(), false);
+  form.dataset.draftState = 'dirty';
+  assert.equal(opener.activate(), true);
+  const [dirty] = ui.dialogs;
+  form.dataset.draftState = 'saving';
+  ui.flushChanges();
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.document.activeElement, opener.link);
+  dirty.leave.click();
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate(), true);
+  const [saving] = ui.dialogs;
+  assert.equal(saving.leave.textContent, 'Leave page');
+  delete form.dataset.draftState;
+  // Even if confirmation comes before the mutation observer, do not act on stale consent.
+  saving.leave.click();
+  assert.deepEqual(ui.visits, []);
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(opener.activate(), false);
+});
+
+test('replacing a draft form invalidates its pending discard', () => {
+  const ui = setup();
+  ui.form('dirty');
+  assert.equal(ui.link(collection).activate(), true);
+  const [dialog] = ui.dialogs;
+  ui.forms.pop();
+  ui.form('dirty');
+  ui.flushChanges();
+  dialog.leave.click();
+  assert.equal(ui.dialogs.length, 0);
+  assert.deepEqual(ui.visits, []);
+});
+
+test('other paths, fragments, queries, downloads and alternate windows keep native behavior', () => {
+  const ui = setup();
+  ui.form('dirty');
+  for (const href of [
+    '#editor', collection + '#', collection + '#results', collection + '?', collection + '?page=2',
+    '/owner/collection/2', '/owner/collection/', '/owner/./collection', '/ownerish', '/owner/new',
+    'https://example.test/owner', '//example.test/owner/collection', 'http://127.0.0.1:9999/owner',
+  ]) assert.equal(ui.link(href).activate(), false, href);
+  assert.equal(ui.link(collection, {download: ''}).activate(), false);
+  for (const target of ['_blank', '_parent', '_top', 'another-window']) {
+    assert.equal(ui.link(collection, {target}).activate(), false, target);
+  }
+  ui.baseTarget('_blank');
+  assert.equal(ui.link(collection).activate(), false);
+  assert.equal(ui.link(collection, {target: '_self'}, 'https://example.test/owner/collection').activate(), false);
+  assert.equal(ui.dialogs.length, 0);
+});
+
+test('modified, prevented and non-primary clicks are not taken over', () => {
+  const ui = setup();
+  ui.form('dirty');
+  const opener = ui.link(collection);
+  for (const key of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+    assert.equal(opener.activate({[key]: true}), false, key);
+  }
+  for (const button of [1, 2]) assert.equal(opener.activate({button}), false);
+  assert.equal(opener.activate({prevented: true}), true);
+  assert.equal(ui.activate({closest: () => null}), false);
+  assert.equal(ui.dialogs.length, 0);
+});
+
+test('without the dialog shell the guard does not trap navigation', () => {
+  const ui = setup();
+  ui.noTemplate();
+  ui.form('dirty');
+  assert.equal(ui.link(collection).activate(), false);
+  assert.equal(ui.dialogs.length, 0);
+});
+
+test('pagehide cleans up the modal and makes its old actions inert without refocusing', () => {
+  const ui = setup();
+  ui.form('dirty');
+  const opener = ui.link(collection);
+  assert.equal(opener.activate(), true);
+  const [dialog] = ui.dialogs;
+  ui.pagehide();
+  dialog.keep.click();
+  dialog.leave.click();
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.observers.size, 0);
+  assert.notEqual(ui.document.activeElement, opener.link);
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate(), false);
+});

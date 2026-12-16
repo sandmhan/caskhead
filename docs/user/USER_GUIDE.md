@@ -152,11 +152,11 @@ This option appears in the paired manual draft only if the owner [enabled local 
 2. Enter the full capacity in whole mL (for example, `700`). The date, price, currency and location are grouped under **Optional purchase details**. Leave the optional brand or location empty if unknown; spaces alone are not valid. Leave the purchase date empty if unknown, or use `YYYY-MM-DD` (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each, not 512 characters; some characters use more than one byte.
 3. To record a price, enter whole minor units and select the currency (for USD 12.50, enter `1250` and select USD). Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**.
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. In either form, a warning appears beside the invalid field and puts focus on that field. Use the warning link to return to it. For an invalid name, brand or location containing a pasted invisible null character or broken character, clear and retype the affected value instead of pasting it again. Leave an optional field empty if you do not need it. Choose **Review bottle** again.
-5. Choose **Edit** to correct the draft or **Return to collection** to discard it. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
+5. Choose **Edit** to correct the draft or **Return to collection** and **Discard draft** to leave without saving. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
 
 Use Tab and Shift+Tab to move through either draft. At high zoom, the form scrolls to show the focused control and its outline when they fit. Tabbing does not change the draft or save it.
 
-The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. Leaving before confirmation discards the draft. Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
+The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. See [Leaving a desktop draft](#leaving-a-desktop-draft) for what happens when you activate them. Confirming a save puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** opens the new form unless you already chose **Leave page**. In that case, Caskhead follows the link you chose.
 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
@@ -167,7 +167,7 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 1. On the desktop **Collection** page, open **Cellar menu** and choose **Add wish by name** to enter a draft name, even when the collection is empty. Or open **More actions** on a card for an active catalog release and choose **Add wish for this release**. Check its name, brand and Release ID. The wish refers to the shared release, not the individual bottle.
 2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price. For an unknown price, leave the amount blank and the currency **Unknown**. Changing currency does not convert the amount.
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
-4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
+4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** and **Discard draft** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
 
 Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. Choose **Return to collection**, then [View wishlist](#view-wishlist) to check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
 
@@ -177,7 +177,7 @@ Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A
 2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
 3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
 
-The top navigation keeps **Collection** and **Desktop settings** (**Owner session** in the browser service) available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Leaving before **Save tasting** discards the unsaved draft.
+The top navigation keeps **Collection** and **Desktop settings** (**Owner session** in the browser service) available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Before saving, choose **Discard draft** when prompted to confirm leaving.
 
 If you switch tabs or windows while a tasting saves, the result appears when you return without jumping to it.
 
@@ -195,7 +195,7 @@ If you switch tabs or windows during a read, the notes or error still update wit
 
 1. In **Collection**, choose **Cellar menu** → **View wishlist**. Check the wish ID and choose **Convert wish to a sealed bottle**. Already converted wishes and wishes for retired releases do not offer this action.
 2. Check the name. A draft name creates a new release with that exact name. A catalog wish adds the bottle to the existing release. Enter the capacity in whole mL and any known purchase details. Leave unknown values blank. The target price and wish date are not used as the actual purchase price and date.
-3. Choose **Review bottle**. Use **Edit** to correct the details or **Return to collection** to cancel. **Save bottle** creates one full, sealed bottle and keeps the wish linked to it, even if you later archive the bottle.
+3. Choose **Review bottle**. Use **Edit** to correct the details or **Return to collection** and **Discard draft** to cancel. **Save bottle** creates one full, sealed bottle and keeps the wish linked to it, even if you later archive the bottle.
 
 If confirmation fails or the response is lost, **do not resubmit**. Keep the wish ID. Choose **Return to collection**, then **Cellar menu** → **View wishlist** and look for the linked bottle ID. A request can still finish after you leave the page. If the catalog changed, check the current release before reviewing a new purchase.
 
@@ -210,6 +210,12 @@ The wishlist, wish editor and conversion editor all have **Collection** and **De
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
 If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
+
+## Leaving a desktop draft
+
+When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving edited or reviewed bottle, tasting, wish and wish-conversion drafts. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Unchanged forms and confirmed saves do not prompt.
+
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state in the collection, tasting history or wishlist before trying again. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ## Navigate desktop editors
 

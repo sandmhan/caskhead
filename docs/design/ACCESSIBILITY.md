@@ -78,6 +78,14 @@ Record rendered focus and actual speech separately using the [evidence record](#
 
 Record actual keyboard, scroll and speech observations separately using the [evidence record](#evidence-record). See the [Node simulations](../TRACEABILITY.md#delayed-host-blend-and-set-saves); they do not establish browser behavior or speech.
 
+## Desktop draft departure regression
+
+**Procedure only; browser and human verification pending.** Use the private [desktop setup](#setup) with synthetic bottles and wishes. Repeat in the private window and the owner browser service, including both themes and 200% zoom at an effective width of 320 CSS px.
+
+1. Try **Collection**, **Return to collection**, and **Desktop settings** (**Owner session** in the browser service) from both bottle forms, tasting, both wish variants, and wish conversion. Use separate visits to check an unchanged form (no prompt), edited fields before review, and a valid review. Activate with Enter and pointer on separate visits. The warning gives focus to **Keep editing**; Tab and Shift+Tab stay in the dialog. **Keep editing** and Escape preserve the editing or review view and return focus to the invoking link. **Discard draft** reaches that link’s destination with no POST. Check the focus ring, wrapping and spoken dialog name and description.
+2. Delay a single explicit save and activate a guarded link. **Leave page** should warn that the write may finish. While the warning is open, deliver success or an unconfirmed result on separate runs: stale consent must dismiss without navigating. Reopen the link to check the current state, then deliberately leave a pending save on another run. Check that there is only one POST, no late navigation from the discarded view, and no retry. Confirm **Save and add next** and choose **Leave page** while it is pending. Even if the success reply arrives before the old page unloads, follow the selected link. Without an explicit departure, success must still open a blank bottle form. Check saved state before another attempt.
+3. Check that **Skip to content** and a browser modified-click keep their usual behavior. Record keyboard, pointer and screen-reader results separately using the [evidence record](#evidence-record).
+
 ## Desktop editor navigation regression
 
 **Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:
@@ -127,7 +135,7 @@ Record viewport, focus and scrolling separately from actual screen-reader speech
 **Procedure only; packaged verification pending.** Use the [Linux desktop app](../user/INSTALLATION.md#linux-desktop) with a disposable collection and one synthetic release. Test at normal size and at 200% page zoom with a 320 × 360 CSS px viewport, in both themes.
 
 1. Open **Add bottle** and Tab from **Release name** to **Brand**. Continue through **Review bottle**, then Shift+Tab back through the draft. Repeat from **Add another of this release**, starting with **Capacity** and **Purchase date**. At each stop, check that focus follows the normal order and that the control and its full outline are visible when they fit.
-2. Enter `0` for capacity and activate **Review bottle**. Tab to the linked warning and use Enter to return to the invalid field. Correct it to `700`, review, then choose **Edit**. Check that the draft values and, for a repeat purchase, the selected Release ID survive. Review again and return to the collection without saving. No button should activate from Tab, and there should be no POST.
+2. Enter `0` for capacity and activate **Review bottle**. Tab to the linked warning and use Enter to return to the invalid field. Correct it to `700`, review, then choose **Edit**. Check that the draft values and, for a repeat purchase, the selected Release ID survive. Review again, then use **Return to collection** and **Discard draft** without saving. No button should activate from Tab, and there should be no POST.
 3. Check that using the pointer or wheel does not trigger an extra corrective scroll. Record the package revision, WebKit version, effective viewport, zoom, theme and observed focus. Record any human screen-reader results separately using the [evidence record](#evidence-record).
 
 ## Desktop field warning visibility regression
