@@ -27,7 +27,25 @@ test "$CASKHEAD_UID" != 0
         .[0].source == $data and .[0].target == "/data")'
 started=1
 # Use the same local BuildKit cache for Compose and the decoder's shared build stage.
-"${compose[@]}" build --builder default
+# Build exactly once. Diagnostic text can inform a public hint, never decide
+# whether to retry or pass. Keep raw BuildKit output in the ordinary job log.
+"${compose[@]}" build --builder default 2>&1 | tee "$tmp/build.log" || {
+    status=$?
+    reason='build failed'
+    if grep -Eiq '(^|[[:space:]])429([[:space:]]|$)|toomanyrequests|pull rate limit' "$tmp/build.log"; then
+        reason='registry rate limit'
+    elif grep -Eiq 'failed to authorize|unauthorized|denied|forbidden| (401|403)([[:space:]]|$)' "$tmp/build.log"; then
+        reason='registry access'
+    elif grep -Eiq 'error\[E[0-9]+\]|cargo (build|test)|could not compile|failed to read dockerfile' "$tmp/build.log"; then
+        reason='build failed'
+    elif grep -Eiq 'cannot connect to the docker daemon|failed to dial|no builder|unknown flag' "$tmp/build.log"; then
+        reason='builder unavailable'
+    elif tail -n 1 "$tmp/build.log" | grep -Eiq '^(ERROR: )?(failed to solve: )?failed to (resolve source metadata|fetch (anonymous |oauth )?token|load metadata for)'; then
+        reason='image metadata lookup failed'
+    fi
+    printf '::error::Compose %s (exit %d)\n' "$reason" "$status" >&2
+    exit "$status"
+}
 # Never export the decoder test image or run it with user data.
 docker buildx build --builder default --target decoder-test --output=type=cacheonly "$tmp"
 start_and_stop() {
