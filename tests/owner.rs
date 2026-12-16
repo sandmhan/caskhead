@@ -232,7 +232,7 @@ impl Server {
         let response = self
             .send("POST /owner/login", &self.origin(), &body, 303)
             .await;
-        assert!(response.contains("location: /owner\r\n"));
+        assert!(response.contains("location: /owner/collection\r\n"));
         assert!(launch_files(self.dir.path()).next().is_none());
         let cookie = response
             .lines()

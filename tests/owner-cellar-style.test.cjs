@@ -48,10 +48,11 @@ test('the primary add action, search and native disclosures are wired to cellar 
   }
 });
 
-test('the owner login uses the local ledger panel without changing sign-in controls', () => {
+test('the owner login keeps the local ledger panel around the file and paste controls', () => {
   const login = web('login.html');
   assert.match(login, /<header>\s*<strong>Caskhead<\/strong>\s*<\/header>/);
-  assert.match(login, /<main class="session cellar-signin">\s*<div class="signin-panel">/);
+  assert.match(login, /<main class="session cellar-signin">\s*<section class="signin-panel">/);
+  assert.match(login, /<input id="signin-file" type="file"/);
   assert.match(login, /<form action="\/owner\/login" method="post" autocomplete="off">\s*[\s\S]*<input\b[^>]*type="password"[^>]*name="token"[^>]*required/);
-  assert.match(login, /<p role="alert"><\/p>/);
+  assert.match(login, /<p id="signin-error" role="alert"><\/p>/);
 });

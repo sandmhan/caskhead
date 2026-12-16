@@ -18,8 +18,8 @@ nix run . -- serve --owner --data-dir "$HOME/caskhead-preview"
 ```
 
 1. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Don’t substitute `localhost`.
-2. In the data directory, open the newest `owner-PORT-*.txt` matching the printed port. Enter its one-time code in the sign-in form within five minutes. Keep the code out of URLs, messages, and backups.
-3. Choose **View collection**, then **Add bottle**. When finished, choose **Cellar menu** → **Owner session** → **Sign out** and close the collection tabs. To sign in again after sign-out or expiry, stop the server with Ctrl+C and relaunch for a fresh code.
+2. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` in the data directory matching the port shown on the sign-in page. Then choose **Sign in** within five minutes of launch. You can paste the code instead. Keep it out of URLs, messages, and backups.
+3. Sign-in opens **Collection**. Choose **Add bottle** to get started. When finished, choose **Cellar menu** → **Owner session** → **Sign out** and close the collection tabs. To sign in again after sign-out or expiry, stop the server with Ctrl+C and relaunch for a fresh code.
 
 If port 8080 is busy, append `--port 0` and use the new printed URL. See the [installation guide](docs/user/INSTALLATION.md) for offline restarts and platform limits.
 
