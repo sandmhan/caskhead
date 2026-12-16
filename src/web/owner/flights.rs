@@ -1,6 +1,7 @@
 //! Native, host-operated flight setup, private pouring order and anonymous display.
 use super::{
-    Reply, Shared, authenticate, collection::text, entry, flight_controls, flight_sheet, recheck,
+    Access, Reply, Shared, authenticate, collection::text, entry, flight_controls, flight_sheet,
+    recheck,
 };
 use crate::{
     application::flights::{FlightError, SavedFlight, load_flight, load_flight_in},
@@ -98,15 +99,16 @@ pub(super) async fn host(
 ) -> Reply {
     let id = identify(&state, &headers, &key)?;
     let result = labelled_order(&pool, id, Display::Host).await;
-    let csrf = {
+    let (csrf, desktop) = {
         let mut access = state.lock().map_err(|_| INTERNAL)?;
+        let desktop = matches!(*access, Access::Desktop { .. });
         let now = Instant::now();
         let owner = authenticate(&mut access, &headers, now)?;
         owner.last = now;
-        owner.csrf.clone()
+        (owner.csrf.clone(), desktop)
     };
     let (flight, labels) = result?;
-    Ok(Html(render(id, &flight, &labels, &csrf)).into_response())
+    Ok(Html(render(id, &flight, &labels, &csrf, desktop)).into_response())
 }
 
 pub(super) async fn results(
@@ -165,12 +167,33 @@ async fn labelled_order(
     Ok((flight, labels))
 }
 
-fn render(id: FlightId, flight: &SavedFlight, labels: &[Label], csrf: &str) -> String {
+fn render(
+    id: FlightId,
+    flight: &SavedFlight,
+    labels: &[Label],
+    csrf: &str,
+    desktop: bool,
+) -> String {
     let key = u128::from_be_bytes(id.0);
+    let (bookmark, guidance, target, destination) = if desktop {
+        (
+            "",
+            "Keep control of this window. Use Back to private flight, then reopen the sheet to see saved scores.",
+            "",
+            "",
+        )
+    } else {
+        (
+            " Bookmark this private page to reopen the draw.",
+            "Refresh the sheet to see saved scores. Keep control of this signed-in browser.",
+            r#" target="_blank" rel="noopener noreferrer""#,
+            " (new tab)",
+        )
+    };
     let mut body = format!(
-        r#"<p>Host only. Bookmark this private page to reopen the draw. Pour into numbered glasses in the order below. Check the bottle IDs and current locations before pouring: saving a draw does not reserve or deduct liquid.</p>
-<p>Until reveal, show only the anonymous score sheet to participants. Refresh the sheet to see saved scores. Keep control of this signed-in browser. Do not share the device or link.</p>
-<p><a href="/owner/flights/{key:032x}/sheet" target="_blank" rel="noopener noreferrer">Show anonymous score sheet (new tab)</a></p>
+        r#"<p>Host only.{bookmark} Pour into numbered glasses in the order below. Check the bottle IDs and current locations before pouring: saving a draw does not reserve or deduct liquid.</p>
+<p>Until reveal, show only the anonymous score sheet to participants. {guidance} Do not share the device or link.</p>
+<p><a href="/owner/flights/{key:032x}/sheet"{target}>Show anonymous score sheet{destination}</a></p>
 <table><caption>Private pouring order</caption><thead><tr><th scope="col">Slot</th><th scope="col">Release and bottle ID</th><th scope="col">Location</th></tr></thead><tbody>"#
     );
     for (index, (bottle, label)) in flight.assignments().iter().zip(labels).enumerate() {
@@ -193,7 +216,7 @@ fn render(id: FlightId, flight: &SavedFlight, labels: &[Label], csrf: &str) -> S
     if flight.revealed() {
         let _ = write!(
             body,
-            r#"<p><a href="/owner/flights/{key:032x}/results" target="_blank" rel="noopener noreferrer">Show revealed names and scores (new tab)</a></p>"#
+            r#"<p><a href="/owner/flights/{key:032x}/results"{target}>Show revealed names and scores{destination}</a></p>"#
         );
     }
     body.push_str(r#"<p><a href="/owner/flights">Set up another flight</a></p>"#);

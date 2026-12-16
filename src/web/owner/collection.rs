@@ -1,5 +1,5 @@
 //! Bounded, read-only collection pages. Only page numbers go into URLs.
-use super::{Reply, Shared, authenticate, convert, entry, filters, wish};
+use super::{Access, Reply, Shared, authenticate, convert, entry, filters, wish};
 use crate::{
     application,
     domain::{BottleStatus, CollectionPage, CollectionQuery},
@@ -26,12 +26,13 @@ pub(super) async fn page(
     headers: HeaderMap,
     uri: Uri,
 ) -> Reply {
-    let (mut query, filter_version) = {
+    let (mut query, filter_version, desktop) = {
         let mut access = state
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let desktop = matches!(*access, Access::Desktop { .. });
         let owner = authenticate(&mut access, &headers, Instant::now())?;
-        (owner.filters.clone(), owner.filter_version)
+        (owner.filters.clone(), owner.filter_version, desktop)
     };
     let page = match uri.path().strip_prefix("/owner/collection/") {
         None => 1,
@@ -62,6 +63,7 @@ pub(super) async fn page(
             &csrf,
             items,
             &entry::draft::<16>()?,
+            desktop,
         )?)
         .into_response()),
         Err(_) => Ok(problem(
@@ -104,7 +106,13 @@ fn render(
     csrf: &str,
     results: CollectionPage,
     draft: &str,
+    desktop: bool,
 ) -> Result<String, StatusCode> {
+    let owner_label = if desktop {
+        "Desktop settings"
+    } else {
+        "Owner session"
+    };
     let page = query.page;
     let controls = filters::controls(query, csrf);
     let paged = page > 1 || results.has_more;
@@ -163,7 +171,7 @@ fn render(
 <a href="/owner/sets">Collectible sets</a>
 <a href="/owner/import">Import CSV</a>
 <button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button>
-<a href="/owner">Owner session</a>
+<a href="/owner">{owner_label}</a>
 </div></details></nav></header>
 <div class="cellar-title"><h1>Collection</h1><a class="cellar-add" href="/owner/new">Add bottle</a></div>
 <div class="cellar-tools">
@@ -343,7 +351,7 @@ mod tests {
     use super::*;
     use crate::{
         domain::{Acquisition, Bottle, BottleContents, BottleId, CollectionItem, ReleaseId},
-        web::owner::{Access, COOKIE, Session},
+        web::owner::{COOKIE, Session},
     };
     use std::{
         future::poll_fn,
@@ -385,8 +393,10 @@ mod tests {
                     has_more: false,
                 },
                 "test-draft",
+                false,
             )
             .unwrap();
+            assert!(html.contains(r#"<a href="/owner">Owner session</a>"#));
             let empty = html
                 .split_once(r#"<section class="cellar-empty""#)
                 .unwrap()
@@ -436,6 +446,7 @@ mod tests {
                 has_more: false,
             },
             "test-draft",
+            false,
         )
         .unwrap();
         let (_, grid) = html
