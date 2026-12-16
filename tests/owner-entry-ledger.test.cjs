@@ -6,12 +6,22 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {test} = require('node:test');
 
+const ownerAssets = join(__dirname, '../src/web/owner');
+
+test('the shared entry stylesheet uses the ledger hooks and leaves room for heading focus', () => {
+  const css = readFileSync(join(ownerAssets, 'collection.css'), 'utf8');
+  assert.match(css, /\.cellar-entry-fields\s*,\s*\.cellar-entry-review\s*\{[^}]*padding:\s*clamp\(/);
+  assert.match(css, /\.cellar-entry-purchase\s*\{[^}]*border-color:\s*var\(--border\)/);
+  assert.match(css, /\.cellar-entry-review\s*\{[^}]*background:\s*var\(--surface\)/);
+  assert.match(css, /#entry-title,\s*#entry-review-title[^{}]*\{[^}]*scroll-margin-block:/);
+});
+
 function controlIds(markup) {
   return [...markup.matchAll(/<(?:input|select)\b[^>]*\bid="([^"]+)"/g)].map(([, id]) => id);
 }
 
 for (const file of ['entry.html', 'another.html']) {
-  const html = readFileSync(join(__dirname, '../src/web/owner', file), 'utf8');
+  const html = readFileSync(join(ownerAssets, file), 'utf8');
   const repeat = file === 'another.html';
 
   test(`${file}: cellar navigation stays available in entry and review`, () => {

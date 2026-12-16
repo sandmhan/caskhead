@@ -21,11 +21,11 @@ test('owner session presents the brand, collection return and sign-out before se
   ordered(page, '<main class="session">', '<header class="cellar-header">', '<strong>Caskhead</strong>', '</header>',
     '<h1>Signed in to Caskhead</h1>', 'href="/owner/collection">View collection</a>',
     '<form action="/owner/logout" method="post">', 'name="csrf" value="{csrf}"', '>Sign out</button>', '</form>',
+    '<p role="alert"></p>', '<nav class="cellar-nav" aria-label="Cellar tools">',
     'href="/owner/dashboard">View dashboard</a>', 'href="/owner/flights">Set up a blind flight</a>',
-    'href="/owner/infinity">Infinity bottles</a>', 'href="/owner/sets">Collectible sets</a>');
+    'href="/owner/infinity">Infinity bottles</a>', 'href="/owner/sets">Collectible sets</a>', '</nav>', '{pairing}');
   assert.equal((page.match(/<form\b/g) || []).length, 1);
   assert.match(page, /Your session ends after 30 minutes of inactivity or eight hours total\./);
-  assert.match(page, /<p role="alert"><\/p>/);
 });
 
 test('pairing and full backup retain their template and client hooks', () => {
