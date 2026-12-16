@@ -1596,6 +1596,15 @@ After review, the viewer checks for one proxy with failover disabled rather than
 
 Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
 
+### Native viewer bootstrap and lease termination
+
+N03 (regression coverage; graphical runs pending) — [#204](https://github.com/sandmhan/caskhead/issues/204). On base `839f8ef605cf66f7b531e72c560911b4d4205794`, inputs `9d787299` (macOS response handling), `b52d2ba3` (macOS fixture) and `e42df9fc` (Linux fixture) cover two fail-closed paths. The macOS viewer ends startup for a rejected authenticated main-frame response or a failure of the tracked bootstrap navigation. It clears the probe navigation before canceling it so a late probe callback cannot end the authenticated load. Linux viewer code is unchanged.
+
+- [macOS fixture](../desktop/macos/test_viewer.py) `Viewer.test_unexpected_authenticated_collection_response_exits_without_retry` expects a cookieless 401 probe followed by exactly one authenticated collection request. Wrong MIME and attachment responses must produce startup failure before the watchdog, with the lease still open and no follow-up request. Run the [macOS viewer suite](../desktop/macos/README.md#build-and-focused-tests) in a logged-in session; the valid-load case also checks that startup proceeds after probe cancellation.
+- [Linux fixture](../desktop/test_linux.py) `WebKitSmoke.test_stray_lease_byte_exits_without_renewal_or_replay` expects one authenticated synthetic POST and checkpoint, then a clean exit with no reload or replay after one stray lease byte while the writer is still open. Run the [live WebKitGTK suite](../desktop/README.md#verification); the offline policy groups do not include it.
+
+Neither graphical fixture was run during candidate preparation. This does not qualify either platform or close #204 or N03.
+
 ### Native window page zoom
 
 N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#203](https://github.com/sandmhan/caskhead/issues/203). Linux input `2bb5e40` binds Ctrl zoom shortcuts on the existing WebKitGTK view. The synthetic [PageZoom cases](../desktop/test_linux.py) check the GTK handler’s modifiers, keypad and main keys, steps, reset, bounds and propagation of unrelated shortcuts. macOS input `7d825c3` routes **View** menu actions and Command shortcuts to the existing WKWebView; the portable [C test](../desktop/macos/test_policy.c) checks zoom steps, reset and bounds, not AppKit routing. Neither viewer adds a preference, page script or server request for zoom.
