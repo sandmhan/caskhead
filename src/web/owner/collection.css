@@ -69,7 +69,7 @@ form[action="/owner/barcode"] #barcode-error a,
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],
 #purchase-error a, #release-error a, #metadata-error a,
-#photo-error a {
+#photo-error a, #filter-error a {
   box-sizing: border-box;
   max-width: 100%;
   padding: 0.5rem;

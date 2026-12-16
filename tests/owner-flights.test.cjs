@@ -4,19 +4,26 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const script = readFileSync(require.resolve('../src/web/owner/flights.js'), 'utf8');
 
-function setup(status) {
+function setup(status, deferred = false) {
   const calls = [];
+  let resolveFetch, rejectFetch;
+  let pagehide, focused = true;
   const host = '/owner/flights/00112233445546778899aabbccddeeff';
   const fields = { count: {valueAsNumber: 2}, search: {value: ''}, location: {value: '<Top>'}, kind: {value: ''}, tag: {value: ''} };
   const nodes = {};
-  const reveals = [];
-  let focus;
-  // Model focus leaving the submit button when the form is hidden.
-  let formHidden = true;
+  const reveals = [], focusCalls = [];
+  let focus, formHidden = true, reviewHidden = true;
+  const reviewControls = ['#flight-review-title', '#edit', '#confirm'];
   const select = key => nodes[key] ??= {
     addEventListener(type, fn) { this[type] = fn; },
+    get disabled() { return this.isDisabled ?? false; },
+    set disabled(value) {
+      this.isDisabled = value;
+      if (value && focus === key) focus = undefined;
+    },
     focus() {
-      if (this === heading && review.hidden) return;
+      focusCalls.push(key);
+      if (this.disabled || (reviewControls.includes(key) && review.hidden)) return;
       focus = key;
     },
     scrollIntoView(options) {
@@ -25,9 +32,14 @@ function setup(status) {
     querySelector: select,
   };
   const review = select('#review');
-  review.hidden = true;
-  const heading = select('#flight-review-title');
-  nodes.h2 = heading;
+  Object.defineProperty(review, 'hidden', {
+    get() { return reviewHidden; },
+    set(value) {
+      reviewHidden = value;
+      if (value && reviewControls.includes(focus)) focus = undefined;
+    },
+  });
+  nodes.h2 = select('#flight-review-title');
   const form = select('#flight');
   Object.defineProperty(form, 'hidden', {
     get() { return formHidden; },
@@ -42,19 +54,27 @@ function setup(status) {
   select('#check').hidden = true;
   const location = {origin: 'http://127.0.0.1:1234', replace(url) { this.next = url; }};
   vm.runInNewContext(script, {
-    document: {querySelector: select}, TextEncoder, location,
+    document: {querySelector: select, get activeElement() { return nodes[focus]; }, hasFocus: () => focused},
+    window: {addEventListener(type, fn) { if (type === 'pagehide') pagehide = fn; }}, TextEncoder, location,
     async fetch(path, options) {
       calls.push({path, options});
+      if (deferred) return new Promise((resolve, reject) => { resolveFetch = resolve; rejectFetch = reject; });
       if (!status) throw Error('connection lost');
       return {status};
     },
   });
-  return {calls, fields, nodes, host, location, reveals, focus: () => focus,
+  return {calls, fields, nodes, host, location, reveals, focusCalls, focus: () => focus,
+    moveFocus: key => select(key).focus(), background: () => { focused = false; },
+    leave: () => pagehide(), resolve: status => resolveFetch({status}), reject: () => rejectFetch(Error('connection lost')),
     review() {
       if (!form.hidden) select('submit').focus();
       form.submit({preventDefault() {}});
     },
-    confirm: () => nodes['#confirm'].click()};
+    confirm() {
+      const button = nodes['#confirm'];
+      if (!button.disabled && !review.hidden) button.focus();
+      return button.click();
+    }};
 }
 
 test('review reveals and brings its focused heading into view after hiding the form', () => {
@@ -103,6 +123,93 @@ test('edit and filter validation return to the form; rejected draws remain edita
   assert.equal(app.focus(), 'count');
   assert.equal(app.nodes['#flight'].hidden, false);
   assert.equal(app.nodes['#confirm'].disabled, false);
+});
+
+test('delayed rejection and uncertain replies update the page without stealing navigation focus', async () => {
+  for (const [status, message] of [[422, /filters/], [409, /not confirmed/], [401, /sign in/i], [403, /sign in/i], [0, /not confirmed/]]) {
+    const app = setup(status, true);
+    app.review();
+    const result = app.confirm();
+    assert.match(app.nodes['#progress'].textContent, /Saving/);
+    app.moveFocus('navigation');
+    const before = [app.focusCalls.length, app.reveals.length];
+    if (status) app.resolve(status); else app.reject();
+    await result;
+    assert.equal(app.focus(), 'navigation');
+    assert.deepEqual([app.focusCalls.length, app.reveals.length], before);
+    assert.equal(app.location.next, undefined);
+    assert.equal(app.nodes['#progress'].textContent, '');
+    assert.match(app.nodes['#problem'].textContent, message);
+    assert.equal(app.nodes[status === 422 ? '#flight' : '#check'].hidden, false);
+    if (status !== 422) {
+      app.review();
+      const repeated = app.confirm();
+      assert.equal(app.calls.length, 1);
+      await repeated;
+    }
+    assert.equal(app.calls.length, 1);
+  }
+});
+
+test('a delayed 422 keeps the draft editable and needs a new explicit review and confirmation', async () => {
+  const app = setup(422, true);
+  app.review();
+  const result = app.confirm();
+  app.moveFocus('navigation');
+  app.resolve(422);
+  await result;
+  assert.equal(app.fields.location.value, '<Top>');
+  assert.equal(app.nodes['#flight'].hidden, false);
+  assert.equal(app.calls.length, 1);
+  app.fields.location.value = 'Shelf';
+  app.review();
+  assert.equal(app.calls.length, 1);
+  const second = app.confirm();
+  assert.equal(app.calls.length, 2);
+  assert.equal(JSON.parse(app.calls[1].options.body).location, 'Shelf');
+  app.resolve(201);
+  await second;
+  assert.equal(app.location.next, app.host);
+});
+
+test('waiting user receives corrective focus, but a background tab does not', async () => {
+  for (const status of [422, 409, 0]) {
+    for (const background of [false, true]) {
+      const app = setup(status, true);
+      app.review();
+      const result = app.confirm();
+      assert.equal(app.focus(), '#flight-review-title');
+      const before = [app.focusCalls.length, app.reveals.length];
+      if (background) app.background();
+      if (status) app.resolve(status); else app.reject();
+      await result;
+      if (background) {
+        assert.deepEqual([app.focusCalls.length, app.reveals.length], before);
+      } else {
+        assert.equal(app.focus(), status === 422 ? 'count' : '#problem');
+      }
+      assert.notEqual(app.nodes['#problem'].textContent, '');
+    }
+  }
+});
+
+test('pagehide discards late replies, including confirmed success', async () => {
+  for (const status of [201, 422, 409, 0]) {
+    const app = setup(status, true);
+    app.review();
+    const result = app.confirm();
+    app.leave();
+    if (status) app.resolve(status); else app.reject();
+    await result;
+    assert.equal(app.location.next, undefined);
+    assert.equal(app.nodes['#progress'].textContent, 'Saving flight…');
+    assert.equal(app.nodes['#review'].hidden, false);
+    assert.equal(app.nodes['#check'].hidden, true);
+    assert.equal(app.focus(), '#flight-review-title');
+    const repeated = app.confirm();
+    assert.equal(app.calls.length, 1);
+    await repeated;
+  }
 });
 
 test('lost response or conflict never redraws and offers the original private flight', async () => {
