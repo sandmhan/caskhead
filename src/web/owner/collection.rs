@@ -326,7 +326,7 @@ fn render(
     }
     html.push_str(include_str!("wishlist.html"));
     html.push_str("</main></body></html>");
-    Ok(html)
+    Ok(entry::editor_links(html, desktop))
 }
 
 fn empty_guidance(query: &CollectionQuery) -> &'static str {

@@ -87,11 +87,10 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
-- In **Edit shared release**, **Edit tags and fields**, **Edit purchase** and **Edit contents**, use **Skip to content** to reach the editor heading. **Collection** and **Owner session** stay available during review.
+- Use **Skip to content** on the wishlist, wish conversion and bottle or release editors. Review keeps the focused heading in view and leaves **Collection** and **Desktop settings** (**Owner session** in the browser service) within reach.
 - Skip directly to the content on the desktop dashboard, its retry page, and tasting entry and history. Collection and owner-session links stay available during tasting review.
 - Find **View collection** and **Sign out** before the cellar tools on the desktop owner page. Both sealed-bottle forms group optional purchase details and keep collection and owner-session links available during review.
 - On the desktop CSV import page, go directly to **Collection** or **Owner session**, or use **Skip to import** to bypass navigation with the keyboard.
-- The desktop wishlist, wish editor and conversion editor keep **Collection**, **Owner session** and a keyboard **Skip to content** link available, including during review.
 - Browse bottle cards with tasting actions up front. Open **More actions** for bottle and release edits, **Advanced filters** for sorting and filters beyond search, and **Print and export** for catalog and CSV output. Native desktop and the phone pairing and entry flow share a local light and dark palette.
 - Choose the private launch file on the [desktop sign-in page](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) instead of copying its code. Only **Sign in** sends the code, and success opens the collection directly. Pasting is still available.
 - If a full backup times out or exceeds the browser’s download limit, the owner page now explains how to try a command-line backup and verify it.
