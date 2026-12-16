@@ -22,8 +22,10 @@ test('contents editor has a pre-existing live error alert', () => {
 });
 
 const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle', 'Location: Rack  B'];
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const nativeDataset = {nativeDesktop: '', nativeRecovery};
 
-function setup(respond = () => ({type: 'opaqueredirect'})) {
+function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}) {
   let active, pageFocused = true;
   const navigation = [];
   class Element extends EventTarget {
@@ -100,6 +102,7 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   button.dataset = {contents: 'bottle', revision: '1', status: 'opened', capacity: '700', remaining: '300'};
   button.closest = () => ({querySelectorAll: () => identity.map(textContent => ({textContent}))});
   const document = {
+    documentElement: {dataset},
     get activeElement() { return active; },
     hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'token'}, main, '#contents': {content}})[selector],
@@ -289,9 +292,9 @@ const saved = 'Changes saved. Return to the collection and clear filters if need
 const changed = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
 const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
 
-function beginSave() {
+function beginSave(dataset) {
   const reply = Promise.withResolvers();
-  const ui = setup(() => reply.promise);
+  const ui = setup(() => reply.promise, dataset);
   ui.form.fire('submit');
   assert.equal(ui.requests.length, 0);
   ui.save.focus();
@@ -316,16 +319,17 @@ test('contents marks the form saving before sending and does not treat review as
   assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
 });
 
-for (const [outcome, respond, message, draftState = 'uncertain'] of [
+for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
   ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved, null],
   ['stale revision', reply => reply.resolve({status: 409}), changed],
   ['missing bottle', reply => reply.resolve({status: 404}), changed],
   ['network failure', reply => reply.reject(new Error('lost reply')), uncertain],
-  ['expired session', reply => reply.resolve({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
+  ['browser 401', reply => reply.resolve({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
+  ['native 401', reply => reply.resolve({status: 401}), nativeRecovery, 'uncertain', nativeDataset],
   ['unexpected 200', reply => reply.resolve({status: 200}), uncertain],
 ]) {
   test(`delayed ${outcome} updates status without pulling focus or scrolling away from Return`, async () => {
-    const {ui, reply} = beginSave();
+    const {ui, reply} = beginSave(dataset);
     ui.returnLink.focus();
     const focusCount = ui.result.focusCount;
     respond(reply);

@@ -46,7 +46,8 @@ async function openEditor(button) {
   const editing = () => form.isConnected && !editor.disabled;
   const review = get('review'), edit = get('edit'), save = get('save');
   const error = get('metadata-error'), result = get('result');
-  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const expired = document.documentElement?.dataset?.nativeRecovery ??
+    'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   function loadFailed(message) {
     if (!form.isConnected) return;
