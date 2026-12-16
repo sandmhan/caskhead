@@ -23,8 +23,11 @@ for (const [file, title] of [
     assert.match(links[0][1], /\bclass="cellar-skip"/);
     assert.doesNotMatch(links[0][1], /\s(?:hidden|inert|aria-hidden|tabindex)\b/);
     const target = links[0][1].match(/\bhref="#([^"]+)"/)?.[1];
-    assert.ok(target, 'skip link points to an in-page target');
+    assert.match(target ?? '', /^[a-z-]+$/, 'skip link points to an in-page target');
     assert.equal(links[0][2], 'Skip to content');
+    const css = readFileSync(join(__dirname, '../src/web/owner/collection.css'), 'utf8');
+    assert.match(css, new RegExp(`#${target}(?=\\s*[,\\{])[^{}]*\\{[^}]*scroll-margin-block: 1rem`),
+      'skip target leaves room for the focus outline after a native fragment jump');
     assert.equal((html.match(new RegExp(`\\bid="${target}"`, 'g')) ?? []).length, 1);
     assert.match(html, new RegExp(`<h1\\b(?=[^>]*\\bid="${target}")(?=[^>]*\\btabindex="-1")[^>]*>${title}<\\/h1>`));
     assert.match(links[1][1], /\bhref="\/owner\/collection"/);
@@ -33,7 +36,7 @@ for (const [file, title] of [
     assert.equal(links[2][2], 'Owner session');
     assert.ok(html.indexOf('</header>') < html.indexOf('<h1'));
     if (file !== 'wishlist.html') {
-      assert.ok(html.indexOf('</header>') < html.indexOf('<section id="review"'), 'navigation remains outside review');
+      assert.ok(html.indexOf('</header>') < html.indexOf('<form'), 'navigation stays outside the form hidden on review');
     }
   });
 }
