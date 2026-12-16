@@ -37,7 +37,8 @@ async function openRelease(button) {
       result.scrollIntoView({block: 'nearest'});
     }
   }
-  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const expired = document.documentElement?.dataset?.nativeRecovery ??
+    'Session expired. Restart Caskhead to sign in.';
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
   const options = {mode: 'same-origin', cache: 'no-store'};
   const initial = {};

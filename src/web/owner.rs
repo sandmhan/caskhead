@@ -648,6 +648,7 @@ async fn account(
     };
     Ok(Html(
         template
+            .replace("{draft_links_mode}", draft_links_mode(desktop))
             .replace("{pairing}", controls)
             .replace("{csrf}", &owner.csrf),
     )
@@ -690,9 +691,14 @@ async fn history_script() -> impl IntoResponse {
     )
 }
 
-// A presentation hint for the shared guard, not an authorization check.
+// Presentation only: single-window link gestures and recovery instructions.
+// Neither attribute grants access or causes the client to renew a session.
 fn draft_links_mode(desktop: bool) -> &'static str {
-    if desktop { " data-native-desktop" } else { "" }
+    if desktop {
+        r#" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.""#
+    } else {
+        ""
+    }
 }
 
 async fn draft_links_script() -> impl IntoResponse {

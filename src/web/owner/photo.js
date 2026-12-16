@@ -21,7 +21,8 @@ function openPhoto(button) {
   dialog.querySelector('#photo-details').textContent = details;
   const lifetime = new AbortController();
   const options = {mode: 'same-origin', cache: 'no-store', signal: lifetime.signal};
-  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const expired = document.documentElement?.dataset?.nativeRecovery ??
+    'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed. Reload the collection before editing.';
 
   function dispose() {

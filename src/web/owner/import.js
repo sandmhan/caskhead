@@ -164,9 +164,11 @@
       if (!current()) return;
       if (response.status === 401) {
         // Session validation can fail even after the server commits the import.
-        focus = feedback(committing
+        const recovery = document.documentElement?.dataset?.nativeRecovery;
+        const expired = committing
           ? 'Session expired. Restart Caskhead to sign in, then check the collection before trying again.'
-          : 'Session expired. Restart Caskhead to sign in.', true);
+          : 'Session expired. Restart Caskhead to sign in.';
+        focus = feedback(recovery ? recovery + (committing ? ' Check the collection before trying again.' : '') : expired, true);
       } else if (response.status === 409) {
         commitState = 'dirty';
         focus = feedback('CSV import conflict. Preview again and review the duplicate policy.', true);

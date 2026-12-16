@@ -22,7 +22,7 @@ test('the focusable retirement status immediately precedes Return to the collect
   assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to the collection<\/a>/);
 });
 
-function setup(action) {
+function setup(action, nativeRecovery) {
   const label = action === 'retire' ? 'Retire shared release' : 'Restore shared release';
   const scrolls = [];
   let viewportTop = 0;
@@ -67,6 +67,7 @@ function setup(action) {
   };
   const page = {'[name=csrf]': {value: csrf}, main, '#retirement-review': {content}};
   const document = {
+    documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
     activeElement: trigger, hasFocus: () => document.foreground, foreground: true,
     querySelector: selector => page[selector] ?? null,
     querySelectorAll(selector) { assert.equal(selector, 'button[data-retirement]'); return [trigger]; },
@@ -269,6 +270,23 @@ for (const action of ['retire', 'restore']) {
       assert.equal(ui.requests.length, 2);
     });
   }
+
+  test(`${action}: a native 401 explains reopening after either request`, async () => {
+    const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+    for (const save of [false, true]) {
+      const ui = setup(action, recovery);
+      if (save) {
+        ui.requests[0].resolve(reply('3'));
+        await settle();
+        ui.confirm.click();
+      }
+      ui.requests.at(-1).resolve({status: 401});
+      await settle();
+      assert.equal(ui.result.textContent, recovery);
+      assert.equal(ui.requests.length, save ? 2 : 1);
+      assert.equal(ui.main.dataset.draftState, undefined);
+    }
+  });
 
   test(`${action}: Leave page suppresses a result delivered before pagehide`, async () => {
     const ui = setup(action);

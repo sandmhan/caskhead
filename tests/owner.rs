@@ -1323,6 +1323,7 @@ async fn backup_download_requires_confirmation_and_restores_private_history() {
     let csrf = csrf_value(&page);
     let headers = format!("{}{cookie}", server.origin());
     assert!(page.contains("Download full backup") && page.contains("not encrypted"));
+    assert!(!page.contains("data-native-recovery"));
     assert!(page.contains("/owner/backup.js") && page.contains("including archived bottles"));
     let script = server.send("GET /owner/backup.js", "", "", 200).await;
     assert!(script.contains("text/javascript") && !script.contains(csrf));

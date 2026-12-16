@@ -139,9 +139,15 @@ function setup(form) {
       let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
       if (status === 409) message = 'The blend or source changed, or the bottle was already created.';
       else if (status === 404) message = 'The blend or source was not found.';
-      else if (status === 401 || status === 403) message = 'Check your owner session.';
-      problem.textContent = message + ' Check the saved ledger first.';
-      check.hidden = false;
+      else if (status === 401 || status === 403) {
+        message = status === 403 && document.documentElement?.dataset?.nativeRecovery
+          ? 'This change was not authorized.' : 'Check your owner session.';
+      }
+      const disconnected = status === 401 && document.documentElement?.dataset?.nativeRecovery;
+      check.hidden = Boolean(disconnected);
+      problem.textContent = disconnected
+        ? `${disconnected} After reopening, check the saved ledger first.`
+        : `${message} Check the saved ledger first.`;
     }
     if (waiting) focus(problem);
   });

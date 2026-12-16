@@ -51,7 +51,7 @@ function review(button) {
     } else if ([404, 409].includes(response?.status)) {
       message = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
     } else if (response?.status === 401) {
-      message = 'Session expired. Restart Caskhead to sign in.';
+      message = document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
     } else if ([400, 403, 413, 415, 422].includes(response?.status)) {
       message = 'Save rejected. Return to the collection before trying again.';
     }

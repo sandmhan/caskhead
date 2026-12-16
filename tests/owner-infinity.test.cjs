@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const script = readFileSync(require.resolve('../src/web/owner/infinity.js'), 'utf8');
 
-function setup(action) {
+function setup(action, nativeRecovery) {
   let active, focused = true, resolveFetch, rejectFetch;
   const calls = [], focusCalls = [], scrolls = [];
   const window = new EventTarget();
@@ -38,7 +38,7 @@ function setup(action) {
   nodes.check.hidden = true;
   nodes.link.href = '/owner/infinity/blend-id';
   nodes.check.querySelector = () => nodes.link;
-  const document = {querySelector: () => form, getElementById: id => nodes[id], get activeElement() { return active; }, hasFocus: () => focused};
+  const document = {documentElement: {dataset: nativeRecovery === undefined ? {} : {nativeRecovery}}, querySelector: () => form, getElementById: id => nodes[id], get activeElement() { return active; }, hasFocus: () => focused};
   const location = {origin: 'http://localhost', replace(url) { this.next = url; }};
   vm.runInNewContext(script, {document, window, location, TextEncoder, fetch(path, options) {
     calls.push({path, options});
@@ -53,6 +53,29 @@ function setup(action) {
     start() { button.click(); nodes.confirm.click(); },
   };
 }
+
+test('session failures preserve browser wording and native denial with ledger check', async () => {
+  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  for (const native of [false, true]) for (const status of [401, 403]) {
+    const ui = setup('add', native ? recovery : undefined);
+    ui.start();
+    ui.finish(status);
+    await ui.settle();
+    const message = ui.nodes.problem.textContent;
+    if (native) {
+      assert.equal(message.includes(recovery), status === 401);
+      if (status === 403) assert.match(message, /not authorized/i);
+    } else assert.equal(message, 'Check your owner session. Check the saved ledger first.');
+    assert.match(message, /check the saved ledger first/i);
+    assert.equal(ui.nodes.blend.dataset.draftState, 'uncertain');
+    assert.equal(ui.nodes.check.hidden, native && status === 401);
+    if (native && status === 401) assert.match(message, /after reopening.*check the saved ledger/i);
+    assert.equal(ui.active(), ui.nodes.problem);
+    assert.equal(ui.location.next, undefined);
+    ui.nodes.confirm.click();
+    assert.equal(ui.calls.length, 1);
+  }
+});
 
 const failures = [
   [422, /Change rejected/],
