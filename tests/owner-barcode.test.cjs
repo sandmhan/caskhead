@@ -649,7 +649,7 @@ for (const [reply, message, dataset] of [
 for (const reply of [{type: 'opaqueredirect'}, {status: 422}, {status: 409}, new Error('offline')]) {
   test(`a discarded barcode editor ignores a late ${reply.type ?? reply.status ?? reply.message} reply`, async () => {
     const pending = Promise.withResolvers();
-    const ui = setup(() => pending.promise, nativeDataset);
+    const ui = setup(() => pending.promise, reply.status === 409 ? nativeDataset : {});
     fill(ui);
     ui.form.fire('submit');
     ui.save.fire('click');
