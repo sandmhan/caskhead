@@ -112,7 +112,7 @@ async fn apply_search(server: &Server, headers: &str, csrf: &str) {
 
 fn assert_filter_conflict(reply: &str, csrf: &str) {
     assert!(reply.contains("<h1>Collection filters changed</h1>"));
-    assert!(reply.contains(r#"<a href="/owner/collection">"#));
+    assert!(reply.contains(r#"<a href="/owner/collection">Try the first page</a>"#));
     assert_no_private_collection(reply, csrf);
 }
 
