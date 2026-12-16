@@ -27,14 +27,18 @@ class Element extends EventTarget {
   textContent = '';
 }
 
-function setup(nativeRecovery) {
-  const html = readFileSync(resolve(root, nativeRecovery ? 'src/desktop/settings.html' : 'src/web/account.html'), 'utf8');
+function setup({nativeRecovery, nativeDesktop = Boolean(nativeRecovery)} = {}) {
+  const template = nativeDesktop ? 'src/desktop/settings.html' : 'src/web/account.html';
+  const html = readFileSync(resolve(root, template), 'utf8');
   const script = readFileSync(resolve(root, 'src/web/owner/backup.js'), 'utf8');
   const requests = [], links = [], revoked = [], timers = new Map();
   let nextTimer = 0;
   let pageFocused = true;
   const document = {
-    documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
+    documentElement: {
+      hasAttribute: (name) => nativeDesktop && name === 'data-native-desktop',
+      dataset: nativeRecovery ? {nativeRecovery} : {},
+    },
     activeElement: null,
     hasFocus: () => pageFocused,
     querySelector: (selector) => selector === '[name=csrf]' ? {value: csrf} : get(selector),
@@ -153,6 +157,47 @@ test('explicit confirmation is consumed once and pending requests cannot be dupl
   assert.equal(ui.requests.length, 2);
 });
 
+test('only native settings render the mode marker used by the shared backup script', () => {
+  const owner = readFileSync(resolve(root, 'src/web/owner.rs'), 'utf8');
+  const account = owner.split('async fn account(')[1].split('async fn logout(')[0];
+  assert.match(account, /if desktop \{\s*include_str!\("\.\.\/desktop\/settings\.html"\)\s*\} else \{\s*include_str!\("account\.html"\)/);
+  assert.ok(account.includes('.replace("{draft_links_mode}", draft_links_mode(desktop))'));
+  assert.match(setup({nativeDesktop: true}).html, /<html lang="en"\{draft_links_mode\}>/);
+  assert.doesNotMatch(setup().html, /data-native-desktop|\{draft_links_mode\}/);
+});
+
+test('native ZIP preparation gives private save instructions without confirming a save', async () => {
+  const ui = setup({nativeDesktop: true});
+  const status = ui.get('#backup-result');
+  assert.match(ui.html, /<script defer src="\/owner\/backup\.js"><\/script>/);
+  assert.match(ui.html, /not encrypted/i);
+  ui.click();
+  assert.equal(ui.requests.length, 0);
+  const request = ui.start();
+  assert.equal(status.textContent, 'Preparing full backup…');
+  const {focusCalls} = status;
+
+  // The download click never reports a save outcome to the page, whether the
+  // native chooser was canceled or the viewer never offered one.
+  await reply(request, response(zip));
+
+  const message = status.textContent;
+  assert.match(message, /backup prepared/i);
+  assert.match(message, /if a save dialog opens, choose a new filename in a private folder outside the data directory/i);
+  assert.match(message, /no new copy is saved if you cancel or no dialog opens/i);
+  assert.match(message, /keep earlier backups/i);
+  assert.match(message, /verify the.*ZIP before relying on it/i);
+  assert.doesNotMatch(message, /check your downloads/i);
+  assert.deepEqual(ui.links, [{href: 'blob:backup', download: 'caskhead.zip'}]);
+  assert.equal(ui.document.activeElement, status);
+  assert.equal(status.focusCalls, focusCalls, 'completion must not focus again');
+  assert.equal(ui.get('#backup').disabled, false);
+  assert.equal(ui.get('#backup-confirm').checked, false);
+  assert.equal(ui.get('#backup-download').disabled, true);
+  ui.click();
+  assert.equal(ui.requests.length, 1, 'another attempt needs fresh confirmation');
+});
+
 async function receiveBackupError(ui, status) {
   // Even a ZIP-shaped error response must not be read or offered for download.
   const req = ui.start();
@@ -206,7 +251,7 @@ test('429 tells the owner to wait, not to switch to the CLI or sign in', async (
 
 test('a native backup 401 offers reopening the window without retrying or suggesting sign-in', async () => {
   const guidance = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
-  const message = await receiveBackupError(setup(guidance), 401);
+  const message = await receiveBackupError(setup({nativeRecovery: guidance}), 401);
   assert.equal(message, guidance);
 });
 
