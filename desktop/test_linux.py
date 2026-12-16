@@ -84,6 +84,7 @@ class Policy(unittest.TestCase):
                     backup.unlink(missing_ok=True)
                     if outcome == 'existing':
                         backup.write_bytes(b'previous')
+                        backup.chmod(0o640)
                     download, notice = Mock(), Mock()
                     handlers = {}
                     download.connect.side_effect = lambda name, fn: handlers.update({name: fn})
@@ -97,6 +98,7 @@ class Policy(unittest.TestCase):
                         staged.write_bytes(b'new')
                         if outcome == 'race':
                             backup.write_bytes(b'previous')
+                            backup.chmod(0o640)
                         if outcome == 'failed':
                             handlers['failed'](download, object())
                         # WebKit emits finished even after failed.
@@ -107,6 +109,7 @@ class Policy(unittest.TestCase):
                         notice.assert_not_called()
                     if outcome in ('existing', 'race'):
                         self.assertEqual(backup.read_bytes(), b'previous')
+                        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o640)
                     elif outcome == 'success':
                         self.assertEqual(backup.read_bytes(), b'new')
                     else:
@@ -135,7 +138,8 @@ class Policy(unittest.TestCase):
                 modes_at_link = []
 
                 def observe_mode(source, destination, **kwargs):
-                    modes_at_link.append(stat.S_IMODE(Path(source).stat().st_mode))
+                    source_stat = os.stat(source, dir_fd=kwargs.get('src_dir_fd'))
+                    modes_at_link.append(stat.S_IMODE(source_stat.st_mode))
                     return link(source, destination, **kwargs)
 
                 with patch('linux.os.link', side_effect=observe_mode):
@@ -147,24 +151,42 @@ class Policy(unittest.TestCase):
                 notice.assert_not_called()
                 self.assertEqual(list(Path(folder).iterdir()), [target])
 
+    def test_export_links_the_checked_inode_even_if_the_staged_path_changes(self):
+        link = os.link
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, 'caskhead.zip')
+            staged, notice, finish = self._stage_permissive_export(target)
+            original = staged.stat()
+
+            def replace_path_and_link(source, destination, **kwargs):
+                # Keep the checked inode linked while replacing its original pathname.
+                staged.rename(staged.with_name('original'))
+                staged.write_bytes(b'replacement')
+                staged.chmod(0o644)
+                return link(source, destination, **kwargs)
+
+            with patch('linux.os.link', side_effect=replace_path_and_link):
+                finish()
+
+            self.assertTrue(os.path.samestat(target.stat(), original))
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            self.assertEqual(target.read_bytes(), b'private synthetic export')
+            notice.assert_not_called()
+            self.assertEqual(list(Path(folder).iterdir()), [target])
+
     def test_export_does_not_publish_if_chmod_fails_or_has_no_effect(self):
-        chmod = os.chmod
         for outcome in ('error', 'ineffective'):
             with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as folder:
                 target = Path(folder, 'caskhead.zip')
-                staged, notice, finish = self._stage_permissive_export(target)
+                _, notice, finish = self._stage_permissive_export(target)
+                error = PermissionError('synthetic staging chmod failure') if outcome == 'error' else None
 
-                def chmod_staged(path, mode, *args, **kwargs):
-                    if path not in (staged, str(staged)):
-                        return chmod(path, mode, *args, **kwargs)
-                    if outcome == 'error':
-                        raise PermissionError('synthetic staging chmod failure')
-                    # Report success without changing the mode.
-
-                with (patch('linux.os.chmod', side_effect=chmod_staged),
+                # Otherwise report success without changing the mode.
+                with (patch('linux.os.fchmod', side_effect=error, return_value=None) as chmod,
                       patch('linux.os.link', wraps=os.link) as publish):
                     finish()
 
+                chmod.assert_called_once()
                 self.assertFalse(target.exists())
                 publish.assert_not_called()
                 notice.assert_called_once_with('Export not saved')

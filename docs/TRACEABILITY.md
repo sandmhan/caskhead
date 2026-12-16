@@ -1594,6 +1594,14 @@ Review follow-up `a4c3878`: the original viewer did not reliably preserve an exi
 
 Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
+### Owner-only native Linux export files
+
+F14, F16, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#8](https://github.com/sandmhan/caskhead/issues/8). Inputs `0956cac9` (publication), `e1a349e8` (regressions) and `da509dad` (guidance) on `d4eaf192`. The [Linux viewer](../desktop/linux.py) restricts the completed staged file to `0600`, checks that mode, then links the same open inode to the new name without overwriting an existing file. This is shared by spreadsheet-safe CSV, raw CSV and full ZIP saves. Browser-service downloads, export contents and other platforms are unchanged.
+
+The [adapter Policy cases](../desktop/test_linux.py) simulate permissive staging, check mode at publication and afterward, and exercise a replaced staging pathname, permission-setting failure or no effect, and existing or late-arriving destination files. Before the fix, five new subcases failed on `d4eaf192` under `umask 077`. On `0956cac9`, a separate synthetic check set a default named-group read ACL on a disposable `0700` directory. Each published file retained the checked inode with mode `0600` and an ACL mask of `---`. Denied or ineffective `fchmod` left no file or staging directory.
+
+In private Linux Xvfb with a default ACL allowing group and other reads, the original GTK chooser published a synthetic CSV at `0644` despite `umask 077`. With the debug launcher and Nix-built helper from `0956cac9`, AT-SPI cancellation produced no file and explicit saves produced both CSV variants and a ZIP at `0600`. The CSVs contained the expected safe and raw text, and ZIP integrity and `restore --preview` passed. This is not an installed desktop or human qualification. Repeat the [manual inherited-ACL procedure](development/INVENTORY_EVIDENCE.md#manual-native-linux-private-export-check) on the final candidate.
+
 ### Linux initial collection failure
 
 N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `249d48dc` (response policy), `ac343f62` (live-lease fixture) and `79c943ee` (launcher teardown) on base `bc163f2f`. The [Linux helper](../desktop/linux.py) accepts supported inline HTML at the exact collection URL on startup, including the existing `408`, `409` and `500` recovery pages. An invalid response, redirect, challenge or load failure closes the helper without retry. The Rust change is test-only; macOS, browser-service and phone behavior are unchanged.
