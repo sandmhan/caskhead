@@ -402,6 +402,8 @@ On the same revision, `cargo test --locked --offline --test owner failed_staging
 
 `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 756 tests on Node 24.20.0, including simulated [safe and raw CSV](../tests/owner-filters.test.cjs) and [backup](../tests/owner-backup.test.cjs) sign-in guidance on 401. This is not browser or human accessibility qualification.
 
+After integrating #197, both focused commands passed again on `c274f89` (four unit and four route tests). `cargo test --locked --offline --test owner --test collection --test restore -- --test-threads=2` passed 123 tests, including all three collection filter races and the owner ZIP recovery drill. `cargo clippy --locked --offline --all-targets -- -D warnings` passed.
+
 ### Desktop download preparation focus
 
 [PR #194](https://github.com/sandmhan/caskhead/pull/194), reviewed `04706a50021ad824c52109cc68f0cf9547599959` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49675342042)), integrated at `0fa6d8b`.
