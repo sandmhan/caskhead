@@ -105,10 +105,11 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   form.replaceChildren(error, fields);
   const review = Object.assign(el('section', 'barcode-review'), {hidden: true});
   const reviewHeading = el('h2', 'barcode-confirm-heading');
+  const conflictNote = Object.assign(el('p', 'barcode-conflict-note'), {hidden: true});
   const proposed = el('p', 'barcode-proposed');
   const edit = el('button', 'barcode-edit');
   const save = el('button', 'barcode-save');
-  review.replaceChildren(reviewHeading, proposed, edit, save);
+  review.replaceChildren(reviewHeading, conflictNote, proposed, edit, save);
   const result = el('p', 'barcode-result');
   const returnLink = anchor('return', '/owner/collection');
   content.replaceChildren(header, heading, target, form, review, result, returnLink);
@@ -159,7 +160,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   });
   button.fire('click');
   return {skip, collectionLink, ownerLink, heading, target, form, fields, format, digits, size, error, review,
-    reviewHeading, proposed, edit, save, result, returnLink, requests, actions, navigation, activate,
+    reviewHeading, conflictNote, proposed, edit, save, result, returnLink, requests, actions, navigation, activate,
     dialog: () => body.querySelector('dialog'),
     active: () => active, background: () => { pageFocused = false; }, discard: () => main.replaceChildren(),
     detach: node => main.replaceChildren(...main.children.filter(child => child !== node))};
@@ -476,10 +477,81 @@ test('a barcode rejection invalidates consent to leave a pending save', async ()
   assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
 });
 
+test('native barcode conflict template labels the rejected proposal without changing the save status target', () => {
+  const html = read('barcode.html');
+  assert.match(html, /<p id="barcode-conflict-note" hidden>Proposed mapping \(not saved\)<\/p>\s*<p id="barcode-proposed"><\/p>/);
+  assert.match(html, /<p id="barcode-result" role="status" tabindex="-1"><\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
+});
+
+test('native barcode conflict retains the locked, unsaved proposal and gives private, focused recovery', async () => {
+  const ui = setup(async () => ({status: 409}), nativeDataset);
+  fill(ui);
+  ui.form.fire('submit');
+  const proposal = ui.proposed.textContent;
+  assert.equal(ui.conflictNote.hidden, true);
+  ui.save.fire('click');
+  await settled();
+
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.conflictNote.hidden, false);
+  assert.equal(ui.proposed.textContent, proposal);
+  assert.match(proposal, new RegExp(`${release} · EAN-8 00000116 · 750 mL`));
+  assert.equal(ui.fields.hidden, true);
+  assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.edit.disabled, true);
+  assert.equal(ui.save.disabled, true);
+  assert.equal(ui.active(), ui.result);
+  assert.match(ui.result.textContent, /release changed or is unavailable/i);
+  assert.match(ui.result.textContent, /mapping was not saved/i);
+  assert.match(ui.result.textContent, /keep this review open/i);
+  assert.match(ui.result.textContent, /same Release ID in a fresh Caskhead window on the same collection before leaving/i);
+  for (const value of [release, revision, name, brand, 'EAN-8', '00000116', '750', 'test-csrf']) {
+    assert.ok(!ui.result.textContent.includes(value), `status omits ${value}`);
+  }
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+  ui.dialog().querySelector('#draft-links-keep').fire('click');
+  assert.equal(ui.active(), ui.returnLink);
+  ui.edit.fire('click');
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.requests[0][0], origin + '/owner/barcode');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.proposed.textContent, proposal);
+  assert.equal(ui.activate(ui.returnLink), true);
+  ui.dialog().querySelector('#draft-links-leave').fire('click');
+  assert.deepEqual(ui.navigation, [origin + '/owner/collection']);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('native barcode conflict invalidates consent to leave a pending save', async () => {
+  const pending = Promise.withResolvers();
+  const ui = setup(() => pending.promise, nativeDataset);
+  fill(ui);
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  assert.equal(ui.activate(ui.returnLink), true);
+  const staleLeave = ui.dialog().querySelector('#draft-links-leave');
+  assert.equal(staleLeave.textContent, 'Leave page');
+  pending.resolve({status: 409});
+  await settled();
+  staleLeave.fire('click');
+  assert.equal(ui.dialog(), null);
+  assert.equal(ui.active(), ui.returnLink);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+});
+
 test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
-  for (const [reply, message, dataset] of [
+  for (const [reply, message, dataset, state = 'uncertain'] of [
     [{type: 'opaqueredirect'}, /mapping saved/i],
-    [{status: 409}, /release changed/i],
+    [{status: 409}, 'Release changed or is unavailable. Return to the collection to check the current release.'],
+    [{status: 409}, /mapping was not saved/i, nativeDataset, 'dirty'],
     [{status: 401}, browserRecovery],
     [{status: 401}, nativeRecovery, nativeDataset],
     [{status: 200, ok: true}, /save not confirmed/i],
@@ -508,7 +580,8 @@ test('delayed save updates status without stealing focus and keeps the focused s
       assert.equal(ui.requests.length, 1);
       ui.form.fire('input');
       ui.form.fire('change');
-      assert.equal(ui.form.dataset.draftState, reply.type === 'opaqueredirect' ? undefined : 'uncertain');
+      assert.equal(ui.form.dataset.draftState, reply.type === 'opaqueredirect' ? undefined : state);
+      assert.equal(ui.conflictNote.hidden, state !== 'dirty');
     }
   }
 });
@@ -547,11 +620,15 @@ for (const target of ['returnLink', 'skip', 'collectionLink', 'ownerLink', 'head
   });
 }
 
-for (const [reply, message] of [[{type: 'opaqueredirect'}, /mapping saved/i], [new Error('offline'), /save not confirmed/i]]) {
+for (const [reply, message, dataset] of [
+  [{type: 'opaqueredirect'}, /mapping saved/i],
+  [{status: 409}, /mapping was not saved/i, nativeDataset],
+  [new Error('offline'), /save not confirmed/i],
+]) {
   test(`a background save still reports ${message} without scrolling to the retained active element`, async () => {
     for (const target of ['result', 'returnLink']) {
       const pending = Promise.withResolvers();
-      const ui = setup(() => pending.promise);
+      const ui = setup(() => pending.promise, dataset);
       fill(ui);
       ui.form.fire('submit');
       ui.save.fire('click');
@@ -569,10 +646,10 @@ for (const [reply, message] of [[{type: 'opaqueredirect'}, /mapping saved/i], [n
   });
 }
 
-for (const reply of [{type: 'opaqueredirect'}, {status: 422}, new Error('offline')]) {
+for (const reply of [{type: 'opaqueredirect'}, {status: 422}, {status: 409}, new Error('offline')]) {
   test(`a discarded barcode editor ignores a late ${reply.type ?? reply.status ?? reply.message} reply`, async () => {
     const pending = Promise.withResolvers();
-    const ui = setup(() => pending.promise);
+    const ui = setup(() => pending.promise, nativeDataset);
     fill(ui);
     ui.form.fire('submit');
     ui.save.fire('click');
@@ -583,6 +660,7 @@ for (const reply of [{type: 'opaqueredirect'}, {status: 422}, new Error('offline
     await settled();
     assert.match(ui.result.textContent, /saving/i);
     assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.conflictNote.hidden, true);
     assert.equal(ui.error.firstElementChild, null);
     assert.deepEqual(ui.actions, []);
     assert.deepEqual(ui.navigation, []);
