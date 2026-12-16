@@ -554,6 +554,135 @@ async fn native_shared_release_save_rejects_peer_added_purchase() {
 }
 
 #[tokio::test]
+async fn native_retirement_rejects_peer_added_purchase_after_impact_review() {
+    use serde_json::json;
+
+    const RELEASE: &str = "00000000000000000000000000000000";
+    const SECOND: &str = "00112233445546778899aabbccddeeff";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status, location)
+         VALUES (zeroblob(16), zeroblob(16), 700, 700, 'sealed', 'First shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let peer = DesktopAccess::new().unwrap();
+    let first_cookie = format!("{COOKIE}={}", first.credential());
+    let peer_cookie = format!("{COOKIE}={}", peer.credential());
+    let first_service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let peer_service = TowerToHyperService::new(peer.router(8080, &pool).unwrap());
+    let mut tokens = Vec::new();
+    for (service, cookie) in [
+        (&first_service, &first_cookie),
+        (&peer_service, &peer_cookie),
+    ] {
+        let response = service.call(read("/owner", Some(cookie))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        tokens.push(
+            html.split_once("name=\"csrf\" value=\"")
+                .unwrap()
+                .1
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let impact_request = || {
+        Request::get("/owner/retirement")
+            .header(header::HOST, HOST)
+            .header(header::COOKIE, &first_cookie)
+            .header("x-caskhead-csrf", &tokens[0])
+            .header("x-caskhead-release", RELEASE)
+            .header("x-caskhead-revision", "1")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let response = first_service.call(impact_request()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let impact: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(impact, json!({"purchases": "1", "retired": false}));
+
+    let json_post = |path: &str, cookie: &str, body: serde_json::Value| {
+        Request::post(path)
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let added = peer_service
+        .call(json_post(
+            "/owner/new",
+            &peer_cookie,
+            json!({
+                "csrf": tokens[1], "draft": SECOND, "confirm": true,
+                "release": RELEASE, "revision": "1", "capacity_ml": 500,
+                "location": "Peer shelf", "purchase_date": null,
+                "cost_minor": null, "currency": null
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(added.status(), StatusCode::SEE_OTHER);
+    let stale = first_service
+        .call(json_post(
+            "/owner/retirement",
+            &first_cookie,
+            json!({
+                "csrf": tokens[0], "confirm": true, "release": RELEASE,
+                "revision": "1", "purchases": impact["purchases"], "action": "retire"
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), StatusCode::CONFLICT);
+    let response = first_service.call(impact_request()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let current: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(current, json!({"purchases": "2", "retired": false}));
+    let bottles: Vec<(String, String, i64, i64, String, String, i64)> = sqlx::query_as(
+        "SELECT hex(id), hex(release_id), capacity_ml, remaining_ml, status, location, revision
+         FROM bottle ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        bottles,
+        vec![
+            (
+                RELEASE.to_uppercase(),
+                RELEASE.to_uppercase(),
+                700,
+                700,
+                "sealed".into(),
+                "First shelf".into(),
+                1
+            ),
+            (
+                SECOND.to_uppercase(),
+                RELEASE.to_uppercase(),
+                500,
+                500,
+                "sealed".into(),
+                "Peer shelf".into(),
+                1
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn native_exports_exclude_launcher_proof_and_csrf() {
     use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
     use std::io::{Cursor, Read};
