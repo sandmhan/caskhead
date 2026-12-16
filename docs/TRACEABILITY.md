@@ -1251,7 +1251,11 @@ Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new
 
 N01, N02, N03 (preparation only) — [#204](https://github.com/sandmhan/caskhead/issues/204). Input `3fe9706bed19ffb1603bb36f17876b31c7425a08` adds the [WKWebView helper and qualification runbook](../desktop/macos/README.md). The helper uses the same inherited socket and lease as the Linux launcher. Its [synthetic tests](../desktop/macos/test_viewer.py) check that a cookieless 401 probe precedes the authenticated load and an unexpected probe status exits without sending an owner cookie. They also cover destination restrictions, same-origin POST and lease teardown. These are test cases, not macOS observations.
 
-The [input commit](https://github.com/sandmhan/caskhead/commit/3fe9706bed19ffb1603bb36f17876b31c7425a08) reports six portable policy groups passing on Linux; this is not a macOS SDK build or WKWebView run. The Rust launcher and package still leave macOS disabled. Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, then launcher/package registration and a packaged persistence and session-isolation check. This slice does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
+The [desktop derivation](../desktop/darwin.nix) registers a compile-time helper for qualification only, separate from the default Mac CLI. On Linux at `d5d50eb`, the six portable policy groups passed with warnings treated as errors, and both Darwin desktop and helper derivations evaluated offline. All four graphical Mac fixtures **skipped**. This is not an SDK build or a WKWebView run.
+
+The shared launcher passed four filtered Rust tests including pipe lifetime and rejection of inherited diagnostic overrides, plus all-target Clippy. In a network-isolated Xvfb session the Linux debug build with the pinned GTK helper opened directly, saved one synthetic 700 mL sealed bottle, disconnected and showed that one bottle after relaunch. A separate client had no session on either launch. This checks the shared Linux path, not the Mac package.
+
+Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
 
 ### Desktop sign-in file and collection landing
 
