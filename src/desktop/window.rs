@@ -184,6 +184,56 @@ exit 42
     }
 
     #[tokio::test]
+    async fn close_reaps_stalled_startup_and_releases_listener_before_drop() {
+        use std::{os::unix::process::ExitStatusExt, time::Duration};
+
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("synthetic-private-helper-path");
+        let marker = dir.path().join("state");
+        fs::write(
+            &helper,
+            r#"#!/bin/sh
+IFS= read -r record || exit 2
+[ "$record" = 'synthetic-launch-record' ] || exit 3
+printf 'ready\n' > "${0%/*}/state"
+IFS= read -r extra && exit 4
+printf 'eof\n' >> "${0%/*}/state"
+exec sleep 30
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = socket.local_addr().unwrap();
+        let mut window = Window::start(&helper, socket, "synthetic-launch-record").unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !matches!(fs::read_to_string(&marker).as_deref(), Ok("ready\n")) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("helper did not read the record");
+        assert_eq!(
+            TcpListener::bind(address).unwrap_err().kind(),
+            io::ErrorKind::AddrInUse
+        );
+
+        let started = std::time::Instant::now();
+        let error = tokio::time::timeout(Duration::from_secs(10), window.close())
+            .await
+            .expect("close did not finish")
+            .expect_err("stalled helper must report an error");
+        assert!(started.elapsed() >= CLOSE_LIMIT);
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert_eq!(error.to_string(), launch_error().to_string());
+        assert_eq!(fs::read_to_string(marker).unwrap(), "ready\neof\n");
+        let status = window.0.try_wait().unwrap().expect("child was not reaped");
+        assert_eq!(status.signal(), Some(9));
+        assert!(TcpListener::bind(address).is_ok());
+        // `window` is still alive here: Drop must not be needed for cleanup.
+    }
+
+    #[tokio::test]
     async fn child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments() {
         let dir = tempfile::tempdir().unwrap();
         let helper = dir.path().join("viewer");
