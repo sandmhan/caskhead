@@ -59,8 +59,12 @@
     // Even a definitively rejected wishlist review remains locked.
     if (nativeWish || nativeConversion) keep.textContent = 'Stay here';
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
+    const [, csvState] = drafts.find(([root]) => root.id === 'csv-import') ?? [];
     title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
-    if (saveUnconfirmed) {
+    if (nativeDesktop && (csvState === 'saving' || csvState === 'uncertain')) {
+      keep.textContent = 'Stay here';
+      message.textContent = 'Leaving won’t cancel the import. Check saved details in the collection before another import. Don’t resubmit blindly.';
+    } else if (saveUnconfirmed) {
       // Collection cards do not show collector changes or saved barcode mappings.
       let check = 'Check the collection before trying again.';
       if (nativeWish || nativeConversion) {
@@ -77,7 +81,7 @@
         check = `${advice} Do not resubmit. Check Tasting history.`;
       }
       message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
-    } else if (drafts.some(([root]) => root.id === 'csv-import')) {
+    } else if (csvState) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
