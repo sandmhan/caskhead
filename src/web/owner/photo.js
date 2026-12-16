@@ -49,7 +49,7 @@ function openPhoto(button) {
   }
 
   function revealSaveFocus() {
-    if (!isLive()) return;
+    if (!isLive() || !document.hasFocus()) return;
     // Status changes and preview layout can move an already-focused control.
     const active = document.activeElement;
     if (active === status || active === close) active.scrollIntoView({block: 'nearest'});
@@ -163,7 +163,7 @@ function openPhoto(button) {
             'The original and processed PNG must each fit within 10 MiB.'
           : 'Invalid or unsupported image. Re-export as a valid non-interlaced still PNG, then choose that file.');
         // Guide correction unless the owner already moved away from Saving.
-        if (document.activeElement === status) file.focus();
+        if (document.hasFocus() && document.activeElement === status) file.focus();
         return;
       }
       fields.hidden = true;
