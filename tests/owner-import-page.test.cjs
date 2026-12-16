@@ -27,12 +27,14 @@ function input(scope, id, expectedLabel) {
 
 test('owner import markup references local assets and has no native form submission', () => {
   const html = markup();
-  assert.match(html, /^<!doctype html>\s*<html lang="en">/i);
+  assert.match(html, /^<!doctype html>\s*<html lang="en"\{draft_links_mode\}>/i);
+  assert.match(html, /<\/main>\s*\{draft_links\}\s*<\/body>/);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
   assert.match(html, /<title>Import CSV · Caskhead<\/title>/);
   assert.match(html, /<link rel="stylesheet" href="\/owner\/collection\.css">/);
   assert.deepEqual(html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi), [
     '<script src="/owner/history.js"></script>',
+    '<script defer src="/owner/draft-links.js"></script>',
     '<script defer src="/owner/import.js"></script>',
   ]);
   assert.doesNotMatch(html, /<form\b|<style\b|\s(?:style|on\w+|formaction)\s*=|javascript:/i);

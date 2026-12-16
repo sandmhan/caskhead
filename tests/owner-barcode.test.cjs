@@ -129,7 +129,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content},
       '#draft-links-template': {content: dialogContent}})[selector],
     querySelectorAll: selector => {
-      if (selector === 'form[data-draft-state]') return form.isConnected && 'draftState' in form.dataset ? [form] : [];
+      if (selector === 'form[data-draft-state], main[data-draft-state]') return form.isConnected && 'draftState' in form.dataset ? [form] : [];
       return selector === 'button[data-barcode]' ? [button] : [];
     },
     createElement: tag => el(tag),

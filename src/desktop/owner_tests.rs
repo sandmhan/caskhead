@@ -144,6 +144,11 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         assert_eq!(reply.status(), StatusCode::OK, "{path}");
         let body = to_bytes(reply.into_body(), 64 * 1024).await.unwrap();
         let html = std::str::from_utf8(&body).unwrap();
+        if path == "/owner/import" {
+            assert!(html.contains(r#"<template id="draft-links-template">"#));
+            assert!(html.contains("/owner/draft-links.js"));
+            assert!(html.contains(NATIVE_ROOT));
+        }
         if path == "/owner/new" {
             assert!(html.contains(NATIVE_ROOT), "{path}");
         }

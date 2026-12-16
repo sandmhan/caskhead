@@ -102,8 +102,10 @@ function setup(onAssign = () => {}, nativeDesktop = false) {
       'base[target]': base,
     })[selector],
     querySelectorAll: selector => {
-      assert.equal(selector, 'form[data-draft-state]');
-      return forms.filter(form => 'draftState' in form.dataset);
+      const selectors = selector.split(', ');
+      assert.ok(selectors.includes('form[data-draft-state]'));
+      return forms.filter(form => 'draftState' in form.dataset &&
+        selectors.includes(`${form.tag ?? 'form'}[data-draft-state]`));
     },
     body: {append(dialog) { dialogs.push(dialog); dialog.isConnected = true; }},
   });
@@ -138,6 +140,24 @@ function setup(onAssign = () => {}, nativeDesktop = false) {
     activate,
   };
 }
+
+test('CSV selection and confirmed changes without a form use the same departure guard', () => {
+  for (const state of ['dirty', 'saving', 'uncertain']) {
+    const ui = setup();
+    const main = Object.assign(ui.form(state), {tag: 'main', id: 'csv-import'});
+    const opener = ui.link(settings);
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.leave.textContent, state === 'dirty' ? 'Discard draft' : 'Leave page');
+    if (state === 'dirty') assert.match(dialog.message.textContent, /CSV file.*unchanged/);
+    delete main.dataset.draftState;
+    ui.flushChanges();
+    assert.equal(ui.dialogs.length, 0);
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(opener.activate(), false);
+    assert.deepEqual(ui.visits, []);
+  }
+});
 
 test('ordinary Collection click on a dirty draft opens a modal; Keep editing and Escape restore the opener', async () => {
   const ui = setup();
