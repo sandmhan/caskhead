@@ -43,7 +43,7 @@ function setup({logout = false, port = '8080'} = {}) {
     fire(type) { return this.dispatchEvent(new Event(type, {cancelable: true})); }
   }
   const token = new Element(), picker = new Element(), button = new Element();
-  const alert = new Element(), status = new Element(), fileOption = new Element();
+  const alert = new Element(), status = new Element(), fileOption = new Element(), pattern = new Element();
   const form = new Element(), window = new Element();
   form.action = origin + (logout ? '/owner/logout' : '/owner/login');
   form.querySelector = () => button;
@@ -51,7 +51,7 @@ function setup({logout = false, port = '8080'} = {}) {
   picker.files = [];
   doc.querySelector = selector => ({
     form, '#token': logout ? null : token, '[role=alert]': alert,
-    '#signin-file': picker, '#signin-file-option': fileOption, '#signin-status': status,
+    '#signin-file': picker, '#signin-file-option': fileOption, '#signin-status': status, '#signin-pattern': pattern,
   })[selector] ?? null;
   const pageOrigin = port ? `http://127.0.0.1:${port}` : 'http://127.0.0.1';
   runInNewContext(read('form.js'), {
@@ -63,7 +63,7 @@ function setup({logout = false, port = '8080'} = {}) {
     fetch: (url, options) => new Promise((respond, reject) => requests.push({url, options, respond, reject})),
   }, {filename: 'form.js'});
   return {
-    token, picker, button, alert, status, fileOption, requests, navigations, reveals, window, doc,
+    token, picker, button, alert, status, fileOption, pattern, requests, navigations, reveals, window, doc,
     get reloaded() { return reloaded; },
     get cleared() { return cleared; },
     paste(value) { token.value = value; token.focus(); token.fire('input'); },
@@ -132,6 +132,20 @@ test('choosing a launch file fills the masked field locally and sends only the c
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/collection']);
   assert.equal(ui.token.value, '');
+});
+
+test('show the exact local port pattern before selection without echoing any filename', async () => {
+  assert.match(read('login.html'), /<code id="signin-pattern">owner-PORT-\*\.txt<\/code>/);
+  for (const port of ['49152', '']) {
+    const ui = setup({port});
+    const expected = `owner-${port || '80'}-*.txt`;
+    assert.equal(ui.pattern.textContent, expected);
+    ui.select(file(code, {name: 'other-private.txt'}));
+    await settle();
+    assert.ok(ui.alert.textContent.includes(expected));
+    assert.doesNotMatch(ui.alert.textContent, /other-private/);
+    assert.equal(ui.requests.length, 0);
+  }
 });
 
 test('bounds and validates the name, type and size before reading', async () => {

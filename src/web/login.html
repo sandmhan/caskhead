@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Owner sign-in · Caskhead</title>
+  <title>Sign in to Caskhead</title>
   <link rel="stylesheet" href="/owner/collection.css">
   <script defer src="/owner/form.js"></script>
 </head>
@@ -11,22 +11,22 @@
 <header><strong>Caskhead</strong></header>
 <main class="session cellar-signin">
   <section class="signin-panel">
-    <h1>Sign in to Caskhead</h1>
-    <p>Use the newest <code>owner-PORT-*.txt</code> in your data folder, matching the port in the terminal. Keep its code private. It works once, within five minutes of launch.</p>
+    <h1>Sign in</h1>
+    <p>Find the newest <code id="signin-pattern">owner-PORT-*.txt</code> in your data folder. Its private code works once, within five minutes of launch.</p>
     <div id="signin-file-option" hidden>
       <label for="signin-file">Choose your sign-in file</label>
       <input id="signin-file" type="file" accept=".txt,text/plain" aria-describedby="signin-file-help signin-status signin-error">
-      <p id="signin-file-help">Caskhead reads the file on this device. Only the code is sent when you choose Sign in.</p>
+      <p id="signin-file-help">The file stays on this device. Only Sign in sends the code.</p>
       <p id="signin-status" role="status"></p>
     </div>
     <form action="/owner/login" method="post" autocomplete="off">
       <label for="token">One-time code</label>
       <input type="password" id="token" name="token" autocomplete="off" required pattern="[0-9a-f]{64}" aria-describedby="signin-code-help signin-error">
-      <p id="signin-code-help">Prefer to paste? Copy just the code from the file.</p>
+      <p id="signin-code-help">You can also paste the code here.</p>
       <p id="signin-error" role="alert"></p>
       <button type="submit">Sign in</button>
     </form>
-    <p>Need a fresh code? Run the same <code>serve --owner</code> command again after stopping Caskhead, then open the new sign-in link in the terminal.</p>
+    <p>Need a fresh code? Stop Caskhead, repeat the same <code>serve --owner</code> command and open the new link in the terminal.</p>
   </section>
 </main>
 </body>

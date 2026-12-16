@@ -4,6 +4,8 @@ const warning = document.querySelector('[role=alert]');
 const token = document.querySelector('#token');
 const picker = document.querySelector('#signin-file');
 const status = document.querySelector('#signin-status');
+const launchPort = location.port || '80';
+const launchPattern = `owner-${launchPort}-*.txt`;
 const codeLength = 64;
 const validCode = value => value.length === codeLength && !/[^0-9a-f]/.test(value);
 let selection = 0;
@@ -31,7 +33,7 @@ function revealCodeError() {
 
 async function readSignInFile(file) {
   // File is a local Blob. Check its byte size before allocating or decoding it.
-  const name = new RegExp(`^owner-${location.port || '80'}-[A-Za-z0-9]+\\.txt$`);
+  const name = new RegExp(`^owner-${launchPort}-[A-Za-z0-9]+\\.txt$`);
   if (!name.test(file.name) || (file.type !== 'text/plain' && file.type !== '') ||
       file.size < codeLength || file.size > codeLength + 2) {
     return null;
@@ -50,6 +52,7 @@ async function readSignInFile(file) {
 }
 
 if (token) {
+  document.querySelector('#signin-pattern').textContent = launchPattern;
   document.querySelector('#signin-file-option').hidden = false;
   // Keep native constraints when the script is unavailable; otherwise give a
   // linked, announced error with the same bounded validation.
@@ -77,7 +80,7 @@ if (token) {
         status.textContent = 'Code ready. Choose Sign in to open your collection.';
       } else {
         status.textContent = '';
-        showError('Choose the matching owner-PORT-*.txt sign-in file, or paste its code below.', picker);
+        showError(`Choose the matching ${launchPattern} sign-in file, or paste its code below.`, picker);
       }
     } catch {
       if (current !== selection) return;
