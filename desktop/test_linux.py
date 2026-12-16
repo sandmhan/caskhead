@@ -712,6 +712,93 @@ class WebKitSmoke(unittest.TestCase):
                 app.shutdown()
                 thread.join()
 
+    def test_concurrent_windows_keep_separate_proofs_and_leases(self):
+        first, survivor = secrets.token_hex(32), secrets.token_hex(32)
+        self.assertTrue(first != survivor, 'synthetic proofs must differ')
+        first_events, survivor_events = queue.Queue(), queue.Queue()
+        first_exited = threading.Event()
+        with self.concurrent_window_app(first, first_events) as first_app, \
+                self.concurrent_window_app(survivor, survivor_events, first_exited) as survivor_app:
+            self.assertNotEqual(first_app.server_port, survivor_app.server_port)
+            with self.viewer(survivor_app, survivor, stderr=subprocess.DEVNULL) as live:
+                with self.viewer(first_app, first, stderr=subprocess.DEVNULL):
+                    for window, events in (('first', first_events), ('survivor', survivor_events)):
+                        for expected in ('authenticated collection', 'authenticated script', 'page rendered'):
+                            self.assertEqual(events.get(timeout=15), expected, window)
+                    self.assertIsNone(live.poll(), 'survivor exited before the first lease ended')
+                # The first helper has exited successfully; only now may the
+                # survivor's page issue the follow-up authenticated request.
+                first_exited.set()
+                self.assertEqual(survivor_events.get(timeout=8), 'follow-up requested')
+                self.assertEqual(survivor_events.get(timeout=8), 'response confirmed')
+        for window, events in (('first', first_events), ('survivor', survivor_events)):
+            with self.assertRaises(queue.Empty, msg=f'{window} listener saw an unexpected request or proof'):
+                events.get_nowait()
+
+    def concurrent_window_app(self, proof, events, first_exited=None):
+        cookie = 'caskhead_owner=' + proof
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5
+
+            def respond(self, status, body=b'', content_type='text/html'):
+                self.send_response(status)
+                self.send_header('Content-Type', content_type)
+                self.send_header('Content-Security-Policy',
+                                 "default-src 'none'; script-src 'self'; connect-src 'self'")
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def parse_request(self):
+                if not super().parse_request():
+                    events.put('invalid request')
+                    return False
+                if self.command != 'GET' or self.headers.get_all('Cookie') != [cookie]:
+                    events.put('unexpected method or wrong owner proof')
+                    self.respond(403)
+                    return False
+                return True
+
+            def do_GET(self):
+                if self.path == '/owner/collection':
+                    events.put('authenticated collection')
+                    self.respond(200, b'<!doctype html><title>Synthetic collection</title>'
+                                 b'<script src="/owner/window.js"></script>')
+                elif self.path == '/owner/window.js':
+                    events.put('authenticated script')
+                    self.respond(200, b'document.addEventListener("DOMContentLoaded", async () => {'
+                                 b'  const ready = await fetch("/owner/window-ready");'
+                                 b'  if (ready.status !== 200) return;'
+                                 b'  const after = await fetch("/owner/window-follow-up");'
+                                 b'  if (after.status === 204) await fetch("/owner/response-confirmed");'
+                                 b'}, {once: true});', 'text/javascript')
+                elif self.path == '/owner/window-ready':
+                    if first_exited is None:
+                        self.respond(204)
+                        events.put('page rendered')
+                    else:
+                        events.put('page rendered')
+                        if first_exited.wait(timeout=30):
+                            self.respond(200)
+                        else:
+                            events.put('follow-up gate expired')
+                            self.respond(504)
+                elif (self.path in ('/owner/window-follow-up', '/owner/response-confirmed')
+                      and first_exited is not None and first_exited.is_set()):
+                    events.put('follow-up requested' if self.path == '/owner/window-follow-up'
+                               else 'response confirmed')
+                    self.respond(204)
+                else:
+                    events.put('unexpected request')
+                    self.respond(404)
+
+            def log_message(self, *_):
+                pass
+
+        return self.loopback_app(App, first_exited)
+
     def test_lease_eof_does_not_replay_interrupted_save_on_relaunch(self):
         first, fresh = secrets.token_hex(32), secrets.token_hex(32)
         self.assertTrue(first != fresh, 'synthetic proofs must differ')
@@ -733,8 +820,6 @@ class WebKitSmoke(unittest.TestCase):
 
     @contextmanager
     def interrupted_save_app(self, first, fresh, events):
-        from select import select
-
         first_cookie = 'caskhead_owner=' + first
         fresh_cookie = 'caskhead_owner=' + fresh
         payload = b'confirm=synthetic'
@@ -800,15 +885,23 @@ class WebKitSmoke(unittest.TestCase):
             def log_message(self, *_):
                 pass
 
-        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+        with self.loopback_app(App, release) as app:
             origin = f'http://127.0.0.1:{app.server_port}'
+            yield app
+
+    @contextmanager
+    def loopback_app(self, handler, release=None):
+        from select import select
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as app:
             app.daemon_threads = False  # server_close joins all admitted requests.
             thread = threading.Thread(target=app.serve_forever)
             thread.start()
             try:
                 yield app
             finally:
-                release.set()
+                if release is not None:
+                    release.set()
                 app.shutdown()
                 thread.join(timeout=5)
                 self.assertFalse(thread.is_alive(), 'fixture server did not stop')
@@ -828,13 +921,14 @@ class WebKitSmoke(unittest.TestCase):
                 self.try_navigation(destination)
 
     @contextmanager
-    def viewer(self, app, proof):
+    def viewer(self, app, proof, *, stderr=None):
         helper = os.environ['CASKHEAD_TEST_LINUX_HELPER']
-        with subprocess.Popen([str(Path(helper))], stdin=subprocess.PIPE, stdout=app.socket) as process:
+        with subprocess.Popen([str(Path(helper))], stdin=subprocess.PIPE,
+                              stdout=app.socket, stderr=stderr) as process:
             try:
                 process.stdin.write((proof + '\n').encode())
                 process.stdin.flush()
-                yield
+                yield process
                 self.assertIsNone(process.poll(), 'viewer exited before lease EOF')
             finally:
                 process.stdin.close()
@@ -842,7 +936,7 @@ class WebKitSmoke(unittest.TestCase):
                     status = process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     process.kill()
-                    process.wait()
+                    process.wait(timeout=5)
                     raise
             self.assertEqual(status, 0, 'viewer did not exit cleanly after lease EOF')
 
