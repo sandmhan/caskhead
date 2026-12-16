@@ -70,6 +70,8 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
   const live = () => !pageLeft && result.isConnected;
   form.noValidate = true;
   for (const field of [capacity, shelf, date, amount, currency]) field.value = '';
+  const priceCurrencyChanged = priceCurrencyGuard(amount, currency);
+  let currencyMismatch = false;
   fields.hidden = fields.disabled = false;
   // The session CSS sets display on the form itself, so hide its wrapper.
   const editor = document.createElement('div');
@@ -104,8 +106,11 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
   }
 
   function checkPrice() {
-    if (!amount.validity.valid || (amount.value !== '' && !validMinor(amount.value))) {
-      return [amount, 'Price: use 0 to 9223372036854775807 whole minor units without leading zeros.'];
+    if (currencyMismatch) return [amount, 'Clear the amount or restore the original currency.'];
+    if (!amount.validity.valid || priceMinor(amount.value, currency.value) === null) {
+      return [amount, currency.value === 'USD'
+        ? 'For USD, use dollars from 0 to 92233720368547758.07 with up to two decimal places and no leading zeros.'
+        : 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
     }
     if (amount.value !== '' && (!/^[A-Z]{3}(?![\s\S])/.test(currency.value) ||
         !Array.from(currency.options).some(option => option.value === currency.value))) {
@@ -124,22 +129,24 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     checkPrice,
   ];
 
-  function refreshError({target}) {
-    if (!reported || editor.hidden || !live()) return;
+  function updateDraft({target}) {
+    if (editor.hidden || !live()) return;
+    form.dataset.draftState = 'dirty';
+    const priceEdited = target === amount || target === currency;
+    if (priceEdited) currencyMismatch = priceCurrencyChanged();
+    if (!reported) return;
     const {check, input} = reported;
-    if (target !== input && !(check === checkPrice && (target === amount || target === currency))) return;
+    if (target !== input && !(check === checkPrice && priceEdited)) return;
     const problem = check();
     if (problem) showError(check, ...problem);
     else clearError();
   }
-  const markDirty = () => { if (!editor.hidden && live()) form.dataset.draftState = 'dirty'; };
-  form.addEventListener('input', markDirty);
-  form.addEventListener('change', markDirty);
-  form.addEventListener('input', refreshError);
-  form.addEventListener('change', refreshError);
+  form.addEventListener('input', updateDraft);
+  form.addEventListener('change', updateDraft);
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (editor.hidden || !live()) return;
+    currencyMismatch = priceCurrencyChanged();
     for (const check of checks) {
       const problem = check();
       if (problem) {
@@ -151,13 +158,13 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     clearError();
     form.dataset.draftState = 'dirty';
     reviewed = {capacity_ml: Number(capacity.value), location: shelf.value, purchase_date: date.value || null,
-      cost_minor: amount.value || null, currency: currency.value || null};
+      cost_minor: priceMinor(amount.value, currency.value) || null, currency: currency.value || null};
     describe(get('after'), [
       [target, name], ['Brand', brand], ['Wish ID', wish],
       ...(catalog ? [['Release ID', release], ['Release revision', revision]] : []),
       ['Bottle status', 'Sealed'], ['Capacity', `${reviewed.capacity_ml} mL`], ['Location', reviewed.location || null],
       ['Purchase date', reviewed.purchase_date],
-      ['Actual price', reviewed.cost_minor === null ? null : `${reviewed.cost_minor} ${reviewed.currency} (minor units)`],
+      ['Actual price', reviewed.cost_minor === null ? null : priceLabel(reviewed.cost_minor, reviewed.currency)],
     ]);
     editor.hidden = fields.disabled = true;
     review.hidden = false;
