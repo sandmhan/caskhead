@@ -43,12 +43,13 @@ async function openEditor(button) {
   let leftHeading = false;
   heading.addEventListener('blur', () => { leftHeading = true; }, {once: true});
   const form = main.querySelector('form'), editor = form.querySelector('fieldset');
+  const editing = () => form.isConnected && !editor.disabled;
   const review = get('review'), edit = get('edit'), save = get('save');
   const error = get('metadata-error'), result = get('result');
   const expired = 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   function loadFailed(message) {
-    if (!result.isConnected) return;
+    if (!form.isConnected) return;
     result.textContent = message;
     if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus();
@@ -61,6 +62,7 @@ async function openEditor(button) {
     const response = await fetch(form.action, {...options, redirect: 'error', headers: {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision,
     }});
+    if (!form.isConnected) return;
     if (response.status !== 200) {
       if (response.status === 401) loadFailed(expired);
       else if ([404, 409].includes(response.status)) loadFailed(changed);
@@ -68,6 +70,7 @@ async function openEditor(button) {
       return;
     }
     original = await response.json();
+    if (!form.isConnected) return;
     const {tags, fields} = original;
     if (!Array.isArray(tags) || !Array.isArray(fields) || tags.length > 32 || fields.length > 32 ||
         !tags.every(t => typeof t === 'string') || !fields.every(f => Array.isArray(f) && f.length === 3 &&
@@ -115,7 +118,14 @@ async function openEditor(button) {
     }
     clearError();
   }
-  form.addEventListener('input', refreshError);
+  function markDirty() { form.dataset.draftState = 'dirty'; }
+  function onEdit() {
+    if (!editing()) return;
+    markDirty();
+    refreshError();
+  }
+  form.addEventListener('input', onEdit);
+  form.addEventListener('change', onEdit);
 
   // Keep the exact stored string when a textarea normalizes CR or CRLF to LF.
   const stored = new WeakMap();
@@ -155,8 +165,10 @@ async function openEditor(button) {
       remove.type = 'button';
       remove.textContent = `Remove ${type} ${number}`;
       remove.addEventListener('click', () => {
+        if (!editing()) return;
         const next = row.nextElementSibling?.querySelector('textarea');
         row.remove();
+        markDirty();
         refreshError();
         add.disabled = false;
         (next || add).focus();
@@ -167,7 +179,11 @@ async function openEditor(button) {
       return first;
     }
     for (const item of initial) type === 'tag' ? append(item) : append(...item);
-    add.addEventListener('click', () => append().focus());
+    add.addEventListener('click', () => {
+      if (!editing()) return;
+      markDirty();
+      append().focus();
+    });
     return list.children;
   }
   const tags = rows('tag', original.tags), fields = rows('field', original.fields);
@@ -210,7 +226,7 @@ async function openEditor(button) {
   }
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (editor.disabled) return;
+    if (!editing()) return;
     clearError();
     for (const [input, message] of problems()) return invalid(input, message);
     const unique = new Set();
@@ -220,6 +236,7 @@ async function openEditor(button) {
       const [name, type, input] = row.elements;
       draft.fields.push([trim(value(name)), type.value, value(input)]);
     }
+    markDirty();
     describe(get('before'), original);
     describe(get('after'), draft);
     editor.disabled = editor.hidden = true;
@@ -229,28 +246,37 @@ async function openEditor(button) {
     title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
+    if (!form.isConnected || edit.disabled || review.hidden) return;
     review.hidden = true;
     editor.disabled = editor.hidden = false;
     editor.querySelector('textarea, #add-tag:not(:disabled)').focus();
   });
   save.addEventListener('click', async () => {
-    if (save.disabled || review.hidden) return;
+    if (!form.isConnected || save.disabled || review.hidden) return;
+    form.dataset.draftState = 'saving';
     save.disabled = edit.disabled = true;
     result.textContent = 'Saving…';
     result.focus();
     const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the bottle before editing again.';
+    let response;
     try {
-      const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
+      response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({...draft, csrf, bottle, revision, confirm: true}),
       });
-      if (response.type === 'opaqueredirect') result.textContent = 'Tags and fields saved. Return to the collection and clear filters if needed.';
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
-      else if (response.status === 401) result.textContent = expired;
-      else result.textContent = uncertain;
     } catch {
-      result.textContent = uncertain;
+      // Without a reply we cannot tell whether the write committed.
+    }
+    if (!form.isConnected) return;
+    if (response?.type === 'opaqueredirect') {
+      delete form.dataset.draftState;
+      result.textContent = 'Tags and fields saved. Return to the collection and clear filters if needed.';
+    } else {
+      form.dataset.draftState = 'uncertain';
+      if ([404, 409].includes(response?.status)) result.textContent = changed;
+      else if (response?.status === 401) result.textContent = expired;
+      else result.textContent = uncertain;
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
