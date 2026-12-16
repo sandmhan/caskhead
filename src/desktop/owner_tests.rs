@@ -214,6 +214,72 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     );
 }
 
+#[tokio::test]
+async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    for path in [
+        "/owner/saved-flights",
+        "/owner/saved-flights/00112233445546778899aabbccddeeff",
+    ] {
+        assert_eq!(
+            service.call(read(path, None)).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let setup = service
+        .call(read("/owner/flights", Some(&old_cookie)))
+        .await
+        .unwrap();
+    let html = to_bytes(setup.into_body(), 64 * 1024).await.unwrap();
+    assert!(
+        std::str::from_utf8(&html)
+            .unwrap()
+            .contains("href=\"/owner/saved-flights\"")
+    );
+    let page = service
+        .call(read("/owner/saved-flights", Some(&old_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
+    assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
+    drop(first);
+    assert_eq!(
+        service
+            .call(read("/owner/saved-flights", Some(&old_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let second = DesktopAccess::new().unwrap();
+    let new_cookie = format!("{COOKIE}={}", second.credential());
+    let service = TowerToHyperService::new(second.router(8080, &pool).unwrap());
+    assert_eq!(
+        service
+            .call(read("/owner/saved-flights", Some(&old_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        service
+            .call(read("/owner/saved-flights", Some(&new_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+}
+
 #[test]
 fn live_desktop_does_not_inherit_standalone_deadlines() {
     let launch = DesktopAccess::new().unwrap();

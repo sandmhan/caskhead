@@ -265,6 +265,8 @@ async fn owner_flight_routes_are_absent_from_phone_and_health_routers() {
     ] {
         let service = TowerToHyperService::new(router);
         for (method, path) in [
+            ("GET", "/owner/saved-flights".to_owned()),
+            ("GET", format!("/owner/saved-flights/{A}")),
             ("GET", format!("/owner/flights/{A}")),
             ("GET", format!("/owner/flights/{A}/sheet")),
             ("GET", format!("/owner/flights/{A}/results")),
@@ -292,4 +294,140 @@ async fn reads_recheck_logout_after_database_wait() {
         let denied = logout_during_owner_read(&format!("{SETUP}/{A}{suffix}"), "").await;
         assert!(!denied.contains("<table") && !denied.contains(A));
     }
+    for route in [
+        "GET /owner/saved-flights".to_owned(),
+        format!("GET /owner/saved-flights/{A}"),
+    ] {
+        let denied = logout_during_owner_read(&route, "").await;
+        assert!(!denied.contains("<table") && !denied.contains(A));
+    }
+}
+
+// The list contains only links to private host pages, never the host's contents.
+fn listed_ids(page: &str) -> Vec<String> {
+    page.split("href=\"/owner/flights/")
+        .skip(1)
+        .map(|part| part.split('"').next().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn saved_flights_are_private_paged_and_survive_restart_without_redrawing() {
+    use super::inventory_drill::stop;
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    // Reverse chronological ID order is deliberately not timestamp order. Within each
+    // timestamp group the ID is the deterministic descending tie breaker.
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES (zeroblob(16),'Secret rye'),(unhex(printf('%032x',1)),'Secret malt');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
+           SELECT id,id,700,50,'opened','Hidden shelf' FROM release;
+         WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<13)
+         INSERT INTO flight(id,slot_count,created_at)
+           SELECT unhex(printf('%032x',n+100)),2,printf('2024-01-%02d 00:00:00', 5-(n-1)/4) FROM ids;
+         INSERT INTO flight_item(flight_id,slot,bottle_id,rating)
+           SELECT id,1,zeroblob(16),95 FROM flight;
+         INSERT INTO flight_item(flight_id,slot,bottle_id)
+           SELECT id,2,unhex(printf('%032x',1)) FROM flight;"
+    ).execute(&pool).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    for route in [
+        "GET /owner/saved-flights".to_owned(),
+        format!("GET /owner/saved-flights/{A}"),
+    ] {
+        server.send(&route, "", "", 401).await;
+    }
+    let cookie = server.login().await;
+    let setup = server.send(SETUP, &cookie, "", 200).await;
+    assert!(setup.contains("href=\"/owner/saved-flights\"") && setup.contains("Saved flights"));
+    let first = server
+        .send("GET /owner/saved-flights", &cookie, "", 200)
+        .await;
+    let expected: Vec<String> = [4, 3, 2, 1, 8, 7, 6, 5, 12, 11, 10, 9, 13]
+        .iter()
+        .map(|n| format!("{:032x}", n + 100))
+        .collect();
+    assert_eq!(listed_ids(&first), expected[..10]);
+    let next = format!("/owner/saved-flights/{}", expected[9]);
+    assert!(first.contains(&format!("href=\"{next}\"")));
+    let older = server.send(&format!("GET {next}"), &cookie, "", 200).await;
+    assert_eq!(listed_ids(&older), expected[10..]);
+    for page in [&first, &older] {
+        for forbidden in [
+            "Secret rye",
+            "Secret malt",
+            "Hidden shelf",
+            "9.5",
+            "/sheet",
+            "/results",
+            &"0".repeat(32),
+        ] {
+            assert!(
+                !page.contains(forbidden),
+                "unexpected private data: {forbidden}"
+            );
+        }
+    }
+    for bad in [
+        "xyz",
+        "00112233445546778899aabbccddeef",
+        "00112233445546778899aabbccddeefg",
+    ] {
+        server
+            .send(&format!("GET /owner/saved-flights/{bad}"), &cookie, "", 400)
+            .await;
+    }
+    server
+        .send("GET /owner/saved-flights?unexpected=1", &cookie, "", 400)
+        .await;
+    let host = format!("GET /owner/flights/{}", expected[0]);
+    let before = server.send(&host, &cookie, "", 200).await;
+    assert!(before.find("Secret rye").unwrap() < before.find("Secret malt").unwrap());
+    assert!(before.contains("Slot 1: 9.5"));
+    let dir = stop(server, pool).await;
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    server.send(&host, &cookie, "", 401).await;
+    let cookie = server.login().await;
+    let restored_list = server
+        .send("GET /owner/saved-flights", &cookie, "", 200)
+        .await;
+    assert_eq!(listed_ids(&restored_list), expected[..10]);
+    let after = server.send(&host, &cookie, "", 200).await;
+    assert!(after.find("Secret rye").unwrap() < after.find("Secret malt").unwrap());
+    assert!(after.contains("Slot 1: 9.5"));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM flight")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        13
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM flight_item")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        26
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let restored = super::inventory_drill::recover(server, pool, &cookie, scratch.path()).await;
+    let pool = caskhead::storage::open(restored.path()).await.unwrap();
+    let server = Server::with_pool(restored, pool.clone()).await;
+    let cookie = server.login().await;
+    let recovered_list = server
+        .send("GET /owner/saved-flights", &cookie, "", 200)
+        .await;
+    assert_eq!(listed_ids(&recovered_list), expected[..10]);
+    let recovered = server.send(&host, &cookie, "", 200).await;
+    assert!(recovered.find("Secret rye").unwrap() < recovered.find("Secret malt").unwrap());
+    assert!(recovered.contains("Slot 1: 9.5"));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM flight")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        13
+    );
+    stop(server, pool).await.close().unwrap();
 }
