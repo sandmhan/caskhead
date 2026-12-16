@@ -1,5 +1,6 @@
 //! F03 and N03 (#7): signing out takes precedence over PNG validation.
-use super::*;
+use super::{Server, begin_upload, csrf_value, upload_response, wait_for_continue};
+use tokio::io::AsyncWriteExt;
 
 #[tokio::test]
 async fn photo_upload_logout_takes_precedence_over_invalid_png() {

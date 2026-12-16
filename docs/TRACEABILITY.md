@@ -259,6 +259,12 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 ### Bottle photo dialog
 
+#### Session loss during photo transfers
+
+F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). On Node 24.20.0, `node --test tests/owner-photo.test.cjs` passed all 34 [dialog tests](../tests/owner-photo.test.cjs). The six expiry regressions failed against the script from `c35ceb8` and passed on the candidate. Simulated 401 responses at open, upload and confirmation clear the selected file and preview without retrying or moving focus. Only a denied confirmation GET preserves **Photo saved**. Three additional cases check that a late 401 cannot change a new dialog. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed all 773 tests. These tests do not exercise a native browser or assistive technology.
+
+Rust verification is pending on the candidate. `cargo test --locked --lib web::owner::photo::tests` exercises [handler checks](../src/web/owner/photo.rs) before PNG preparation, after a preparation error and on the idle timestamp. `cargo test --locked --test owner photo_logout::photo_upload_logout_takes_precedence_over_invalid_png -- --exact` exercises [the loopback route](../tests/owner/photo_logout.rs): an admitted malformed PNG should return 422 with a current session and 401 after sign-out, without changing the bottle revision or creating history, photo rows or files.
+
 #### Rejected photo replacements
 
 [PR #187](https://github.com/sandmhan/caskhead/pull/187), reviewed `96186a2e2bf2310b9d87c160dcc09a290e6f6c9d` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49657693697)), integrated at `d6be328`.

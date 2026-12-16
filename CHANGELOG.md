@@ -131,6 +131,7 @@
 - Keep phone PIN format and bottle-entry errors linked to their fields until corrected. Correcting a field does not pair the phone or save a bottle.
 - Refuse hard-linked SQLite database files and sidecars on Unix so opening a collection cannot rewrite another file through a shared-memory link.
 - Ignore late photo previews and save results after closing the bottle photo dialog.
+- Clear the selected file and photo preview when the desktop photo dialog reports an expired session. If the save succeeded but the follow-up check was denied, keep the save confirmation.
 - Require fresh confirmation for each full desktop backup and reject downloads that fail the byte-count or basic ZIP structure checks.
 - Keep linked errors visible while correcting invalid filters, tags and custom fields. Changing a field’s type or resolving a duplicate name now updates the warning without moving focus.
 - Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
@@ -140,6 +141,7 @@
 - Prevent intermittent “Text file busy” failures when running the OCR transport tests in parallel.
 
 ### Security
+- Recheck the owner session before processing an uploaded photo and before reporting a processing error, so a completed transfer after sign-out does not proceed to PNG validation.
 - Keep malformed server arguments, including mistyped paths and addresses, out of command-line error messages.
 - Recheck the owner session when the browser restores a collection or account page from history, rather than displaying the old content after sign-out.
 - Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server. Reduce connection resets when returning an oversized-header error.

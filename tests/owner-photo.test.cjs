@@ -426,8 +426,9 @@ for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
       ui.requests.at(-1).respond({status: 401});
       await settle();
 
-      assert.match(status.textContent, /Session expired.*sign in/i);
-      if (stage === 'confirmation GET') assert.match(status.textContent, /saved/i);
+      assert.match(status.textContent, stage === 'confirmation GET'
+        ? /^Photo saved\. Session expired\..*sign in/i
+        : /^Session expired\..*sign in/i);
       assert.equal(fields.hidden, true);
       assert.equal(file.disabled, true);
       assert.equal(save.disabled, true);
