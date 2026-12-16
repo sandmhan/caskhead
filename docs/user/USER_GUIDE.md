@@ -1,14 +1,18 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
+[Open the Linux app](#open-the-linux-app), or use the [separate browser preview](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.
 
 You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
 
+## Open the Linux app
+
+After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
+
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+The `serve --owner` browser preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). The browser reads the file on this device; nothing is sent until you choose **Sign in**. If you prefer to paste, open the file and copy just the code into **One-time code**, then clear your clipboard. Choose **Sign in** within five minutes of launch. Never share, copy to another device, back up or put the code in a URL. The file is normally removed on sign-in.
@@ -17,19 +21,19 @@ This preview lets you sign in, browse bottles, add sealed bottles to new or exis
 
 ## Set up a blind flight
 
-1. Choose **Set up a blind flight** on **Owner session**, or open **Cellar menu** → **Blind flights** in **Collection**. Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
+1. In **Collection**, open **Cellar menu** → **Blind flights**, or choose **Set up a blind flight** on **Desktop settings** (native window) or **Owner session** (browser preview). Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
 2. Select **Review draw**, then **Edit choices** or **Draw and save flight**. If there are too few matches, reduce the count or broaden the filters. Narrow the filters if more than 10,000 bottles qualify. If the save is uncertain, use **Check for this private flight** before starting another draw. Do not resubmit blindly.
-3. Keep the private page to yourself. Bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
-4. Choose **Show anonymous score sheet (new tab)**. Show only that tab, not your whole desktop. Keep control of the signed-in browser: other tabs and the session still have owner access. Do not send the link, give participants the keyboard or share backups, which contain the private order.
+3. Keep the private page to yourself. In the browser preview you can bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
+4. Choose **Show anonymous score sheet**. In the native window, it replaces the private page; use **Back to private flight** when ready. In the browser preview, it opens a new tab. Share only the sheet, not your whole desktop. Keep control of the device and do not send the link or share backups, which contain the private order.
 
-5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Refresh the anonymous tab to show saved changes.
-6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores (new tab)** to show the current release names in slot order. The original sheet stays anonymous.
+5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Reopen the sheet in the native window or refresh its browser tab to show saved changes.
+6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores** to show the current release names in slot order. The original sheet stays anonymous.
 
 If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
 
 ## Manage collectible sets
 
-Sign in on native desktop and choose **Collectible sets** from **Owner session** or from **Cellar menu** in **Collection**. Use JavaScript to review and save changes.
+In **Collection**, open **Cellar menu** → **Collectible sets**. Use JavaScript to review and save changes.
 
 1. Enter a set name and one slot label per line, in order. Use 1–128 lines without blank lines. Names and individual labels can each use up to 512 UTF-8 bytes. Labels can repeat. Select **Review new set**, check the numbered list and choose **Confirm and save** or **Edit**.
 2. Open a saved set to check its completion count. Choose a slot and a bottle, then **Review link or replacement**. Check the location and bottle ID to distinguish purchases of the same release. Confirming replaces any previous link in that slot. Choose the bottle page first; switching pages clears the selection.
@@ -39,7 +43,7 @@ Each purchase can fill one slot per set, including finished bottles and bottles 
 
 ## Manage infinity bottles
 
-After signing in on native desktop, choose **Infinity bottles** from **Owner session** or from **Cellar menu** in **Collection**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
+In **Collection**, open **Cellar menu** → **Infinity bottles**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
 
 Open a saved blend to see its remaining volume, capacity, weighted ABV and revision. Composition shows what remains from each addition, in addition order. The ledger shows the newest additions and withdrawals first. Their page links work independently.
 
@@ -54,7 +58,7 @@ The blend and ledger are private and not available on the paired phone. Do not s
 
 ## View the collection dashboard
 
-After [signing in on native desktop](#desktop-sign-in-native-only), choose **View dashboard** on **Owner session** or **Cellar menu** → **Dashboard** in **Collection**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
+In **Collection**, open **Cellar menu** → **Dashboard**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
 
 - **Inventory:** Counts each physical bottle once. Acquisition costs are totals in each currency’s own minor units, with no conversion. A free bottle counts as a known zero; missing costs are counted separately. Mean US proof uses only bottles with a known strength, using the current shared release, and is rounded to two decimal places. With no known strengths, the mean is unavailable.
 - **Recent bottles:** Up to five entries, newest added first, not by purchase date. Bottle IDs distinguish purchases of the same release. Editing a bottle does not make it a new entry.
@@ -280,7 +284,7 @@ The download result reports a count of data records across all matching pages. T
 
 If the download reports a busy transfer, wait for the other CSV preview, import, download or backup to finish. Check the applied filters and request the download again. It defaults to spreadsheet-safe CSV, even after a blocked raw request.
 
-Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
+In the Linux app, use **Save private export** to choose a private folder outside the data directory and a new filename. Check for `caskhead.csv` there or in your browser’s downloads. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
 
 If export timed out, preparation took longer than five seconds. If the file was too large, it exceeded the 64 MiB limit. In either case, narrow the filters, choose **Apply filters**, then review **Applied filters** and the results before downloading again. The new file covers only that subset. A retry defaults to spreadsheet-safe CSV.
 

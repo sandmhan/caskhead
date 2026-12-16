@@ -1,0 +1,142 @@
+use std::{
+    io::{self, Write},
+    net::TcpListener,
+    path::Path,
+    process::{Child, ExitStatus},
+};
+
+use super::{CHILD_POLL, CLOSE_LIMIT};
+
+pub(super) fn installed_helper() -> io::Result<&'static Path> {
+    #[cfg(target_os = "linux")]
+    let path = option_env!("CASKHEAD_DESKTOP_HELPER").map(Path::new);
+    #[cfg(not(target_os = "linux"))]
+    let path: Option<&Path> = None;
+    path.filter(|p| p.is_absolute() && p.is_file())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "native desktop helper is not installed for this build",
+            )
+        })
+}
+
+pub(super) struct Window(Child);
+
+impl Window {
+    pub(super) fn start(helper: &Path, socket: TcpListener, credential: &str) -> io::Result<Self> {
+        let mut window = Self(spawn(helper, socket)?);
+        let pipe = window.0.stdin.as_mut().ok_or_else(launch_error)?;
+        // Inherited anonymous pipe: no shell, file, argument or environment
+        // variable carries the credential. Keep the write end open as a lease.
+        let record = format!("{credential}\n");
+        pipe.write_all(record.as_bytes())
+            .map_err(|_| launch_error())?;
+        Ok(window)
+    }
+
+    pub(super) async fn wait(&mut self) -> io::Result<()> {
+        loop {
+            if let Some(status) = self.status()? {
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(launch_error())
+                };
+            }
+            tokio::time::sleep(CHILD_POLL).await;
+        }
+    }
+
+    fn status(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.0.try_wait().map_err(|_| launch_error())
+    }
+
+    pub(super) async fn close(&mut self) -> io::Result<()> {
+        // EOF tells the helper to destroy the view without a prompt on process
+        // shutdown. Its listening FD stays reserved until the helper exits.
+        drop(self.0.stdin.take());
+        match tokio::time::timeout(CLOSE_LIMIT, self.wait()).await {
+            Ok(result) => result,
+            Err(_) => {
+                self.0.kill().map_err(|_| launch_error())?;
+                self.0.wait().map_err(|_| launch_error())?;
+                Err(launch_error())
+            }
+        }
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        // Defensive fallback for spawn/provisioning errors or a cancelled run.
+        if !matches!(self.0.try_wait(), Ok(Some(_))) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn spawn(helper: &Path, socket: TcpListener) -> io::Result<Child> {
+    use std::{
+        os::fd::OwnedFd,
+        process::{Command, Stdio},
+    };
+
+    // The helper never writes to stdout. It verifies this FD is the actual
+    // listening socket and holds it open, preventing same-port replacement
+    // while its view exists, including if the server process exits first.
+    Command::new(helper)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::from(OwnedFd::from(socket)))
+        .stderr(Stdio::null())
+        .env_remove("WEBKIT_INSPECTOR_SERVER")
+        .env_remove("WEBKIT_INSPECTOR_HTTP_SERVER")
+        .env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS")
+        .env_remove("LD_PRELOAD")
+        .spawn()
+        .map_err(|_| launch_error())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn spawn(_: &Path, _: TcpListener) -> io::Result<Child> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "native desktop is not supported on this platform",
+    ))
+}
+
+fn launch_error() -> io::Error {
+    io::Error::other(
+        "native desktop window could not run; check the desktop installation and graphical session",
+    )
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::{fs, net::Ipv4Addr, os::unix::fs::PermissionsExt};
+
+    #[tokio::test]
+    async fn child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("viewer");
+        fs::write(
+            &helper,
+            "#!/bin/sh\n[ \"$#\" = 0 ] || exit 1\nIFS= read -r record || exit 2\n[ \"${#record}\" = 64 ] || exit 3\nIFS= read -r extra && exit 4\nexit 0\n",
+        )
+        .unwrap();
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = socket.local_addr().unwrap();
+        let mut child = Window::start(&helper, socket, &"e".repeat(64)).unwrap();
+        assert_eq!(
+            TcpListener::bind(address).unwrap_err().kind(),
+            io::ErrorKind::AddrInUse
+        );
+        child.close().await.unwrap();
+        assert!(TcpListener::bind(address).is_ok());
+    }
+}

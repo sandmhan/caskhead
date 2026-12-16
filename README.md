@@ -8,9 +8,21 @@ Caskhead is written in Rust and stores your collection in SQLite with photos on 
 
 Run these commands from a source checkout. The first build needs internet access.
 
-### Nix: open the desktop collection
+### Linux: open your collection
 
-Use a recent Nix with `nix-command` and `flakes` enabled. Run as your normal user, with a private data directory outside the checkout:
+On a trusted graphical desktop, use a recent Nix with `nix-command` and `flakes` enabled. Install once as your normal user:
+
+```sh
+nix profile install .#desktop
+```
+
+Open **Caskhead** from your applications menu. You’ll go straight to **Collection**. Choose **Add bottle** to get started. Close the window when you finish; open the app again to return. No sign-in or server command is needed.
+
+Already using a custom data folder? See [installation and migration](docs/user/INSTALLATION.md#linux-desktop) before opening the app. The Linux desktop build uses your OS account and the same local data as the CLI. Other platforms are still pending.
+
+### Separate browser preview
+
+To use the explicit browser service instead, run as your normal user with a private data directory outside the checkout:
 
 ```sh
 mkdir -p -m 700 "$HOME/caskhead-preview"
@@ -63,7 +75,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Documentation
 
-- [Installation](docs/user/INSTALLATION.md) · [Desktop user guide](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) · [CLI reference](docs/user/CLI_REFERENCE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
+- [Installation](docs/user/INSTALLATION.md) · [Desktop user guide](docs/user/USER_GUIDE.md#open-the-linux-app) · [CLI reference](docs/user/CLI_REFERENCE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
 - [Changelog](CHANGELOG.md) · [System design](docs/architecture/SYSTEM_DESIGN.md) · [Architecture decisions](docs/architecture/decisions/) · [Requirement and test evidence](docs/TRACEABILITY.md)
 
 ## Roadmap

@@ -20,7 +20,7 @@ function file(text, metadata = {}) {
   };
 }
 
-function setup({logout = false, port = '8080'} = {}) {
+function setup({logout = false, desktop = false, port = '8080'} = {}) {
   const requests = [], navigations = [], reveals = [];
   let reloaded = 0;
   let cleared = 0;
@@ -45,12 +45,14 @@ function setup({logout = false, port = '8080'} = {}) {
   const token = new Element(), picker = new Element(), button = new Element();
   const alert = new Element(), status = new Element(), fileOption = new Element(), pattern = new Element();
   const form = new Element(), window = new Element();
-  form.action = origin + (logout ? '/owner/logout' : '/owner/login');
+  form.action = origin + (logout || desktop ? '/owner/logout' : '/owner/login');
+  if (desktop) form.setAttribute('data-desktop-disconnect', '');
+  form.hasAttribute = key => form.attrs.has(key);
   form.querySelector = () => button;
   form.reset = () => { token.value = picker.value = ''; picker.files = []; };
   picker.files = [];
   doc.querySelector = selector => ({
-    form, '#token': logout ? null : token, '[role=alert]': alert,
+    form, '#token': logout || desktop ? null : token, '[role=alert]': alert,
     '#signin-file': picker, '#signin-file-option': fileOption, '#signin-status': status, '#signin-pattern': pattern,
   })[selector] ?? null;
   const pageOrigin = port ? `http://127.0.0.1:${port}` : 'http://127.0.0.1';
@@ -298,10 +300,56 @@ test('a delayed sign-in reply cannot navigate after leaving the page', async () 
 });
 
 test('shared script preserves explicit sign-out with only the CSRF field', async () => {
+  assert.doesNotMatch(read('account.html'), /data-desktop-disconnect/);
   const ui = setup({logout: true});
   ui.submit();
   assertPost(ui.requests[0], '/owner/logout', `csrf=${code}`);
   ui.requests[0].respond({type: 'opaqueredirect', status: 0, url: origin + '/owner/logout'});
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/login']);
+});
+
+test('desktop settings submits only CSRF once and lands on the disconnected page, never login', async () => {
+  const settings = read('../desktop/settings.html');
+  assert.match(settings, /<form action="\/owner\/logout" method="post" data-desktop-disconnect>/);
+  assert.match(settings, /<script src="\/owner\/history.js"><\/script>/);
+  assert.match(settings, /<script defer src="\/owner\/form.js"><\/script>/);
+  assert.doesNotMatch(settings, /name="token"|\/owner\/login/);
+  const ui = setup({desktop: true});
+  ui.submit();
+  ui.submit();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], '/owner/logout', `csrf=${code}`);
+  ui.requests[0].respond({type: 'opaqueredirect', status: 0});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/disconnected']);
+});
+
+test('desktop disconnect can show the landing page after revocation but not on CSRF denial', async () => {
+  for (const status of [401, 403]) {
+    const ui = setup({desktop: true});
+    ui.submit();
+    ui.requests[0].respond({status});
+    await settle();
+    assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.navigations, status === 401 ? ['/owner/disconnected'] : []);
+    if (status === 403) assert.match(ui.alert.textContent, /close this window/i);
+  }
+});
+
+test('desktop disconnect never navigates from a page that was left or retries a lost reply', async () => {
+  const late = setup({desktop: true});
+  late.submit();
+  late.window.fire('pagehide');
+  late.requests[0].respond({type: 'opaqueredirect', status: 0});
+  await settle();
+  assert.deepEqual(late.navigations, []);
+
+  const lost = setup({desktop: true});
+  lost.submit();
+  lost.requests[0].reject(new Error('network failure'));
+  await settle();
+  assert.match(lost.alert.textContent, /close this window.*open caskhead again/i);
+  assert.equal(lost.requests.length, 1);
+  assert.deepEqual(lost.navigations, []);
 });
