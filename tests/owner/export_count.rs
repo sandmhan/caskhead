@@ -56,7 +56,10 @@ async fn csv_download_counts_data_records_in_both_modes() {
             .await;
         let page = server.send(route, &cookie, "", 200).await;
         assert_eq!(rendered_filter(&page, "location"), location);
-        assert_eq!(page.matches("<p>Bottle ID: ").count(), page_count);
+        assert_eq!(
+            page.matches(r#"<p class="bottle-id">Bottle ID: "#).count(),
+            page_count
+        );
         let version = csv_filter_version(&page);
         for (mode, filename, prefix) in [
             ("", "caskhead.csv", "'"),

@@ -69,8 +69,23 @@ form[action="/owner/barcode"] #barcode-error a,
 }
 .dashboard section { margin-block: 2rem; }
 .dashboard { max-inline-size: 60rem; margin: auto; }
+.cellar-title, .cellar-links-list, .cellar-apply { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.cellar-title { justify-content: space-between; margin-block-start: 1rem; }
+.cellar-title h1 { margin: 0; }
+.cellar-add { padding: 0.5rem 1rem; color: var(--button-text); background: var(--accent); border-radius: 8px; }
 .cellar-tools { margin-block: 1.5rem; }
-.cellar-add { font-weight: 700; }
+.cellar-filter { border-color: var(--border); border-radius: 8px; background: var(--surface); }
+.cellar-search label { display: block; }
+.cellar-search textarea { display: block; inline-size: 100%; resize: vertical; }
+.cellar-advanced, .cellar-output, .bottle-more { margin-block-start: 0.75rem; }
+.cellar-links > summary, .cellar-advanced > summary, .cellar-output > summary, .bottle-more > summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  padding-block: 0.65rem;
+  color: var(--accent);
+  font-weight: 600;
+  scroll-margin-block: 8px;
+}
 .cellar-empty { margin-block: 1.5rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .cellar-signin { max-inline-size: 36rem; margin-inline: auto; }
 .signin-panel { margin-block: 2rem; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -124,14 +139,14 @@ h1, h2, p { margin: 0.5rem 0; }
 h1, h2 { font-family: Georgia, 'Times New Roman', serif; line-height: 1.2; }
 h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 600; letter-spacing: -0.025em; margin-block: 0.5rem 1rem; }
 h2 { font-size: 1.4rem; font-weight: 600; }
-main > ul:not(.applied-filters), .cellar-grid { padding: 0; list-style: none; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
-main > ul:not(.applied-filters) > li, .bottle-card { min-width: 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
-.bottle-card h2, main > ul > li h2 { margin-block-start: 0; }
-.bottle-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 1rem; }
-.bottle-more { margin-block-start: 0.75rem; }
-.bottle-more summary { cursor: pointer; min-height: 44px; padding-block: 0.65rem; color: var(--accent); font-weight: 600; }
+main > ul[role=list]:not(.applied-filters) { padding: 0; list-style: none; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+main > ul[role=list]:not(.applied-filters) > li { min-width: 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.cellar-grid .bottle-card h2, main > ul > li h2 { margin-block-start: 0; }
+.bottle-actions, .bottle-specialist { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.bottle-actions { margin-block-start: 1rem; }
 .bottle-id { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
 li button { margin: 0.25rem; max-width: calc(100% - 0.5rem); }
+.bottle-card button { margin: 0; max-width: 100%; }
 #history-notes, #wishes { padding-inline-start: 1.5rem; }
 #history-notes > li, #wishes > li { display: list-item; margin-block: 0.75rem; }
 /* Preserve the same identifying text on cards and when reviewing an action. */

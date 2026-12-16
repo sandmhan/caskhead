@@ -36,6 +36,16 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | N06 | 06 | [Offline PNG scan](#offline-png-scan) adds a library deadline and queue-time regressions. [10,000-purchase list and search](#owner-collection-at-scale) has a Linux VM measurement. Final hardware and decode qualification remain pending. | In progress |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `refuses_orphaned_sidecars_without_touching_files`, `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). [Command-line backup](#command-line-backup), [scratch restore](#scratch-restore) and [recovery to a new directory](#recovery-to-a-new-directory) exercise independent recovery from a ZIP. [Stopped collection replacement](#stopped-collection-replacement) retains the original directory. Cross-platform recovery pending. | In progress |
 
+## Cellar ledger interface
+
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial evidence for F01, F02, F05, F08, F14, F18, N01 and N04. This is a presentation change; it does not change the owner or phone authorization, data formats, applied filter versions, or CSV raw consent.
+
+- The [collection markup tests](../tests/owner-cellar-shell.test.cjs) check the direct add and skip links, native disclosures, and the existing private filter POST and versioned output hooks. The [filter simulations](../tests/owner-filters.test.cjs) check that an invalid draft reopens **Advanced filters** on Apply and on following the linked error, focuses the field and sends no request.
+- The [owner](../tests/owner-cellar-style.test.cjs) and [phone](../tests/phone-ledger.test.cjs) style source checks cover local assets, palette contrast and presentation hooks. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 798 tests on Node 24.20.0. The phone entry stylesheet remains exclusive to the entry-enabled router; the pairing-only router does not load it.
+- A standalone `rustc --test` run in `/tmp` passed four extracted [collection](../src/web/owner/collection.rs) and [filter](../src/web/owner/filters.rs) renderer tests with synthetic inputs and a deterministic stand-in for draft generation. They cover empty guidance, exact purchase and release identity, card disclosures, filter feedback placement and multiline values. This did not exercise Axum, storage, credentials or actual browser focus. Existing [owner HTTP assertions](../tests/owner.rs) were updated for the card markup; the Cargo suites and rendered checks on the combined candidate remain pending.
+
+The [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) and physical phone qualification remain pending. Earlier browser observations below describe their recorded revisions, not the restyled candidate.
+
 ## Offline owner assets
 
 [PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.

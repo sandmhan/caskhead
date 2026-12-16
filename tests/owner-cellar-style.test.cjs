@@ -3,7 +3,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const test = require('node:test');
 
-const css = readFileSync(join(__dirname, '../src/web/owner/collection.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const web = file => readFileSync(join(__dirname, '../src/web', file), 'utf8');
+const css = web('owner/collection.css').replace(/\/\*[\s\S]*?\*\//g, '');
 function luminance(hex) {
   const values = hex.match(/[\da-f]{2}/gi).map(x => parseInt(x, 16) / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
   return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
@@ -19,7 +20,7 @@ test('light and dark cellar palettes retain readable text, links and primary con
   const dark = css.match(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]+)\}/)[1];
   for (const palette of [light, dark]) {
     for (const bg of ['background', 'surface']) {
-      for (const fg of ['text', 'accent']) assert.ok(contrast(token(palette, fg), token(palette, bg)) >= 4.5, `${fg} on ${bg}`);
+      for (const fg of ['text', 'accent', 'muted']) assert.ok(contrast(token(palette, fg), token(palette, bg)) >= 4.5, `${fg} on ${bg}`);
     }
     assert.ok(contrast(token(palette, 'button-text'), token(palette, 'accent')) >= 4.5, 'primary button text');
     for (const bg of ['background', 'surface']) assert.ok(contrast(token(palette, 'border'), token(palette, bg)) >= 3, `control boundary on ${bg}`);
@@ -35,4 +36,22 @@ test('cellar layout covers integration classes and legacy owner pages without hi
   assert.match(css, /\[hidden\]\s*\{\s*display:\s*none/);
   assert.doesNotMatch(css, /overflow\s*:\s*hidden/);
   assert.doesNotMatch(css, /@import|url\s*\(/i);
+});
+
+test('the primary add action, search and native disclosures are wired to cellar styles', () => {
+  assert.match(css, /\.cellar-add\s*\{[^}]*color:\s*var\(--button-text\)[^}]*background:\s*var\(--accent\)/);
+  assert.match(css, /\.cellar-search textarea\s*\{[^}]*inline-size:\s*100%/);
+  for (const disclosure of ['cellar-links', 'cellar-advanced', 'cellar-output', 'bottle-more']) {
+    const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .find(([, selectors]) => selectors.split(',').some(selector => selector.trim() === `.${disclosure} > summary`));
+    assert.match(rule?.[2] ?? '', /min-block-size:\s*44px/, disclosure);
+  }
+});
+
+test('the owner login uses the local ledger panel without changing sign-in controls', () => {
+  const login = web('login.html');
+  assert.match(login, /<header>\s*<strong>Caskhead<\/strong>\s*<\/header>/);
+  assert.match(login, /<main class="session cellar-signin">\s*<div class="signin-panel">/);
+  assert.match(login, /<form action="\/owner\/login" method="post" autocomplete="off">\s*[\s\S]*<input\b[^>]*type="password"[^>]*name="token"[^>]*required/);
+  assert.match(login, /<p role="alert"><\/p>/);
 });

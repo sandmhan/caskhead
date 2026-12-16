@@ -6,6 +6,10 @@ The owner interface should feel like a considered private ledger, not a retail s
 
 The owner stylesheet (`src/web/owner/collection.css`) uses system sans-serif for controls, labels and body copy, and a restrained system serif for the wordmark and headings. Headings establish hierarchy through size, weight and spacing, rather than decoration. Layout follows a 4/8 px rhythm, with generous section spacing, 8 px card corners, quiet borders and consistent alignment. Collection cards retain complete release and bottle identities; long values wrap and identifying whitespace is preserved. Controls and labels remain understandable without color. The compact header and wrapping navigation work across desktop and narrow screens; grids collapse to one column when needed. Dashboard tables, forms, dialogs and legacy unclassed owner markup share the same palette and typography.
 
+Collection leads with search and the add link. Native disclosures group advanced filters, collector tools, print/export and specialist bottle actions; tasting is directly on the card. Check that summaries remain keyboard operable and that validation opens a closed disclosure before focusing its invalid field.
+
+The native LAN entry router uses the same palette in its own local stylesheet (`src/web/mobile-entry.css`) for both pairing and bottle entry. The limited pairing-only router shows the shared wordmark text without loading entry assets.
+
 ## Tokens and interaction
 
 | Token | Light | Dark | Purpose |

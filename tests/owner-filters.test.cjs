@@ -56,6 +56,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     append(child) { this.children.push(child); }
     replaceChildren() { this.children = []; this.textContent = ''; }
     focus() {
+      if (this.closest?.('details')?.open === false) return;
       focuses.push(this);
       if (document.activeElement === this) return;
       document.activeElement = this;
@@ -67,11 +68,15 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
   const textarea = (name, label, maxBytes, fallback = '') => input(name, rendered[name] ?? fallback, {
     localName: 'textarea', id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
-    top: 100, height: 64, getBoundingClientRect: bounds,
+    top: 100, height: 64, getBoundingClientRect: bounds, closest: () => null,
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
   const tag = textarea('tag', 'Tag', '64', appliedTag);
+  const advanced = element({localName: 'details', open: true});
+  for (const field of [...textareas.slice(1), tag]) {
+    field.closest = selector => selector === 'details' ? advanced : null;
+  }
   for (const field of [...textareas, tag]) {
     if (Object.hasOwn(restored, field.name)) field.value = restored[field.name];
   }
@@ -187,7 +192,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, filters, reload, tag, status, archived, fields, alert, progress, csv, raw, download, result, print,
+    document, window, filters, reload, tag, status, archived, fields, advanced, alert, progress, csv, raw, download, result, print,
     requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
@@ -528,6 +533,24 @@ test('invalid submission and following the error link reveal Tag without moving 
   ui.apply(); // Revalidation with the field already in view should not scroll.
   ui.paint();
   assert.equal(ui.scrolls.length, 2);
+});
+
+test('an invalid advanced draft reopens closed filters on Apply and from its correction link', () => {
+  const ui = setup();
+  ui.editTag('x'.repeat(65));
+  ui.advanced.open = false;
+  ui.apply();
+  assert.equal(ui.advanced.open, true);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
+
+  ui.advanced.open = false;
+  const [link] = ui.alert.children;
+  link.focus();
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.advanced.open, true);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
 });
 
 test('does not scroll for visible or oversized textareas or pointer focus', () => {

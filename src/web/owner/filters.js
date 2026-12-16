@@ -56,6 +56,9 @@ document.addEventListener('wheel', cancelReveal, {capture: true, passive: true})
 window.addEventListener('blur', cancelReveal);
 
 function focusInvalid(input) {
+  // An unapplied advanced draft can still be invalid when its disclosure is closed.
+  const disclosure = input.closest('details');
+  if (disclosure) disclosure.open = true;
   input.focus();
   queueReveal(input);
 }

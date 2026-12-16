@@ -7,16 +7,18 @@ fn check_page(page: &str, committed: bool) {
         page.matches("data-bottle=\"").count(),
         if committed { 0 } else { 1 }
     );
-    assert!(!page.contains("<p>Bottle ID: 02020202020202020202020202020202</p>"));
+    assert!(
+        !page.contains(r#"<p class="bottle-id">Bottle ID: 02020202020202020202020202020202</p>"#)
+    );
     assert!(!page.contains("<p>Location: South</p>"));
     if committed {
         assert!(page.contains("No bottles on this page."));
-        assert!(!page.contains("<p>Bottle ID: "));
+        assert!(!page.contains(r#"<p class="bottle-id">Bottle ID: "#));
     } else {
         assert!(page.contains("<h2>Cedar</h2>"));
         assert!(page.contains(concat!(
             "<p>Sealed · 750 of 750 mL remaining</p>",
-            "<p>Bottle ID: 01010101010101010101010101010101</p>",
+            r#"<p class="bottle-id">Bottle ID: 01010101010101010101010101010101</p>"#,
             "<p>Location: North</p>",
         )));
     }
