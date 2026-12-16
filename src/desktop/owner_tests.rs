@@ -955,6 +955,145 @@ async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart()
     assert_eq!(count.0, 1, "restart must not replay the write");
 }
 
+#[tokio::test]
+async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_overwrite() {
+    const RELEASE: &str = "00000000000000000000000000000000";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status, location)
+         VALUES (zeroblob(16), zeroblob(16), 700, 700, 'sealed', 'Original shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service
+        .call(read(COLLECTION, Some(&old_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(&format!(r#"data-release="{RELEASE}" data-revision="1""#)));
+    let template = html
+        .split_once(r#"<template id="another">"#)
+        .unwrap()
+        .1
+        .split_once("</template>")
+        .unwrap()
+        .0;
+    let field = |name: &str| {
+        template
+            .split_once(&format!("name=\"{name}\" value=\""))
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let old_csrf = field("csrf");
+    let draft = field("draft");
+    assert_eq!(draft.len(), 32);
+    let write = |cookie: &str, csrf: &str, location: &str| {
+        let body = serde_json::json!({
+            "csrf": csrf, "draft": draft, "confirm": true,
+            "release": RELEASE, "revision": "1", "capacity_ml": 750,
+            "location": location, "purchase_date": "2024-01-02",
+            "cost_minor": "4200", "currency": "USD"
+        });
+        Request::post("/owner/new")
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let saved = service
+        .call(write(&old_cookie, &old_csrf, "New shelf"))
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    // The server committed, but the native client never observed the reply.
+    drop(saved);
+    drop(first);
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let second = DesktopAccess::new().unwrap();
+    let new_cookie = format!("{COOKIE}={}", second.credential());
+    let service = TowerToHyperService::new(second.router(8080, &pool).unwrap());
+    assert_eq!(
+        service
+            .call(read(COLLECTION, Some(&old_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let page = service
+        .call(read(COLLECTION, Some(&new_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert_eq!(html.matches(&format!("Bottle ID: {draft}")).count(), 1);
+    assert!(html.contains("Location: New shelf"));
+    let new_csrf = html
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let repeated = service
+        .call(write(&new_cookie, new_csrf, "Overwrite attempt"))
+        .await
+        .unwrap();
+    assert_eq!(repeated.status(), StatusCode::CONFLICT);
+    let rows: Vec<(String, i64, i64, String, Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT lower(hex(id)), capacity_ml, remaining_ml, location, purchase_date, cost_minor, currency
+         FROM bottle ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 2);
+    let original = rows.iter().find(|row| row.0 == RELEASE).unwrap();
+    assert_eq!(
+        (original.1, original.2, original.3.as_str()),
+        (700, 700, "Original shelf")
+    );
+    let added = rows.iter().find(|row| row.0 == draft).unwrap();
+    assert_eq!(
+        (
+            added.1,
+            added.2,
+            added.3.as_str(),
+            added.4.as_deref(),
+            added.5,
+            added.6.as_deref()
+        ),
+        (
+            750,
+            750,
+            "New shelf",
+            Some("2024-01-02"),
+            Some(4200),
+            Some("USD")
+        )
+    );
+}
+
 #[test]
 fn live_desktop_does_not_inherit_standalone_deadlines() {
     let launch = DesktopAccess::new().unwrap();
