@@ -76,6 +76,7 @@
     let csrf;
     let unmount;
     let entryRequest;
+    let retryAdvice = false;
 
     // Use the public origin root for WebKit's POST Origin calculation, not
     // the current page URL. Do not follow redirects or retry.
@@ -159,7 +160,21 @@
       status.textContent = '';
     }
 
+    function clearRetryAdvice() {
+      if (!retryAdvice) return;
+      retryAdvice = false;
+      pin.setAttribute('aria-describedby', hint);
+      status.textContent = '';
+    }
+
+    function showRetryAdvice(message) {
+      status.textContent = message;
+      pin.setAttribute('aria-describedby', `${hint} ${status.id}`);
+      retryAdvice = true;
+    }
+
     pin.addEventListener('input', () => {
+      clearRetryAdvice();
       if (isPin(pin.value)) clearPinError();
     });
 
@@ -168,6 +183,7 @@
       const digits = pin.value;
       pin.value = '';
       if (pending || csrf) return;
+      clearRetryAdvice();
       if (!isPin(digits)) {
         pin.setAttribute('aria-invalid', 'true');
         pin.setAttribute('aria-describedby', `${hint} ${status.id}`);
@@ -186,7 +202,7 @@
         const response = await post('/pair/redeem', { 'Content-Type': 'text/plain' }, digits, request.signal);
         if (pending !== request) return;
         if (response.status === 401) {
-          status.textContent = 'Pairing was declined. Ask the owner for a fresh PIN.';
+          showRetryAdvice('Pairing was declined. Ask the owner for a fresh PIN.');
           return;
         }
         if (response.status === 200) {
@@ -205,11 +221,15 @@
             return;
           }
         }
-        status.textContent = unconfirmed;
+        showRetryAdvice(unconfirmed);
       } catch {
         if (pending === request) {
-          status.textContent = csrf ? 'Phone paired, but entry failed to load. Reload and use a fresh PIN.' : unconfirmed;
-          if (csrf) status.focus();
+          if (csrf) {
+            status.textContent = 'Phone paired, but entry failed to load. Reload and use a fresh PIN.';
+            status.focus();
+          } else {
+            showRetryAdvice(unconfirmed);
+          }
         }
       } finally {
         if (pending === request) {
@@ -234,6 +254,7 @@
       unmount = undefined;
       pin.value = '';
       clearPinError();
+      clearRetryAdvice();
       pin.readOnly = false;
       button.disabled = false;
       form.hidden = false;
