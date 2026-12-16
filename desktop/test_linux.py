@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import secrets
+import stat
 import subprocess
 import sys
 import threading
@@ -111,6 +112,63 @@ class Policy(unittest.TestCase):
                     else:
                         self.assertFalse(backup.exists())
                     self.assertEqual(list(Path(folder).iterdir()), [backup] if backup.exists() else [])
+
+    def _stage_permissive_export(self, target):
+        from linux import save_export
+
+        download, notice = Mock(), Mock()
+        handlers = {}
+        download.connect.side_effect = lambda name, fn: handlers.update({name: fn})
+        save_export(download, target, notice)
+        staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
+        staged.write_bytes(b'private synthetic export')
+        staged.chmod(0o644)  # Simulate WebKit's output without relying on the process umask.
+        self.assertEqual(stat.S_IMODE(staged.stat().st_mode), 0o644)
+        return staged, notice, lambda: handlers['finished'](download)
+
+    def test_export_is_owner_only_before_link_and_after_publication(self):
+        link = os.link
+        for filename in ('caskhead.csv', 'caskhead-raw.csv', 'caskhead.zip'):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder, filename)
+                _, notice, finish = self._stage_permissive_export(target)
+                modes_at_link = []
+
+                def observe_mode(source, destination, **kwargs):
+                    modes_at_link.append(stat.S_IMODE(Path(source).stat().st_mode))
+                    return link(source, destination, **kwargs)
+
+                with patch('linux.os.link', side_effect=observe_mode):
+                    finish()
+
+                self.assertEqual((modes_at_link, stat.S_IMODE(target.stat().st_mode)),
+                                 ([0o600], 0o600))
+                self.assertEqual(target.read_bytes(), b'private synthetic export')
+                notice.assert_not_called()
+                self.assertEqual(list(Path(folder).iterdir()), [target])
+
+    def test_export_does_not_publish_if_chmod_fails_or_has_no_effect(self):
+        chmod = os.chmod
+        for outcome in ('error', 'ineffective'):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder, 'caskhead.zip')
+                staged, notice, finish = self._stage_permissive_export(target)
+
+                def chmod_staged(path, mode, *args, **kwargs):
+                    if path not in (staged, str(staged)):
+                        return chmod(path, mode, *args, **kwargs)
+                    if outcome == 'error':
+                        raise PermissionError('synthetic staging chmod failure')
+                    # Report success without changing the mode.
+
+                with (patch('linux.os.chmod', side_effect=chmod_staged),
+                      patch('linux.os.link', wraps=os.link) as publish):
+                    finish()
+
+                self.assertFalse(target.exists())
+                publish.assert_not_called()
+                notice.assert_called_once_with('Export not saved')
+                self.assertEqual(list(Path(folder).iterdir()), [])
 
     @unittest.skipUnless(sys.platform == 'linux', 'Linux anonymous pipe descriptors')
     def test_launch_requires_one_record_on_a_live_anonymous_pipe(self):
