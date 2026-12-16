@@ -49,8 +49,8 @@ async function openEditor(button) {
   const editing = () => form.isConnected && !editor.disabled;
   const review = get('review'), edit = get('edit'), save = get('save');
   const error = get('metadata-error'), result = get('result');
-  const expired = document.documentElement?.dataset?.nativeRecovery ??
-    'Session expired. Restart Caskhead to sign in.';
+  const page = document.documentElement?.dataset;
+  const expired = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   function loadFailed(message) {
     if (!form.isConnected) return;
@@ -276,6 +276,16 @@ async function openEditor(button) {
     if (response?.type === 'opaqueredirect') {
       delete form.dataset.draftState;
       result.textContent = 'Tags and fields saved. Return to the collection and clear filters if needed.';
+    } else if (response?.status === 409 && page?.nativeDesktop !== undefined) {
+      // The server rejected this save. Keep the draft guarded without implying it may have committed.
+      form.dataset.draftState = 'dirty';
+      get('metadata-before-title').textContent = 'Loaded snapshot (may be outdated)';
+      get('metadata-after-title').textContent = 'Proposed (not saved)';
+      result.textContent = 'This bottle changed or was archived. Your changes were not saved. ' +
+        'Before leaving, note your proposed changes. ' +
+        `In a fresh Caskhead window, open the same collection and find Bottle ID ${bottle}. ` +
+        'If the bottle is active, use Edit tags and fields to check saved values before discarding this draft. ' +
+        'The draft won’t carry over.';
     } else {
       form.dataset.draftState = 'uncertain';
       if ([404, 409].includes(response?.status)) result.textContent = changed;
