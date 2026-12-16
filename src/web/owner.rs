@@ -690,6 +690,11 @@ async fn history_script() -> impl IntoResponse {
     )
 }
 
+// A presentation hint for the shared guard, not an authorization check.
+fn draft_links_mode(desktop: bool) -> &'static str {
+    if desktop { " data-native-desktop" } else { "" }
+}
+
 async fn draft_links_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],

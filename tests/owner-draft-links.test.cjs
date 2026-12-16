@@ -34,12 +34,22 @@ test('both owner pages load one local guard and keep its inert dialog outside th
   assert.doesNotMatch(template, /<(?:form|a)\b|<dialog\b[^>]*\sopen\b/);
 });
 
+test('both guarded pages wire the native-only mode marker onto the document root', () => {
+  const root = '<html lang="en"{draft_links_mode}>';
+  const collection = read('owner/collection.rs').split('fn render(')[1];
+  assert.ok(read('owner/entry.html').includes(root));
+  assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links_mode\}", super::draft_links_mode\(desktop\)\)/);
+  assert.ok(collection.includes(root));
+  assert.match(collection, /let draft_links_mode = super::draft_links_mode\(desktop\);/);
+  assert.match(read('owner.rs'), /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*if desktop \{\s*" data-native-desktop"\s*\} else \{\s*""/);
+});
+
 test('the scrollable leave dialog reserves space for the focused button outline', () => {
   const css = read('owner/collection.css');
   assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
 });
 
-function setup(onAssign = () => {}) {
+function setup(onAssign = () => {}, nativeDesktop = false) {
   const script = read('owner/draft-links.js');
   const document = new EventTarget();
   const window = new EventTarget();
@@ -48,8 +58,8 @@ function setup(onAssign = () => {}) {
   let base;
 
   function activate(target, options = {}) {
-    const {prevented, ...mouse} = options;
-    const event = Object.assign(new Event('click', {cancelable: true}), {button: 0}, mouse);
+    const {prevented, type = 'click', ...mouse} = options;
+    const event = Object.assign(new Event(type, {cancelable: true}), {button: 0}, mouse);
     Object.defineProperty(event, 'target', {value: target});
     if (prevented) event.preventDefault();
     document.dispatchEvent(event);
@@ -85,6 +95,7 @@ function setup(onAssign = () => {}) {
     });
   }
   Object.assign(document, {
+    documentElement: {hasAttribute: name => name === 'data-native-desktop' && nativeDesktop},
     querySelector: selector => ({
       '#draft-links-template': templateAvailable
         ? {content: {querySelector: () => ({cloneNode: cloneDialog})}} : null,
@@ -271,6 +282,74 @@ test('modified, prevented and non-primary clicks are not taken over', () => {
   assert.equal(opener.activate({prevented: true}), true);
   assert.equal(ui.activate({closest: () => null}), false);
   assert.equal(ui.dialogs.length, 0);
+});
+
+test('native desktop guards modified primary and middle activations without changing browser behavior', () => {
+  const activations = [
+    ...['altKey', 'ctrlKey', 'metaKey', 'shiftKey'].map(key => ({[key]: true})),
+    {button: 1}, {type: 'auxclick', button: 1},
+  ];
+  for (const activation of activations) {
+    const browser = setup();
+    browser.form('dirty');
+    assert.equal(browser.link(collection).activate(activation), false);
+    assert.equal(browser.dialogs.length, 0);
+
+    const native = setup(() => {}, true);
+    const opener = native.link(collection);
+    assert.equal(opener.activate(activation), false, 'no prompt without a draft');
+    const form = native.form('dirty');
+    assert.equal(opener.activate(activation), true);
+    assert.equal(native.dialogs.length, 1);
+    assert.deepEqual(native.visits, []);
+    native.dialogs[0].keep.click();
+    assert.equal(native.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, 'dirty');
+    assert.equal(opener.activate(activation), true);
+    native.dialogs[0].leave.click();
+    assert.deepEqual(native.visits, [origin + collection]);
+  }
+});
+
+test('native middle-click departure marks a pending save before navigation', () => {
+  let atAssign;
+  const ui = setup(() => { atAssign = form.dataset.leaveRequested; }, true);
+  const form = ui.form('saving');
+  const opener = ui.link(settings);
+  assert.equal(opener.activate({type: 'auxclick', button: 1}), true);
+  assert.equal(opener.activate({button: 1}), true);
+  assert.equal(ui.dialogs.length, 1);
+  assert.match(ui.dialogs[0].message.textContent, /may .*have succeeded/i);
+  ui.dialogs[0].leave.click();
+  assert.equal(atAssign, 'true');
+  assert.deepEqual(ui.visits, [origin + settings]);
+});
+
+test('native alternate activation preserves exclusions and pagehide cleanup', () => {
+  const ui = setup(() => {}, true);
+  const form = ui.form('saving');
+  for (const activation of [{ctrlKey: true}, {button: 1}, {type: 'auxclick', button: 1}]) {
+    assert.equal(ui.link('/owner/new').activate(activation), false);
+    assert.equal(ui.link(collection, {target: '_blank'}).activate(activation), false);
+    assert.equal(ui.link(collection, {download: ''}).activate(activation), false);
+    assert.equal(ui.link(collection).activate({...activation, prevented: true}), true);
+  }
+  for (const type of ['click', 'auxclick']) {
+    assert.equal(ui.link(collection).activate({type, button: 2}), false);
+  }
+  assert.equal(ui.dialogs.length, 0);
+  const opener = ui.link(collection);
+  assert.equal(opener.activate({type: 'auxclick', button: 1}), true);
+  const [dialog] = ui.dialogs;
+  form.dataset.draftState = 'uncertain';
+  dialog.leave.click();
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate({ctrlKey: true}), true);
+  const [next] = ui.dialogs;
+  ui.pagehide();
+  next.leave.click();
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate({type: 'auxclick', button: 1}), false);
 });
 
 test('without the dialog shell the guard does not trap navigation', () => {

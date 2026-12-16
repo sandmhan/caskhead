@@ -105,6 +105,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             StatusCode::FORBIDDEN
         );
     }
+    const NATIVE_ROOT: &str = r#"<html lang="en" data-native-desktop>"#;
     for _ in 0..2 {
         let reply = service.call(read(COLLECTION, Some(&cookie))).await.unwrap();
         assert_eq!(reply.status(), StatusCode::OK);
@@ -119,6 +120,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         let html = std::str::from_utf8(&body).unwrap();
         assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
         assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
+        assert!(html.contains(NATIVE_ROOT));
         for id in ["wish-editor", "wishlist-view", "convert-editor"] {
             let template = html
                 .split_once(&format!(r#"<template id="{id}""#))
@@ -142,6 +144,9 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         assert_eq!(reply.status(), StatusCode::OK, "{path}");
         let body = to_bytes(reply.into_body(), 64 * 1024).await.unwrap();
         let html = std::str::from_utf8(&body).unwrap();
+        if path == "/owner/new" {
+            assert!(html.contains(NATIVE_ROOT), "{path}");
+        }
         assert!(
             html.contains(r#"<a href="/owner">Desktop settings</a>"#),
             "{path}"

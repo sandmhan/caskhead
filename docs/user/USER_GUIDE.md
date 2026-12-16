@@ -215,6 +215,8 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving edited or reviewed drafts for bottle entry, tastings, wishes, wish conversion, shared release details and barcode mappings. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
 
+In the native window, modifier-clicking or middle-clicking these links also asks before leaving. The browser service leaves those clicks to your browser.
+
 While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If a barcode was rejected and the editor reopened, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ## Navigate desktop editors
