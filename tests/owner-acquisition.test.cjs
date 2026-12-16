@@ -28,6 +28,12 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
       this.children = [];
       for (const child of children) this.append(...(child.tag === 'fragment' ? child.children.splice(0) : [child]));
     }
+    after(node) {
+      if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
+      const index = this.parent.children.indexOf(this);
+      this.parent.children.splice(index + 1, 0, node);
+      node.parent = this.parent;
+    }
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
@@ -57,6 +63,8 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
   const form = Object.assign(el('form'), {action: '/owner/acquisition'});
   const fields = Object.assign(el('fieldset'), {hidden: true, disabled: true});
   const error = el('p', 'purchase-error');
+  error.scrolls = [];
+  error.scrollIntoView = ({block}) => error.scrolls.push({block, focused: active});
   const date = el('input', 'purchased'), amount = el('input', 'amount');
   const currency = el('select', 'currency'), shelf = el('textarea', 'shelf');
   amount.setAttribute('aria-describedby', 'price-help');
@@ -221,6 +229,8 @@ function update(field, value, event = 'input') { field.value = value; field.fire
 
 function linkedError(ui, field, message) {
   assert.equal(ui.error.children.length, 1, 'exactly one linked error');
+  assert.equal(ui.error.parent, field.parent, 'error shares the invalid input parent');
+  assert.equal(field.parent.children[field.parent.children.indexOf(field) + 1], ui.error, 'error follows the invalid input');
   const [link] = ui.error.children;
   assert.equal(link.tag, 'a');
   assert.equal(link.href, '#' + field.id);
@@ -242,6 +252,34 @@ function stillEditing(ui) {
   assert.equal(ui.fields.disabled, false);
   assert.equal(ui.requests.length, 1, 'no write before explicit review and save');
 }
+
+test('late validation and link activation reveal the adjacent alert; live correction never scrolls or steals focus', async () => {
+  const ui = await open();
+  update(ui.date, '2024-02-29');
+  update(ui.amount, '0');
+  update(ui.currency, 'JPY', 'change');
+  update(ui.shelf, ' ');
+  ui.form.fire('submit');
+  const link = linkedError(ui, ui.shelf, /512 UTF-8 bytes/);
+  assert.equal(ui.active(), ui.shelf);
+  assert.deepEqual(ui.error.scrolls, [{block: 'nearest', focused: ui.shelf}]);
+  ui.date.focus();
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.active(), ui.shelf);
+  assert.deepEqual(ui.error.scrolls, [{block: 'nearest', focused: ui.shelf}, {block: 'nearest', focused: ui.shelf}]);
+  ui.date.focus();
+  const focusCount = ui.focusCount();
+  update(ui.shelf, '  ');
+  assert.equal(linkedError(ui, ui.shelf, /512 UTF-8 bytes/), link);
+  update(ui.shelf, 'Shelf A');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.focusCount(), focusCount);
+  assert.equal(ui.active(), ui.date);
+  assert.equal(ui.error.scrolls.length, 2);
+  assert.deepEqual([ui.date.value, ui.amount.value, ui.currency.value, ui.shelf.value], ['2024-02-29', '0', 'JPY', 'Shelf A']);
+  unmarked(ui, ui.shelf);
+  stillEditing(ui);
+});
 
 test('typing a third leading zero keeps linked amount feedback and price help until corrected', async () => {
   const ui = await open();
@@ -311,6 +349,7 @@ test('editing a reported price pair updates the link and ARIA if the invalid fie
   const beforeTyping = ui.focusCount();
   update(ui.amount, '0');
   linkedError(ui, ui.currency, /Choose a currency/);
+  assert.equal(ui.error.scrolls.length, 1, 'moving feedback on live input does not scroll');
   unmarked(ui, ui.amount);
   update(ui.amount, '9223372036854775808');
   linkedError(ui, ui.amount, /without leading zeros/);
