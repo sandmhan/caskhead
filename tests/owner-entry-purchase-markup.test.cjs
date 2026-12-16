@@ -6,6 +6,18 @@ const test = require('node:test');
 for (const file of ['entry.html', 'another.html']) {
   const html = readFileSync(join(__dirname, '../src/web/owner', file), 'utf8');
 
+  test(`${file}: text inputs sit outside their labels so values do not become part of the accessible name`, () => {
+    const labels = {
+      ...(file === 'entry.html' ? {'release-name': 'Release name', brand: 'Brand (optional)'} : {}),
+      capacity: 'Capacity in mL', location: 'Location (optional)',
+    };
+    for (const [id, name] of Object.entries(labels)) {
+      assert.ok(html.includes(`<label for="${id}">${name}</label>`), id);
+      assert.match(html, new RegExp(`<input\\b[^>]*id="${id}"`));
+    }
+    assert.doesNotMatch(html, /<label\b[^>]*>[^<]*<input\b/);
+  });
+
   test(`${file}: optional purchase fields have accessible labels and hints`, () => {
     const fields = html.match(/<fieldset\b[^>]*>([\s\S]*?)<\/fieldset>/)?.[1] ?? '';
     for (const [id, name, hint] of [

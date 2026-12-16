@@ -6,7 +6,8 @@
 <input type="hidden" name="csrf" value="{csrf}">
 <input type="hidden" name="draft" value="{draft}">
 <fieldset><legend>New bottle only</legend>
-<label>Capacity in mL<input name="capacity_ml" id="capacity" inputmode="numeric" required></label>
+<label for="capacity">Capacity in mL</label>
+<input name="capacity_ml" id="capacity" inputmode="numeric" required>
 <label for="entry-date">Purchase date (optional)</label>
 <input type="text" name="purchase_date" id="entry-date" aria-describedby="entry-date-hint">
 <p id="entry-date-hint">Use YYYY-MM-DD; leave blank if unknown.</p>
@@ -15,7 +16,8 @@
 <p id="entry-amount-hint">Enter minor units, for example 1250 for USD 12.50; leave blank if unknown.</p>
 <label for="entry-currency">Currency (optional)</label>
 <select name="currency" id="entry-currency"><option value="">Unknown</option>{currencies}</select>
-<label>Location (optional)<input name="location" id="location"></label>
+<label for="location">Location (optional)</label>
+<input name="location" id="location">
 <button type="submit">Review bottle</button>
 </fieldset></form>
 <section id="review" hidden>

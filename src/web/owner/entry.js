@@ -70,9 +70,7 @@ function showError(field, [input, message]) {
   link.href = '#' + input.id;
   link.textContent = text;
   link.addEventListener('click', event => { event.preventDefault(); revealError(input); });
-  // Keep the link outside any wrapping label so its text doesn't become the field's name.
-  const anchor = input.closest('label') ?? input;
-  anchor.after(error);
+  if (input.nextElementSibling !== error) input.after(error);
   error.replaceChildren(link);
   const hint = input.getAttribute('aria-describedby');
   input.setAttribute('aria-invalid', 'true');

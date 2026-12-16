@@ -33,7 +33,6 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
       this.children.push(...children);
     }
     replaceChildren(...children) { this.children = children; }
-    closest(tag) { return this.parentElement?.tag === tag ? this.parentElement : null; }
     after(node) {
       const siblings = this.parentElement.children;
       const previous = node.parentElement?.children;
@@ -86,19 +85,12 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const form = Object.assign(new Element(), {action: mode === 'shared' ? '/owner/release' : '/owner/new'});
   const fields = new Element();
   if (mode !== 'shared') {
-    // Both entry templates wrap these inputs, but leave date/price controls and hints separate.
     const mainContent = new Element();
     mainContent.append(form, error);
     form.append(fields);
     for (const input of inputs) {
-      if (['release-name', 'brand', 'capacity', 'location'].includes(input.id)) {
-        const label = Object.assign(new Element(), {tag: 'label'});
-        label.append(input);
-        fields.append(label);
-      } else {
-        fields.append(input);
-        if (hints[input.id]) fields.append(new Element(hints[input.id]));
-      }
+      fields.append(input);
+      if (hints[input.id]) fields.append(new Element(hints[input.id]));
     }
   }
   fields.hidden = fields.disabled = mode === 'shared';
@@ -577,16 +569,16 @@ function assertWarningReveal({state, error}, input, action) {
 }
 
 for (const mode of ['new', 'another']) {
-  test(`Add ${mode}: review and warning link reveal the wrapped capacity field and adjacent warning`, () => {
+  test(`Add ${mode}: review and warning link reveal the capacity field and adjacent warning`, () => {
     const ui = openEntry(mode);
     const {state, nodes, fields, form, error, review} = ui;
     const input = nodes.capacity;
-    const label = input.parentElement;
     input.value = '0';
     assertWarningReveal(ui, input, () => form.fire('submit'));
     assert.equal(error.parentElement, fields, 'the warning must stay outside the wrapping label');
-    assert.equal(fields.children[fields.children.indexOf(label) + 1], error);
-    assert.deepEqual(label.children, [input]);
+    assert.equal(input.parentElement, fields);
+    assert.equal(fields.children[fields.children.indexOf(input) + 1], error);
+    assert.equal(input.labels[0].textContent, 'Capacity in mL');
     assert.equal(input.getAttribute('aria-invalid'), 'true');
     assert.equal(input.getAttribute('aria-describedby'), error.id);
     const [link] = error.children;
