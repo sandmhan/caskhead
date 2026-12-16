@@ -21,6 +21,7 @@ const page = (notes, more = false) => ({status: 200, json: async () => ({notes, 
 function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 'Shelf  A'} = {}) {
   let active;
   let windowFocused = true;
+  let visibilityState = 'visible';
   let reloads = 0;
   let tree;
   class Element extends EventTarget {
@@ -105,6 +106,7 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
     createElement: tag => new Element(tag),
     get activeElement() { return active; },
     hasFocus: () => windowFocused,
+    get visibilityState() { return visibilityState; },
   };
   const window = new EventTarget();
   const requests = [];
@@ -121,6 +123,7 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
       windowFocused = focused;
       window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
     },
+    setVisibility: value => { visibilityState = value; },
     leave: () => window.dispatchEvent(new Event('pagehide')),
     restore: persisted => window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted})),
     reloads: () => reloads};
@@ -291,16 +294,20 @@ for (const [name, response, message] of [
   });
 }
 
-for (const [name, reply, message] of [
+for (const [name, reply, message, hidden] of [
   ['stale response', request => request.resolve({status: 409}), /bottle changed or unavailable/i],
   ['lost response', request => request.reject(new Error('connection closed')), /cannot load/i],
+  // Visibility alone must suppress focus even when the document still reports focus.
+  ['stale response', request => request.resolve({status: 409}), /bottle changed or unavailable/i, true],
 ]) {
-  test(`initial ${name} updates the status without focusing or scrolling an inactive window`, async () => {
+  const inactive = hidden ? 'a hidden tab' : 'an unfocused window';
+  test(`initial ${name} in ${inactive} updates status without focus or scroll`, async () => {
     const ui = fixture();
     ui.button.click();
     const heading = ui.main.querySelector('h1');
     const status = ui.get('history-status');
-    ui.setWindowFocus(false);
+    if (hidden) ui.setVisibility('hidden');
+    else ui.setWindowFocus(false);
     assert.equal(ui.active(), heading);
     reply(ui.requests[0]);
     await settle();
@@ -310,7 +317,8 @@ for (const [name, reply, message] of [
     assert.equal(ui.get('older').hidden, true);
     assert.equal(ui.get('older').attributes.has('aria-disabled'), false);
 
-    ui.setWindowFocus(true);
+    if (hidden) ui.setVisibility('visible');
+    else ui.setWindowFocus(true);
     await settle();
     assert.equal(ui.active(), heading, 'returning to the window does not replay reply focus');
     assert.equal(status.scrollBlock, undefined);

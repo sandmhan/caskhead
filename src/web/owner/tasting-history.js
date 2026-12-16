@@ -70,7 +70,10 @@ function openHistory(button) {
     notes.replaceChildren(...items);
     status.textContent = message;
     // An inactive window can still report the heading or pagination button as active.
-    if (focusFrom && document.activeElement === focusFrom && document.hasFocus()) focusVisible(status);
+    if (focusFrom && document.activeElement === focusFrom &&
+        document.hasFocus() && document.visibilityState === 'visible') {
+      focusVisible(status);
+    }
     cursor = next;
     older.hidden = cursor === undefined;
   }

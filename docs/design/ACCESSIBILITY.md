@@ -48,6 +48,15 @@ Repeat with two different active releases with the exact same name and brand. On
 - On **Add tasting** and **Tasting history**, opening from a card focuses the heading and preserves the selected Bottle ID. Shift+Tab back to **Skip to content**, then activate it to focus the heading again. Check **Collection** and **Owner session** in tasting entry, review and history, including history on an archived bottle. Leaving a review without **Save tasting** sends no POST.
 - Delay a confirmed tasting save on isolated loopback. While **Saving…** has focus, move to a top navigation link without activating it, then release the response. The status updates without taking focus or scrolling back. Check the full focus outline and absence of horizontal scrolling; record actual screen-reader feedback separately from browser behavior.
 
+### Delayed tasting and wishlist replies
+
+**Browser and human verification pending.** See the [client simulations](../TRACEABILITY.md#delayed-tasting-and-wishlist-replies). With synthetic data at 200% zoom (320 × 360 CSS px), delay each reply on isolated loopback. Repeat with the window inactive and, in the browser service, with the tab hidden. On return check the updated message and view, no scripted focus or scroll on completion or return, and no automatic request.
+
+1. In **Tasting history** and **View wishlist**, delay an opening read that fails, then independently a successful **Show next page** read. In the foreground, leave focus on the heading for the opening failure or on the paging button for the next page; verify that the status receives visible focus. Repeat in the background. A final page hides the paging button; record what the browser does when the focused button hides separately from any scripted move to the status.
+2. Confirm **Save tasting** once, then delay the reply with **Saving…** or **Return to collection** focused. In the active window, the focused item should stay in view without refocusing. In the background, verify no corrective scroll. For a lost reply, check that the result retains the tasting ID and tells you not to resubmit; inspect the bottle’s tasting history instead. Verify one POST. If you leave the page entirely before the reply arrives, it should not update the discarded view.
+
+Record the rendered focus and viewport separately from any screen-reader speech using the [evidence record](#evidence-record).
+
 ## Private collector tools navigation regression
 
 **Human verification pending.** See [automated coverage](../TRACEABILITY.md#private-collector-tools-navigation). Use synthetic data and test the native window and the separate [browser service](#setup) in both themes at 320 CSS px, including at 200% zoom with that effective width.
@@ -143,6 +152,8 @@ Repeat, tabbing to **Return to collection** before the reply arrives. Check that
 **Procedure only; not run.** Use the private desktop [setup](#setup) and synthetic wishes. Open **View wishlist**, **Add wish by name**, **Add wish for this release**, and **Convert wish to a sealed bottle** from an unconverted wish. At 320 CSS px and at 200% zoom (320 CSS px effective width), in both themes, use Shift+Tab from the view heading to reach the header links. Verify that **Skip to content** is the first link, becomes visible on focus and focuses the current heading with its outline visible when activated. Follow **Collection** and **Owner session** (**Desktop settings** in the native window) on separate visits and check their destinations. Repeat from both editor review screens. Skipping, reviewing or leaving before confirmation must not send a POST.
 
 In each editor, delay a single explicitly confirmed save. Check that **Saving…** receives focus, then move to a header link without activating it. Release the reply and check that the result updates without moving focus or scrolling away from the link. Repeat with focus on **Saving…** or **Return to collection** and with the tab or window inactive; the result should update without scrolling. Verify there was no retry. After an uncertain result, inspect the wishlist by wish ID; do not resubmit. Record browser keyboard results and actual screen-reader speech separately using the [evidence record](#evidence-record).
+
+For delayed reads and pagination in **View wishlist**, follow the [shared delayed-reply procedure](#delayed-tasting-and-wishlist-replies).
 
 ## Rejected photo regression
 

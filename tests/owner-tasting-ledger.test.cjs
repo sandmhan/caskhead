@@ -5,6 +5,13 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 
+test('history and wishlist replies leave room for the focused status outline', () => {
+  const css = readFileSync(join(__dirname, '../src/web/owner/collection.css'), 'utf8');
+  for (const id of ['history-status', 'wishlist-status']) {
+    assert.match(css, new RegExp(`#${id}\\b[^{}]*\\{[^}]*scroll-margin-block: 1rem;`), id);
+  }
+});
+
 for (const [file, title] of [
   ['tasting.html', 'Add tasting'],
   ['tasting-history.html', 'Tasting history'],

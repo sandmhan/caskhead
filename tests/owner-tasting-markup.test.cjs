@@ -94,5 +94,6 @@ test('flavor tags are added without submission, and saving is separate from revi
   const result = openingTag(template, 'p', 'result');
   assert.match(result, /\srole="status"/);
   assert.match(result, /\stabindex="-1"/);
-  assert.match(template, /<a\b[^>]*\shref="\/owner\/collection"[^>]*>Return to collection<\/a>/);
+  assert.match(template, /<p\b[^>]*\sid="result"[^>]*><\/p>\s*<a\b[^>]*\shref="\/owner\/collection"[^>]*>Return to collection<\/a>/,
+    'the return link immediately follows the status so a delayed reply can keep it in view');
 });

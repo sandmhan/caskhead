@@ -39,8 +39,8 @@ nav, .cellar-nav { justify-content: flex-start; }
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-underline-offset: 0.18em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages, #entry-title, #entry-review-title,
-#wish-title, #wishlist-title, #convert-title,
-#dashboard-content, #tasting-title, #tasting-history-title,
+#wish-title, #wishlist-title, #wishlist-status, #convert-title,
+#dashboard-content, #tasting-title, #tasting-history-title, #history-status,
 #collector-content, #flight-review-title,
 #purchase-title, #contents-title, #release-title, #metadata-title,
 #archive-title, #retirement-title, #barcode-title, #barcode-confirm-heading,

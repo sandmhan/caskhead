@@ -6,7 +6,7 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1) {
-  let focused, documentFocused = true, visibilityState = 'visible';
+  let focused, documentFocused = true, visibilityState = 'visible', focusEffects = 0;
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
@@ -38,8 +38,8 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
       return siblings[siblings.indexOf(this) + 1] ?? null;
     }
     get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
-    focus() { focused = this; this.scrolled = false; }
-    scrollIntoView({block}) { this.scrolled = block === 'nearest'; }
+    focus() { focused = this; this.scrolled = false; focusEffects++; }
+    scrollIntoView({block}) { this.scrolled = block === 'nearest'; focusEffects++; }
     setAttribute(key, val) { this.attributes[key] = val; }
     getAttribute(key) { return this.attributes[key] ?? null; }
     removeAttribute(key) { delete this.attributes[key]; }
@@ -112,6 +112,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const get = id => main.querySelector('#' + id);
   return {buttons, heading, selected, form, date, rating, error, tags, add, review, reviewHeading, after,
     edit, save, result, returnLink, collectionLink, requests, window, get, focus: () => focused,
+    focusEffects: () => focusEffects,
     setDocumentFocus: value => { documentFocused = value; },
     setVisibility: value => { visibilityState = value; }};
 }
@@ -374,7 +375,9 @@ for (const target of ['result', 'returnLink']) {
       enter(ui.date, '2026-03-18');
       submit(ui);
       ui.save.fire('click');
-      ui[target].focus();
+      if (target === 'returnLink') ui.returnLink.focus();
+      assert.equal(ui.focus(), ui[target]);
+      const effects = ui.focusEffects();
       if (inactive === 'unfocused') ui.setDocumentFocus(false);
       else ui.setVisibility('hidden');
       reject(new Error('synthetic lost response'));
@@ -382,7 +385,7 @@ for (const target of ['result', 'returnLink']) {
       assert.match(ui.result.textContent, /Save not confirmed.*Do not resubmit/);
       assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
       assert.equal(ui.focus(), ui[target]);
-      assert.equal(ui[target].scrolled, false);
+      assert.equal(ui.focusEffects(), effects, 'the reply must not call focus or scroll');
       ui.save.fire('click');
       assert.equal(ui.requests.length, 1);
     });
@@ -393,11 +396,14 @@ for (const target of ['result', 'returnLink']) {
     enter(ui.date, '2026-03-18');
     submit(ui);
     ui.save.fire('click');
-    ui[target].focus();
+    if (target === 'returnLink') ui.returnLink.focus();
+    assert.equal(ui.focus(), ui[target]);
+    const effects = ui.focusEffects();
     reject(new Error('synthetic lost response'));
     await settle();
     assert.match(ui.result.textContent, /Save not confirmed/);
     assert.equal(ui.focus(), ui[target]);
+    assert.equal(ui.focusEffects(), effects + 1, 'the reply scrolls once without refocusing');
     assert.equal(ui[target].scrolled, true);
     assert.equal(ui.requests.length, 1);
   });
