@@ -4,7 +4,7 @@ const filterProgress = filters.querySelector('#filter-progress');
 const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
 
-function queueReveal(target, tabEvent) {
+function queueReveal(target, {tabEvent, warning} = {}) {
   const reveal = {target, tabEvent};
   pendingReveal = reveal;
   // Measure after native focus scrolling and layout changes. WebKit can leave
@@ -14,6 +14,7 @@ function queueReveal(target, tabEvent) {
     pendingReveal = undefined;
     const {target} = reveal;
     if (tabEvent?.defaultPrevented || !target?.isConnected || document.activeElement !== target) return;
+    if (warning && warning.previousElementSibling !== target) return;
 
     // The collection scrolls the document, not the fieldsets.
     const {top, bottom, height} = target.getBoundingClientRect();
@@ -22,12 +23,19 @@ function queueReveal(target, tabEvent) {
     const outset = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
     if (!height || height + 2 * outset > viewportHeight) return;
     const above = top - outset;
-    const below = bottom + outset - viewportHeight;
+    let edge = bottom + outset;
+    // Reveal the warning only if it fits together with the field's outline.
+    if (warning) {
+      const warningEdge = warning.getBoundingClientRect().bottom;
+      if (warningEdge - above <= viewportHeight) edge = Math.max(edge, warningEdge);
+    }
+    const below = edge - viewportHeight;
     const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
     if (!delta) return;
-    // At 200% zoom WebKit can move the wrapped CSV result half a CSS pixel
-    // less than requested. Leave a spare pixel when the viewport permits.
-    const extra = target === result && height + 2 * outset + 2 <= viewportHeight ? Math.sign(delta) : 0;
+    // At 200% zoom WebKit can scroll wrapped text half a CSS pixel less
+    // than requested. Allow for rounding only when both edges still fit.
+    const wrapped = target === result || edge > bottom + outset;
+    const extra = wrapped && edge - above + 2 <= viewportHeight ? Math.sign(delta) : 0;
     window.scrollBy({top: delta + extra, behavior: 'instant'});
   });
 }
@@ -38,7 +46,7 @@ document.addEventListener('keydown', event => {
   // WebKitGTK may identify Shift+Tab only by its physical key code.
   const tab = event.key === 'Tab' || (event.key === 'Unidentified' && event.code === 'Tab');
   if (tab && !event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) {
-    queueReveal(null, event);
+    queueReveal(null, {tabEvent: event});
   }
 });
 document.addEventListener('focusin', event => {
@@ -55,12 +63,20 @@ document.addEventListener('pointerdown', cancelReveal, true);
 document.addEventListener('wheel', cancelReveal, {capture: true, passive: true});
 window.addEventListener('blur', cancelReveal);
 
+// Keep the correction link reachable even when its field is folded away.
+const advanced = filters.querySelector('details');
+advanced.addEventListener('toggle', () => {
+  const invalid = filters.querySelector('[aria-invalid="true"]');
+  if (invalid?.closest('details') !== advanced) return;
+  const anchor = advanced.open ? invalid : filterProgress;
+  if (message.previousElementSibling !== anchor) anchor.after(message);
+});
+
 function focusInvalid(input) {
-  // A draft can be invalid even after the owner collapses Advanced filters.
-  const advanced = input.closest('details');
-  if (advanced) advanced.open = true;
+  if (input.closest('details')) advanced.open = true;
+  if (message.previousElementSibling !== input) input.after(message);
   input.focus();
-  queueReveal(input);
+  queueReveal(input, {warning: message});
 }
 
 function clearError() {
@@ -68,6 +84,8 @@ function clearError() {
   invalid?.removeAttribute('aria-invalid');
   invalid?.removeAttribute('aria-describedby');
   message.replaceChildren();
+  // Request feedback belongs outside the fieldset that is disabled during a POST.
+  if (message.previousElementSibling !== filterProgress) filterProgress.after(message);
 }
 
 function textError(input) {
@@ -127,6 +145,7 @@ filters.addEventListener('submit', async event => {
           event.preventDefault();
           focusInvalid(input);
         });
+        input.after(message);
         message.append(link);
         input.setAttribute('aria-invalid', 'true');
         input.setAttribute('aria-describedby', message.id);
