@@ -109,6 +109,7 @@
 ### Fixed
 - At high zoom, desktop bottle entry brings the focused draft control and its outline into view when you press Tab or Shift+Tab, without changing the draft.
 - A delayed flight draw rejection or unconfirmed save no longer takes focus from the navigation links or an inactive window.
+- Delayed warnings for flight scores and reveals, infinity bottles, and collectible sets leave focus where you moved it. If you leave the infinity bottle page while saving, a late reply no longer redirects you.
 - Show invalid collection filter warnings directly below the affected field. The link stays available if you close **Advanced filters** and returns focus without applying the draft.
 - **Review bottle** brings the confirmation heading into view on a paired phone. Delayed PIN retries, barcode matches and photo save feedback no longer move focus or scroll an inactive tab or window.
 - Delayed barcode rejections show the correction without taking focus from navigation. Barcode, archive, retirement, wish and conversion results no longer scroll an inactive tab or window.

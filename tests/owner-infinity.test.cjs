@@ -1,0 +1,164 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const script = readFileSync(require.resolve('../src/web/owner/infinity.js'), 'utf8');
+
+function setup(action) {
+  let active, focused = true, resolveFetch, rejectFetch;
+  const calls = [], focusCalls = [], scrolls = [];
+  const window = new EventTarget();
+  class Element extends EventTarget {
+    constructor(id) { super(); this.id = id; this.isConnected = true; this.hidden = false; }
+    focus() { active = this; focusCalls.push(this.id); }
+    scrollIntoView({block}) { scrolls.push([this.id, block]); }
+    setAttribute() {}
+    removeAttribute() {}
+    click() { this.dispatchEvent(new Event('click')); }
+  }
+  const nodes = Object.fromEntries(['blend', 'problem', 'progress', 'review', 'edit', 'confirm', 'check', 'heading', 'summary', 'link', 'navigation'].map(id => [id, new Element(id)]));
+  const form = nodes.blend, review = nodes.review;
+  form.dataset = {csrf: 'fixture', infinity: 'blend-id', revision: '2', space: '500', volume: '300'};
+  const fields = {name: {value: 'Example'}, capacity_ml: {value: '700'}, volume_ml: {value: '100'}};
+  const source = {value: 'source-id', dataset: {bottleRevision: '3', releaseRevision: '4', remaining: '200'}, labels: [{textContent: ' Source '}]};
+  form.elements = {namedItem: name => fields[name]};
+  const button = new Element(action);
+  form.querySelectorAll = () => [button];
+  form.querySelector = () => source;
+  let reviewHidden = true;
+  Object.defineProperty(review, 'hidden', {
+    get: () => reviewHidden,
+    set(hidden) {
+      reviewHidden = hidden;
+      // The browser drops heading focus when the review closes after a 422.
+      if (hidden && active === nodes.heading) active = undefined;
+    },
+  });
+  review.querySelector = selector => selector === 'h2' ? nodes.heading : nodes.summary;
+  nodes.check.hidden = true;
+  nodes.link.href = '/owner/infinity/blend-id';
+  nodes.check.querySelector = () => nodes.link;
+  const document = {querySelector: () => form, getElementById: id => nodes[id], get activeElement() { return active; }, hasFocus: () => focused};
+  const location = {origin: 'http://localhost', replace(url) { this.next = url; }};
+  vm.runInNewContext(script, {document, window, location, TextEncoder, fetch(path, options) {
+    calls.push({path, options});
+    return new Promise((resolve, reject) => { resolveFetch = resolve; rejectFetch = reject; });
+  }});
+  return {nodes, fields, button, calls, focusCalls, scrolls, location,
+    active: () => active,
+    background: () => { focused = false; },
+    leave: () => window.dispatchEvent(new Event('pagehide')),
+    finish: status => status ? resolveFetch({status}) : rejectFetch(Error('lost')),
+    async settle() { await new Promise(resolve => setImmediate(resolve)); },
+    start() { button.click(); nodes.confirm.click(); },
+  };
+}
+
+const failures = [
+  [422, /Change rejected/],
+  [409, /The blend or source changed/],
+  [0, /may have been saved\. Do not resubmit/],
+];
+
+for (const action of ['create', 'add', 'withdraw']) {
+  for (const [status, message] of failures) {
+    test(`${action}: delayed ${status || 'lost reply'} only focuses an active waiting owner`, async () => {
+      for (const destination of ['waiting', 'navigation', 'background']) {
+        const ui = setup(action);
+        ui.start();
+        assert.equal(ui.active(), ui.nodes.heading);
+        assert.equal(ui.calls.length, 1);
+        if (destination === 'navigation') ui.nodes.navigation.focus();
+        if (destination === 'background') ui.background();
+        const before = [ui.focusCalls.length, ui.scrolls.length];
+        ui.finish(status);
+        await ui.settle();
+        assert.match(ui.nodes.problem.textContent, message);
+        assert.equal(ui.nodes.progress.textContent, '');
+        if (destination === 'waiting') {
+          assert.equal(ui.active(), ui.nodes.problem);
+          assert.deepEqual(ui.scrolls.at(-1), ['problem', 'nearest']);
+        } else {
+          assert.deepEqual([ui.focusCalls.length, ui.scrolls.length], before);
+        }
+        assert.equal(ui.nodes.blend.hidden, status !== 422);
+        assert.equal(ui.nodes.check.hidden, status === 422);
+        assert.equal(ui.nodes.confirm.disabled, status !== 422);
+        assert.equal(ui.nodes.edit.disabled, status !== 422);
+        ui.nodes.confirm.click();
+        assert.equal(ui.calls.length, 1);
+      }
+    });
+  }
+  test(`${action}: pagehide ignores all late replies including success`, async () => {
+    for (const status of [action === 'create' ? 201 : 204, 422, 409, 0]) {
+      const ui = setup(action);
+      ui.start();
+      ui.leave();
+      const before = [ui.focusCalls.length, ui.scrolls.length];
+      ui.finish(status);
+      await ui.settle();
+      assert.equal(ui.location.next, undefined);
+      assert.equal(ui.nodes.progress.textContent, 'Saving…');
+      assert.equal(ui.nodes.problem.textContent, '');
+      assert.equal(ui.nodes.review.hidden, false);
+      assert.equal(ui.nodes.check.hidden, true);
+      assert.deepEqual([ui.focusCalls.length, ui.scrolls.length], before);
+      ui.nodes.confirm.click();
+      assert.equal(ui.calls.length, 1);
+    }
+  });
+  test(`${action}: detached form ignores late success and failure`, async () => {
+    for (const status of [action === 'create' ? 201 : 204, 422, 409, 0]) {
+      const ui = setup(action);
+      ui.start();
+      ui.nodes.blend.isConnected = false;
+      const before = [ui.focusCalls.length, ui.scrolls.length];
+      ui.finish(status);
+      await ui.settle();
+      assert.equal(ui.location.next, undefined);
+      assert.equal(ui.nodes.progress.textContent, 'Saving…');
+      assert.equal(ui.nodes.problem.textContent, '');
+      assert.deepEqual([ui.focusCalls.length, ui.scrolls.length], before);
+    }
+  });
+  test(`${action}: live success navigates and confirmation is single-shot`, async () => {
+    const ui = setup(action);
+    ui.start();
+    ui.nodes.confirm.click();
+    assert.equal(ui.calls.length, 1);
+    const body = JSON.parse(ui.calls[0].options.body);
+    assert.equal(body.action, action);
+    assert.equal(body.confirm, true);
+    ui.nodes.navigation.focus();
+    ui.finish(action === 'create' ? 201 : 204);
+    await ui.settle();
+    assert.equal(ui.location.next, ui.nodes.link.href);
+  });
+}
+
+test('pagehide blocks confirmation even before an infinity save is pending', () => {
+  const ui = setup('add');
+  ui.button.click();
+  assert.equal(ui.active(), ui.nodes.heading);
+  assert.equal(ui.calls.length, 0);
+  ui.leave();
+  ui.nodes.confirm.click();
+  assert.equal(ui.calls.length, 0);
+});
+
+test('422 preserves the draft and requires a fresh review and confirmation', async () => {
+  const ui = setup('add');
+  ui.start();
+  ui.finish(422);
+  await ui.settle();
+  assert.equal(ui.fields.volume_ml.value, '100');
+  ui.fields.volume_ml.value = '120';
+  ui.button.click();
+  assert.equal(ui.calls.length, 1);
+  ui.nodes.confirm.click();
+  assert.equal(ui.calls.length, 2);
+  assert.equal(JSON.parse(ui.calls[1].options.body).volume_ml, 120);
+  ui.finish(204);
+  await ui.settle();
+});

@@ -144,6 +144,8 @@ function initFlightActions(form) {
       location.reload();
       return;
     }
+    // Check before hiding the review on rejection, which removes heading focus.
+    const waiting = document.hasFocus() && document.activeElement === heading;
     if (status === 422) {
       showEditor();
       locked = edit.disabled = confirm.disabled = false;
@@ -157,6 +159,6 @@ function initFlightActions(form) {
       problem.textContent = `${message} Reload the flight to check its current state.`;
       reload.hidden = false;
     }
-    focusVisible(problem);
+    if (waiting) focusVisible(problem);
   });
 }
