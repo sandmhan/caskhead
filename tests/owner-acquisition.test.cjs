@@ -102,7 +102,11 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {},
   const reviewHeading = el('h2', template.match(/<h2 id="([^"]+)"/)?.[1]);
   reviewHeading.scrolls = [];
   reviewHeading.scrollIntoView = ({block}) => reviewHeading.scrolls.push([block, active === reviewHeading]);
-  review.append(reviewHeading, el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
+  review.append(reviewHeading);
+  for (const [, id, label, list] of template.matchAll(/<h3(?: id="([^"]+)")?>([^<]+)<\/h3>\s*<dl\b[^>]*id="(before|after)"/g)) {
+    review.append(Object.assign(el('h3', id), {textContent: label}), el('dl', list));
+  }
+  review.append(el('button', 'edit'), el('button', 'save'));
   const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
   const result = el('p', 'result'), returnLink = el('a');
   result.textContent = 'Loading purchase…';
@@ -148,6 +152,8 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {},
     hasFocus: () => pageFocused,
   };
   const window = new EventTarget();
+  const location = {origin: 'http://localhost', href: 'http://localhost/owner/collection'};
+  window.location = location;
   result.scrollIntoView = ({block}) => { result.scrollBlock = block; result.scrollCount = (result.scrollCount ?? 0) + 1; };
   // history.js clears the document on pagehide, detaching main and its descendants.
   window.addEventListener('pagehide', () => { inDocument = false; });
@@ -156,7 +162,7 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {},
     requests.push({url, options});
     return options.method === 'POST' ? save() : load();
   };
-  runInNewContext(script, {document, window, fetch, TextEncoder, location: {origin: 'http://localhost'}});
+  runInNewContext(script, {document, window, fetch, TextEncoder, location});
   buttons[index].fire('click');
   return {form, fields, error, date, amount, currency, shelf, review, requests, heading, result, returnLink, window,
     get: id => main.querySelector('#' + id), reference: main.querySelector('details'),
@@ -251,6 +257,7 @@ function assertReadOnly(ui) {
 
 for (const [reason, load, message, dataset] of [
   ['stale revision', () => ({status: 409}), /Bottle changed or unavailable/],
+  ['native stale revision', () => ({status: 409}), /Bottle changed or unavailable/, nativeDataset],
   ['missing bottle', () => ({status: 404}), /Bottle changed or unavailable/],
   ['browser 401', () => ({status: 401}), browserRecovery],
   ['native 401', () => ({status: 401}), nativeRecovery, nativeDataset],
@@ -402,11 +409,13 @@ test('only valid purchase review marks a pristine form dirty and Edit keeps it d
 
 for (const [name, response, message, dataset] of [
   ['success', {type: 'opaqueredirect'}, 'Purchase saved. Return to the collection and clear filters if needed.'],
-  ['stale', {status: 409}, 'Bottle changed or unavailable. Return to the collection and check the current bottle.'],
+  ['browser stale', {status: 409}, 'Bottle changed or unavailable. Return to the collection and check the current bottle.'],
+  ['native missing', {status: 404}, 'Bottle changed or unavailable. Return to the collection and check the current bottle.', nativeDataset],
   ['browser 401', {status: 401}, browserRecovery],
   ['native 401', {status: 401}, nativeRecovery, nativeDataset],
   ['unexpected success status', {status: 200}, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
   ['network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
+  ['native network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.', nativeDataset],
 ]) {
   for (const focusMoves of [true, false]) {
     test(`delayed purchase save ${name} ${focusMoves ? 'preserves Return focus' : 'keeps status focused'}`, async () => {
@@ -434,6 +443,7 @@ for (const [name, response, message, dataset] of [
       else rejectSave(new TypeError('offline'));
       await settle();
       assert.equal(ui.result.textContent, message);
+      assert.equal(ui.review.querySelector('h3').textContent, 'Current');
       assert.equal(ui.form.dataset.draftState, name === 'success' ? undefined : 'uncertain');
       assert.equal(ui.active(), focusMoves ? ui.returnLink : ui.result);
       assert.equal(ui.focusCount(), focusCount, 'settlement never calls focus');
@@ -449,6 +459,62 @@ for (const [name, response, message, dataset] of [
       });
     });
   }
+}
+
+for (const moveFocus of [false, true]) {
+  test(`native stale save labels the earlier snapshot with ${moveFocus ? 'Return' : 'status'} focused`, async () => {
+    const original = {purchase_date: '2024-02-29', cost_minor: '4900', currency: 'USD', location: 'Old shelf'};
+    const draft = {purchase_date: '2025-03-01', cost_minor: '1250', currency: 'USD', location: 'Proposed <shelf>'};
+    const reply = Promise.withResolvers();
+    const ui = await open(original, () => reply.promise, nativeDataset,
+      {purchases: [firstPurchase, secondPurchase], index: 1});
+    update(ui.date, draft.purchase_date);
+    update(ui.amount, '12.50');
+    update(ui.shelf, draft.location);
+    ui.form.fire('submit');
+    ui.get('save').fire('click');
+    const [current, proposed] = ui.review.querySelectorAll('h3');
+    assert.equal(current.textContent, 'Current');
+    const page = ui.window.location.href;
+    const focusTarget = moveFocus ? ui.returnLink : ui.result;
+    if (moveFocus) focusTarget.focus();
+    const focusCount = ui.focusCount();
+
+    reply.resolve({status: 409});
+    await settle();
+
+    assert.match(current.textContent, /when opened.*may be out of date/i);
+    assert.equal(proposed.textContent, 'Proposed');
+    const reviewedValues = id => ui.get(id).querySelectorAll('dd').map(value => value.textContent);
+    const originalValues = [original.purchase_date, '$49.00', original.location];
+    const proposedValues = [draft.purchase_date, '$12.50', draft.location];
+    assert.deepEqual(reviewedValues('before'), originalValues);
+    assert.deepEqual(reviewedValues('after'), proposedValues);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.get('selected').textContent, identity(secondPurchase));
+    assert.match(ui.result.textContent, /not saved/i);
+    assert.match(ui.result.textContent, /keep this review open.*same Bottle ID.*fresh Caskhead app window/i);
+    for (const value of [...originalValues, ...proposedValues, secondPurchase.bottle, 'csrf-token', secondPurchase.revision]) {
+      assert.ok(!ui.result.textContent.includes(value), 'the status does not repeat private values');
+    }
+    assert.equal(ui.form.dataset.draftState, 'dirty', 'leave-page protection remains for a confirmed unsaved draft');
+    assert.equal(ui.active(), focusTarget);
+    assert.equal(ui.focusCount(), focusCount);
+    assert.equal(ui.result.scrollCount ?? 0, moveFocus ? 0 : 1);
+    assert.deepEqual(ui.returnLink.scrolls, moveFocus ? ['nearest'] : []);
+    assert.equal(ui.window.location.href, page, 'no automatic navigation');
+    assert.equal(ui.get('save').disabled, true);
+    assert.equal(ui.get('edit').disabled, true);
+    ui.get('save').fire('click');
+    ui.get('edit').fire('click');
+    ui.form.fire('submit');
+    assert.equal(ui.fields.disabled, true);
+    assert.deepEqual(ui.requests.map(({url, options}) => [url, options.method ?? 'GET']),
+      [['/owner/acquisition', 'GET'], ['/owner/acquisition', 'POST']]);
+    assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+      ...draft, csrf: 'csrf-token', bottle: secondPurchase.bottle, revision: secondPurchase.revision, confirm: true,
+    });
+  });
 }
 
 test('purchase review retains identity and navigation; a lost save reply does not move Owner session focus', async () => {
@@ -493,13 +559,14 @@ test('delayed purchase save does not scroll an unfocused document', async () => 
   assert.equal(ui.result.scrollCount, undefined);
 });
 
-for (const [name, settleReply] of [
+for (const [name, settleReply, dataset] of [
   ['confirmed', reply => reply.resolve({type: 'opaqueredirect'})],
   ['lost', reply => reply.reject(new TypeError('offline'))],
+  ['native stale', reply => reply.resolve({status: 409}), nativeDataset],
 ]) {
   test(`delayed ${name} purchase save does not update the editor after page exit`, async () => {
     const reply = Promise.withResolvers();
-    const ui = await open(unknownPurchase, () => reply.promise);
+    const ui = await open(unknownPurchase, () => reply.promise, dataset);
     ui.form.fire('submit');
     ui.get('save').fire('click');
     const stateAtExit = ui.form.dataset.draftState;
@@ -508,6 +575,7 @@ for (const [name, settleReply] of [
     settleReply(reply);
     await settle();
     assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.review.querySelector('h3').textContent, 'Current');
     assert.equal(stateAtExit, 'saving');
     assert.equal(ui.form.dataset.draftState, stateAtExit);
     assert.equal(ui.focusCount(), focusCount);
