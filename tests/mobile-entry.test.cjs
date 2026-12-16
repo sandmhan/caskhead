@@ -23,7 +23,7 @@ const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
 
 function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
-  const state = {mounted: null, focused: null, documentFocused: true, actions: [], randomCalls: 0};
+  const state = {mounted: null, focused: null, documentFocused: true, visibility: 'visible', actions: [], randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
     disabled = false;
@@ -148,6 +148,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
     document: {
       get activeElement() { return state.focused; },
+      get visibilityState() { return state.visibility; },
       hasFocus() { return state.documentFocused; },
       createElement(tag) {
         if (tag === 'canvas' && jpegBrowser) return jpegBrowser.canvas;
@@ -204,7 +205,7 @@ test('HTML contains only an inert template with named controls and live feedback
   assert.match(review, /^<section\b[^>]*aria-labelledby="phone-entry-review-title"/);
   assert.match(review, /<h3\b[^>]*id="phone-entry-review-title"[^>]*tabindex="-1"/);
   assert.match(html, /id="phone-entry-error"[^>]*role="alert"/);
-  assert.match(html, /id="phone-entry-result"[^>]*role="status"/);
+  assert.match(html, /id="phone-entry-result"[^>]*role="status"[^>]*tabindex="-1"/);
 });
 
 function barcode(nodes) {
@@ -2139,36 +2140,83 @@ test('explicit typed Check supersedes a pending scan even for the same code', as
   cleanup();
 });
 
-for (const [outcome, respond, message] of [
-  ['conflict', async () => 409, /check.*desktop/i],
-  ['lost response', async () => { throw new Error('offline'); }, /not confirmed.*check.*desktop/i],
-]) {
-  test(`mapped ${outcome} preserves review and never falls back or retries`, async () => {
-    const {mount, state} = setup();
-    let writes = 0;
-    const cleanup = mount(() => assert.fail('must not fall back'), async () => matches(single),
-      () => { writes++; return respond(); });
-    const {nodes} = state.mounted;
-    await lookup(nodes);
-    editPrice(nodes, 'amount', '1250');
-    editPrice(nodes, 'currency', 'USD');
-    review(nodes);
-    nodes.save.fire('click');
-    await turn();
-    assert.match(nodes.result.textContent, message);
-    assert.equal(state.focused, nodes.result);
-    assert.equal(nodes.review.hidden, false);
-    assert.equal(nodes['reviewed-code'].hidden, false);
-    assert.equal(nodes['price-value'].textContent, '$1250.00');
-    assert.deepEqual(priceIds.map(id => nodes[id].value), ['1250', 'USD']);
-    assert.equal(nodes.save.disabled, true);
-    assert.equal(nodes.edit.disabled, true);
-    nodes.edit.fire('click');
-    nodes.form.fire('submit');
-    nodes.save.fire('click');
-    assert.equal(writes, 1);
-    cleanup();
-  });
+const deniedSave = /access was denied.*reload.*owner.*fresh PIN.*pair again.*reloading.*discards unsaved details/i;
+for (const matched of [false, true]) {
+  for (const [status, context, message] of [
+    [201, 'waiting', /bottle saved/i],
+    [403, 'waiting', deniedSave],
+    [409, 'waiting', /check.*desktop/i],
+    [undefined, 'waiting', /not confirmed.*check.*desktop/i],
+    [201, 'focus moved', /bottle saved/i],
+    [403, 'focus moved', deniedSave],
+    [201, 'window unfocused', /bottle saved/i],
+    [403, 'tab hidden', deniedSave],
+  ]) {
+    const outcome = status ?? 'lost reply';
+    test(`${matched ? 'mapped' : 'manual'} save result after ${outcome} with ${context}`, async () => {
+      const {mount, state} = setup();
+      const writes = [];
+      let respond;
+      const send = route => () => {
+        writes.push(route);
+        return new Promise((resolve, reject) => {
+          respond = () => status === undefined ? reject(new Error('offline')) : resolve(status);
+        });
+      };
+      const expectedWrites = [matched ? 'mapped' : 'manual'];
+      const cleanup = mount(send('manual'), async () => matches(single), send('mapped'));
+      const {nodes} = state.mounted;
+      fill(nodes, {location: 'Shelf A'});
+      if (matched) await lookup(nodes);
+      editPrice(nodes, 'amount', '1250');
+      editPrice(nodes, 'currency', 'USD');
+      review(nodes);
+      const saved = status === 201;
+      const beforeSave = state.actions.length;
+      nodes.save.fire('click');
+      nodes.save.fire('click');
+      assert.deepEqual(writes, expectedWrites);
+      assert.equal(nodes.result.textContent, 'Saving…');
+      assert.equal(state.focused, nodes.result);
+      assert.equal(state.actions.slice(beforeSave).filter(([action]) => action === 'focus').length, 1);
+
+      if (context === 'focus moved') nodes.title.focus();
+      if (context === 'window unfocused') state.documentFocused = false;
+      if (context === 'tab hidden') state.visibility = 'hidden';
+      const active = state.focused;
+      const beforeReply = state.actions.length;
+      const layoutAtScroll = [];
+      const scroll = nodes.result.scrollIntoView.bind(nodes.result);
+      nodes.result.scrollIntoView = options => {
+        layoutAtScroll.push([nodes.result.textContent, nodes.fields.hidden, nodes.review.hidden, nodes.location.value]);
+        scroll(options);
+      };
+      respond();
+      await turn();
+
+      assert.match(nodes.result.textContent, message);
+      assert.equal(state.focused, active);
+      const waiting = context === 'waiting';
+      assert.deepEqual(state.actions.slice(beforeReply), waiting ? [['scroll', nodes.result.id, 'nearest']] : []);
+      assert.deepEqual(layoutAtScroll, waiting ? [[nodes.result.textContent, !saved, saved, saved ? '' : 'Shelf A']] : [],
+        'reveal the final text after the layout or draft reset');
+      assert.equal(nodes.fields.hidden, !saved);
+      assert.equal(nodes.review.hidden, saved);
+      assert.equal(nodes['reviewed-code'].hidden, saved || !matched);
+      assert.equal(nodes.location.value, saved ? '' : 'Shelf A');
+      assert.equal(nodes['name-value'].textContent, saved ? '' : matched ? single.name : 'Cask sample');
+      assert.equal(nodes['location-value'].textContent, saved ? '' : 'Shelf A');
+      assert.equal(nodes['price-value'].textContent, saved ? '' : '$1250.00');
+      assert.deepEqual(priceIds.map(id => nodes[id].value), saved ? ['', ''] : ['1250', 'USD']);
+      assert.equal(nodes.save.disabled, !saved);
+      assert.equal(nodes.edit.disabled, !saved);
+      nodes.edit.fire('click');
+      if (!saved) nodes.form.fire('submit');
+      nodes.save.fire('click');
+      assert.deepEqual(writes, expectedWrites, 'no retry or fallback, even if Save is activated again');
+      cleanup();
+    });
+  }
 }
 
 test('page exit ignores a late mapped save completion', async () => {
@@ -2184,11 +2232,13 @@ test('page exit ignores a late mapped save completion', async () => {
   cleanup();
   const nextCleanup = mount(() => assert.fail('no new save'));
   const next = state.mounted.nodes;
+  const beforeReply = state.actions.length;
   finish(201);
   await turn();
   assert.equal(old.result.textContent, pending);
   assert.equal(next.result.textContent, '');
   assert.equal(state.focused, next.title);
+  assert.deepEqual(state.actions.slice(beforeReply), []);
   nextCleanup();
 });
 
@@ -2758,11 +2808,13 @@ test('cleanup detaches the form and ignores a stale completion after re-pairing'
   const next = state.mounted.nodes;
   cleanup();
   assert.equal(state.mounted.nodes, next);
+  const beforeReply = state.actions.length;
   finish(201);
   await turn();
   assert.equal(old.result.textContent, pending);
   assert.equal(next.result.textContent, '');
   assert.equal(state.focused, next.title);
+  assert.deepEqual(state.actions.slice(beforeReply), []);
   nextCleanup();
   assert.equal(next.form.fire('submit'), false, 'listeners were removed');
 });
