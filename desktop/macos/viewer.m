@@ -181,6 +181,7 @@ typedef NS_ENUM(NSUInteger, CHState) {
 - (void)loadCollection {
     // A new allowance is issued only for each of the two explicit loads.
     _bootstrapActionAccepted = NO;
+    [_proxy allowOneCollectionRequest];
     NSURLRequest *request = [NSURLRequest requestWithURL:_collection cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                          timeoutInterval:10];
     _bootstrap = [_view loadRequest:request];
@@ -360,6 +361,9 @@ typedef NS_ENUM(NSUInteger, CHState) {
                         [http.MIMEType isEqualToString:@"text/html"];
     if (_state == CHLoading && response.isForMainFrame) {
         const BOOL valid = render && http.statusCode == 200 && [http.URL isEqual:_collection];
+        // Allow the validated document's scripts and styles before WebKit parses it.
+        if (valid)
+            [_proxy allowOwnerRequests];
         decision(valid ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
         // Policy cancellation need not deliver a failure for the tracked navigation.
         if (!valid)

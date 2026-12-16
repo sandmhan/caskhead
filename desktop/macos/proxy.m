@@ -126,7 +126,7 @@ static int connectApp(uint16_t port, int64_t deadline) {
     return -1;
 }
 
-static BOOL forwardFirstRequest(int client, int app) {
+static BOOL forwardFirstRequest(int client, int app, atomic_int *access) {
     const int64_t start = nowMillis();
     if (start < 0)
         return NO;
@@ -144,7 +144,7 @@ static BOOL forwardFirstRequest(int client, int app) {
         if (end) {
             // No byte (including the cookie) is sent to a disallowed path.
             // Rust serves one request per connection; it never handles a pipeline.
-            return ch_proxy_request_line(request, (size_t)(end - request) + 1) &&
+            return ch_proxy_admit(access, request, (size_t)(end - request) + 1) &&
                    exchange(app, request, used, YES, deadline);
         }
     }
@@ -212,6 +212,7 @@ static void tunnel(int client, int app, atomic_bool *sawResponse) {
     dispatch_source_t _listener;
     dispatch_semaphore_t _slots;
     atomic_bool _appReplied;
+    atomic_int _access;
     uint16_t _appPort;
     char _password[PASSWORD_SIZE + 1];
 }
@@ -222,6 +223,7 @@ static void tunnel(int client, int app, atomic_bool *sawResponse) {
         return nil;
     _appPort = port;
     atomic_init(&_appReplied, false);
+    atomic_init(&_access, CHProxyClosed);
     _slots = dispatch_semaphore_create(MAX_TUNNELS);
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd == -1)
@@ -290,10 +292,18 @@ static void tunnel(int client, int app, atomic_bool *sawResponse) {
     uint8_t reply[] = {5, app != -1 ? 0 : (allowed ? 5 : 2), 0, 1, 0, 0, 0, 0, 0, 0};
     BOOL ready = exchange(client, reply, sizeof reply, YES, deadline);
     if (app != -1) {
-        if (ready && forwardFirstRequest(client, app))
+        if (ready && forwardFirstRequest(client, app, &_access))
             tunnel(client, app, &_appReplied);
         close(app);
     }
+}
+
+- (void)allowOneCollectionRequest {
+    atomic_store(&_access, CHProxyCollection);
+}
+
+- (void)allowOwnerRequests {
+    atomic_store(&_access, CHProxyOwner);
 }
 
 - (BOOL)sawAppResponse {

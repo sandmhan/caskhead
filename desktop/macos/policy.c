@@ -187,6 +187,17 @@ bool ch_proxy_request_line(const uint8_t *line, size_t length) {
     return ch_app_url("", target);
 }
 
+bool ch_proxy_admit(atomic_int *access, const uint8_t *line, size_t length) {
+    if (atomic_load(access) == CHProxyOwner)
+        return ch_proxy_request_line(line, length);
+    // The WK redirect notification is not a veto. Consume the allowance before
+    // forwarding any bytes, even when WebKit repeats the identical URL.
+    const char collection[] = "GET /owner/collection HTTP/1.1\r\n";
+    int expected = CHProxyCollection;
+    return length == sizeof collection - 1 && memcmp(line, collection, length) == 0 &&
+           atomic_compare_exchange_strong(access, &expected, CHProxyClosed);
+}
+
 int ch_page_zoom_percent(int current_percent, CHPageZoomAction action) {
     enum { minimum = 50, maximum = 200, step = 25 };
     if (current_percent < minimum)

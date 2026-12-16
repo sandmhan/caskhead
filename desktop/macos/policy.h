@@ -1,6 +1,7 @@
 #ifndef CASKHEAD_MACOS_POLICY_H
 #define CASKHEAD_MACOS_POLICY_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -24,6 +25,9 @@ bool ch_proxy_destination(uint16_t app_port, const uint8_t *address, size_t leng
                           uint8_t type, uint16_t port);
 /* First HTTP line only. Rust never serves a second request on this connection. */
 bool ch_proxy_request_line(const uint8_t *line, size_t length);
+/* Concurrent tunnels share one collection request per explicit startup load. */
+enum { CHProxyClosed, CHProxyCollection, CHProxyOwner };
+bool ch_proxy_admit(atomic_int *access, const uint8_t *line, size_t length);
 
 /* Native page zoom is window-local; percentages avoid cumulative rounding. */
 enum { CH_PAGE_ZOOM_DEFAULT_PERCENT = 100 };

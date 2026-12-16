@@ -169,6 +169,29 @@ static void test_proxy_request_line(void) {
     assert(!ch_proxy_request_line(nul, sizeof nul - 1));
 }
 
+static void test_proxy_startup(void) {
+    const uint8_t collection[] = "GET /owner/collection HTTP/1.1\r\n";
+    const uint8_t target[] = "GET /owner/redirect-target HTTP/1.1\r\n";
+    const uint8_t post[] = "POST /owner/collection HTTP/1.1\r\n";
+    const uint8_t outside[] = "GET /outside HTTP/1.1\r\n";
+    atomic_int access;
+    atomic_init(&access, CHProxyClosed);
+    assert(!ch_proxy_admit(&access, collection, sizeof collection - 1));
+    for (int phase = 0; phase < 2; ++phase) {
+        atomic_store(&access, CHProxyCollection);
+        assert(!ch_proxy_admit(&access, target, sizeof target - 1));
+        assert(!ch_proxy_admit(&access, post, sizeof post - 1));
+        assert(ch_proxy_admit(&access, collection, sizeof collection - 1));
+        // Neither a self-redirect nor a new owner URL gets a second request.
+        assert(!ch_proxy_admit(&access, collection, sizeof collection - 1));
+        assert(!ch_proxy_admit(&access, target, sizeof target - 1));
+    }
+    atomic_store(&access, CHProxyOwner);
+    assert(ch_proxy_admit(&access, target, sizeof target - 1));
+    assert(ch_proxy_admit(&access, post, sizeof post - 1));
+    assert(!ch_proxy_admit(&access, outside, sizeof outside - 1));
+}
+
 static void test_page_zoom(void) {
     int percent = CH_PAGE_ZOOM_DEFAULT_PERCENT;
     assert(percent == 100);
@@ -198,6 +221,7 @@ int main(void) {
     test_bootstrap_action();
     test_proxy_destination();
     test_proxy_request_line();
+    test_proxy_startup();
     test_page_zoom();
-    puts("macOS helper policy: eight groups passed");
+    puts("macOS helper policy: nine groups passed");
 }
