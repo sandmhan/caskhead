@@ -4,11 +4,13 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import sys
 import threading
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+from urllib.parse import unquote, urlsplit
 
 from linux import app_uri, flight_return, launch_record
 
@@ -56,7 +58,6 @@ class Policy(unittest.TestCase):
                         download.cancel.assert_called_once()
                         download.set_destination.assert_not_called()
                     else:
-                        from urllib.parse import unquote, urlsplit
                         staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
                         self.assertNotEqual(staged, backup)
                         staged.write_bytes(b'new')
@@ -283,6 +284,132 @@ class CatalogPrint(unittest.TestCase):
         self.press()
         self.assertEqual(self.notice.call_count, 2)
         self.assertEqual(self.operation.run_dialog.call_count, 5)
+
+
+class ExportChooser(unittest.TestCase):
+    """Exercise the real viewer callbacks with synthetic GTK and WebKit signals."""
+
+    ORIGIN = 'http://127.0.0.1:4567'
+    ACCEPT, CANCEL = -3, -6
+
+    def setUp(self):
+        self.window, self.view, self.context, self.chooser = Mock(), Mock(), Mock(), Mock()
+        self.gtk = Mock(ResponseType=SimpleNamespace(ACCEPT=self.ACCEPT, CANCEL=self.CANCEL))
+        self.gtk.init_check.return_value = (True, [])
+        self.gtk.Window.return_value = self.window
+        self.gtk.FileChooserNative.new.return_value = self.chooser
+        self.gtk.accelerator_get_default_mod_mask.return_value = 4
+        self.webkit = Mock()
+        self.webkit.WebContext.new_ephemeral.return_value = self.context
+        self.webkit.WebView.new_with_context.return_value = self.view
+        self.glib_unix = Mock()
+        self.modules = {'gi': Mock(), 'gi.repository': SimpleNamespace(
+            Gtk=self.gtk, WebKit2=self.webkit, GLibUnix=self.glib_unix,
+            GLib=Mock(IO_IN=1, IO_HUP=2, IO_ERR=4),
+            Gdk=SimpleNamespace(ModifierType=SimpleNamespace(SHIFT_MASK=1)), Soup=Mock())}
+        self.download = Mock()
+        self.download.get_web_view.return_value = self.view
+        self.download.get_request().get_uri.return_value = self.ORIGIN + '/owner/backup.zip'
+
+    def handler(self, obj, signal):
+        return next(call.args[1] for call in obj.connect.call_args_list if call.args[0] == signal)
+
+    def run_viewer(self, scenario):
+        from linux import run
+
+        def main_loop():
+            self.window.destroy.side_effect = lambda: self.handler(self.window, 'destroy')(self.window)
+            scenario(self.glib_unix.fd_add_full.call_args.args[-1])
+
+        self.gtk.main.side_effect = main_loop
+        with patch.dict(sys.modules, self.modules):
+            self.assertEqual(run(self.ORIGIN, 'a' * 64), 0)
+
+    def open_chooser(self):
+        self.handler(self.context, 'download-started')(self.context, self.download)
+        self.assertTrue(self.handler(self.download, 'decide-destination')(self.download, 'caskhead.zip'))
+        self.chooser.show.assert_called_once()
+        self.download.set_destination.assert_not_called()
+
+    def respond(self, response):
+        self.handler(self.chooser, 'response')(self.chooser, response)
+
+    def test_lease_eof_closes_pending_chooser_without_input_or_write(self):
+        def scenario(parent_gone):
+            def end_lease():
+                parent_gone()
+                self.chooser.destroy.assert_called_once_with()
+                self.download.cancel.assert_called_once_with()
+                self.gtk.main_quit.assert_called_once_with()
+
+            # If GTK enters a nested loop, deliver EOF inside it. Teardown must
+            # close the chooser without waiting for that loop to return.
+            self.chooser.run.side_effect = end_lease
+            self.open_chooser()
+            self.chooser.run.assert_not_called()
+            self.chooser.destroy.assert_not_called()
+            end_lease()
+            self.respond(self.ACCEPT)  # A late response cannot choose a file.
+            self.download.cancel.assert_called_once_with()
+            self.chooser.get_filename.assert_not_called()
+            self.download.set_destination.assert_not_called()
+
+        with tempfile.TemporaryDirectory() as folder:
+            self.chooser.get_filename.return_value = str(Path(folder, 'caskhead.zip'))
+            self.run_viewer(scenario)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_user_cancel_closes_chooser_without_selecting_a_path(self):
+        def scenario(_parent_gone):
+            self.open_chooser()
+            self.respond(self.CANCEL)
+            self.chooser.destroy.assert_called_once_with()
+            self.chooser.get_filename.assert_not_called()
+            self.download.cancel.assert_called_once_with()
+            self.download.set_destination.assert_not_called()
+            self.gtk.main_quit.assert_not_called()
+
+        self.run_viewer(scenario)
+
+    def test_user_accept_saves_only_after_download_finishes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, 'caskhead.zip')
+
+            def scenario(_parent_gone):
+                self.chooser.get_filename.return_value = str(target)
+                self.open_chooser()
+                self.assertEqual(list(Path(folder).iterdir()), [])
+                self.respond(self.ACCEPT)
+                self.chooser.set_local_only.assert_called_once_with(True)
+                self.chooser.set_modal.assert_called_once_with(True)
+                self.chooser.set_current_name.assert_called_once_with('caskhead.zip')
+                self.chooser.destroy.assert_called_once_with()
+                self.download.cancel.assert_not_called()
+                self.download.set_allow_overwrite.assert_called_once_with(False)
+                self.download.set_destination.assert_called_once()
+                staged = Path(unquote(urlsplit(self.download.set_destination.call_args.args[0]).path))
+                self.assertNotEqual(staged, target)
+                staged.write_bytes(b'synthetic export')
+                self.assertFalse(target.exists())
+                for call in self.download.connect.call_args_list:
+                    if call.args[0] == 'finished':
+                        call.args[1](self.download)
+                self.assertEqual(target.read_bytes(), b'synthetic export')
+                self.assertEqual(list(Path(folder).iterdir()), [target])
+
+            self.run_viewer(scenario)
+
+    def test_finished_download_dismisses_pending_chooser(self):
+        def scenario(_parent_gone):
+            self.open_chooser()
+            self.handler(self.download, 'finished')(self.download)
+            self.chooser.destroy.assert_called_once_with()
+            self.respond(self.ACCEPT)
+            self.chooser.get_filename.assert_not_called()
+            self.download.set_destination.assert_not_called()
+            self.gtk.main_quit.assert_not_called()
+
+        self.run_viewer(scenario)
 
 
 @unittest.skipUnless(os.environ.get('CASKHEAD_TEST_LINUX_HELPER'), 'requires real WebKit helper and display')
