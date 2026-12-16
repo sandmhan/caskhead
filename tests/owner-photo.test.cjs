@@ -95,7 +95,10 @@ function setup(dataset = {}) {
     ]}),
   }));
   const document = {
-    documentElement: {dataset},
+    documentElement: {
+      dataset,
+      hasAttribute: name => name === 'data-native-files-unavailable' && Object.hasOwn(dataset, 'nativeFilesUnavailable'),
+    },
     get activeElement() { return active; },
     hasFocus: () => focused,
     querySelector: selector => ({
@@ -538,6 +541,84 @@ for (const afterSave of [false, true]) {
 }
 
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const macPreview = {nativeDesktop: '', nativeRecovery, nativeFilesUnavailable: ''};
+const photoUnavailable = /photo selection and saving.*unavailable.*macOS preview/i;
+
+for (const present of [true, false]) {
+  test(`macOS preview opens ${present ? 'a saved photo' : 'an empty photo dialog'} on demand without offering edits`, async () => {
+    const ui = setup(macPreview);
+    assert.equal(ui.requests.length, 0);
+    const dialog = ui.open(1);
+    const close = dialog.querySelector('#photo-close');
+    assert.equal(ui.active(), close);
+    const [read] = ui.requests;
+    assert.equal(read.url, '/owner/photo');
+    assert.equal(read.options.method ?? 'GET', 'GET');
+    assert.equal(read.options.headers['X-Caskhead-Bottle'], purchases[1].bottle);
+    const image = bitmap('saved PNG');
+    read.respond(photo(purchases[1].revision, present ? async () => image : undefined));
+    await settle();
+
+    const status = dialog.querySelector('#photo-status').textContent;
+    assert.match(status, present ? /^Current photo\./ : /^No photo saved\./);
+    assert.equal(dialog.querySelector('canvas').hidden, !present);
+    assert.deepEqual(ui.draws, present ? ['saved PNG'] : []);
+    assert.equal(image.decoded.closed, present);
+    assert.equal(dialog.querySelector('fieldset').hidden, true, 'do not offer the picker or save action');
+    const file = dialog.querySelector('input'), save = dialog.querySelector('#photo-save');
+    assert.equal(file.disabled, true);
+    assert.match(status, photoUnavailable);
+    file.files = [{name: 'draft.png', size: 100}];
+    file.dispatchEvent(new Event('change'));
+    assert.equal(save.disabled, true, 'an injected change does not enable saving');
+    save.dispatchEvent(new Event('click'));
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.active(), close);
+    close.click();
+    await settle();
+    assert.equal(ui.active(), ui.cards[1]);
+    assert.equal(dialog.querySelector('canvas').width, 0);
+  });
+}
+
+for (const stale of [false, true]) {
+  test(`macOS preview preserves ${stale ? 'stale revision' : 'archived bottle'} feedback`, async () => {
+    const ui = setup(macPreview);
+    if (!stale) ui.cards[0].dataset = {...purchases[0], archived: 'true'};
+    const dialog = ui.open(0);
+    const {revision} = stale ? purchases[1] : purchases[0];
+    ui.requests[0].respond(photo(revision, async () => bitmap('saved PNG')));
+    await settle();
+    const status = dialog.querySelector('#photo-status').textContent;
+    assert.match(status, stale ? /Bottle changed/ : /Archived bottles are read-only/);
+    assert.equal(dialog.querySelector('#photo-reload').hidden, !stale);
+    assert.match(status, photoUnavailable);
+    assert.equal(dialog.querySelector('fieldset').hidden, true);
+    assert.deepEqual(ui.draws, ['saved PNG']);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+for (const [code, feedback] of [
+  [401, /Desktop disconnected.*reopen Caskhead/],
+  [429, /photo check is busy.*close and reopen/],
+  [500, /Cannot check the photo.*Close and reopen/],
+]) {
+  test(`macOS preview keeps HTTP ${code} photo read feedback and focus`, async () => {
+    const ui = setup(macPreview);
+    const dialog = ui.open(0);
+    ui.requests[0].respond({status: code, headers: new Headers()});
+    await settle();
+    const status = dialog.querySelector('#photo-status').textContent;
+    assert.match(status, feedback);
+    assert.doesNotMatch(status, /No photo saved/);
+    assert.equal(dialog.querySelector('fieldset').hidden, true);
+    assert.equal(dialog.querySelector('canvas').hidden, true);
+    assert.equal(ui.active(), dialog.querySelector('#photo-close'));
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
 const recoveryModes = [
   ['browser', {}, 'Session expired. Restart Caskhead to sign in.'],
   ['native', {nativeDesktop: '', nativeRecovery}, nativeRecovery],
