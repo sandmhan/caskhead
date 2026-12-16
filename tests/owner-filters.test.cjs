@@ -89,12 +89,6 @@ function setup({ rendered = {}, restored = {} } = {}) {
       this.textContent = '';
       this.append(...children);
     }
-    scrollIntoView({block}) {
-      assert.equal(block, 'nearest');
-      const {top, bottom} = this.getBoundingClientRect();
-      const delta = top < 0 ? top : Math.max(0, bottom - document.documentElement.clientHeight);
-      if (delta) window.scrollBy({top: delta, behavior: 'instant'});
-    }
     focus() {
       focuses.push(this);
       if (document.activeElement === this) return;
@@ -632,6 +626,17 @@ test('an inline filter warning prioritizes the focused field when the pair canno
   assert.equal(ui.document.activeElement, ui.tag);
   assert.equal(ui.scrolls.length, 1, 'leave native focus scrolling alone for an oversized field');
   assert.equal(ui.requests.length, 0);
+});
+
+test('a pointer press before paint also cancels the pending warning reveal', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 600; // Only the warning would require scrolling.
+  ui.apply();
+  ui.pointerDown();
+  ui.paint();
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.ok(ui.tag.nextElementSibling === ui.alert);
+  assert.deepEqual(ui.scrolls, []);
 });
 
 test('correcting an invalid filter before paint cancels its queued reveal', () => {
