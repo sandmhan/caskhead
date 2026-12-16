@@ -40,6 +40,8 @@ test('cellar layout covers integration classes and legacy owner pages without hi
 
 test('the photo release disclosure leaves room for the focus ring next to Close', () => {
   assert.match(css, /#photo-close\s*\+\s*\.release-reference\s*\{[^}]*margin-block-start:\s*0\.5rem/);
+  assert.match(css, /dialog \.release-reference > summary\s*\{[^}]*scroll-margin-block-end:\s*5rem/,
+    'Tab should leave space for the wrapped ID when the summary opens');
 });
 
 test('the primary add action, search and native disclosures are wired to cellar styles', () => {
