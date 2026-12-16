@@ -892,6 +892,18 @@ F01–F04, F14, F16 (partial) — [#7](https://github.com/sandmhan/caskhead/issu
 
 On `5e0a452`, the drill, `restart_filters::` and `recovery_compare::` passed together on isolated Linux loopback. The drill now also checks the empty metadata after rejected edits, the CSV response headers, the missing-revision errors and removal of the source before restore. This is a synthetic HTTP and storage regression, not a process crash, human browser session or supported-platform qualification.
 
+### Editing a recovered owner ZIP
+
+On `507a5fe`, the [owner HTTP test](../tests/owner/inventory_drill.rs) stopped and removed its synthetic source before calling the [restore CLI](../tests/owner/zip_cli.rs). A truncated ZIP was rejected (exit 2) without publication. Preview and recovery to a new directory succeeded (exit 0); retrying to that same directory failed (exit 1) without changing the recovered files or archives. After removing both archives, the test checked the two purchase histories and compared filtered CSV bytes. A [tag-only edit](../tests/owner/zip_reopen.rs) survived restart with the same PNG, `Mark` text `001` and untouched sibling. Both the source cookie and the pre-restart cookie were rejected in the next session.
+
+On isolated Linux loopback with Rust 1.98.1, `cargo test --locked --offline --test owner inventory_drill::filtered_owner_zip_recovers_a_writable_collection_through_the_cli -- --exact` passed. `cargo test --locked --offline --test owner --test restore --test restore_new_cli --test restore_new_cli_safety --test photos -- --test-threads=2` passed 119 tests, and `cargo clippy --locked --offline --all-targets -- -D warnings` passed. This is new-directory recovery, not replacement of an existing collection.
+
+F16, F14, F03 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). In sandboxed WebKitGTK 2.52.6 on isolated Linux loopback at 200% zoom (320 CSS px), the `de21cbe` debug build created two purchases of one release at different locations. Archived the second and gave the first a tag, five typed fields and a 7 × 3 PNG. With only the first selected by tag, downloaded the default CSV and full ZIP. Stopped the source, moved it aside and ran `restore FILE --preview` and `restore FILE --to-new DIR --yes` on that ZIP.
+
+A new owner session on the recovered directory produced a byte-identical one-row CSV. Including archived purchases showed both original IDs with the expected archive flags. The first photo rendered at width 7 and its fields included text `001`, a multiline value, integer zero, the minimum signed 64-bit integer and a false flag. Changed only the tag on that copy, restarted and checked the new filtered CSV, both IDs, archive flags, photo and fields again. The downloaded ZIP stayed byte-identical. This automated exercise does not qualify the [manual recovery procedure](user/BACKUP_RESTORE.md#practice-desktop-zip-recovery), other platforms or power-loss behavior.
+
+After merging `e3a8aed`, `73e4aaa` passed the same exact CLI recovery test, all 119 tests across the five suites, formatting, all-target Clippy and `cargo build --locked --offline`. Repeated the sandboxed desktop drill on that debug build: the ZIP restored to a new directory and the CSV, sibling, photo and field checks passed both before the tag edit and after restart.
+
 ### Recovering a finished purchase
 
 [PR #188](https://github.com/sandmhan/caskhead/pull/188), reviewed `b041caca23ec1ab803036772f540289ad5f927ed` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49660261084)), integrated at `06aaea3`.
@@ -1043,6 +1055,8 @@ In WebKitGTK 2.52.6 at 320 CSS px on isolated Linux loopback, WebDriver saved a 
 `cargo test --locked --offline --lib web::owner::filters::tests` passed seven [filter validation and renderer tests](../src/web/owner/filters.rs). `cargo test --locked --offline --test owner` passed all 38 tests. The [loopback case](../tests/owner.rs) `multiline_tag_filter_matches_current_exact_tag_and_retains_selection` distinguishes current, newline-free and historical tags, checks that rejected drafts preserve the applied selection and CSV export, and checks escaped textarea content. Human accessibility qualification remains pending.
 
 #### Filter submission feedback
+
+[PR #195](https://github.com/sandmhan/caskhead/pull/195), reviewed `0e7aa80576712940aa381444a734c78cc61188d4` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49677719289)), integrated at `e3a8aed`.
 
 F02, N04 (partial), F14 regression — [#7](https://github.com/sandmhan/caskhead/issues/7). In sandboxed WebKitGTK 2.52.6 on isolated Linux loopback at 200% zoom (320 × 360 CSS px), used Enter on **Apply filters** and **Clear filters**. For each, substituted an unsupported sort or `clear: false` in the outgoing request and delayed delivery of the HTTP 422 reply. On `7d1e713` the disabled button lost focus to the page body. Tabbing away before the response left the bottom of **Print catalog** below the viewport (363 CSS px).
 

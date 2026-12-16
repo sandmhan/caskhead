@@ -71,7 +71,7 @@ pub(super) async fn edit(server: &Server, cookie: &str, id: &str) -> Vec<u8> {
     expected.png().to_vec()
 }
 
-async fn current_metadata(server: &Server, target: &str, revision: i64) -> Value {
+pub(super) async fn current_metadata(server: &Server, target: &str, revision: i64) -> Value {
     let reply = server
         .send(
             "GET /owner/metadata",
