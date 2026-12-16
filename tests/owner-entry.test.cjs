@@ -682,7 +682,9 @@ for (const mode of ['new', 'another']) {
     ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
     ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
   ]) {
-    for (const destination of ['the status', 'Return', 'the page heading']) {
+    const destinations = ['the status', 'Return', 'the page heading'];
+    if (outcome === 'native lost response') destinations.push('the inactive status', 'inactive Return');
+    for (const destination of destinations) {
       test(`Add ${mode}: delayed ${outcome} keeps focus on ${destination}`, async () => {
         let finish;
         const pending = new Promise((resolve, reject) => {
@@ -695,8 +697,9 @@ for (const mode of ['new', 'another']) {
         assertReadback(ui);
         nodes.save.fire('click');
         assertReadback(ui);
-        if (destination === 'Return') ui.returnLink.focus();
+        if (destination.endsWith('Return')) ui.returnLink.focus();
         if (destination === 'the page heading') title.focus();
+        if (destination.includes('inactive')) state.pageFocused = false;
         const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
         finish();
         await settle();
@@ -707,7 +710,8 @@ for (const mode of ['new', 'another']) {
         assert.equal(ui.values.at(-1).textContent, 'Shelf A');
         assert.equal(state.focused, focused);
         assert.equal(state.focusCalls, focusCalls);
-        assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused, {block: 'nearest'}]]);
+        const scroll = state.pageFocused && destination !== 'the page heading';
+        assert.deepEqual(state.scrolls.slice(scrollCount), scroll ? [[focused, {block: 'nearest'}]] : []);
         assert.equal(review.hidden, outcome === 'success');
         assert.deepEqual(state.navigation, []);
         if (outcome === '422 rejection') {

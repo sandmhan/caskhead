@@ -164,7 +164,9 @@ The header links to **Collection** and **Desktop settings** (**Owner session** i
 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
-If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. Clear filters and search for the release. A save already sent may finish even after leaving the page or signing out. If the release changed, return to the collection and review the current release before starting a fresh draft. Reloading discards an unsaved draft.
+If the connection drops or you do not see confirmation, **do not add it again** until you check the collection. In the native app, if the review shows a **proposed Bottle ID**, note it before leaving. Open a fresh Caskhead window on the same collection, clear filters and compare the full ID on the bottle card. You can search by release name or brand to narrow the list, but the search does not match Bottle IDs. Two bottles of the same release have different Bottle IDs. Check **Edit purchase** if you need to verify the saved date or price.
+
+If no ID is shown (for example, in the browser preview), check the release and purchase details in the collection. Not finding the bottle on the first check does not prove the save failed: a request already sent may still finish after you leave or sign out. If the release changed, check the current release before starting a fresh draft. Reloading discards an unsaved draft.
 
 ## Add a wish
 
@@ -225,7 +227,7 @@ In the native window, modifier-clicking or middle-clicking these links also asks
 
 After you confirm a CSV import, bottle archive or restore, or shared release retirement or restore, the links also warn you if the save is pending or unconfirmed. Opening an archive, restore or retirement review alone does not prompt.
 
-While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If a barcode was rejected and the editor reopened, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If invalid barcode input reopened the editor, or the native app kept a rejected mapping in review, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ### If the desktop disconnects
 
@@ -277,7 +279,9 @@ Warnings appear beside the invalid field. Confirmation focuses **Saving…**. If
 
 Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The desktop form does not list or remove saved mappings. The paired phone can [look them up by code](#check-a-barcode).
 
-If the release changed, return to the collection and select it again. If the save is not confirmed, do not automatically resend it or assume it failed: a request already sent can finish after you leave, and the collection does not show whether a mapping was saved.
+If the native app says the release changed or is unavailable and shows **Proposed mapping (not saved)**, this submission was rejected. Keep the review open and look for the same **Release ID** in a fresh Caskhead window on the same collection. Clear filters or include archived bottles if needed. If the release is still active and you want to save the mapping, start a fresh review there. The old review cannot be submitted again; **Discard draft** closes it without saving. In the separate browser preview, return to the collection to check the current release.
+
+**Save not confirmed** is different: the request may still finish after you leave. Do not resend it blindly. The collection shows the release but not whether a barcode mapping was saved; use the [paired phone lookup](#check-a-barcode) to check active mappings.
 
 ## Retire or restore a release
 

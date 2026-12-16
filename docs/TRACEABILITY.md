@@ -1176,6 +1176,13 @@ After merging `aa5ec59`, `e842c7f` passed `TZ=Pacific/Honolulu node --test tests
 
 [Human keyboard and screen-reader qualification](design/ACCESSIBILITY.md#desktop-save-focus-regression) remains pending. These automated checks do not qualify a phone or assistive technology.
 
+#### Native bottle and barcode recovery
+
+F01, F06, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Integration candidate `9bebe17e` plus worktree fixes on `f7f6cc60f56482e2d7022c9fd4d68c26432afd75`, with `e62fc817` (bottle ID), `7576a07c` (barcode conflict) and `a899a7f2` (restart regression). An unconfirmed native add keeps the review locked and shows the proposed Bottle ID there, not in the live status. A native barcode 409 rejects this submission and labels the retained proposal as unsaved; a timeout or lost reply remains unconfirmed. Both require a manual check, with no new routes, retry, storage or authorization changes.
+
+- **Passed in integration preparation:** on Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-{entry,barcode,draft-links,entry-ledger,barcode-ledger,save-next-markup,save-focus-markup,disconnected}.test.cjs` passed 305 checks, and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 1,532. The [entry](../tests/owner-entry.test.cjs) and [barcode](../tests/owner-barcode.test.cjs) simulations check status privacy, focus, guarded departure and one POST without replay. Four native entry checks reproduced a corrective scroll in an inactive window before the integration fix and passed afterward. These are simulated controls and source checks, not rendered browser or assistive-technology results.
+- **Pending on the integrated candidate:** the [native router regression](../src/desktop/owner_tests.rs) `native_add_another_lost_reply_survives_restart_without_duplicate_or_overwrite` drops a successful reply, reopens the store with fresh credentials, checks the exact bottle and its release/location on the collection card, and checks that the same draft is rejected without overwriting either purchase. Only `rustfmt --edition 2024 --check src/desktop/owner_tests.rs` was run on the Rust file in this lane. The [native window recovery procedure](design/ACCESSIBILITY.md#native-bottle-and-barcode-recovery), the Rust test and final CI/review remain pending; no platform, human accessibility or issue sign-off is claimed.
+
 ### Unicode text in purchase and release edits
 
 [PR #180](https://github.com/sandmhan/caskhead/pull/180), reviewed `25c4679d0c0d803e7f32481cf82c705159243f48` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49639861731)), integrated at `beb807c`.

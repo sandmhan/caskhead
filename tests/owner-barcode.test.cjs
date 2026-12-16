@@ -554,6 +554,8 @@ test('delayed save updates status without stealing focus and keeps the focused s
     [{status: 409}, /mapping was not saved/i, nativeDataset, 'dirty'],
     [{status: 401}, browserRecovery],
     [{status: 401}, nativeRecovery, nativeDataset],
+    [{status: 408}, /save not confirmed/i, nativeDataset],
+    [new Error('connection dropped'), /save not confirmed/i, nativeDataset],
     [{status: 200, ok: true}, /save not confirmed/i],
     [{status: 500}, /save not confirmed/i],
     [new Error('offline'), /save not confirmed/i],

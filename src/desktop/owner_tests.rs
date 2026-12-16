@@ -1046,8 +1046,16 @@ async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_ove
     assert_eq!(page.status(), StatusCode::OK);
     let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
-    assert_eq!(html.matches(&format!("Bottle ID: {draft}")).count(), 1);
-    assert!(html.contains("Location: New shelf"));
+    let saved_id = format!("Bottle ID: {draft}");
+    assert_eq!(html.matches(&saved_id).count(), 1);
+    let added_card = html
+        .split(r#"<li class="bottle-card">"#)
+        .filter_map(|part| part.split_once("</li>"))
+        .map(|(card, _)| card)
+        .find(|card| card.contains(&saved_id))
+        .unwrap();
+    assert!(added_card.contains(&format!("Release ID: {RELEASE}")));
+    assert!(added_card.contains("Location: New shelf"));
     let new_csrf = html
         .split_once("name=\"csrf\" value=\"")
         .unwrap()

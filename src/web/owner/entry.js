@@ -296,7 +296,8 @@ async function submit(addNext) {
   // Review removal or a longer status can shift the focused status or Return
   // link. Keep it visible without taking focus back from the owner.
   const active = document.activeElement;
-  if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+  if (result.isConnected && document.hasFocus() && active &&
+      (active === result || active === result.nextElementSibling)) {
     active.scrollIntoView({block: 'nearest'});
   }
   if (saved && addNext && form.dataset.leaveRequested !== 'true') {
