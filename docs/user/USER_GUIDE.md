@@ -298,7 +298,9 @@ Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) fi
 
 If **Preview** or **Confirm import** reports a busy transfer, this attempt did not import anything. Wait for the other CSV transfer or backup to finish, then choose **Preview** again and review the duplicate policy before confirming. A busy message cannot tell you whether an earlier import succeeded. If you lost an earlier confirmation, check the collection as described below before deciding whether to import.
 
-On the native owner collection page, open **Cellar menu**, choose **Import CSV**, select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
+On the native owner collection page, open **Cellar menu** and choose **Import CSV**. At the top of the import page, **Collection** returns to your bottles and **Owner session** opens the session page. If you’re using the keyboard, activate the first link, **Skip to import**, to bypass those links; then Tab to **CSV file**.
+
+Select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
 
 Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab.
 
