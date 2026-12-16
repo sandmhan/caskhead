@@ -162,6 +162,14 @@ Move focus away or switch tabs or windows before the response in separate runs. 
 
 Record viewport, focus and scrolling separately from actual screen-reader speech using the [evidence record](#evidence-record). These checks do not replace [physical Android and iOS capture qualification](../development/PHONE_CAPTURE.md).
 
+### Paired phone shortcut and narrow layout
+
+**Procedure only; not run.** Use the same synthetic setup, 320 CSS px width, 200% zoom and both themes. Check with keyboard and pointer separately:
+
+1. Before pairing, check the PIN label, hint and feedback fit and the private Wi-Fi warning is readable. After pairing, expect **Phone paired**, no PIN form or hint, and the same warning. Leaving and returning via browser history must not restore the paired draft or its shortcut.
+2. In manual entry, activate **Jump to bottle details**: expect **Release name** to receive focus. Repeat with an unresolved multiple match (the chooser) and a selected match (**Purchase date**, not the locked capacity). Check that the full outline is visible, the next Tab stays in order, and the URL, draft, pending choice and selected files are unchanged. There should be no request from the shortcut.
+3. Verify barcode and optional label pickers, legends, long match labels and linked errors fit without horizontal scrolling. Check that a populated warning is visible and its link returns focus to the field, and that empty feedback does not leave a gap. During review and a pending Save, the shortcut should be unavailable. After **Edit bottle** or a confirmed save it should return; after saving, expect **Bottle saved** and a new manual draft. Record rendered focus, live feedback and actual speech separately.
+
 ## Desktop bottle entry Tab focus at high zoom
 
 **Procedure only; packaged verification pending.** Use the [Linux desktop app](../user/INSTALLATION.md#linux-desktop) with a disposable collection and one synthetic release. Test at normal size and at 200% page zoom with a 320 × 360 CSS px viewport, in both themes.
