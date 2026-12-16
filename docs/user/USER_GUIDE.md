@@ -304,7 +304,9 @@ Retiring a release stops new purchases against it and prevents edits to the shar
 
 If Caskhead cannot check purchases when you open a review, confirmation stays disabled. The message gains focus only if the tab or window is active and you haven’t moved focus from the opening heading. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If access ended, follow the [recovery steps for your mode](#if-the-desktop-disconnects).
 
-**Save not confirmed** is different: you chose to confirm, but the outcome is uncertain. Do not assume it failed or try again immediately; the save may still finish. Return to the collection and check the release before deciding whether to try again. **Restore shared release** means it is retired; **Retire shared release** means it is active. If necessary, [clear filters or include archived bottles](#finding-bottles) to find a linked bottle.
+If the native app reports **Retirement rejected** or **Restoration rejected**, that confirmation did not save. **Save not confirmed** means the reply did not establish the outcome; the change may have saved. In either case the native review keeps the earlier details and labels the reviewed count as possibly out of date. It does not retry. To compare without closing the review, open a fresh Caskhead window on the same collection and find the same **Release ID**. In the browser service, return to the collection to check the current release.
+
+On a linked bottle, **Restore shared release** means the release is retired; **Retire shared release** means it is active. Open that action to read the current purchase count without confirming. [Clear filters or include archived bottles](#finding-bottles) if you cannot find a linked bottle. Check what was saved before making another change.
 
 ## Finding bottles
 
@@ -452,7 +454,9 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 For archive, restore, [purchase details](#purchase-details) and [contents](#bottle-contents), confirmation moves focus to **Saving…**. You can Tab to the return link while waiting; the result won’t move focus back. Returning does not cancel a request already sent.
 
-If the bottle changed or you see **Save not confirmed**, return to the collection and include archived bottles. Check the current state before making another change. A lost response does not mean the change failed.
+If the native app reports **Archive rejected** or **Restore rejected**, that confirmation did not save. **Save not confirmed** means it may have saved. The native review keeps the earlier purchase details, including its Bottle ID, for comparison and does not retry. Open a fresh Caskhead window on the same collection, select **Include archived bottles**, choose **Apply filters**, and check the archive status of the same **Bottle ID** before making another change. Clear any other filters that hide the purchase.
+
+If Caskhead instead says the bottle changed or is unavailable, or if you are checking an unconfirmed save in the browser service, return to the collection and include archived bottles to check the current state.
 
 ## Purchase details
 

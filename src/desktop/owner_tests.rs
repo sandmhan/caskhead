@@ -461,8 +461,10 @@ async fn native_shared_release_save_rejects_peer_added_purchase() {
                 .to_owned(),
         );
     }
-    let snapshot_request = || {
-        Request::get("/owner/release")
+    // Both reviews depend on the count, even though adding a purchase does
+    // not change the release revision. Open both before the peer writes.
+    let snapshot_request = |path: &str| {
+        Request::get(path)
             .header(header::HOST, HOST)
             .header(header::COOKIE, &first_cookie)
             .header("x-caskhead-csrf", &tokens[0])
@@ -471,10 +473,15 @@ async fn native_shared_release_save_rejects_peer_added_purchase() {
             .body(Body::empty())
             .unwrap()
     };
-    let response = first_service.call(snapshot_request()).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let original: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let snapshot = async |path: &str| {
+        let response = first_service.call(snapshot_request(path)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap()
+    };
+    let impact = snapshot("/owner/retirement").await;
+    assert_eq!(impact, json!({"purchases": "1", "retired": false}));
+    let original = snapshot("/owner/release").await;
     assert_eq!(original["purchases"], "1");
     assert_eq!(original["name"], "Synthetic rye");
     assert_eq!(original["brand"], "Original brand");
@@ -514,13 +521,26 @@ async fn native_shared_release_save_rejects_peer_added_purchase() {
         .await
         .unwrap();
     assert_eq!(stale.status(), StatusCode::CONFLICT);
-    let response = first_service.call(snapshot_request()).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let current: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let mut expected = original;
     expected["purchases"] = "2".into();
-    assert_eq!(current, expected);
+    assert_eq!(snapshot("/owner/release").await, expected);
+    let stale = first_service
+        .call(json_post(
+            "/owner/retirement",
+            &first_cookie,
+            json!({
+                "csrf": tokens[0], "confirm": true, "release": RELEASE,
+                "revision": "1", "purchases": impact["purchases"], "action": "retire"
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        snapshot("/owner/retirement").await,
+        json!({"purchases": "2", "retired": false})
+    );
+    assert_eq!(snapshot("/owner/release").await, expected);
     let bottles: Vec<(String, String, i64, i64, String, String, i64)> = sqlx::query_as(
         "SELECT hex(id), hex(release_id), capacity_ml, remaining_ml, status, location, revision
          FROM bottle ORDER BY id",
