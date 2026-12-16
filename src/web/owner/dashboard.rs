@@ -18,26 +18,28 @@ pub(super) async fn page(
     Extension(pool): Extension<SqlitePool>,
     headers: HeaderMap,
 ) -> Reply {
-    {
+    let desktop = {
         let mut access = state
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         authenticate(&mut access, &headers, Instant::now())?;
-    }
-    let response = match analytics_snapshot(&pool).await {
-        Ok(report) => (StatusCode::OK, Html(render(&report))),
+        matches!(*access, super::Access::Desktop { .. })
+    };
+    let (status, html) = match analytics_snapshot(&pool).await {
+        Ok(report) => (StatusCode::OK, render(&report)),
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Html(document(
+            document(
                 "Dashboard unavailable",
                 r#"<p>The collection summary could not be read.</p><p><a href="/owner/dashboard">Try the dashboard again</a></p>"#,
-            )),
+            ),
         ),
     };
+    let html = super::entry::editor_links(html, desktop);
     // Do not hold the session lock across I/O. Sign-out or expiry during the
     // read takes precedence over either a populated dashboard or a storage error.
     recheck(&state, &headers)?;
-    Ok(response.into_response())
+    Ok((status, Html(html)).into_response())
 }
 
 fn render(report: &AnalyticsSnapshot) -> String {

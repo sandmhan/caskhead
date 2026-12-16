@@ -41,6 +41,7 @@ a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac
 #results, #pages, #entry-title, #entry-review-title,
 #wish-title, #wishlist-title, #convert-title,
 #dashboard-content, #tasting-title, #tasting-history-title,
+#collector-content, #flight-review-title,
 #purchase-title, #contents-title, #release-title, #metadata-title,
 #archive-title, #retirement-title, #barcode-title, #barcode-confirm-heading,
 .session #review > h2[tabindex="-1"], .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
@@ -81,7 +82,9 @@ form[action="/owner/barcode"] #barcode-error a,
 .cellar-nav { max-width: 100%; }
 /* Keep the skip link out of flow even on focus. Otherwise the wrapped row
    disappears after fragment scrolling and pulls the editor heading offscreen. */
+.collector-header .cellar-nav,
 .session .cellar-nav { position: relative; }
+.collector-header .cellar-skip:focus,
 .session .cellar-skip:focus {
   position: absolute; inset-block-start: 0; inset-inline: 0; z-index: 1;
   background: var(--background);

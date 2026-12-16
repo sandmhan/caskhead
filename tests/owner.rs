@@ -1846,6 +1846,30 @@ fn assert_entry_currency_choices(page: &str) {
 }
 
 #[tokio::test]
+async fn browser_navigation_keeps_the_owner_session_link() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    for path in [
+        "/owner/new",
+        "/owner/dashboard",
+        "/owner/import",
+        "/owner/flights",
+        "/owner/infinity",
+        "/owner/sets",
+    ] {
+        let html = server.send(&format!("GET {path}"), &cookie, "", 200).await;
+        assert!(
+            html.contains(r#"<a href="/owner">Owner session</a>"#),
+            "{path}"
+        );
+        assert!(
+            !html.contains(r#"<a href="/owner">Desktop settings</a>"#),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
     const GET: &str = "GET /owner/new";
     const POST: &str = "POST /owner/new";

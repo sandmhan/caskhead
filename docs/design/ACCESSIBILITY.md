@@ -48,6 +48,16 @@ Repeat with two different active releases with the exact same name and brand. On
 - On **Add tasting** and **Tasting history**, opening from a card focuses the heading and preserves the selected Bottle ID. Shift+Tab back to **Skip to content**, then activate it to focus the heading again. Check **Collection** and **Owner session** in tasting entry, review and history, including history on an archived bottle. Leaving a review without **Save tasting** sends no POST.
 - Delay a confirmed tasting save on isolated loopback. While **Saving…** has focus, move to a top navigation link without activating it, then release the response. The status updates without taking focus or scrolling back. Check the full focus outline and absence of horizontal scrolling; record actual screen-reader feedback separately from browser behavior.
 
+## Private collector tools navigation regression
+
+**Human verification pending.** See [automated coverage](../TRACEABILITY.md#private-collector-tools-navigation). Use synthetic data and test the native window and the separate [browser service](#setup) in both themes at 320 CSS px, including at 200% zoom with that effective width.
+
+1. Open flight setup, the private host page, and the lists and saved details for infinity bottles and collectible sets. On each, Tab to **Skip to content** and press Enter. Verify focus moves to the main content without adding a URL fragment or causing the header to reflow. Check the visible focus outline at the viewport edge, the next Tab stop, and no horizontal scrolling. On separate visits, follow **Collection** and **Desktop settings** (**Owner session** in the browser service) to verify both destinations.
+2. On flight setup, activate **Review draw** with a valid draft. Check that **Review before saving** and its outline come into view as the form closes. Check that **Edit choices** restores the draft and that reviewing, editing and using the skip link do not send a POST. On blend and set pages, open an applicable review and check that the navigation stays available outside the hidden form.
+3. From an unrevealed flight's private host page, use the skip link before opening the anonymous sheet. The display must have no cellar navigation, host controls or purchase identities. In the native window check that **Back to private flight** is still available and returns to the same flight. On a revealed fixture, repeat for the results, which show release names and scores but not bottle IDs, locations or host controls.
+
+Record rendered focus and actual speech separately using the [evidence record](#evidence-record). This procedure does not qualify flight, blend or set storage behavior.
+
 ## Desktop editor navigation regression
 
 **Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:

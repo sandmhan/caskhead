@@ -1,8 +1,5 @@
 //! Native, host-operated flight setup, private pouring order and anonymous display.
-use super::{
-    Access, Reply, Shared, authenticate, collection::text, entry, flight_controls, flight_sheet,
-    recheck,
-};
+use super::{Reply, Shared, collection::text, entry, flight_controls, flight_sheet, recheck};
 use crate::{
     application::flights::{FlightError, SavedFlight, load_flight, load_flight_in},
     domain::FlightId,
@@ -15,7 +12,7 @@ use axum::{
     response::{Html, IntoResponse},
 };
 use sqlx::SqlitePool;
-use std::{fmt::Write as _, time::Instant};
+use std::fmt::Write as _;
 
 pub(super) const PATH: &str = "/owner/flights";
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
@@ -35,29 +32,34 @@ pub(super) async fn actions() -> impl IntoResponse {
 }
 
 pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Reply {
-    let mut access = state.lock().map_err(|_| INTERNAL)?;
-    let now = Instant::now();
-    let owner = authenticate(&mut access, &headers, now)?;
-    owner.last = now;
-    let form = entry::render_form(
-        include_str!("flights.html"),
-        &owner.csrf,
-        &entry::draft::<16>()?,
-    );
-    Ok(Html(document("Set up a blind flight", &form)).into_response())
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
+    let form = entry::render_form(include_str!("flights.html"), &csrf, &entry::draft::<16>()?);
+    Ok(Html(document("Set up a blind flight", &form, desktop)).into_response())
 }
 
-pub(super) fn document(title: &str, body: &str) -> String {
+// Only private collector tools use this shell; the flight displays have their own documents.
+pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
+    let owner_label = if desktop {
+        "Desktop settings"
+    } else {
+        "Owner session"
+    };
     format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
 <script src="/owner/history.js"></script></head>
-<body><header><strong>Caskhead</strong><nav aria-label="Owner navigation">
-<a href="/owner">Owner session</a><a href="/owner/collection">View collection</a>
-</nav></header><main class="dashboard"><h1>{title}</h1>{body}</main></body></html>"#
+<body><header class="cellar-header dashboard collector-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#collector-content">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">{owner_label}</a>
+</nav></header>
+<main class="dashboard" id="collector-content" tabindex="-1"><h1>{title}</h1>
+{body}
+</main></body></html>"##
     )
 }
 
@@ -99,14 +101,7 @@ pub(super) async fn host(
 ) -> Reply {
     let id = identify(&state, &headers, &key)?;
     let result = labelled_order(&pool, id, Display::Host).await;
-    let (csrf, desktop) = {
-        let mut access = state.lock().map_err(|_| INTERNAL)?;
-        let desktop = matches!(*access, Access::Desktop { .. });
-        let now = Instant::now();
-        let owner = authenticate(&mut access, &headers, now)?;
-        owner.last = now;
-        (owner.csrf.clone(), desktop)
-    };
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
     let (flight, labels) = result?;
     Ok(Html(render(id, &flight, &labels, &csrf, desktop)).into_response())
 }
@@ -220,5 +215,5 @@ fn render(
         );
     }
     body.push_str(r#"<p><a href="/owner/flights">Set up another flight</a></p>"#);
-    document("Private flight", &body)
+    document("Private flight", &body, desktop)
 }
