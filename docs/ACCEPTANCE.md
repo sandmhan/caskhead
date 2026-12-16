@@ -55,6 +55,8 @@ The [inventory evidence check](development/INVENTORY_EVIDENCE.md) compares #7 an
 
 The [#204 private Linux window](TRACEABILITY.md#private-linux-desktop-adapter) adds synthetic Xvfb coverage for N01–N03. It does not qualify an installed desktop session, macOS or Windows, establish physical device isolation, or change F05 acceptance. Phone pairing still requires the separate opt-in service. The [native disconnection recovery checks](TRACEABILITY.md#native-desktop-disconnection-recovery) cover router isolation, Linux debug launch and restart, and WebKit feedback with simulated desktop hints. In-window failure and human accessibility qualification remain pending.
 
+The [launcher shutdown follow-up](TRACEABILITY.md#linux-export-chooser-on-launcher-shutdown) covers F14, F16 and N03: the packaged Linux app under Xvfb closed pending safe CSV, raw CSV and ZIP dialogs without input or creating files. Explicit saves and ZIP restore preview passed after relaunch.
+
 The [#204 native CSV and ZIP save checks](TRACEABILITY.md#native-csv-and-zip-save-guidance) cover F14, F16 and N04 in the Linux debug window under Xvfb: cancel, save, safe and raw CSV inspection, ZIP restore preview and separate browser feedback. The [macOS preview guidance checks](TRACEABILITY.md#macos-preview-unavailable-downloads) simulate disabled download controls; they do not qualify WKWebView behavior. Installed desktop and human accessibility qualification remain open.
 
 1. **Unblock sequential gates:** reconcile foundation and inventory exit criteria with actual evidence, including offline browser assets and platform installation; finish open inventory work. The [roadmap](ROADMAP.md) permits independent work ahead, not skipping predecessor sign-off.

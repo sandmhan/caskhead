@@ -223,6 +223,12 @@ def run(origin, credential):
     failed = False
     closing = False
     active_downloads = set()
+    export_choosers = {}
+
+    def dismiss_export_chooser(download):
+        chooser = export_choosers.pop(download, None)
+        if chooser is not None:
+            chooser.destroy()
 
     def alert(primary, secondary, kind=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE):
         dialog = Gtk.MessageDialog(transient_for=window, modal=True, destroy_with_parent=True,
@@ -246,6 +252,8 @@ def run(origin, credential):
     def destroyed(*_):
         nonlocal closing
         closing = True
+        for download in tuple(export_choosers):
+            dismiss_export_chooser(download)
         catalog_print.close()
         for download in tuple(active_downloads):
             download.cancel()
@@ -317,27 +325,42 @@ def run(origin, credential):
 
     def download_started(_context, download):
         uri = download.get_request().get_uri()
-        if download.get_web_view() != view or not (
+        if closing or download.get_web_view() != view or not (
             (uri and uri.startswith('blob:' + origin + '/'))
             or (app_uri(origin, uri) and urlsplit(uri).path in ('/owner/export.csv', '/owner/backup.zip'))
         ):
             download.cancel()
             return
         active_downloads.add(download)
-        download.connect('finished', lambda item: active_downloads.discard(item))
+
+        def finished(item):
+            active_downloads.discard(item)
+            dismiss_export_chooser(item)
+
+        download.connect('finished', finished)
 
         def destination(item, filename):
-            if filename not in ('caskhead.csv', 'caskhead-raw.csv', 'caskhead.zip'):
+            if closing or filename not in ('caskhead.csv', 'caskhead-raw.csv', 'caskhead.zip'):
                 item.cancel()
                 return True
             chooser = Gtk.FileChooserNative.new('Save private export', window,
                                                 Gtk.FileChooserAction.SAVE, 'Save', 'Cancel')
             chooser.set_local_only(True)
+            chooser.set_modal(True)
             chooser.set_current_name(filename)
-            accepted = chooser.run() == Gtk.ResponseType.ACCEPT and not closing
-            path = chooser.get_filename() if accepted else None
-            chooser.destroy()
-            save_export(item, path, export_notice)
+
+            def selected(dialog, response):
+                if closing or export_choosers.get(item) is not dialog:
+                    return
+                path = dialog.get_filename() if response == Gtk.ResponseType.ACCEPT else None
+                dismiss_export_chooser(item)
+                save_export(item, path, export_notice)
+
+            export_choosers[item] = chooser
+            chooser.connect('response', selected)
+            # WebKit 2.40+ waits for an explicit destination or cancellation
+            # when handled here. Avoid a nested GTK loop so EOF can close it.
+            chooser.show()
             return True
 
         download.connect('decide-destination', destination)
