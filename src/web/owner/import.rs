@@ -51,7 +51,10 @@ pub(super) async fn script() -> impl IntoResponse {
 
 pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap) -> Reply {
     let (csrf, desktop) = super::entry::page_session(&state, &headers)?;
-    let html = include_str!("import.html").replace("{{csrf}}", &csrf);
+    let html = include_str!("import.html")
+        .replace("{{csrf}}", &csrf)
+        .replace("{draft_links_mode}", super::draft_links_mode(desktop))
+        .replace("{draft_links}", super::DRAFT_LINKS_TEMPLATE);
     Ok(Html(super::entry::editor_links(html, desktop)).into_response())
 }
 

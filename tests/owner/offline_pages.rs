@@ -41,6 +41,7 @@ async fn desktop_pages_serve_their_local_assets() {
             &[
                 "/owner/collection.css",
                 "/owner/history.js",
+                "/owner/draft-links.js",
                 "/owner/import.js",
             ],
         ),

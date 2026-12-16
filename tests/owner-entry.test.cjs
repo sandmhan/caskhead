@@ -1201,7 +1201,7 @@ test('Edit shared release: Collection warns before discarding an edited release 
   Object.assign(document, {
     querySelector: selector => selector === '#draft-links-template'
       ? {content: {querySelector: () => ({cloneNode: () => dialog})}} : null,
-    querySelectorAll: selector => selector === 'form[data-draft-state]' && form.isConnected &&
+    querySelectorAll: selector => selector === 'form[data-draft-state], main[data-draft-state]' && form.isConnected &&
       Object.hasOwn(form.dataset, 'draftState') ? [form] : [],
     body: {append(node) { node.isConnected = true; }},
   });
