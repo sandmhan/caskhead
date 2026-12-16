@@ -23,7 +23,19 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
     }
     append(...children) { for (const child of children) { child.parent = this; this.children.push(child); } }
     replaceChildren(...children) { for (const c of this.children) c.parent = null; this.children = []; this.append(...children); }
-    remove() { const siblings = this.parent.children; siblings.splice(siblings.indexOf(this), 1); this.parent = null; }
+    remove() {
+      if (!this.parent) return;
+      const siblings = this.parent.children;
+      siblings.splice(siblings.indexOf(this), 1);
+      this.parent = null;
+    }
+    after(child) {
+      if (!this.parent || child === this) return;
+      child.remove();
+      child.parent = this.parent;
+      const siblings = this.parent.children;
+      siblings.splice(siblings.indexOf(this) + 1, 0, child);
+    }
     get childElementCount() { return this.children.length; }
     get nextElementSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] || null; }
     get elements() { return this.children.filter(c => ['textarea', 'select'].includes(c.tagName)); }
@@ -32,7 +44,9 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
     get isConnected() { return this === body || !!this.parent?.isConnected; }
     focus() { active = this; focusCount++; }
-    scrollIntoView({block}) { this.scrollBlock = block; }
+    scrollCalls = [];
+    get scrollBlock() { return this.scrollCalls.at(-1)?.[0]; }
+    scrollIntoView({block}) { this.scrollCalls.push([block, active?.id]); }
     add(option) { this.append(option); }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     querySelectorAll(selector) {
@@ -357,7 +371,60 @@ test('duplicate name error clears when the conflicting row changes or is removed
   assert.equal(ui.active(), ui.get('add-field'));
 });
 
-test('invalid rows expose a focusable error link, clear on correction, and require explicit save', async () => {
+test('late metadata errors appear directly after the invalid input and follow the next invalid input', async () => {
+  const ui = await open({tags: Array.from({length: 32}, (_, i) => `tag-${i + 1}`), fields: [['Batch', 'integer', '7']]});
+  const [name, type, value] = inputs(ui.fields.children[0]);
+  name.value = ''; value.value = '01';
+  ui.form.fire('submit');
+  assert.ok(name.nextElementSibling === ui.error, 'move the existing alert immediately after the invalid name');
+  assert.equal(ui.form.querySelectorAll('#metadata-error').length, 1);
+  assert.equal(ui.active(), name);
+  assert.equal(ui.review.hidden, true);
+  name.value = 'Count'; name.fire('input');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(name.hasAttribute('aria-describedby'), false);
+  assert.equal(ui.active(), name);
+  assert.equal(value.value, '01', 'correction must preserve the remaining draft');
+  assert.equal(type.value, 'integer');
+  ui.form.fire('submit');
+  assert.ok(value.nextElementSibling === ui.error, 'reuse the alert after the invalid value in the same row');
+  assert.equal(ui.form.querySelectorAll('#metadata-error').length, 1);
+  assert.equal(value.attributes['aria-describedby'], 'metadata-error');
+  assert.equal(ui.error.children[0].href, '#' + value.id);
+  assert.equal(ui.active(), value);
+  assertOnlyLoad(ui);
+});
+
+test('removing the invalid row clears its error and the next review can show the same alert in another row', async () => {
+  const ui = await open({tags: ['oak'], fields: [['Count', 'integer', '1'], ['Gift', 'flag', 'false']]});
+  const [removed, remaining] = ui.fields.children;
+  const [, , count] = inputs(removed), [gift, , flag] = inputs(remaining);
+  count.value = '01'; flag.value = 'maybe';
+  const tag = inputs(ui.tags.children[0])[0];
+  tag.value = ' GIFT ';
+  ui.form.fire('submit');
+  assert.equal(ui.active(), count);
+  const beforeRemoval = ui.error.scrollCalls.length;
+  remove(removed);
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(count.hasAttribute('aria-invalid'), false);
+  assert.equal(count.hasAttribute('aria-describedby'), false);
+  assert.equal(ui.active(), gift);
+  assert.equal(ui.error.scrollCalls.length, beforeRemoval, 'removal does not reveal the old error again');
+
+  ui.form.fire('submit');
+  assert.ok(flag.nextElementSibling === ui.error, 'reinsert the existing alert after the next invalid control');
+  assert.equal(ui.form.querySelectorAll('#metadata-error').length, 1);
+  assert.equal(ui.active(), flag);
+  assert.equal(flag.attributes['aria-invalid'], 'true');
+  assert.equal(flag.attributes['aria-describedby'], 'metadata-error');
+  assert.equal(ui.error.children[0].href, '#' + flag.id);
+  assert.equal(flag.value, 'maybe');
+  assert.equal(tag.value, ' GIFT ');
+  assertOnlyLoad(ui);
+});
+
+test('invalid rows reveal the linked error on submit and activation, clear on correction, and require explicit save', async () => {
   const ui = await open({tags: ['existing'], fields: []});
   assert.match(html, /<p id="metadata-error" role="alert">/);
   assert.match(html, /<button id="save">Save changes<\/button>/);
@@ -367,10 +434,19 @@ test('invalid rows expose a focusable error link, clear on correction, and requi
   assert.equal(ui.active(), name); assert.equal(name.attributes['aria-invalid'], 'true');
   assert.equal(name.attributes['aria-describedby'], 'metadata-error');
   const link = ui.error.children[0]; assert.equal(link.href, '#' + name.id);
+  const reveal = ['nearest', name.id];
+  assert.deepEqual(ui.error.scrollCalls, [reveal], 'reveal the alert after focusing the invalid input');
   link.focus();
   assert.equal(link.fire('click').defaultPrevented, true, 'do not navigate to the URL fragment');
   assert.equal(ui.active(), name);
+  assert.deepEqual(ui.error.scrollCalls, [reveal, reveal], 'reveal the alert again after returning focus');
+  const tag = inputs(ui.tags.children[0])[0];
+  tag.focus();
+  const beforeCorrection = ui.focusCount();
   name.value = 'Batch'; name.fire('input');
+  assert.equal(ui.active(), tag, 'live correction must not steal focus');
+  assert.equal(ui.focusCount(), beforeCorrection);
+  assert.deepEqual(ui.error.scrollCalls, [reveal, reveal], 'live correction must not scroll');
   assert.equal(name.hasAttribute('aria-invalid'), false);
   assert.equal(name.hasAttribute('aria-describedby'), false);
   assert.equal(ui.error.children.length, 0);
