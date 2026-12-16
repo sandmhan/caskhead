@@ -1239,6 +1239,7 @@ async fn collection_errors_offer_safe_recovery() {
             .send(&format!("GET /owner/collection/{page}"), &cookie, "", 400)
             .await;
         assert!(reply.contains("<h1>Invalid page number</h1>"));
+        assert!(reply.contains(r#"<a href="/owner">Owner session</a>"#));
         assert!(reply.contains("href=\"/owner/collection\""));
         assert!(reply.contains("name=\"viewport\""));
         assert!(!reply.contains("private-sample"));
@@ -1802,6 +1803,7 @@ async fn collection_timeout_offers_safe_recovery() {
         .send("GET /owner/collection/1", &cookie, "", 408)
         .await;
     assert!(reply.contains("<h1>Collection timed out</h1>"));
+    assert!(reply.contains(r#"<a href="/owner">Owner session</a>"#));
     assert!(reply.contains("href=\"/owner/collection\""));
     assert!(reply.contains("href=\"/owner\""));
     assert!(!reply.contains("Private sample") && !reply.contains("csrf"));

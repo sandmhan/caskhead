@@ -23,7 +23,11 @@ test('collection keeps navigation compact, with a direct add action and a direct
   const nav = collection.match(/<nav class="cellar-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   assert.ok(nav, 'collection navigation');
   ordered(nav, 'href="#results">Skip to results', '{skip_pages}', '<summary>Cellar menu</summary>', 'href="/owner/dashboard"', 'id="show-wishlist"', '<a href="/owner">{owner_label}</a>');
-  assert.match(collection, /let owner_label = if desktop\s*\{\s*"Desktop settings"\s*\} else\s*\{\s*"Owner session"\s*\}/);
+  assert.match(collection, /fn settings_label\(desktop: bool\) -> &'static str \{\s*if desktop\s*\{\s*"Desktop settings"\s*\} else\s*\{\s*"Owner session"\s*\}/);
+  for (const renderer of ['fn render(', 'fn problem(']) {
+    const body = collection.split(renderer)[1].split('\n}')[0];
+    ordered(body, 'let owner_label = settings_label(desktop);', '<a href="/owner">{owner_label}</a>');
+  }
   const advanced = nav.match(/<details\b[^>]*>\s*<summary>Cellar menu<\/summary>([\s\S]*?)<\/details>/)?.[1];
   assert.ok(advanced, 'cellar menu uses native disclosure');
   for (const route of ['flights', 'infinity', 'sets', 'import']) {

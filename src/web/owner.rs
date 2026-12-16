@@ -548,7 +548,7 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
             is_get && (path == "/owner/collection" || path.starts_with("/owner/collection/"));
         match tokio::time::timeout(Duration::from_secs(5), next.run(req)).await {
             Ok(response) => response,
-            Err(_) if collection_get => collection::timed_out(),
+            Err(_) if collection_get => collection::timed_out(policy.desktop.is_some()),
             Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
         }
     };

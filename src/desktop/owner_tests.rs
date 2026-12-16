@@ -53,6 +53,33 @@ fn submit(path: &str, origin: &str, cookie: Option<&str>, body: String) -> Reque
 }
 
 #[tokio::test]
+async fn desktop_collection_errors_return_to_settings_without_sign_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let launch = DesktopAccess::new().unwrap();
+    let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
+    let cookie = format!("{COOKIE}={}", launch.credential());
+    pool.close().await;
+    let invalid = service
+        .call(read("/owner/collection/0", Some(&cookie)))
+        .await
+        .unwrap();
+    let unavailable = service.call(read(COLLECTION, Some(&cookie))).await.unwrap();
+    for (response, status) in [
+        (invalid, StatusCode::BAD_REQUEST),
+        (unavailable, StatusCode::INTERNAL_SERVER_ERROR),
+        (collection::timed_out(true), StatusCode::REQUEST_TIMEOUT),
+    ] {
+        assert_eq!(response.status(), status);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(r#"<a href="/owner/collection">Try the first page</a>"#));
+        assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
+        assert!(!html.contains("owner session"));
+    }
+}
+
+#[tokio::test]
 async fn desktop_session_is_provisioned_only_by_the_launcher() {
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
