@@ -103,7 +103,7 @@ The [outline check](../tests/owner-tasting-ledger.test.cjs) failed before adding
 - Hold real history and wishlist 200 replies and the tasting redirect, then reject each fetch to simulate a lost response. Previously the inactive window scrolled in all three cases and the read errors took focus. Now the messages update without scripted scrolling when inactive or when focus moves to Collection. While waiting in the foreground, all three focused messages fit (bottom about 344 px). Each explicit save made one POST; reopening history showed the note saved during the inactive case.
 - With 11 notes and 11 wishes, delay and then deliver the successful final page. Each list showed one item and hid its paging button. WebKit dropped inactive focus to the document body, with no scripted scroll or retry on return. In the foreground the status received focus at about 16 px from the top. Inspected all four final-page captures; the outlines fit. Axe-core 4.10.3 reported no violations on the five foreground result views per theme.
 
-These automated checks are not [hidden-tab or human qualification](design/ACCESSIBILITY.md#delayed-tasting-and-wishlist-replies).
+After integrating the collector margins from [#220](https://github.com/sandmhan/caskhead/pull/220), `6903d12` passed the same delayed and final-page checks in both themes, plus the normal one-POST tasting review, save and history readback with keyboard return. The full Honolulu Node command passed 1,041 checks. These automated checks are not [hidden-tab or human qualification](design/ACCESSIBILITY.md#delayed-tasting-and-wishlist-replies).
 
 ### Shared release, metadata, purchase and contents editor navigation
 
