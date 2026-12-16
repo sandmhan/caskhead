@@ -1641,13 +1641,15 @@ All seven portable macOS C policy groups passed on Linux with warnings treated a
 
 ### Interrupted native save across leases
 
-F03, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#7](https://github.com/sandmhan/caskhead/issues/7). Regression-only candidate on `0b839752`; no change to the viewer, storage or authorization behavior.
+F03, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#7](https://github.com/sandmhan/caskhead/issues/7). Regression coverage started on `0b839752` and retested after [PR #250](https://github.com/sandmhan/caskhead/pull/250); no change to the viewer, storage or authorization behavior.
 
 - [Linux fixture](../desktop/README.md#verification), input `e9d41c17`: wait for one authenticated POST and hold the response across lease EOF and a fresh launch on the same origin. The next collection must render with only the fresh cookie, and no POST may be replayed. The input records a focused pass with the Nix helper in private Xvfb; this is not installed desktop qualification.
 - [macOS fixture](../desktop/macos/README.md#build-and-focused-tests), input `60dbfa5f`: the same interrupted POST scenario, with a cookieless probe before each authenticated collection. The candidate counts POSTs before validating the body and checks for extra requests after listener shutdown and handler completion. The input records discovery and skips on Linux, not a WKWebView run. The macOS preview still cannot upload photos.
 - [Native router test](../src/desktop/owner_tests.rs) `native_photo_lost_reply_requires_fresh_session_and_read_after_restart`, input `6e22cc57`: discard the successful upload response, deny the old credentials on the revoked router and after reopening the store, then read back the processed PNG at revision 2 and check that only one photo row exists. The candidate also denies the old CSRF token under the fresh cookie. This test exercises a completed write, not a browser or a real socket interruption.
 
 On joined `94384d4e` (including `b6b5fa31`), `cargo test --locked --offline --lib native_photo_lost_reply_requires_fresh_session_and_read_after_restart` passed, including the stale CSRF checks. The four launcher tests, formatting and all-target Clippy with warnings denied also passed. In isolated Linux Xvfb, `python3 -B desktop/test_linux.py -v` with the packaged helper passed all 32 checks without skips. The macOS fixture accepted a synthetic HTTP control and rejected extra POSTs both before the fresh page reported ready and after the second lease closed. These controls only check the fixture. All 11 native macOS tests skipped on Linux; the SDK build, WKWebView runs and platform qualification are outstanding.
+
+After merging `d4eaf192`, Linux `8f9c3952` passed `cargo test --locked --offline --lib --test owner` (478 library and 116 owner tests), `cargo fmt --all -- --check`, `cargo clippy --locked --offline --all-targets -- -D warnings`, and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (1,482). The isolated Xvfb run passed all 32 checks again, including the held POST across relaunch. The macOS fixture again accepted the synthetic control and caught an extra POST before the fresh page reported ready; all 11 native macOS cases skipped here.
 
 ### Lease shutdown during native startup
 
