@@ -23,6 +23,7 @@ function editBarcode(button) {
   const size = fields.querySelector('#barcode-size');
   const error = form.querySelector('#barcode-error');
   const review = main.querySelector('#barcode-review');
+  const conflictNote = review.querySelector('#barcode-conflict-note');
   const edit = review.querySelector('#barcode-edit');
   const save = review.querySelector('#barcode-save');
   const result = main.querySelector('#barcode-result');
@@ -142,6 +143,12 @@ function editBarcode(button) {
         result.textContent = reveal ? '' : 'Barcode not accepted. Check the warning beside Barcode digits.';
         showError(digits, validationError(digits), reveal);
         if (reveal) return;
+      } else if (response.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
+        // ReleaseNotActive rejected this write. Keep the proposal locked and guarded.
+        form.dataset.draftState = 'dirty';
+        conflictNote.hidden = false;
+        result.textContent = 'Release changed or is unavailable. Your proposed mapping was not saved. ' +
+          'Keep this review open. Check the same Release ID in a fresh Caskhead window on the same collection before leaving.';
       } else {
         // Only the manual redirect confirms a save; keep the guard for every other outcome.
         form.dataset.draftState = 'uncertain';

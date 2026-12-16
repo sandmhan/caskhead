@@ -13,6 +13,8 @@ const original = {
 const revision = '9007199254740993';
 const releaseId = 'a'.repeat(32);
 const matchingReleaseId = '0123456789abcdef'.repeat(2);
+const newReleaseId = '1023456789ab4defa123456789abcdef';
+const proposedBottleId = '0f1e2d3c4b5a497897a6b5c4d3e2f101';
 const sourceBottleIds = ['1'.repeat(32), '2'.repeat(32)];
 const sourcePurchase = bottle => ['Opened · 500 of 700 mL remaining', `Bottle ID: ${bottle}`, 'Location:  Rack <A>\nShelf  B '];
 const releaseIdentity = (identity, id) => [identity.name, identity.brand, `Release ID: ${id}`];
@@ -22,7 +24,7 @@ const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
-    get = () => ({status: 200, json: async () => original}), dataset = {}) {
+    get = () => ({status: 200, json: async () => original}), dataset = {}, draftOverride) {
   const state = {focused: null, pageFocused: true, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
   const frames = [], tabScrolls = [];
   let scrollTop = 0;
@@ -138,13 +140,17 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   form.querySelector = selector => selector === 'fieldset' ? fields : null;
   const review = new Element('review'), heading = new Element(), edit = new Element('edit'), save = new Element('save');
   review.hidden = true;
+  const readback = new Element('entry-readback'), readbackId = new Element('entry-readback-id');
+  readback.hidden = true;
+  readback.append(readbackId);
+  if (mode !== 'shared') review.append(readback);
   review.querySelector = selector => selector === 'h2' ? heading : null;
   const values = Array.from({length: mode === 'another' ? 7 : mode === 'new' ? 6 : 4}, () => new Element());
   review.querySelectorAll = selector => selector === 'dd' ? values : [];
   const title = new Element();
   const nodes = Object.fromEntries([
     error, review, edit, save, ...inputs,
-    ...(mode === 'shared' ? [] : [new Element('save-next')]),
+    ...(mode === 'shared' ? [] : [new Element('save-next'), readback, readbackId]),
     ...(mode === 'another' ? [new Element('selected-release-id')] : []),
     ...(mode === 'shared' ? [new Element('release-reference'),
       Object.assign(new Element('before-title'), {textContent: 'Current'}),
@@ -177,7 +183,8 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     };
     return Object.assign(new Element(), {dataset: {release: id, shared: id, revision}, closest: () => card});
   });
-  const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
+  const csrf = 'b'.repeat(64);
+  const draft = draftOverride ?? (mode === 'another' ? proposedBottleId : newReleaseId + proposedBottleId);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
   const window = new Element();
   const returnLink = new Element();
@@ -583,7 +590,34 @@ function assertSaveLocked({state, nodes, form, fields, review}, requestCount) {
   assert.equal(state.requests.length, requestCount, 'no duplicate request');
 }
 
+function assertReadback(ui, expectedId) {
+  const {nodes, review, draft, csrf} = ui;
+  const readback = nodes['entry-readback'], id = nodes['entry-readback-id'];
+  assert.ok(review.contains(readback) && readback.contains(id));
+  assert.equal(readback.hidden, expectedId === undefined);
+  assert.equal(id.textContent, expectedId ?? '');
+  assert.ok(!nodes.result.textContent.includes(proposedBottleId), 'do not announce the ID in the live status');
+  assert.ok(!nodes.result.textContent.includes(draft), 'do not announce the submitted draft');
+  if (draft.length === 64) {
+    assert.ok(!nodes.result.textContent.includes(draft.slice(0, 32)), 'do not announce the proposed Release ID');
+  }
+  assert.ok(!nodes.result.textContent.includes(csrf), 'do not announce the CSRF token');
+}
+
 for (const mode of ['new', 'another']) {
+  test(`Add ${mode}: readback instructions are hidden inside the review, outside the live status`, () => {
+    const file = mode === 'new' ? 'entry.html' : 'another.html';
+    const html = readFileSync(join(__dirname, '../src/web/owner', file), 'utf8');
+    const review = html.match(/<section\b[^>]*\bid="review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+    const note = review?.match(/<p id="entry-readback" hidden>([\s\S]*?)<\/p>/)?.[1];
+    assert.ok(note, 'the recovery note starts hidden inside the review');
+    assert.match(note, /proposed Bottle ID: <code id="entry-readback-id"[^>]*><\/code>/);
+    assert.match(note, /fresh Caskhead window on the same collection/);
+    assert.match(note, /clear filters, select Include archived bottles and apply filters/i);
+    assert.match(note, /check for this exact Bottle ID before adding another bottle/i);
+    assert.doesNotMatch(note, /aria-live|role=|\{draft\}|\{csrf\}/);
+  });
+
   for (const [action, id] of [['Save and add next', 'save-next'], ['Save bottle', 'save']]) {
     test(`Add ${mode}: ${action} sends one reviewed POST and locks all actions`, async () => {
       let respond, draftStateAtPost;
@@ -643,16 +677,20 @@ for (const mode of ['new', 'another']) {
     });
   }
 
-  for (const [outcome, reply, message, draftState, dataset] of [
+  for (const [outcome, reply, message, draftState, dataset, expectedId] of [
     ['success', saved, /^Bottle saved\./, undefined],
+    ['native success', saved, /^Bottle saved\./, undefined, nativeDataset],
     ['lost response', new Error('network failed'), /^Save not confirmed\./, 'uncertain'],
-    ['native lost response', new Error('network failed'),
-      'Save not confirmed. Check the collection and clear filters before adding another bottle.', 'uncertain', nativeDataset],
+    ['native lost response', new Error('network failed'), /^Save not confirmed\..*review/, 'uncertain', nativeDataset, proposedBottleId],
+    ['native replay conflict', {status: 409}, /^Save not confirmed\..*review/, 'uncertain', nativeDataset, proposedBottleId],
     ['422 rejection', {status: 422}, /^Not saved\./, 'dirty'],
+    ['native 422 rejection', {status: 422}, /^Not saved\./, 'dirty', nativeDataset],
     ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
     ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
   ]) {
-    for (const destination of ['the status', 'Return', 'the page heading']) {
+    const destinations = ['the status', 'Return', 'the page heading'];
+    if (outcome === 'native lost response') destinations.push('the inactive status', 'inactive Return');
+    for (const destination of destinations) {
       test(`Add ${mode}: delayed ${outcome} keeps focus on ${destination}`, async () => {
         let finish;
         const pending = new Promise((resolve, reject) => {
@@ -662,22 +700,27 @@ for (const mode of ['new', 'another']) {
         const {state, nodes, form, title, review} = ui;
         fillBottle(ui);
         form.fire('submit');
+        assertReadback(ui);
         nodes.save.fire('click');
-        if (destination === 'Return') ui.returnLink.focus();
+        assertReadback(ui);
+        if (destination.endsWith('Return')) ui.returnLink.focus();
         if (destination === 'the page heading') title.focus();
+        if (destination.includes('inactive')) state.pageFocused = false;
         const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
         finish();
         await settle();
+        assertReadback(ui, expectedId);
         if (typeof message === 'string') assert.equal(nodes.result.textContent, message);
         else assert.match(nodes.result.textContent, message);
         assert.equal(form.dataset.draftState, draftState, 'a live reply updates the guard regardless of focus');
         assert.equal(ui.values.at(-1).textContent, 'Shelf A');
         assert.equal(state.focused, focused);
         assert.equal(state.focusCalls, focusCalls);
-        assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused, {block: 'nearest'}]]);
-        assert.equal(review.hidden, outcome === 'success');
+        const scroll = state.pageFocused && destination !== 'the page heading';
+        assert.deepEqual(state.scrolls.slice(scrollCount), scroll ? [[focused, {block: 'nearest'}]] : []);
+        assert.equal(review.hidden, reply === saved);
         assert.deepEqual(state.navigation, []);
-        if (outcome === '422 rejection') {
+        if (reply.status === 422) {
           for (const id of ['edit', 'save', 'save-next']) assert.equal(nodes[id].disabled, false);
         } else {
           assertSaveLocked(ui, 1);
@@ -724,13 +767,16 @@ for (const mode of ['new', 'another']) {
   });
 
   for (const restored of [false, true]) {
-    for (const [outcome, reply] of [['success', saved], ['422 rejection', {status: 422}], ['lost response', new Error('network failed')]]) {
+    for (const [outcome, reply, dataset] of [
+      ['success', saved], ['422 rejection', {status: 422}], ['lost response', new Error('network failed')],
+      ['native conflict', {status: 409}, nativeDataset], ['native lost response', new Error('network failed'), nativeDataset],
+    ]) {
       test(`Add ${mode}: leaving during Save and add next ignores late ${outcome} (restored: ${restored})`, async () => {
         let finish;
         const pending = new Promise((resolve, reject) => {
           finish = () => reply instanceof Error ? reject(reply) : resolve(reply);
         });
-        const ui = setup(mode, () => pending);
+        const ui = setup(mode, () => pending, undefined, 0, undefined, dataset);
         const {state, nodes, form, window} = ui;
         fillBottle(ui);
         form.fire('submit');
@@ -746,6 +792,7 @@ for (const mode of ['new', 'another']) {
         assert.equal(state.focusCalls, focusCalls);
         assert.equal(state.scrolls.length, scrollCount);
         assert.equal(nodes.result.textContent, loading, 'do not update a discarded page');
+        assertReadback(ui);
         assert.equal(form.dataset.draftState, 'saving', 'do not change guard state on a discarded page');
         assertSaveLocked(ui, 1);
       });
@@ -799,14 +846,20 @@ for (const mode of ['new', 'another']) {
     assertSaveLocked(ui, 1);
   });
 
-  for (const [failure, post, message, dataset] of [
-    ['a readable 200', () => ({type: 'basic', status: 200, ok: true, redirected: true})],
+  const browserUnconfirmed = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
+  const browserConflict = mode === 'another'
+    ? 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.'
+    : browserUnconfirmed;
+  for (const [failure, post, message, dataset, expectedId] of [
+    ['a readable 200', () => ({type: 'basic', status: 200, ok: true, redirected: true}), browserUnconfirmed],
     ['browser 401', () => ({type: 'basic', status: 401}), browserRecovery],
     ['native 401', () => ({type: 'basic', status: 401}), nativeRecovery, nativeDataset],
-    ['a missing release', () => ({type: 'basic', status: 404})],
-    ['a conflict', () => ({type: 'basic', status: 409})],
-    ['a server error', () => ({type: 'basic', status: 500})],
-    ['a lost response', () => { throw new Error('network failed'); }],
+    ['a missing release', () => ({type: 'basic', status: 404}), browserConflict],
+    ['a conflict', () => ({type: 'basic', status: 409}), browserConflict],
+    ['a server error', () => ({type: 'basic', status: 500}), browserUnconfirmed],
+    ['a lost response', () => { throw new Error('network failed'); }, browserUnconfirmed],
+    ['a native timeout', () => ({type: 'basic', status: 408}), /^Save not confirmed\..*review/, nativeDataset, proposedBottleId],
+    ['a native conflict', () => ({type: 'basic', status: 409}), /^Save not confirmed\..*review/, nativeDataset, proposedBottleId],
   ]) {
     test(`Add ${mode}: Save and add next neither navigates nor retries after ${failure}`, async () => {
       const ui = setup(mode, post, undefined, 0, undefined, dataset);
@@ -817,7 +870,9 @@ for (const mode of ['new', 'another']) {
       assert.equal(state.requests.length, 1);
       await settle();
       assert.equal(state.focused, nodes.result);
-      if (message) assert.equal(nodes.result.textContent, message);
+      assertReadback(ui, expectedId);
+      if (typeof message === 'string') assert.equal(nodes.result.textContent, message);
+      else assert.match(nodes.result.textContent, message);
       assertSaveLocked(ui, 1);
       form.fire('input', nodes.location);
       assert.equal(form.dataset.draftState, 'uncertain', 'a locked, unconfirmed save stays guarded');
@@ -826,6 +881,30 @@ for (const mode of ['new', 'another']) {
       assert.deepEqual(state.navigation, []);
     });
   }
+
+  test(`Add ${mode}: malformed native drafts do not expose an ID for readback`, async () => {
+    const goodDraft = mode === 'new' ? newReleaseId + proposedBottleId : proposedBottleId;
+    for (const draft of [
+      mode === 'new' ? proposedBottleId : newReleaseId + proposedBottleId,
+      'x' + goodDraft.slice(1),
+      goodDraft.toUpperCase(),
+      goodDraft.replace(/4(?=[0-9a-f]{19}$)/, '5'), // Wrong bottle UUID version.
+      goodDraft.replace(/[89ab](?=[0-9a-f]{15}$)/, 'c'), // Wrong bottle UUID variant.
+      goodDraft + '\n',
+      ...(mode === 'new' ? ['f'.repeat(32) + proposedBottleId] : []),
+    ]) {
+      const ui = setup(mode, () => ({status: 409}), undefined, 0, undefined, nativeDataset, draft);
+      fillBottle(ui);
+      ui.form.fire('submit');
+      ui.nodes.save.fire('click');
+      await settle();
+      assertReadback(ui);
+      assert.doesNotMatch(ui.nodes.result.textContent, /See the review/);
+      assert.equal(ui.form.dataset.draftState, 'uncertain');
+      assertSaveLocked(ui, 1);
+      assert.deepEqual(ui.state.navigation, []);
+    }
+  });
 }
 
 function openEntry(mode) {
