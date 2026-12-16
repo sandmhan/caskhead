@@ -265,7 +265,9 @@ When you confirm tags and fields, shared release changes, retirement or restorat
 2. Keep a name. To remove an optional value, clear the entire field. Spaces and line breaks alone trigger a warning, even when pasted from another application. Text fields accept up to 512 UTF-8 bytes each, except release notes (16 KiB). Enter ABV as a percentage, for example `45.25`, not proof. The distillery link and individual purchases stay unchanged.
 3. Choose **Review changes**. If a field is invalid, it gets focus and a warning appears directly below it. Use the link in the warning to return to that field, correct it and review again. Compare current and proposed details and check the Release ID and purchase count again. Choose **Edit** to revise, **Return to collection** and then **Discard draft** to leave without saving, or **Save shared changes** to confirm.
 
-If the release or purchase count changed, reopen it for a fresh review. If a save is not confirmed, check before trying again. Clear filters if the old name, brand or type no longer matches.
+If the native app reports **Stale shared release review** after you confirm, your proposal was not saved. The old details and purchase count are marked as possibly out of date and the unsaved proposal stays visible, but you cannot save it from that review. To compare without discarding it, open another Caskhead window on the same collection. Find the same **Release ID** and check the saved details and current purchase count before making a fresh review. Clear filters or include archived bottles if you cannot find a linked bottle. In the stale review, **Return to collection** → **Discard draft** leaves without saving.
+
+If the editor cannot load the release, or the browser service reports that the release or purchase count changed, return to the collection and select it again. If a save is not confirmed, check what was saved before trying again; a lost reply does not mean rejection.
 
 ## Save a barcode for a release
 
@@ -450,7 +452,9 @@ If the bottle changed or you see **Save not confirmed**, return to the collectio
 1. Choose **Edit contents** on an active bottle. Check the name, capacity and location to distinguish purchases of the same release.
 2. Correct the capacity, status and remaining amount in whole mL. **Sealed** means full. **Opened** can be full but must have at least 1 mL left. **Finished** means 0 mL. This corrects the record; it does not log a pour.
 3. Choose **Review changes**. A warning appears beside the invalid capacity or remaining amount; use its link to return to that field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
-4. If the bottle changed or the save was not confirmed, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
+4. If the native app reports **Proposed contents (not saved)** after you confirm, your correction was not saved. The proposed amounts stay visible, but you cannot save them from that review. Open another Caskhead window on the same collection to check the current contents for the same **Bottle ID**, without losing your proposal. Clear filters or include archived bottles if needed. In the stale review, **Return to collection** → **Discard draft** leaves without saving.
+
+For other failures, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
 The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 12](../architecture/decisions/0002-sqlite-upgrades.md#schema-12-private-collectible-sets) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 

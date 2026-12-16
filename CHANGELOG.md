@@ -121,6 +121,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- If a [contents correction](docs/user/USER_GUIDE.md#bottle-contents) or [shared release edit](docs/user/USER_GUIDE.md#edit-a-shared-release) conflicts with another change, the app keeps your unsaved review open and flags earlier values and purchase counts as potentially out of date. It does not retry the edit.
 - If a bottle changed before you could save purchase details or tags and fields, the Caskhead app keeps the unsaved review open and labels the earlier values as potentially out of date. [Check the same bottle in a fresh window](docs/user/USER_GUIDE.md#if-the-app-rejects-a-purchase-or-metadata-save) before making a fresh edit.
 - **Bottle photo** asks before discarding a selected file or closing during an unconfirmed save. **Keep open** leaves the selection in place, and closing never retries the upload. If the window closes during a save, [check the same bottle after reopening](docs/user/USER_GUIDE.md#bottle-photos) before trying again.
 - The macOS desktop preview can open the collection recovery page after a timeout, filter conflict, or read error at startup, without retrying automatically.
