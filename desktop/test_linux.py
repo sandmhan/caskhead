@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import secrets
+import stat
 import subprocess
 import sys
 import threading
@@ -83,6 +84,7 @@ class Policy(unittest.TestCase):
                     backup.unlink(missing_ok=True)
                     if outcome == 'existing':
                         backup.write_bytes(b'previous')
+                        backup.chmod(0o640)
                     download, notice = Mock(), Mock()
                     handlers = {}
                     download.connect.side_effect = lambda name, fn: handlers.update({name: fn})
@@ -93,9 +95,10 @@ class Policy(unittest.TestCase):
                     else:
                         staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
                         self.assertNotEqual(staged, backup)
-                        staged.write_bytes(b'new')
+                        download.get_received_data_length.return_value = staged.write_bytes(b'new')
                         if outcome == 'race':
                             backup.write_bytes(b'previous')
+                            backup.chmod(0o640)
                         if outcome == 'failed':
                             handlers['failed'](download, object())
                         # WebKit emits finished even after failed.
@@ -106,11 +109,137 @@ class Policy(unittest.TestCase):
                         notice.assert_not_called()
                     if outcome in ('existing', 'race'):
                         self.assertEqual(backup.read_bytes(), b'previous')
+                        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o640)
                     elif outcome == 'success':
                         self.assertEqual(backup.read_bytes(), b'new')
                     else:
                         self.assertFalse(backup.exists())
                     self.assertEqual(list(Path(folder).iterdir()), [backup] if backup.exists() else [])
+
+    def test_export_refuses_nonprivate_staging_before_download(self):
+        from linux import save_export
+
+        with tempfile.TemporaryDirectory() as folder:
+            download, notice = Mock(), Mock()
+            staging = tempfile.TemporaryDirectory(dir=folder)
+            Path(staging.name).chmod(0o755)  # Filesystem did not honor mkdir mode.
+            with patch('linux.tempfile.TemporaryDirectory', return_value=staging):
+                save_export(download, Path(folder, 'caskhead.csv'), notice)
+            download.set_destination.assert_not_called()
+            download.cancel.assert_called_once()
+            notice.assert_called_once_with('Export not saved')
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def _stage_permissive_export(self, target, received=b'private synthetic export'):
+        from linux import save_export
+
+        download, notice = Mock(), Mock()
+        handlers = {}
+        download.connect.side_effect = lambda name, fn: handlers.update({name: fn})
+        save_export(download, target, notice)
+        staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
+        download.get_received_data_length.return_value = staged.write_bytes(received)
+        staged.chmod(0o644)  # Simulate WebKit's output without relying on the process umask.
+        self.assertEqual(stat.S_IMODE(staged.stat().st_mode), 0o644)
+        return staged, notice, lambda: handlers['finished'](download)
+
+    def test_export_refuses_empty_download_even_when_sizes_match(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _, notice, finish = self._stage_permissive_export(Path(folder, 'caskhead.csv'), b'')
+            finish()
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            notice.assert_called_once_with('Export not saved')
+
+    def test_export_refuses_staged_size_mismatch_after_finished(self):
+        for contents in (b'', b'partial', b'private synthetic export plus extra'):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder, 'caskhead.zip')
+                staged, notice, finish = self._stage_permissive_export(target)
+                # WebKit reports the original byte count and no download failure.
+                staged.write_bytes(contents)
+                finish()
+                self.assertEqual(list(Path(folder).iterdir()), [])
+                notice.assert_called_once_with('Export not saved')
+
+    def test_export_is_owner_only_before_link_and_after_publication(self):
+        link = os.link
+        for filename in ('caskhead.csv', 'caskhead-raw.csv', 'caskhead.zip'):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder, filename)
+                _, notice, finish = self._stage_permissive_export(target)
+                modes_at_link = []
+
+                def observe_mode(source, destination, **kwargs):
+                    source_stat = os.stat(source, dir_fd=kwargs.get('src_dir_fd'))
+                    modes_at_link.append(stat.S_IMODE(source_stat.st_mode))
+                    return link(source, destination, **kwargs)
+
+                with patch('linux.os.link', side_effect=observe_mode):
+                    finish()
+
+                self.assertEqual((modes_at_link, stat.S_IMODE(target.stat().st_mode)),
+                                 ([0o600], 0o600))
+                self.assertEqual(target.read_bytes(), b'private synthetic export')
+                notice.assert_not_called()
+                self.assertEqual(list(Path(folder).iterdir()), [target])
+
+    def test_export_rejects_staged_hardlink_without_changing_existing_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, 'caskhead.zip')
+            # Equal sizes: the link count alone must prevent publication.
+            staged, notice, finish = self._stage_permissive_export(target, b'new file')
+            previous = Path(folder, 'previous.zip')
+            previous.write_bytes(b'previous')
+            previous.chmod(0o640)
+            staged.unlink()
+            staged.hardlink_to(previous)
+            finish()
+
+            self.assertEqual(stat.S_IMODE(previous.stat().st_mode), 0o640)
+            self.assertEqual(previous.read_bytes(), b'previous')
+            self.assertEqual(list(Path(folder).iterdir()), [previous])
+            notice.assert_called_once_with('Export not saved')
+
+    def test_export_links_the_checked_inode_even_if_the_staged_path_changes(self):
+        link = os.link
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, 'caskhead.zip')
+            staged, notice, finish = self._stage_permissive_export(target)
+            original = staged.stat()
+
+            def replace_path_and_link(source, destination, **kwargs):
+                # Keep the checked inode linked while replacing its original pathname.
+                staged.rename(staged.with_name('original'))
+                staged.write_bytes(b'replacement')
+                staged.chmod(0o644)
+                return link(source, destination, **kwargs)
+
+            with patch('linux.os.link', side_effect=replace_path_and_link):
+                finish()
+
+            self.assertTrue(os.path.samestat(target.stat(), original))
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            self.assertEqual(target.read_bytes(), b'private synthetic export')
+            notice.assert_not_called()
+            self.assertEqual(list(Path(folder).iterdir()), [target])
+
+    def test_export_does_not_publish_if_chmod_fails_or_has_no_effect(self):
+        for outcome in ('error', 'ineffective'):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder, 'caskhead.zip')
+                _, notice, finish = self._stage_permissive_export(target)
+                error = PermissionError('synthetic staging chmod failure') if outcome == 'error' else None
+
+                # Otherwise report success without changing the mode.
+                with (patch('linux.os.fchmod', side_effect=error, return_value=None) as chmod,
+                      patch('linux.os.link', wraps=os.link) as publish):
+                    finish()
+
+                chmod.assert_called_once()
+                self.assertFalse(target.exists())
+                publish.assert_not_called()
+                notice.assert_called_once_with('Export not saved')
+                self.assertEqual(list(Path(folder).iterdir()), [])
 
     @unittest.skipUnless(sys.platform == 'linux', 'Linux anonymous pipe descriptors')
     def test_launch_requires_one_record_on_a_live_anonymous_pipe(self):
@@ -474,7 +603,7 @@ class ExportChooser(unittest.TestCase):
                 self.download.set_destination.assert_called_once()
                 staged = Path(unquote(urlsplit(self.download.set_destination.call_args.args[0]).path))
                 self.assertNotEqual(staged, target)
-                staged.write_bytes(b'synthetic export')
+                self.download.get_received_data_length.return_value = staged.write_bytes(b'synthetic export')
                 self.assertFalse(target.exists())
                 for call in self.download.connect.call_args_list:
                     if call.args[0] == 'finished':
