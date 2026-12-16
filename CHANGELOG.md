@@ -95,6 +95,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- If another tab changes the desktop collection filters during a read, choose **Try the first page** to see the current matches instead of results from the old selection.
 - **Apply filters** and **Clear filters** focus a progress message while the desktop collection waits. If the request fails, your draft stays intact and the error does not take focus if you’ve already moved on.
 - CSV downloads, full backups, CSV previews and imports focus the progress message while you wait. If you move to another control, the reply no longer takes focus back.
 - Desktop sealed-bottle, barcode and photo saves focus **Saving…**. Delayed status updates leave focus on **Return to collection** or **Close** if you’ve moved there, except when a rejected barcode needs correction.
