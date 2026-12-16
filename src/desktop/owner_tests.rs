@@ -214,6 +214,98 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     );
 }
 
+#[tokio::test]
+async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
+    const INDEX: &str = "/owner/saved-flights";
+    const OLDER: &str = "/owner/saved-flights/00112233445546778899aabbccddeeff";
+    const HOST_PAGE: &str = "/owner/flights/00112233445546778899aabbccddeeff";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status) VALUES
+             (zeroblob(16), zeroblob(16), 700, 50, 'opened'),
+             (x'00000000000000000000000000000001', zeroblob(16), 700, 50, 'opened');
+         INSERT INTO flight (id, slot_count) VALUES (x'00112233445546778899aabbccddeeff', 2);
+         INSERT INTO flight_item (flight_id, slot, bottle_id)
+             SELECT flight.id, 1, zeroblob(16) FROM flight
+             UNION ALL SELECT flight.id, 2, x'00000000000000000000000000000001' FROM flight;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    for path in [INDEX, OLDER, HOST_PAGE] {
+        assert_eq!(
+            service.call(read(path, None)).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let setup = service
+        .call(read("/owner/flights", Some(&old_cookie)))
+        .await
+        .unwrap();
+    let html = to_bytes(setup.into_body(), 64 * 1024).await.unwrap();
+    assert!(
+        std::str::from_utf8(&html)
+            .unwrap()
+            .contains("href=\"/owner/saved-flights\"")
+    );
+    let page = service.call(read(INDEX, Some(&old_cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
+    assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
+    assert!(html.contains(&format!(r#"href="{HOST_PAGE}""#)));
+    assert!(!html.contains("Synthetic rye"));
+    drop(first);
+    assert_eq!(
+        service
+            .call(read(INDEX, Some(&old_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let second = DesktopAccess::new().unwrap();
+    let new_cookie = format!("{COOKIE}={}", second.credential());
+    let service = TowerToHyperService::new(second.router(8080, &pool).unwrap());
+    for path in [INDEX, OLDER, HOST_PAGE] {
+        assert_eq!(
+            service
+                .call(read(path, Some(&old_cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let page = service.call(read(INDEX, Some(&new_cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let after = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    assert_eq!(after, body);
+    let host = service
+        .call(read(HOST_PAGE, Some(&new_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(host.status(), StatusCode::OK);
+    let body = to_bytes(host.into_body(), 64 * 1024).await.unwrap();
+    assert!(
+        std::str::from_utf8(&body)
+            .unwrap()
+            .contains("Synthetic rye")
+    );
+}
+
 #[test]
 fn live_desktop_does_not_inherit_standalone_deadlines() {
     let launch = DesktopAccess::new().unwrap();

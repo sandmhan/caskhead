@@ -1,7 +1,74 @@
-//! Private storage read for a blind flight.
+//! Private storage reads for saved blind flights.
 
 use crate::domain::{BottleId, FLIGHT_SLOTS, Rating};
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
+
+// Check the timestamp against SQLite's canonical UTC form (CURRENT_TIMESTAMP).
+// The no-op modifier makes SQLite normalize invalid calendar dates before the
+// comparison. Allow up to 38 on-disk bytes for the 19 characters in UTF-16.
+// An unknown cursor ID or a corrupt cursor timestamp yields a NULL sort key.
+const PAGE: &str = "
+    WITH headers AS NOT MATERIALIZED (
+        SELECT id, slot_count, revealed, created_at,
+               CASE WHEN typeof(created_at) = 'text' AND octet_length(created_at) <= 38
+                         AND substr(created_at, 1, 4) <> '0000'
+                         AND datetime(created_at, '+0 seconds') = created_at
+                    THEN created_at END AS timestamp
+        FROM flight
+    )
+    SELECT CASE WHEN typeof(f.id) = 'blob' AND octet_length(f.id) = 16 THEN f.id END,
+           f.timestamp,
+           CASE WHEN typeof(f.slot_count) = 'integer' THEN f.slot_count ELSE 0 END,
+           CASE WHEN typeof(f.revealed) = 'integer' THEN f.revealed ELSE -1 END
+    FROM headers AS f
+    WHERE ?1 IS NULL OR (f.created_at, f.id) < (
+        SELECT timestamp, id FROM headers WHERE id = ?1
+    )
+    ORDER BY f.created_at DESC, f.id DESC
+    LIMIT 11";
+
+type SummaryRow = (Option<[u8; 16]>, Option<String>, i64, i64);
+
+/// Owner-only header. This carries no slot assignments, scores or bottle labels.
+pub(crate) struct FlightSummary {
+    pub(crate) id: [u8; 16],
+    pub(crate) created_at: String,
+    pub(crate) slot_count: i64,
+    pub(crate) revealed: bool,
+}
+
+/// Read at most ten visible headers plus one lookahead, newest first. Continue
+/// exclusively after the last visible ID. An unknown or unusable cursor gives
+/// an empty page. A malformed selected header, including the lookahead, fails
+/// the page. The caller owns authorization.
+pub(crate) async fn page(
+    pool: &SqlitePool,
+    before: Option<[u8; 16]>,
+) -> sqlx::Result<Vec<FlightSummary>> {
+    sqlx::query_as::<_, SummaryRow>(PAGE)
+        .bind(before)
+        .fetch_all(pool)
+        .await
+        .map_err(|_| sqlx::Error::Protocol("could not read stored flight page".into()))?
+        .into_iter()
+        .map(|(id, created_at, slot_count, revealed)| {
+            if !usize::try_from(slot_count).is_ok_and(|count| FLIGHT_SLOTS.contains(&count)) {
+                return Err(invalid_stored_flight());
+            }
+            let revealed = match revealed {
+                0 => false,
+                1 => true,
+                _ => return Err(invalid_stored_flight()),
+            };
+            Ok(FlightSummary {
+                id: id.ok_or_else(invalid_stored_flight)?,
+                created_at: created_at.ok_or_else(invalid_stored_flight)?,
+                slot_count,
+                revealed,
+            })
+        })
+        .collect()
+}
 
 // Keep the header even if its slots are missing. Project malformed values to
 // invalid sentinels so large corrupt values never reach SQLx, and so a corrupt
@@ -81,9 +148,9 @@ fn invalid_stored_flight() -> sqlx::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{FlightSummary, page, read};
     use crate::domain::{BottleId, Rating};
-    use sqlx::{Connection, SqliteConnection};
+    use sqlx::{Connection, SqliteConnection, SqlitePool, sqlite::SqlitePoolOptions};
 
     const FLIGHT: [u8; 16] = [1; 16];
     const FIXTURE: &str = "
@@ -226,6 +293,148 @@ mod tests {
             .await
             .unwrap();
         assert_corrupt(&mut db).await;
+    }
+
+    async fn header_pool() -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        // Headers are readable without any assignment or label tables. Relax
+        // the production constraints to exercise malformed storage classes.
+        sqlx::query(
+            "CREATE TABLE flight (
+                id ANY PRIMARY KEY, slot_count ANY, revealed ANY DEFAULT 0,
+                created_at ANY DEFAULT CURRENT_TIMESTAMP
+             ) STRICT",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn flight_pages_use_creation_then_id_and_an_exclusive_cursor() {
+        let pool = header_pool().await;
+        sqlx::query(
+            "WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM ids WHERE n < 22)
+             INSERT INTO flight (id, slot_count, revealed, created_at)
+             SELECT unhex(printf('%032x', n)), CASE WHEN n = 1 THEN 24 ELSE 2 END, n = 1,
+                    CASE WHEN n = 1 THEN '2024-03-01 00:00:00' ELSE '2024-02-29 23:59:59' END
+             FROM ids",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let keys = |rows: &[FlightSummary]| {
+            rows.iter()
+                .map(|row| u128::from_be_bytes(row.id))
+                .collect::<Vec<_>>()
+        };
+        let first = page(&pool, None).await.unwrap();
+        let second = page(&pool, Some(first[9].id)).await.unwrap();
+        let third = page(&pool, Some(second[9].id)).await.unwrap();
+        assert_eq!(
+            keys(&first),
+            std::iter::once(1)
+                .chain((13..=22).rev())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(keys(&second), (3..=13).rev().collect::<Vec<_>>());
+        assert_eq!(keys(&third), [3, 2]);
+        assert!(page(&pool, Some(third[1].id)).await.unwrap().is_empty());
+        assert!(
+            page(&pool, Some(23_u128.to_be_bytes()))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(first[0].created_at, "2024-03-01 00:00:00");
+        assert_eq!(first[0].slot_count, 24);
+        assert!(first[0].revealed);
+        assert_eq!(second[0].created_at, "2024-02-29 23:59:59");
+        assert_eq!(second[0].slot_count, 2);
+        assert!(!second[0].revealed);
+
+        // Validate the extra header too, but do not read beyond it.
+        sqlx::query("UPDATE flight SET slot_count = 1 WHERE id IN (?, ?)")
+            .bind(12_u128.to_be_bytes())
+            .bind(13_u128.to_be_bytes())
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_invalid_page(&pool).await;
+        sqlx::query("UPDATE flight SET slot_count = 2 WHERE id = ?")
+            .bind(13_u128.to_be_bytes())
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(page(&pool, None).await.unwrap().len(), 11);
+        assert!(page(&pool, Some(first[9].id)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn flight_pages_handle_empty_collection_and_unusable_cursor() {
+        let pool = header_pool().await;
+        assert!(page(&pool, None).await.unwrap().is_empty());
+        assert!(page(&pool, Some(FLIGHT)).await.unwrap().is_empty());
+        sqlx::query(
+            "INSERT INTO flight (id, slot_count, created_at) VALUES
+                (zeroblob(16), 2, '2025-01-01 00:00:00'), (?, 2, '9999-99-99 00:00:00')",
+        )
+        .bind(FLIGHT)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(page(&pool, Some(FLIGHT)).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn flight_pages_reject_malformed_headers_without_disclosing_values() {
+        let pool = header_pool().await;
+        for sql in [
+            "UPDATE flight SET id = zeroblob(15)",
+            "UPDATE flight SET id = zeroblob(1048576)",
+            "UPDATE flight SET id = '0123456789abcdef'",
+            "UPDATE flight SET slot_count = '2'",
+            "UPDATE flight SET slot_count = 2.0",
+            "UPDATE flight SET slot_count = 1",
+            "UPDATE flight SET slot_count = 25",
+            "UPDATE flight SET revealed = '1'",
+            "UPDATE flight SET revealed = 2",
+            "UPDATE flight SET revealed = NULL",
+            "UPDATE flight SET created_at = NULL",
+            "UPDATE flight SET created_at = ''",
+            "UPDATE flight SET created_at = '2025-02-29 12:00:00'",
+            "UPDATE flight SET created_at = '2024-02-29 24:00:00'",
+            "UPDATE flight SET created_at = '2024-02-29T12:00:00'",
+            "UPDATE flight SET created_at = '0000-01-01 00:00:00'",
+            "UPDATE flight SET created_at = '2024-02-29 00:00:00' || char(0) || 'hidden'",
+            "UPDATE flight SET created_at = CAST(x'ff303030303030303030303030303030303030' AS TEXT)",
+            "UPDATE flight SET created_at = CAST('2024-02-29 00:00:00' AS BLOB)",
+            "UPDATE flight SET created_at = hex(zeroblob(524288))",
+        ] {
+            sqlx::raw_sql(
+                "DELETE FROM flight;
+                 INSERT INTO flight (id, slot_count, created_at)
+                 VALUES (zeroblob(16), 2, '2024-02-29 00:00:00');",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(sql).execute(&pool).await.unwrap();
+            assert_invalid_page(&pool).await;
+        }
+    }
+
+    async fn assert_invalid_page(pool: &SqlitePool) {
+        assert!(matches!(
+            page(pool, None).await,
+            Err(sqlx::Error::Protocol(message)) if message == "invalid stored flight"
+        ));
     }
 
     async fn assert_corrupt(db: &mut SqliteConnection) {

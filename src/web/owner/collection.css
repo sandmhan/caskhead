@@ -77,6 +77,15 @@ form[action="/owner/barcode"] #barcode-error a,
   padding: 0.5rem;
   outline-offset: -3px;
 }
+/* Keep the whole ring visible even when Tab rounds the link edge past the viewport. */
+.saved-flights a, nav[aria-label="Saved flight pages"] a {
+  max-width: 100%;
+  padding: 0.5rem;
+  outline-offset: -4px;
+}
+.saved-flights { padding: 0; list-style: none; }
+.saved-flights li { padding-block: 1rem; border-block-start: 1px solid var(--border); }
+.saved-flights a { display: block; width: fit-content; margin-block-start: 0.25rem; }
 .dashboard section { margin-block: 2rem; }
 .dashboard { max-inline-size: 60rem; margin: auto; }
 /* Keep the closed shelf compact; opening a disclosure reflows the page. */
