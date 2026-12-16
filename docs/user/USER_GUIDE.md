@@ -239,6 +239,8 @@ In the shared release, tags and fields, purchase, contents and barcode editors, 
 
 In **Edit purchase**, **Edit contents** and **Edit tags and fields**, compare the full **Bottle ID** in the selected bottle summary with the card before saving. It stays visible during review. Open **Release ID** separately if you need the shared catalog reference. Opening or closing it does not change the draft or save anything.
 
+On review screens for bottle entry, purchase, contents, tags and fields, tasting, wish entry and wish conversion, the buttons move onto another line if space is tight. Tab still reaches **Edit** before the save buttons. On both bottle entry forms, the **Save and add next** hint stays below the buttons.
+
 In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft warning](#leaving-a-desktop-draft) also covers **Return to collection**. Adding or removing a tag or field counts as an edit. Leaving discards unsaved changes. A save you already confirmed may still finish; check the saved state before trying again.
 
 ## If an editor cannot open

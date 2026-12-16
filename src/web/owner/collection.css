@@ -202,7 +202,7 @@ button:disabled { cursor: default; opacity: 0.6; }
 .purchase-values { white-space: pre-wrap; }
 .session button { justify-self: start; color: var(--button-text); background: var(--accent); border: 1px solid var(--accent); }
 .review-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block: 1rem; }
-.review-actions > button { scroll-margin-block: 8px; }
+.review-actions > button { max-inline-size: 100%; scroll-margin-block: 8px; }
 .review-actions > button:first-child { color: var(--accent); background: var(--surface); }
 fieldset { min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--accent); }
 legend { font-weight: bold; }

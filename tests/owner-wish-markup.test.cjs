@@ -87,6 +87,11 @@ test('the editor labels and describes draft identity, priority, exact price and 
   assert.match(help(fields, links), /plain text.*not (?:opened|fetched)/i);
 });
 
+test('wish review groups only Edit and Save wish in their original order', () => {
+  const [, body] = element(template, 'section', 'review');
+  assert.match(body, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save wish<\/button>\s*<\/div>\s*$/);
+});
+
 test('confirmation is separate, labeled and focusable, with a collection return link', () => {
   assert.doesNotMatch(element(template, 'form')[1], /\sid="(?:review|edit|save)"/);
   const [review, body] = element(template, 'section', 'review');
