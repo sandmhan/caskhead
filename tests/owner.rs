@@ -70,6 +70,8 @@ mod offline_views;
 mod phone_http;
 #[path = "owner/photo_busy.rs"]
 mod photo_busy;
+#[path = "owner/photo_logout.rs"]
+mod photo_logout;
 #[path = "owner/photo_rejection.rs"]
 mod photo_rejection;
 #[path = "owner/print.rs"]
@@ -230,7 +232,7 @@ impl Server {
         let response = self
             .send("POST /owner/login", &self.origin(), &body, 303)
             .await;
-        assert!(response.contains("location: /owner\r\n"));
+        assert!(response.contains("location: /owner/collection\r\n"));
         assert!(launch_files(self.dir.path()).next().is_none());
         let cookie = response
             .lines()
@@ -696,10 +698,12 @@ async fn collection_is_private_escaped_and_paged() {
         let before_filters = page.split_once("<form").unwrap().0;
         assert!(before_filters.contains(r##"href="#results">Skip to results</a>"##));
         assert!(before_filters.contains(r##"href="#pages">Skip to page controls</a>"##));
-        let (before_cards, after_cards) = page.split_once("<ul>").unwrap();
+        let (before_cards, after_cards) = page
+            .split_once(r#"<ul class="cellar-grid" role="list">"#)
+            .unwrap();
         let results = format!(r#"<p id="results" tabindex="-1">Results · Page {number}</p>"#);
         let notice = r#"<p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"#;
-        assert!(before_cards.contains(&format!("{results}\n{notice}")));
+        assert!(before_cards.contains(&format!("{results}</div>\n{notice}")));
         assert_eq!(page.matches(r#"id="filter-reload""#).count(), 1);
         let before_notice = page.split_once(notice).unwrap().0;
         assert_eq!(
@@ -771,17 +775,19 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
             "000000000000000c000000000000000c",
         ),
     ] {
-        let heading = format!("<h2>{name}</h2><p>{brand}</p><p>Release ID: {release_id}</p></div>");
+        let heading = format!(
+            r#"<h2>{name}</h2><p>{brand}</p><p class="bottle-id">Release ID: {release_id}</p></div>"#
+        );
         let (before, after) = page.split_once(&heading).expect("escaped identity in card");
         let index = before
-            .rsplit_once("<li><div id=\"release-")
+            .rsplit_once(r#"<li class="bottle-card"><div id="release-"#)
             .expect("card release wrapper")
             .1
             .strip_suffix("\">")
             .expect("release wrapper ends at heading");
         let card = after.split_once("</li>").expect("card end").0;
         assert!(card.contains(&format!(
-            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining</p><p>Bottle ID: {bottle_id}</p><p>Location: {location}</p></div>"#
+            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining</p><p class="bottle-id">Bottle ID: {bottle_id}</p><p>Location: {location}</p></div>"#
         )));
         let button = format!(
             r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release_id}" data-revision="1">Add another of this release</button>"#
@@ -814,7 +820,7 @@ async fn collection_card_release_ids_distinguish_identical_labels() {
 }
 
 fn assert_distinct_release_card_actions(page: &str) {
-    let mut cards = page.split("<li>").skip(1);
+    let mut cards = page.split(r#"<li class="bottle-card">"#).skip(1);
     // The names tie, so the collection sorts the two cards by bottle ID.
     for (index, (release_id, bottle_id)) in [
         (
@@ -831,9 +837,11 @@ fn assert_distinct_release_card_actions(page: &str) {
     {
         let card = cards.next().unwrap().split_once("</li>").unwrap().0;
         assert!(card.starts_with(&format!(
-            r#"<div id="release-{index}"><h2>Twin &lt;Rye&gt;</h2><p>A &amp; B</p><p>Release ID: {release_id}</p></div>"#
+            r#"<div id="release-{index}"><h2>Twin &lt;Rye&gt;</h2><p>A &amp; B</p><p class="bottle-id">Release ID: {release_id}</p></div>"#
         )), "card {index} should disambiguate its release after the brand");
-        assert!(card.contains(&format!(r#"<p>Bottle ID: {bottle_id}</p>"#)));
+        assert!(card.contains(&format!(
+            r#"<p class="bottle-id">Bottle ID: {bottle_id}</p>"#
+        )));
         assert_eq!(page.matches(&format!(r#"id="release-{index}""#)).count(), 1);
         for (action, data, label) in [
             ("another", "release", "Add another of this release"),
@@ -950,7 +958,7 @@ async fn private_filters_combine_persist_across_pages_and_clear() {
     assert!(second.contains("499 of 750"));
     assert_eq!(rendered_tag(&second), "Gift");
     check_sort(&second, "remaining");
-    assert_eq!(second.matches("<li>").count(), 1);
+    assert_eq!(second.matches(r#"<li class="bottle-card">"#).count(), 1);
     input["csrf"] = csrf.into();
     input["archived"] = true.into();
     server.filters(&headers, &input.to_string(), 303).await;
@@ -1838,6 +1846,30 @@ fn assert_entry_currency_choices(page: &str) {
 }
 
 #[tokio::test]
+async fn browser_navigation_keeps_the_owner_session_link() {
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    for path in [
+        "/owner/new",
+        "/owner/dashboard",
+        "/owner/import",
+        "/owner/flights",
+        "/owner/infinity",
+        "/owner/sets",
+    ] {
+        let html = server.send(&format!("GET {path}"), &cookie, "", 200).await;
+        assert!(
+            html.contains(r#"<a href="/owner">Owner session</a>"#),
+            "{path}"
+        );
+        assert!(
+            !html.contains(r#"<a href="/owner">Desktop settings</a>"#),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
     const GET: &str = "GET /owner/new";
     const POST: &str = "POST /owner/new";
@@ -1937,7 +1969,7 @@ async fn another_bottle_uses_only_the_reviewed_release_once() {
     assert!(page.contains("Add another") && page.contains("/owner/new.js"));
     assert_entry_currency_choices(&page);
     assert!(page.contains(&format!(
-        r#"<div id="release-0"><h2>&lt;Rye&gt;</h2><p>A &amp; B</p><p>Release ID: {ID}</p></div>"#
+        r#"<div id="release-0"><h2>&lt;Rye&gt;</h2><p>A &amp; B</p><p class="bottle-id">Release ID: {ID}</p></div>"#
     )));
     assert!(page.contains(r#"id="another-0" aria-labelledby="another-0 release-0""#));
     let draft = page
@@ -4060,7 +4092,7 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
 }
 
 fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool) {
-    let cards: Vec<_> = page.split("<li>").skip(1).collect();
+    let cards: Vec<_> = page.split(r#"<li class="bottle-card">"#).skip(1).collect();
     assert_eq!(cards.len(), 2);
     for (index, (card, (id, revision, archived))) in cards
         .into_iter()
@@ -4071,7 +4103,7 @@ fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool)
         let prefix = if archived { "Archived · " } else { "" };
         let location = "&lt;Shelf&gt;  A\nUpper &amp; lower";
         assert!(card.starts_with(&format!(
-            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p>Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining</p><p>Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
+            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p class="bottle-id">Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining</p><p class="bottle-id">Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
         )), "card {index} should show its own bottle ID before Location");
         assert!(card.contains(&format!(
             r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#

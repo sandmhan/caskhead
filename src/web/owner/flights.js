@@ -1,5 +1,6 @@
 const form = document.querySelector('#flight');
 const review = document.querySelector('#review');
+const reviewTitle = document.querySelector('#flight-review-title');
 const edit = document.querySelector('#edit');
 const save = document.querySelector('#confirm');
 const problem = document.querySelector('#problem');
@@ -38,7 +39,9 @@ form.addEventListener('submit', event => {
   form.hidden = true;
   review.querySelector('p').textContent = lines.join('\n');
   review.hidden = false;
-  review.querySelector('h2').focus();
+  // Align the new focus after hiding the form changes the page layout.
+  reviewTitle.focus({preventScroll: true});
+  reviewTitle.scrollIntoView({block: 'start'});
 });
 
 edit.addEventListener('click', () => { if (!locked) editing(''); });

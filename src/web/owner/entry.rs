@@ -77,17 +77,36 @@ pub(super) fn render_form(template: &str, csrf: &str, draft: &str) -> String {
         .replace("{draft}", draft)
 }
 
-pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+// Private pages share the settings link, including editors inside the
+// collection's templates. Match the complete link, never a user-entered label.
+pub(super) fn editor_links(html: String, desktop: bool) -> String {
+    if desktop {
+        html.replace(
+            r#"<a href="/owner">Owner session</a>"#,
+            r#"<a href="/owner">Desktop settings</a>"#,
+        )
+    } else {
+        html
+    }
+}
+
+// Read the form token and navigation mode together at the final session check.
+pub(super) fn page_session(
+    state: &Shared,
+    headers: &HeaderMap,
+) -> Result<(String, bool), StatusCode> {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
+    let desktop = matches!(*access, super::Access::Desktop { .. });
     let now = Instant::now();
-    let owner = authenticate(&mut access, &headers, now)?;
+    let owner = authenticate(&mut access, headers, now)?;
     owner.last = now;
-    Ok(Html(render_form(
-        include_str!("entry.html"),
-        &owner.csrf,
-        &draft::<32>()?,
-    ))
-    .into_response())
+    Ok((owner.csrf.clone(), desktop))
+}
+
+pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+    let (csrf, desktop) = page_session(&state, &headers)?;
+    let html = render_form(include_str!("entry.html"), &csrf, &draft::<32>()?);
+    Ok(Html(editor_links(html, desktop)).into_response())
 }
 
 #[derive(Deserialize)]

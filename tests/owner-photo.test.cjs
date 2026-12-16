@@ -402,6 +402,74 @@ for (const afterSave of [false, true]) {
   });
 }
 
+for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
+  for (const moveFocus of [false, true]) {
+    test(`expired session on ${stage} clears the dialog without retry${moveFocus ? ' and keeps Close focused' : ''}`, async () => {
+      const ui = setup();
+      const dialog = ui.open(0);
+      const file = dialog.querySelector('input'), save = dialog.querySelector('#photo-save');
+      const fields = dialog.querySelector('fieldset'), canvas = dialog.querySelector('canvas');
+      const status = dialog.querySelector('#photo-status'), close = dialog.querySelector('#photo-close');
+      if (stage !== 'initial GET') {
+        ui.requests[0].respond(photo(purchases[0].revision, async () => bitmap('previous photo')));
+        await settle();
+        dialog.select({name: 'draft.png', size: 100});
+        save.click();
+        if (stage === 'confirmation GET') {
+          ui.requests[1].respond({type: 'opaqueredirect'});
+          await settle();
+        }
+      }
+      if (moveFocus) close.focus();
+      const focused = ui.active();
+      const focusCalls = focused.focusCalls;
+      ui.requests.at(-1).respond({status: 401});
+      await settle();
+
+      assert.match(status.textContent, stage === 'confirmation GET'
+        ? /^Photo saved\. Session expired\..*sign in/i
+        : /^Session expired\..*sign in/i);
+      assert.equal(fields.hidden, true);
+      assert.equal(file.disabled, true);
+      assert.equal(save.disabled, true);
+      assert.equal(canvas.hidden, true);
+      assert.equal(canvas.width, 0, 'discard previously rendered pixels');
+      assert.equal(file.files.length, 0, 'discard selected file');
+      assert.equal(ui.active(), focused);
+      assert.equal(focused.focusCalls, focusCalls, 'do not steal focus');
+      save.click();
+      assert.equal(ui.requests.length, stage === 'initial GET' ? 1 : stage === 'POST' ? 2 : 3);
+    });
+  }
+}
+
+for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
+  test(`a late 401 from ${stage} cannot affect a new dialog`, async () => {
+    const ui = setup();
+    const first = ui.open(0);
+    if (stage !== 'initial GET') {
+      ui.requests[0].respond(photo(purchases[0].revision));
+      await settle();
+      first.select({name: 'draft.png', size: 100});
+      first.querySelector('#photo-save').click();
+      if (stage === 'confirmation GET') {
+        ui.requests[1].respond({type: 'opaqueredirect'});
+        await settle();
+      }
+    }
+    const pending = ui.requests.at(-1);
+    const oldStatus = first.querySelector('#photo-status').textContent;
+    first.close();
+    const next = ui.open(1);
+    pending.respond({status: 401});
+    await settle();
+    assert.equal(first.querySelector('#photo-status').textContent, oldStatus);
+    assert.equal(next.querySelector('#photo-status').textContent, 'Checking the photo…');
+    assert.equal(ui.active(), next.querySelector('#photo-close'));
+    assert.equal(ui.requests.length, stage === 'initial GET' ? 2 : stage === 'POST' ? 3 : 4);
+  });
+}
+
 for (const failure of ['HTTP 408', 'a network error']) {
   test(`${failure} after a POST leaves the save uncertain and prevents a repeat`, async () => {
     const ui = setup();

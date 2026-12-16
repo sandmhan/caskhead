@@ -202,6 +202,7 @@ function openEditor(button) {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     edit.disabled = save.disabled = true;
     result.textContent = `Saving… Wish ID: ${draft}`;
+    focusVisible(result);
     const keepId = `Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${draft}`;
     let message = `Save not confirmed. ${keepId}`;
     try {
@@ -222,6 +223,10 @@ function openEditor(button) {
     }
     if (pageLeft || !result.isConnected) return;
     result.textContent = message;
-    focusVisible(result);
+    // Update the status even in the background, but only reveal it or its return link in the focused document.
+    const active = document.activeElement;
+    if (document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
 }

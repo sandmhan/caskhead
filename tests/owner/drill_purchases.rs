@@ -61,7 +61,7 @@ async fn assert_purchases(
     let page = server.send(COLLECTION, cookie, "", 200).await;
     let csrf = csrf_value(&page);
     let cards: Vec<_> = page
-        .split(r#"<li><div id="release-"#)
+        .split(r#"<li class="bottle-card"><div id="release-"#)
         .skip(1)
         .map(|item| item.split_once("</li>").unwrap().0)
         .collect();

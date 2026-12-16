@@ -8,9 +8,21 @@ Caskhead is written in Rust and stores your collection in SQLite with photos on 
 
 Run these commands from a source checkout. The first build needs internet access.
 
-### Nix: open the desktop collection
+### Linux: open your collection
 
-Use a recent Nix with `nix-command` and `flakes` enabled. Run as your normal user, with a private data directory outside the checkout:
+On a trusted graphical desktop, use a recent Nix with `nix-command` and `flakes` enabled. Install once as your normal user:
+
+```sh
+nix profile install .#desktop
+```
+
+Open **Caskhead** from your applications menu. You’ll go straight to **Collection**. Choose **Add bottle** to get started. Close the window when you finish; open the app again to return. No sign-in or server command is needed.
+
+Already using a custom data folder? See [installation and migration](docs/user/INSTALLATION.md#linux-desktop) before opening the app. The Linux desktop build uses your OS account and the same local data as the CLI. Other platforms are still pending.
+
+### Separate browser preview
+
+To use the explicit browser service instead, run as your normal user with a private data directory outside the checkout:
 
 ```sh
 mkdir -p -m 700 "$HOME/caskhead-preview"
@@ -18,8 +30,8 @@ nix run . -- serve --owner --data-dir "$HOME/caskhead-preview"
 ```
 
 1. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Don’t substitute `localhost`.
-2. In the data directory, open the newest `owner-PORT-*.txt` matching the printed port. Enter its one-time code in the sign-in form within five minutes. Keep the code out of URLs, messages, and backups.
-3. Choose **View collection**, then **Add a sealed bottle**. When finished, sign out and close the collection tabs. To sign in again after sign-out or expiry, stop the server with Ctrl+C and relaunch for a fresh code.
+2. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` in the data directory matching the port shown on the sign-in page. Then choose **Sign in** within five minutes of launch. You can paste the code instead. Keep it out of URLs, messages, and backups.
+3. Sign-in opens **Collection**. Choose **Add bottle** to get started. When finished, choose **Cellar menu** → **Owner session** → **Sign out** and close the collection tabs. To sign in again after sign-out or expiry, stop the server with Ctrl+C and relaunch for a fresh code.
 
 If port 8080 is busy, append `--port 0` and use the new printed URL. See the [installation guide](docs/user/INSTALLATION.md) for offline restarts and platform limits.
 
@@ -39,18 +51,18 @@ For the same health check without Docker, run `nix run . -- serve` or, with curr
 
 ## What works today
 
-- **Browse and find bottles:** search by release name or brand, combine filters for type, location, status, and tag, and sort by name, newest purchase, or least volume remaining.
+- **Browse and find bottles:** search by release name or brand. Open **Advanced filters** to combine type, location, status and tag, or sort by name, newest purchase or least volume remaining.
 - **Manage purchases:** add a sealed bottle under a new or existing release, correct capacity and remaining volume, edit purchase date, price, currency, and location, or archive and restore individual bottles. Shared release edits show how many purchases they affect before you save.
-- **Add your own details:** edit tags and custom fields, and view, attach, or replace a still PNG photo on a bottle.
-- **Browse saved wishes:** choose [View wishlist](docs/user/USER_GUIDE.md#view-wishlist) to check wish IDs or [convert a wish to a sealed bottle](docs/user/USER_GUIDE.md#convert-a-wish-to-a-sealed-bottle).
+- **Add your own details:** open **More actions** on a bottle to edit tags and custom fields or view, attach or replace a still PNG photo.
+- **Browse saved wishes:** open **Cellar menu** → [View wishlist](docs/user/USER_GUIDE.md#view-wishlist) to check wish IDs or [convert a wish to a sealed bottle](docs/user/USER_GUIDE.md#convert-a-wish-to-a-sealed-bottle).
 - **Save a private wish:** [review and save](docs/user/USER_GUIDE.md#add-a-wish) a draft name or a wish for an active release on native desktop. This does not add an owned bottle.
 - **Host a blind flight:** [draw opened bottles](docs/user/USER_GUIDE.md#set-up-a-blind-flight) on native desktop, pour privately, show an anonymous score sheet and confirm scores before revealing the names.
-- **See collection totals:** choose [**View dashboard**](docs/user/USER_GUIDE.md#view-the-collection-dashboard) in the native desktop owner session for inventory, costs by currency, proof, catalog breakdowns and tasting summaries.
-- **Export a selection:** apply filters, then choose **Download CSV** to save all matching bottles across pages. Or [export spreadsheet-safe CSV from the command line](docs/user/CLI_REFERENCE.md#export-bottles-as-csv), with an optional tag filter. The file can include private costs, locations and release notes. Keep it private and never open the desktop’s optional raw CSV in a spreadsheet.
+- **See collection totals:** open **Cellar menu** → [**Dashboard**](docs/user/USER_GUIDE.md#view-the-collection-dashboard) for inventory, costs by currency, proof, catalog breakdowns and tasting summaries.
+- **Export a selection:** apply filters, then choose **Print and export** → **Download CSV** to save all matching bottles across pages. Or [export spreadsheet-safe CSV from the command line](docs/user/CLI_REFERENCE.md#export-bottles-as-csv), with an optional tag filter. The file can include private costs, locations and release notes. Keep it private and never open the desktop’s optional raw CSV in a spreadsheet.
 - **Check a raw CSV:** [preview it from the command line](docs/user/CLI_REFERENCE.md#preview-a-csv-import) to find invalid rows or conflicting IDs. Preview does not import any data.
 - **Collectible sets:** [define slots and link owned bottles](docs/user/USER_GUIDE.md#manage-collectible-sets) on native desktop to track completion.
 - **Manage infinity bottles:** [review pours and withdrawals](docs/user/USER_GUIDE.md#manage-infinity-bottles) on native desktop and check the saved blend’s strength, composition and history.
-- **Print a catalog:** [print all matching bottles](docs/user/USER_GUIDE.md#print-a-catalog) from the native desktop collection, with release labels only and no costs or notes.
+- **Print a catalog:** open **Print and export** → **Print catalog** to [print all matching bottles](docs/user/USER_GUIDE.md#print-a-catalog) from the native desktop collection, with release labels only and no costs or notes.
 - **Back up the whole collection:** on the **Owner session** page, confirm **I will keep this backup private**, then choose **Download full backup**. Save the unencrypted ZIP in a private folder. It includes archived bottles and photo history regardless of collection filters. [Verify the downloaded ZIP](docs/user/BACKUP_RESTORE.md#verify-a-backup) with `caskhead restore caskhead.zip --preview`. This checks a temporary copy without replacing your collection.
 
 ## Owner access and data safety
@@ -63,7 +75,7 @@ Before upgrading, stop Caskhead and keep a protected copy of the entire data dir
 
 ## Documentation
 
-- [Installation](docs/user/INSTALLATION.md) · [Desktop user guide](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) · [CLI reference](docs/user/CLI_REFERENCE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
+- [Installation](docs/user/INSTALLATION.md) · [Desktop user guide](docs/user/USER_GUIDE.md#open-the-linux-app) · [CLI reference](docs/user/CLI_REFERENCE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
 - [Changelog](CHANGELOG.md) · [System design](docs/architecture/SYSTEM_DESIGN.md) · [Architecture decisions](docs/architecture/decisions/) · [Requirement and test evidence](docs/TRACEABILITY.md)
 
 ## Roadmap

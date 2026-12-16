@@ -8,7 +8,7 @@ async fn desktop_pages_serve_their_local_assets() {
         &server,
         "GET /owner/login",
         "",
-        "Sign in to Caskhead",
+        "<h1>Sign in</h1>",
         &["/owner/collection.css", "/owner/form.js"],
     )
     .await;
@@ -17,7 +17,7 @@ async fn desktop_pages_serve_their_local_assets() {
     let pages: [(&str, &str, &[&str]); 5] = [
         (
             "GET /owner",
-            "Signed in to Caskhead",
+            "<h1>Signed in to Caskhead</h1>",
             &[
                 "/owner/backup.js",
                 "/owner/collection.css",
@@ -27,7 +27,7 @@ async fn desktop_pages_serve_their_local_assets() {
         ),
         (
             "GET /owner/new",
-            "Add a sealed bottle",
+            r#"<h1 id="entry-title" tabindex="-1">Add a sealed bottle</h1>"#,
             &[
                 "/owner/collection.css",
                 "/owner/history.js",
@@ -36,7 +36,7 @@ async fn desktop_pages_serve_their_local_assets() {
         ),
         (
             "GET /owner/import",
-            "Import CSV",
+            "<h1>Import CSV</h1>",
             &[
                 "/owner/collection.css",
                 "/owner/history.js",
@@ -45,12 +45,12 @@ async fn desktop_pages_serve_their_local_assets() {
         ),
         (
             "GET /owner/print/0", // Fresh session, unchanged filters.
-            "Printable catalog",
+            "<h1>Printable catalog</h1>",
             &["/owner/history.js", "/owner/print.css"],
         ),
         (
             "GET /owner/dashboard",
-            "Collection dashboard",
+            "<h1>Collection dashboard</h1>",
             &["/owner/collection.css", "/owner/history.js"],
         ),
     ];
@@ -67,7 +67,11 @@ async fn assert_page_assets(
     expected: &[&str],
 ) {
     let page = server.send(route, headers, "", 200).await;
-    assert!(page.contains(&format!("<h1>{heading}</h1>")), "{route}");
+    assert!(page.contains(heading), "{route}");
+    if route == "GET /owner/login" {
+        assert!(page.contains("<title>Sign in to Caskhead</title>"));
+        assert!(page.contains(r#"id="signin-file" type="file""#));
+    }
     let urls = offline_assets::check(server, &page).await;
     assert_eq!(urls, expected, "asset URLs for {route}");
 }

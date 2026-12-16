@@ -171,6 +171,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     if (!live() || review.hidden || submitted || !reviewed) return;
     submitted = edit.disabled = save.disabled = true;
     result.textContent = `Saving… Wish ID: ${wish}`;
+    focusVisible(result);
     let message = 'Save not confirmed.';
     let saved = false;
     try {
@@ -195,7 +196,11 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     else {
       result.textContent = `${message} Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${wish}`;
     }
-    focusVisible(result);
+    // Update the status even in the background, but only reveal it or its return link in the focused document.
+    const active = document.activeElement;
+    if (document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
   focusVisible(main.querySelector('h1'));
 }

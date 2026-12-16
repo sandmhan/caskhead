@@ -20,6 +20,9 @@ async function openRelease(button) {
   get('selected').textContent = selected.join(' · ');
   const heading = main.querySelector('h1');
   heading.focus();
+  // If the owner left the heading, even returning via Skip is deliberate navigation.
+  let leftHeading = false;
+  heading.addEventListener('blur', () => { leftHeading = true; }, {once: true});
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   const inputs = [...fields.querySelectorAll('textarea, input')];
@@ -28,7 +31,7 @@ async function openRelease(button) {
   function loadFailed(message) {
     if (!result.isConnected) return;
     result.textContent = message;
-    if (document.activeElement === heading) {
+    if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus();
       result.scrollIntoView({block: 'nearest'});
     }
@@ -140,7 +143,9 @@ async function openRelease(button) {
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    const title = review.querySelector('h2');
+    title.focus({preventScroll: true});
+    title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     review.hidden = true;
@@ -168,7 +173,8 @@ async function openRelease(button) {
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
-    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+    if (result.isConnected && document.hasFocus() && active &&
+        (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   });

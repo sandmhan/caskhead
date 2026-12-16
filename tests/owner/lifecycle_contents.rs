@@ -74,9 +74,9 @@ pub(super) async fn finish(server: &Server, cookie: &str, second: &str) {
 }
 
 fn assert_card(page: &str, id: &str, revision: u32, status: &str, remaining_ml: u32) {
-    let bottle = format!("<p>Bottle ID: {id}</p>");
+    let bottle = format!(r#"<p class="bottle-id">Bottle ID: {id}</p>"#);
     let card = page
-        .split(r#"<li><div id="release-"#)
+        .split(r#"<li class="bottle-card"><div id="release-"#)
         .skip(1)
         .map(|item| item.split_once("</li>").unwrap().0)
         .find(|card| card.contains(&bottle))

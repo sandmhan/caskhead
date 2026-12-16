@@ -84,7 +84,7 @@ test('the editor labels and describes draft identity, priority, exact price and 
   assert.match(help(fields, links), /plain text.*not (?:opened|fetched)/i);
 });
 
-test('confirmation is separate, labeled and focusable, with only a collection link', () => {
+test('confirmation is separate, labeled and focusable, with a collection return link', () => {
   assert.doesNotMatch(element(template, 'form')[1], /\sid="(?:review|edit|save)"/);
   const [review, body] = element(template, 'section', 'review');
   assert.match(review, /\shidden(?:\s|>)/);
@@ -101,6 +101,10 @@ test('confirmation is separate, labeled and focusable, with only a collection li
   const [result] = element(template, 'p', 'result');
   assert.match(result, /\srole="status"/);
   assert.match(result, /\stabindex="-1"/);
-  assert.deepEqual([...template.matchAll(/<a\b[^>]*\shref="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(match => match.slice(1)),
-    [['/owner/collection', 'Return to collection']]);
+  assert.deepEqual([...template.matchAll(/<a\b[^>]*\shref="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(match => match.slice(1)), [
+    ['#wish-title', 'Skip to content'],
+    ['/owner/collection', 'Collection'],
+    ['/owner', 'Owner session'],
+    ['/owner/collection', 'Return to collection'],
+  ]);
 });

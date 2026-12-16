@@ -31,7 +31,7 @@
     in
     {
       packages = forSystems systems (
-        pkgs: _:
+        pkgs: system:
         let
           craneLib = crane.mkLib pkgs;
           common = {
@@ -81,7 +81,15 @@
         in
         {
           inherit cargoArtifacts;
-          default = craneLib.buildPackage packageArgs;
+          default = craneLib.buildPackage (
+            packageArgs
+            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              CASKHEAD_DESKTOP_HELPER = import ./desktop/helper.nix {
+                inherit pkgs;
+                script = ./desktop/linux.py;
+              };
+            }
+          );
           # nix build .#ocr: compile and run the OCR tests; no engine or model is bundled.
           ocr = craneLib.buildPackage (
             packageArgs
@@ -98,6 +106,35 @@
               '';
             }
           );
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          desktop =
+            let
+              launcher = pkgs.writeShellScriptBin "caskhead-desktop" ''
+                exec ${lib.getExe self.packages.${system}.default} desktop "$@"
+              '';
+              shortcut = pkgs.makeDesktopItem {
+                name = "caskhead";
+                desktopName = "Caskhead";
+                comment = "Open your local cellar";
+                exec = "${launcher}/bin/caskhead-desktop";
+                categories = [ "Office" ];
+                terminal = false;
+              };
+            in
+            pkgs.symlinkJoin {
+              name = "caskhead-desktop-${manifest.version}";
+              paths = [
+                launcher
+                shortcut
+              ];
+              meta.mainProgram = "caskhead-desktop";
+            };
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          desktop = import ./desktop/darwin.nix {
+            inherit pkgs craneLib packageArgs;
+          };
         }
       );
 
@@ -136,6 +173,10 @@
                 ];
               }
               ''
+                # Policy tests do not stand in for a graphical launch on a real desktop.
+                ${lib.getExe pkgs.python3} -B ${./desktop}/test_linux.py Policy
+                test -s ${self.packages.${system}.desktop}/share/applications/caskhead.desktop
+                ${lib.getExe self.packages.${system}.desktop} --help | grep -Fq 'caskhead desktop'
                 timeout 45s bash ${./tests/package-smoke.sh} ${lib.getExe self.packages.${system}.default}
                 timeout 45s bash ${./tests/ocr-package-smoke.sh} default ${
                   lib.getExe self.packages.${system}.default

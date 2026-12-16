@@ -33,10 +33,13 @@ mod tasting;
 mod tasting_history;
 mod wish;
 mod wishlist;
-use crate::application::phone_credentials::PhoneSessions;
+use crate::{application::phone_credentials::PhoneSessions, desktop::DesktopAccess};
 use std::{
     io::{self, Write},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -56,6 +59,8 @@ const LAUNCH: Duration = Duration::from_secs(300);
 const IDLE: Duration = Duration::from_secs(1800);
 const ABSOLUTE: Duration = Duration::from_secs(28800);
 const COOKIE: &str = "caskhead_owner";
+const DISCONNECTED_PATH: &str = "/owner/disconnected";
+const DISCONNECTED_PAGE: &str = include_str!("../desktop/disconnected.html");
 const ATTRS: &str = "Path=/owner; HttpOnly; SameSite=Strict";
 
 // No Debug, URL parameters or persisted sessions. Hex is safe in the cookie and hidden input.
@@ -72,6 +77,10 @@ enum Access {
         _file: NamedTempFile,
     },
     Active(Session),
+    Desktop {
+        owner: Session,
+        revoked: Arc<AtomicBool>,
+    },
     Closed,
 }
 
@@ -85,6 +94,20 @@ struct Session {
     preview: Option<import::Grant>,
 }
 
+impl Session {
+    fn new(session: String, now: Instant) -> io::Result<Self> {
+        Ok(Self {
+            session,
+            csrf: secret()?,
+            start: now,
+            last: now,
+            filters: Default::default(),
+            filter_version: 0,
+            preview: None,
+        })
+    }
+}
+
 impl Access {
     fn expire(&mut self, now: Instant) {
         let expired = match self {
@@ -92,6 +115,7 @@ impl Access {
             Self::Active(Session { start, last, .. }) => {
                 now.duration_since(*start) >= ABSOLUTE || now.duration_since(*last) >= IDLE
             }
+            Self::Desktop { revoked, .. } => revoked.load(Ordering::Acquire),
             Self::Closed => false,
         };
         if expired {
@@ -102,6 +126,33 @@ impl Access {
 
 type Shared = Arc<Mutex<Access>>;
 type Reply = Result<Response, StatusCode>;
+
+impl DesktopAccess {
+    pub(crate) fn new() -> io::Result<Self> {
+        Ok(Self {
+            cookie: secret()?,
+            revoked: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    fn access(&self, now: Instant) -> io::Result<Access> {
+        Ok(Access::Desktop {
+            owner: Session::new(self.credential().to_owned(), now)?,
+            revoked: self.revoked.clone(),
+        })
+    }
+
+    pub(crate) fn router(&self, port: u16, pool: &sqlx::SqlitePool) -> io::Result<Router> {
+        Ok(owner_routes(
+            port,
+            pool,
+            None,
+            Default::default(),
+            self.access(Instant::now())?,
+            true,
+        ))
+    }
+}
 
 /// Add native owner sign-in to the health router. Only serve this on the IPv4
 /// loopback listener returned by [`super::bind`], with its actual port and a
@@ -158,11 +209,29 @@ pub(super) fn build_owner(
         .tempfile_in(dir)
         .map_err(|_| io::Error::other("cannot create private sign-in file"))?;
     writeln!(file, "{token}")?;
-    let state = Arc::new(Mutex::new(Access::Waiting {
-        token,
-        start: Instant::now(),
-        _file: file,
-    }));
+    Ok(owner_routes(
+        port,
+        pool,
+        sessions,
+        transfers,
+        Access::Waiting {
+            token,
+            start: Instant::now(),
+            _file: file,
+        },
+        false,
+    ))
+}
+
+fn owner_routes(
+    port: u16,
+    pool: &sqlx::SqlitePool,
+    sessions: Option<Arc<tokio::sync::Mutex<PhoneSessions>>>,
+    transfers: super::MediaTransfers,
+    access: Access,
+    desktop: bool,
+) -> Router {
+    let state = Arc::new(Mutex::new(access));
     let host = if port == 80 {
         "127.0.0.1".to_owned()
     } else {
@@ -170,11 +239,17 @@ pub(super) fn build_owner(
     };
     let downloads = export::Slot::default();
     let pairing = sessions.is_some();
-    let owner = Router::new()
-        .route("/owner/login", get(login_page).post(login))
+    let owner = if desktop {
+        // No login route, even for the exact Origin. The guard serves the
+        // disconnected notice only after the window has lost its authority.
+        Router::new().route(DISCONNECTED_PATH, get(|| async { StatusCode::NOT_FOUND }))
+    } else {
+        Router::new().route("/owner/login", get(login_page).post(login))
+    };
+    let owner = owner
         .route(
             "/owner",
-            get(move |state, headers| account(state, headers, pairing)),
+            get(move |state, headers| account(state, headers, pairing, desktop)),
         )
         .route("/owner/collection", get(collection::page))
         .route("/owner/collection/{page}", get(collection::page))
@@ -342,9 +417,15 @@ pub(super) fn build_owner(
         owner
     };
     let owner = owner
-        .with_state(state)
-        .layer(middleware::from_fn_with_state(host, guard));
-    Ok(super::router(port).merge(owner))
+        .with_state(state.clone())
+        .layer(middleware::from_fn_with_state(
+            OwnerGuard {
+                host,
+                desktop: desktop.then_some(state),
+            },
+            guard,
+        ));
+    super::router(port).merge(owner)
 }
 
 fn unique(headers: &HeaderMap, key: HeaderName) -> Option<&str> {
@@ -396,7 +477,28 @@ fn recheck(state: &Shared, headers: &HeaderMap) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn guard(State(host): State<String>, req: Request, next: Next) -> Response {
+#[derive(Clone)]
+struct OwnerGuard {
+    host: String,
+    desktop: Option<Shared>,
+}
+
+impl OwnerGuard {
+    fn admit(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
+        // In the desktop, private assets and method fallbacks also need proof.
+        // The existing handlers still recheck session/CSRF at their boundaries.
+        if let Some(state) = &self.desktop {
+            let mut access = state
+                .lock()
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            authenticate(&mut access, headers, Instant::now())?;
+        }
+        Ok(())
+    }
+}
+
+async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Response {
+    let host = &policy.host;
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let content_type = match req.uri().path() {
@@ -433,6 +535,8 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
         && unique(headers, header::CONTENT_TYPE) != Some(content_type)
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
+    } else if let Err(status) = policy.admit(headers) {
+        status.into_response()
     } else {
         let path = req.uri().path();
         let collection_get =
@@ -445,11 +549,12 @@ async fn guard(State(host): State<String>, req: Request, next: Next) -> Response
     };
     // A history reload after logout is a full page navigation, not a form submission.
     if is_get && response.status() == StatusCode::UNAUTHORIZED {
-        response = (
-            StatusCode::UNAUTHORIZED,
-            Html(include_str!("signed-out.html")),
-        )
-            .into_response();
+        let page = if policy.desktop.is_some() {
+            DISCONNECTED_PAGE
+        } else {
+            include_str!("signed-out.html")
+        };
+        response = (StatusCode::UNAUTHORIZED, Html(page)).into_response();
     }
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -478,19 +583,18 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
     if !constant_time_eq(&body, format!("token={token}").as_bytes()) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let session = secret().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let csrf = secret().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let cookie = format!("{COOKIE}={session}; {ATTRS}");
-    *access = Access::Active(Session {
-        session,
-        csrf,
-        start: now,
-        last: now,
-        filters: Default::default(),
-        filter_version: 0,
-        preview: None,
-    });
-    Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
+    let owner = Session::new(
+        secret().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        now,
+    )
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let cookie = format!("{COOKIE}={}; {ATTRS}", owner.session);
+    *access = Access::Active(owner);
+    Ok((
+        [(header::SET_COOKIE, cookie)],
+        Redirect::to("/owner/collection"),
+    )
+        .into_response())
 }
 
 fn authenticate<'a>(
@@ -499,8 +603,9 @@ fn authenticate<'a>(
     now: Instant,
 ) -> Result<&'a mut Session, StatusCode> {
     access.expire(now);
-    let Access::Active(owner) = access else {
-        return Err(StatusCode::UNAUTHORIZED);
+    let owner = match access {
+        Access::Active(owner) | Access::Desktop { owner, .. } => owner,
+        _ => return Err(StatusCode::UNAUTHORIZED),
     };
     let cookies = unique(headers, header::COOKIE).ok_or(StatusCode::UNAUTHORIZED)?;
     let mut values = cookies
@@ -514,7 +619,12 @@ fn authenticate<'a>(
     Ok(owner)
 }
 
-async fn account(State(state): State<Shared>, headers: HeaderMap, pairing: bool) -> Reply {
+async fn account(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    pairing: bool,
+    desktop: bool,
+) -> Reply {
     let mut access = state
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -526,8 +636,13 @@ async fn account(State(state): State<Shared>, headers: HeaderMap, pairing: bool)
     } else {
         ""
     };
-    Ok(Html(
+    let template = if desktop {
+        include_str!("../desktop/settings.html")
+    } else {
         include_str!("account.html")
+    };
+    Ok(Html(
+        template
             .replace("{pairing}", controls)
             .replace("{csrf}", &owner.csrf),
     )
@@ -538,17 +653,30 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
     let mut access = state
         .lock()
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let desktop = matches!(*access, Access::Desktop { .. });
     let csrf = &authenticate(&mut access, &headers, Instant::now())?.csrf;
     if !constant_time_eq(&body, format!("csrf={csrf}").as_bytes()) {
         return Err(StatusCode::FORBIDDEN);
     }
     *access = Access::Closed;
     let cookie = format!("{COOKIE}=; Max-Age=0; {ATTRS}");
-    Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner/login")).into_response())
+    let destination = if desktop {
+        DISCONNECTED_PATH
+    } else {
+        "/owner/login"
+    };
+    Ok(([(header::SET_COOKIE, cookie)], Redirect::to(destination)).into_response())
 }
 
-async fn login_page() -> Html<&'static str> {
-    Html(include_str!("login.html"))
+async fn login_page(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+    let mut access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // The authenticated collection read, not this shortcut, refreshes idle time.
+    if authenticate(&mut access, &headers, Instant::now()).is_ok() {
+        return Ok(Redirect::to("/owner/collection").into_response());
+    }
+    Ok(Html(include_str!("login.html")).into_response())
 }
 async fn history_script() -> impl IntoResponse {
     (
@@ -563,6 +691,10 @@ async fn form_script() -> impl IntoResponse {
         include_str!("form.js"),
     )
 }
+
+#[cfg(test)]
+#[path = "../desktop/owner_tests.rs"]
+mod desktop_tests;
 
 #[cfg(test)]
 mod tests {
@@ -622,6 +754,163 @@ mod tests {
             }
         }
         pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn sign_in_lands_on_collection_and_reuses_only_a_current_owner_session() {
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use hyper::service::Service;
+        use hyper_util::service::TowerToHyperService;
+
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let router = crate::web::owner_router(8080, &pool).unwrap();
+        let launch_file = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("owner-8080-")
+            })
+            .unwrap();
+        let code = std::fs::read_to_string(&launch_file).unwrap();
+        let send = |request| TowerToHyperService::new(router.clone()).call(request);
+        let get = |path, cookie: Option<&str>| {
+            let mut request = Request::get(path).header(header::HOST, "127.0.0.1:8080");
+            if let Some(cookie) = cookie {
+                request = request.header(header::COOKIE, cookie);
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        let post = |path, body: String, cookie: Option<&str>| {
+            let mut request = Request::post(path)
+                .header(header::HOST, "127.0.0.1:8080")
+                .header(header::ORIGIN, "http://127.0.0.1:8080")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+            if let Some(cookie) = cookie {
+                request = request.header(header::COOKIE, cookie);
+            }
+            request.body(Body::from(body)).unwrap()
+        };
+        let login = || post("/owner/login", format!("token={}", code.trim_end()), None);
+        let initial = send(get("/owner/login", None)).await.unwrap();
+        assert_eq!(initial.status(), StatusCode::OK);
+        assert!(launch_file.exists());
+
+        let signed_in = send(login()).await.unwrap();
+        assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
+        assert_eq!(signed_in.headers()[header::LOCATION], "/owner/collection");
+        assert!(!launch_file.exists());
+        let cookie_header = signed_in.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie_header.ends_with("; Path=/owner; HttpOnly; SameSite=Strict"));
+        let cookie = cookie_header.split(';').next().unwrap();
+        assert_eq!(
+            send(login()).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+
+        let returning = send(get("/owner/login", Some(cookie))).await.unwrap();
+        assert_eq!(returning.status(), StatusCode::SEE_OTHER);
+        assert_eq!(returning.headers()[header::LOCATION], "/owner/collection");
+        assert_eq!(returning.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(!returning.headers().contains_key(header::SET_COOKIE));
+        let duplicate = format!("{cookie}; {cookie}");
+        for invalid in [
+            None,
+            Some("caskhead_owner=invalid"),
+            Some(duplicate.as_str()),
+        ] {
+            let login = send(get("/owner/login", invalid)).await.unwrap();
+            assert_eq!(login.status(), StatusCode::OK);
+            let private = send(get("/owner/collection", invalid)).await.unwrap();
+            assert_eq!(private.status(), StatusCode::UNAUTHORIZED);
+        }
+        let collection = send(get("/owner/collection", Some(cookie))).await.unwrap();
+        assert_eq!(collection.status(), StatusCode::OK);
+        let bytes = to_bytes(collection.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&bytes).unwrap();
+        assert!(html.contains("<a href=\"/owner\">Owner session</a>"));
+        assert!(html.contains("<script src=\"/owner/history.js\"></script>"));
+
+        let account = send(get("/owner", Some(cookie))).await.unwrap();
+        assert_eq!(account.status(), StatusCode::OK);
+        let bytes = to_bytes(account.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&bytes).unwrap();
+        let csrf = html
+            .split_once("name=\"csrf\" value=\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap();
+        let signed_out = send(post("/owner/logout", format!("csrf={csrf}"), Some(cookie)))
+            .await
+            .unwrap();
+        assert_eq!(signed_out.status(), StatusCode::SEE_OTHER);
+        assert_eq!(signed_out.headers()[header::LOCATION], "/owner/login");
+        assert!(
+            signed_out.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+        assert_eq!(
+            send(get("/owner/login", Some(cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(get("/owner/collection", Some(cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    #[tokio::test]
+    async fn login_page_shortcut_does_not_extend_or_restore_a_session() {
+        let now = Instant::now();
+        let start = now - IDLE;
+        let last = now - Duration::from_secs(1);
+        let session = "a1".repeat(32);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{COOKIE}={session}").parse().unwrap(),
+        );
+        let state = Arc::new(Mutex::new(Access::Active(Session {
+            session,
+            csrf: "b2".repeat(32),
+            start,
+            last,
+            filters: Default::default(),
+            filter_version: 0,
+            preview: None,
+        })));
+        let current = login_page(State(state.clone()), headers.clone())
+            .await
+            .unwrap();
+        assert_eq!(current.status(), StatusCode::SEE_OTHER);
+        {
+            let mut access = state.lock().unwrap();
+            let Access::Active(owner) = &mut *access else {
+                panic!("expected current session")
+            };
+            assert_eq!(owner.last, last);
+            owner.last = start;
+        }
+        let expired = login_page(State(state.clone()), headers).await.unwrap();
+        assert_eq!(expired.status(), StatusCode::OK);
+        assert!(!expired.headers().contains_key(header::SET_COOKIE));
+        assert!(matches!(*state.lock().unwrap(), Access::Closed));
     }
 
     #[test]

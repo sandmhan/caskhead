@@ -7,7 +7,7 @@ use caskhead::{
         export_collection_csv, export_collection_json, generate_flight, list_wishes,
         preview_import_csv, report_collection_open_error,
     },
-    config,
+    config, desktop,
     domain::CollectionQuery,
     storage, web,
 };
@@ -65,6 +65,15 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Command::Desktop = cli.command {
+        return match desktop::run(&dir).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("caskhead: desktop: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if let Command::Collection { command } = cli.command {
         return match command {
             Collection::Browse(query) => browse_collection(&dir, query).await,
@@ -176,6 +185,7 @@ fn private_usage_error(mut args: impl Iterator<Item = OsString>) -> Option<&'sta
     }
     // Even unexpected positionals and option names can contain private values.
     match arg.as_encoded_bytes() {
+        b"desktop" => Some("invalid desktop arguments; see desktop --help"),
         b"serve" => Some("invalid serve arguments; see serve --help for --port and other options"),
         #[cfg(feature = "container")]
         b"container-serve" => Some("invalid container-serve arguments; use container-serve --help"),
@@ -372,14 +382,15 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             }
             (web::bind(port).await?, owner, lan)
         }
-        Command::Backup { .. }
+        Command::Desktop
+        | Command::Backup { .. }
         | Command::Collection { .. }
         | Command::Wishlist { .. }
         | Command::Tasting { .. }
         | Command::Export { .. }
         | Command::Import { .. }
         | Command::Restore { .. } => {
-            unreachable!("file commands do not use the serving opener")
+            unreachable!("desktop and file commands do not use the service opener")
         }
         #[cfg(feature = "container")]
         Command::ContainerServe => {

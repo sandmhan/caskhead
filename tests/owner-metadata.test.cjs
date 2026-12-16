@@ -12,7 +12,7 @@ const history = readFileSync(resolve(root, 'src/web/history.js'), 'utf8');
 
 function setup(original = {tags: [], fields: []}, load = async () => ({status: 200, json: async () => original}),
     post = async () => ({type: 'opaqueredirect'})) {
-  let active, focusCount = 0;
+  let active, pageFocused = true, focusCount = 0;
   class Element extends EventTarget {
     constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.value = ''; }
     #value;
@@ -99,6 +99,7 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
     querySelectorAll: selector => selector === 'button[data-metadata]' ? [button] : [],
     createElement: tag => el(tag),
     get activeElement() { return active?.isConnected ? active : body; },
+    hasFocus: () => pageFocused,
   };
   const requests = [];
   const fetch = async (url, options) => {
@@ -109,7 +110,8 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   runInNewContext(history, {window, document});
   runInNewContext(script, {document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location: {origin: 'http://localhost'}});
   return {button, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => document.activeElement,
-    focusCount: () => focusCount, leave: () => window.dispatchEvent(new Event('pagehide'))};
+    focusCount: () => focusCount, blurPage: () => { pageFocused = false; },
+    leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
 const settle = () => new Promise(setImmediate);
 async function open(original) { const ui = setup(original); ui.button.fire('click'); await settle(); return ui; }
@@ -240,11 +242,12 @@ for (const [outcome, complete, message] of [
   }
 }
 
-for (const leave of [false, true]) {
-  test(`a delayed metadata reply does not scroll or focus ${leave ? 'a discarded editor' : 'unrelated controls'}`, async () => {
+for (const destination of ['unrelated controls', 'a background tab', 'a discarded editor']) {
+  test(`a delayed metadata reply does not scroll or focus ${destination}`, async () => {
     const {ui, result, back, finish} = await startDelayedSave();
     const heading = ui.main.querySelector('h1');
-    if (leave) { back.focus(); ui.leave(); }
+    if (destination === 'a discarded editor') { back.focus(); ui.leave(); }
+    else if (destination === 'a background tab') ui.blurPage();
     else heading.focus();
     const active = ui.active(), beforeReply = ui.focusCount();
     finish({type: 'opaqueredirect'});
@@ -456,6 +459,7 @@ test('invalid rows reveal the linked error on submit and activation, clear on co
   assert.equal(ui.error.children[0].href, '#' + value.id);
   value.value = '1'; value.fire('input'); ui.form.fire('submit');
   assert.equal(ui.review.hidden, false); assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.equal(ui.active().scrollBlock, 'nearest');
   assert.deepEqual(ui.get('after').children.map(el => el.textContent), ['Tag', 'existing', 'Batch (integer)', '1']);
   assert.equal(ui.requests.length, 1, 'loading and reviewing do not persist');
   ui.get('edit').fire('click');

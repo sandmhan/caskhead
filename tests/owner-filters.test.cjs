@@ -90,6 +90,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
       this.append(...children);
     }
     focus() {
+      if (this.closest?.('details')?.open === false) return;
       focuses.push(this);
       if (document.activeElement === this) return;
       document.activeElement = this;
@@ -101,11 +102,15 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
   const textarea = (name, label, maxBytes, fallback = '') => input(name, rendered[name] ?? fallback, {
     localName: 'textarea', id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
-    top: 100, height: 64, getBoundingClientRect: bounds,
+    top: 100, height: 64, getBoundingClientRect: bounds, closest: () => null,
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
   const tag = textarea('tag', 'Tag', '64', appliedTag);
+  const advanced = element({localName: 'details', open: true});
+  for (const field of [...textareas.slice(1), tag]) {
+    field.closest = selector => selector === 'details' ? advanced : null;
+  }
   for (const field of [...textareas, tag]) {
     if (Object.hasOwn(restored, field.name)) field.value = restored[field.name];
   }
@@ -133,6 +138,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     querySelector: (selector) => ({
       '#filter-error': alert,
       '#filter-progress': progress,
+      'details': advanced,
       fieldset: fields,
       '[aria-invalid="true"]': inputs.find((input) => input.getAttribute('aria-invalid') === 'true'),
     })[selector] ?? null,
@@ -145,9 +151,10 @@ function setup({ rendered = {}, restored = {} } = {}) {
   for (const field of [...textareas, tag]) {
     const wrapper = element({localName: 'div'});
     wrapper.append(field);
-    fields.append(wrapper);
+    (field === search ? fields : advanced).append(wrapper);
   }
-  fields.append(status, newest, byName, archived);
+  advanced.append(status, newest, byName, archived);
+  fields.append(advanced);
   filters.append(csrfInput, fields, progress, alert);
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
@@ -222,7 +229,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, filters, reload, tag, status, archived, fields, alert, progress, csv, raw, download, result, print,
+    document, window, filters, reload, tag, status, archived, fields, advanced, alert, progress, csv, raw, download, result, print,
     requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
@@ -315,6 +322,29 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
   assert.match(collection, /<p id="filter-reload" role="status" hidden>[^<]*<a href="\/owner\/collection">Reload the collection<\/a>/);
+});
+
+test('invalid advanced drafts reopen before focus on Apply and on error link activation', () => {
+  for (const name of ['kind', 'location', 'tag']) {
+    const ui = setup();
+    const field = ui.field(name);
+    ui.advanced.open = false;
+    field.value = ' ';
+    const focused = [];
+    const focus = field.focus.bind(field);
+    field.focus = () => { focused.push(ui.advanced.open); focus(); };
+    ui.apply();
+    assert.deepEqual(focused, [true]);
+    ui.advanced.open = false;
+    ui.alert.children[0].fire('click');
+    assert.deepEqual(focused, [true, true]);
+    assert.equal(ui.requests.length, 0);
+  }
+  const ui = setup();
+  ui.advanced.open = false;
+  ui.field('search').value = ' ';
+  ui.apply();
+  assert.equal(ui.advanced.open, false);
 });
 
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {
@@ -547,7 +577,9 @@ test('invalid submission and following the error link reveal Tag without moving 
   ui.apply();
   assert.equal(ui.document.activeElement, ui.tag);
   ui.paint();
-  assert.deepEqual(ui.scrolls, [{top: 103, behavior: 'instant'}]);
+  assert.deepEqual(ui.scrolls, [{top: 104, behavior: 'instant'}]);
+  assert.equal(ui.alert.getBoundingClientRect().bottom + 1, ui.document.documentElement.clientHeight,
+    'leave a pixel for fractional scrolling at 200% zoom');
 
   const [link] = ui.alert.children;
   link.focus();
@@ -556,7 +588,7 @@ test('invalid submission and following the error link reveal Tag without moving 
   assert.equal(ui.document.activeElement, ui.tag);
   ui.nativeScrollTo(677); // Following the link can also leave the top clipped.
   ui.paint();
-  assert.deepEqual(ui.scrolls, [{top: 103, behavior: 'instant'}, {top: -35, behavior: 'instant'}]);
+  assert.deepEqual(ui.scrolls, [{top: 104, behavior: 'instant'}, {top: -36, behavior: 'instant'}]);
   assert.equal(ui.document.activeElement, ui.tag);
   assert.equal(ui.requests.length, 0);
 
@@ -608,6 +640,16 @@ for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
     assert.equal(ui.requests.length, 0, 'correction must not POST');
   });
 }
+
+test('a warning that just fits leaves room for the field outline, not a rounding margin', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 50;
+  ui.tag.height = 682 - 7 - 8 - 64;
+  ui.apply();
+  ui.paint();
+  assert.equal(ui.tag.getBoundingClientRect().top, 7);
+  assert.equal(ui.alert.getBoundingClientRect().bottom, 682);
+});
 
 test('an inline filter warning prioritizes the focused field when the pair cannot fit', () => {
   const ui = setup({restored: {tag: ' '}});
@@ -672,6 +714,27 @@ test('Clear filters restores the inline filter warning before a server rejection
   assert.match(ui.alert.textContent, /cannot apply filters/i);
   assert.equal(ui.document.activeElement, ui.alert);
   assert.equal(ui.requests.length, 1, 'do not retry the reset');
+});
+
+test('an invalid advanced draft reopens closed filters on Apply and from its correction link', () => {
+  const ui = setup();
+  ui.editTag('x'.repeat(65));
+  ui.advanced.open = false;
+  ui.apply();
+  assert.equal(ui.advanced.open, true);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
+
+  ui.advanced.open = false;
+  ui.advanced.fire('toggle');
+  assert.ok(ui.progress.nextElementSibling === ui.alert, 'the link remains available outside closed filters');
+  const [link] = ui.alert.children;
+  link.focus();
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.advanced.open, true);
+  assert.ok(ui.tag.nextElementSibling === ui.alert, 'return the same warning to the field');
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
 });
 
 test('does not scroll for visible or oversized textareas or pointer focus', () => {

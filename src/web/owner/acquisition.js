@@ -24,8 +24,11 @@ async function purchase(button) {
   document.title = 'Edit purchase · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
-  const heading = main.querySelector('h1');
+  const heading = get('purchase-title');
   heading.focus();
+  // If the owner left the heading, even returning via Skip is deliberate navigation.
+  let leftHeading = false;
+  heading.addEventListener('blur', () => { leftHeading = true; }, {once: true});
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   const date = get('purchased'), amount = get('amount'), currency = get('currency'), shelf = get('shelf');
@@ -37,7 +40,7 @@ async function purchase(button) {
   function loadFailed(message) {
     if (!result.isConnected) return;
     result.textContent = message;
-    if (document.activeElement === heading) {
+    if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus();
       result.scrollIntoView({block: 'nearest'});
     }
@@ -154,7 +157,9 @@ async function purchase(button) {
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    const title = get('purchase-review-title');
+    title.focus({preventScroll: true});
+    title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     review.hidden = true;
@@ -182,7 +187,8 @@ async function purchase(button) {
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
-    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+    if (result.isConnected && document.hasFocus() && active &&
+        (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   });

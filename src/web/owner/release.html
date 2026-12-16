@@ -1,5 +1,11 @@
 <template id="release-editor">
-<h1 tabindex="-1">Edit shared release</h1>
+<header class="cellar-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#release-title">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">Owner session</a>
+</nav></header>
+<h1 id="release-title" tabindex="-1">Edit shared release</h1>
 <p>Selected from: <strong id="selected"></strong></p>
 <p id="impact" role="status"></p>
 <form method="post" action="/owner/release" autocomplete="off" novalidate>

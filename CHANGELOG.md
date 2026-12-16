@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- A separate [macOS 14 desktop preview](docs/user/INSTALLATION.md#macos-desktop-preview) for testing with synthetic data only. Native launch and isolation are unverified. The preview cannot pick files, save downloads or print.
+- Open the [Linux desktop app](docs/user/INSTALLATION.md#linux-desktop) directly into your collection without a browser sign-in file. Close the private window or choose **Desktop settings** → **Disconnect desktop** to end access. Phone pairing still requires the separate opt-in service.
 - [Practice recovering a desktop ZIP](docs/user/BACKUP_RESTORE.md#practice-desktop-zip-recovery) to a separate directory, compare filtered CSV downloads, and check that a tag edit keeps the recovered custom field and photo.
 - Check how [archiving a finished bottle](docs/user/USER_GUIDE.md#archive-and-restore-bottles) affects filtered CSV downloads and what a full backup preserves.
 - See how many bottles a desktop CSV download contains and get a warning if it exceeds the 10,000-record import limit. The download still includes every match.
@@ -86,6 +88,14 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Skip to the main content on private flight, infinity bottle and collectible set pages. **Review draw** brings the focused heading into view without saving; the score sheet and revealed results stay separate from the private navigation. These tools, the dashboard and CSV import now link to **Desktop settings** in the native window.
+- Use **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service) when reviewing a barcode mapping, bottle archive or restore, or release retirement or restore.
+- Use **Skip to content** on the wishlist, wish conversion and bottle or release editors. Review keeps the focused heading in view and leaves **Collection** and **Desktop settings** (**Owner session** in the browser service) within reach.
+- Skip directly to the content on the desktop dashboard, its retry page, and tasting entry and history. Collection and owner-session links stay available during tasting review.
+- Find **View collection** and **Sign out** before the cellar tools on the desktop owner page. Both sealed-bottle forms group optional purchase details and keep collection and owner-session links available during review.
+- On the desktop CSV import page, go directly to **Collection** or **Owner session**, or use **Skip to import** to bypass navigation with the keyboard.
+- Browse bottle cards with tasting actions up front. Open **More actions** for bottle and release edits, **Advanced filters** for sorting and filters beyond search, and **Print and export** for catalog and CSV output. Native desktop and the phone pairing and entry flow share a local light and dark palette.
+- Choose the private launch file on the [desktop sign-in page](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) instead of copying its code. Only **Sign in** sends the code, and success opens the collection directly. Pasting is still available.
 - If a full backup times out or exceeds the browser’s download limit, the owner page now explains how to try a command-line backup and verify it.
 - Scan long CSV fields in blocks during preview and import. The desktop timeout is unchanged; check the collection before retrying an unconfirmed import.
 - After an uncertain desktop CSV import, check the collection and preview the unchanged file without saving. The preview now flags when every bottle ID already exists. This does not verify field values or prove the earlier import succeeded.
@@ -95,7 +105,8 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
-- Show invalid collection filter warnings directly below the affected field. The warning link returns focus to that field without applying the draft.
+- Show invalid collection filter warnings directly below the affected field. The link stays available if you close **Advanced filters** and returns focus without applying the draft.
+- Delayed barcode rejections show the correction without taking focus from navigation. Barcode, archive, retirement, wish and conversion results no longer scroll an inactive tab or window.
 - Put linked warnings beside the invalid field when adding a sealed bottle, editing contents or saving a barcode on desktop. Review brings the field and warning into view when both fit; correcting a field does not save the draft.
 - When reviewing desktop purchase, tags and fields, or shared release changes, the warning appears beside the field that needs correction rather than at the top of the form.
 - Desktop CSV and ZIP downloads now report an ended session before a preparation error. CSV also asks you to reload if the applied filters changed during preparation.
@@ -133,6 +144,7 @@
 - Keep phone PIN format and bottle-entry errors linked to their fields until corrected. Correcting a field does not pair the phone or save a bottle.
 - Refuse hard-linked SQLite database files and sidecars on Unix so opening a collection cannot rewrite another file through a shared-memory link.
 - Ignore late photo previews and save results after closing the bottle photo dialog.
+- Clear the selected file and photo preview when the desktop photo dialog reports an expired session. If the save succeeded but the follow-up check was denied, keep the save confirmation.
 - Require fresh confirmation for each full desktop backup and reject downloads that fail the byte-count or basic ZIP structure checks.
 - Keep linked errors visible while correcting invalid filters, tags and custom fields. Changing a field’s type or resolving a duplicate name now updates the warning without moving focus.
 - Keep collection actions and the photo dialog’s buttons legible when the browser uses dark mode.
@@ -142,6 +154,7 @@
 - Prevent intermittent “Text file busy” failures when running the OCR transport tests in parallel.
 
 ### Security
+- Recheck the owner session before processing an uploaded photo and before reporting a processing error, so a completed transfer after sign-out does not proceed to PNG validation.
 - Keep malformed server arguments, including mistyped paths and addresses, out of command-line error messages.
 - Recheck the owner session when the browser restores a collection or account page from history, rather than displaying the old content after sign-out.
 - Limit concurrent HTTP connections, request headers and time spent waiting for slow clients on the local server. Reduce connection resets when returning an oversized-header error.

@@ -39,6 +39,15 @@ function openPhoto(button) {
   // `open` is still set. Check both before using an asynchronous result.
   const isLive = () => dialog.open && !lifetime.signal.aborted;
 
+  function expire(afterSave) {
+    fields.hidden = true;
+    file.disabled = save.disabled = true;
+    file.value = '';
+    canvas.hidden = true;
+    canvas.width = 0;
+    status.textContent = (afterSave ? 'Photo saved. ' : '') + expired;
+  }
+
   function revealSaveFocus() {
     if (!isLive()) return;
     // Status changes and preview layout can move an already-focused control.
@@ -56,7 +65,7 @@ function openPhoto(button) {
       const response = await fetch('/owner/photo', {...options, headers, redirect: 'error'});
       if (!isLive()) return;
       if (response.status === 401) {
-        status.textContent = expired;
+        expire(afterSave);
         return;
       }
       if (response.status === 429) {
@@ -159,7 +168,7 @@ function openPhoto(button) {
       }
       fields.hidden = true;
       if (response.type === 'opaqueredirect') await current(true);
-      else if (response.status === 401) status.textContent = expired;
+      else if (response.status === 401) expire(false);
       else if (response.status === 409) status.textContent = changed;
       else status.textContent = uncertain;
     } catch {
