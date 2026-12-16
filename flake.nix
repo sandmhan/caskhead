@@ -174,7 +174,7 @@
               }
               ''
                 # Policy tests do not stand in for a graphical launch on a real desktop.
-                ${lib.getExe pkgs.python3} -B ${./desktop}/test_linux.py Policy
+                ${lib.getExe pkgs.python3} -B ${./desktop}/test_linux.py Policy PageZoom
                 test -s ${self.packages.${system}.desktop}/share/applications/caskhead.desktop
                 ${lib.getExe self.packages.${system}.desktop} --help | grep -Fq 'caskhead desktop'
                 timeout 45s bash ${./tests/package-smoke.sh} ${lib.getExe self.packages.${system}.default}

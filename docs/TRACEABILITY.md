@@ -1304,6 +1304,12 @@ After review, the viewer checks for one proxy with failover disabled rather than
 
 Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
 
+### Native window page zoom
+
+N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#203](https://github.com/sandmhan/caskhead/issues/203). Linux input `2bb5e40` binds Ctrl zoom shortcuts on the existing WebKitGTK view. The synthetic [PageZoom cases](../desktop/test_linux.py) check the GTK handler’s modifiers, keypad and main keys, steps, reset, bounds and propagation of unrelated shortcuts. macOS input `7d825c3` routes **View** menu actions and Command shortcuts to the existing WKWebView; the portable [C test](../desktop/macos/test_policy.c) checks zoom steps, reset and bounds, not AppKit routing. Neither viewer adds a preference, page script or server request for zoom.
+
+The [native regression procedure](../desktop/README.md#native-page-zoom-regression) is pending: real keyboard and macOS menu behavior, reflow and focus at 200%, draft retention without reload or save, and Orca/VoiceOver checks. Earlier browser zoom checks did not exercise these native controls. The macOS SDK build and preview qualification remain separate pending checks; no platform or N04 sign-off is claimed.
+
 ### Desktop sign-in file and collection landing
 
 N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On `391a385`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 812 tests on Node.js 24.20.0, including 13 [sign-in regressions](../tests/owner-signin-ux.test.cjs). They check markup, local asset wiring, bounded file parsing, explicit code-only submission, single navigation, paste and error recovery, sign-out and clearing the code on page exit.
