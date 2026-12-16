@@ -30,7 +30,10 @@ test('collection keeps navigation compact, with a direct add action and a direct
   }
   const advanced = nav.match(/<details\b[^>]*>\s*<summary>Cellar menu<\/summary>([\s\S]*?)<\/details>/)?.[1];
   assert.ok(advanced, 'cellar menu uses native disclosure');
-  for (const route of ['flights', 'infinity', 'sets', 'import']) {
+  ordered(advanced, 'href="/owner/sets"', '{import_link}', 'data-wish=""');
+  ordered(collection, 'desktop && cfg!(target_os = "macos")', 'let import_link = if native_files_unavailable',
+    '""', 'else', '<a href="/owner/import">Import CSV</a>');
+  for (const route of ['flights', 'infinity', 'sets']) {
     assert.ok(advanced.includes(`href="/owner/${route}"`), route);
   }
   assert.match(advanced, /<button type="button" hidden data-wish="" data-draft="\{named_wish\}">/);
