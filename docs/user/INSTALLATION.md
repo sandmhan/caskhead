@@ -2,7 +2,25 @@
 
 ## Nix
 
-Use a Git checkout with a recent Nix and the `nix-command` and `flakes` features enabled. Start in the checkout directory. The first build needs internet access for pinned sources and tools. Run as your normal user:
+Use a Git checkout with a recent Nix and the `nix-command` and `flakes` features enabled. Start in the checkout directory. The first build needs internet access for pinned sources and tools. Run as your normal user.
+
+### Linux desktop
+
+In a trusted graphical session, install the app into your user profile once:
+
+```sh
+nix profile install .#desktop
+```
+
+Open **Caskhead** from the applications menu. If the menu does not include Nix applications, check that the profile's `share` directory is in your desktop session's `XDG_DATA_DIRS` and sign back in to the desktop. You can also run `nix run .#desktop` from the checkout to try the app without installing. The profile keeps the installed build available offline. The package includes a private WebKitGTK viewer; a running service and a separate browser are not needed.
+
+**Switching from the browser preview?** Back up first and stop the old service. The app uses the [same data directory settings](CLI_REFERENCE.md). If you previously passed `--data-dir`, set `CASKHEAD_DATA_DIR` to that absolute path in your graphical session before launching from the menu, or use `nix run .#desktop -- --data-dir /absolute/private/path`. A different folder opens a different collection. Never copy a launch file. There is no desktop-specific data conversion.
+
+The private window is Linux-only for now. macOS, Windows, Docker, plain Cargo and the optional OCR build do not include this viewer. The [separate browser service](USER_GUIDE.md#desktop-sign-in-native-only) still requires explicit owner access; no browser receives a desktop session.
+
+### Local health service
+
+To test just the service:
 
 ```sh
 nix run . -- serve
@@ -15,10 +33,6 @@ The [OS data directory](CLI_REFERENCE.md) persists independently of the package.
 For repeat offline use, run `nix build .` while online, keep the resulting `result` symlink and run `./result/bin/caskhead serve` without network access. `nix run --offline . -- serve` also works with an unchanged checkout and all inputs and build outputs still cached. Garbage collection can remove unrooted store paths; rebuild online if needed. Neither command downloads assets at runtime.
 
 Linux x86_64 has been exercised locally. The flake also defines Linux ARM64 and macOS ARM64 and Intel outputs. Evaluation alone is not a platform test. Intel Mac uses the last supported Nixpkgs series (26.05); security maintenance is due to end in 2026. Platform qualification remains open.
-
-### Private Linux desktop window (adapter preview)
-
-The [desktop command](CLI_REFERENCE.md#open-the-private-linux-desktop-window-adapter-preview) needs a build with a bundled GTK 3/WebKitGTK helper. The helper and app launcher are not yet registered in the Nix package. For the collection UI in this development build, use the [browser-based owner preview](USER_GUIDE.md#desktop-sign-in-native-only). Compose remains health-only.
 
 ### Optional Nix OCR build
 

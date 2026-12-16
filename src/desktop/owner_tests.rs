@@ -49,13 +49,19 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
     }
     for cookie in [None, Some(cookie.as_str())] {
+        // Even the fallback passes through the private listener guard.
+        let denied = if cookie.is_some() {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::UNAUTHORIZED
+        };
         for request in [
             read("/owner/login", cookie),
             submit("/owner/login", ORIGIN, cookie, "token=unused".into()),
             read("/owner/pair.js", cookie),
         ] {
             let reply = service.call(request).await.unwrap();
-            assert_eq!(reply.status(), StatusCode::NOT_FOUND);
+            assert_eq!(reply.status(), denied);
             assert!(!reply.headers().contains_key(header::SET_COOKIE));
         }
     }
@@ -108,6 +114,11 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         let html = std::str::from_utf8(&body).unwrap();
         assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
     }
+    let active = service
+        .call(read(DISCONNECTED_PATH, Some(&cookie)))
+        .await
+        .unwrap();
+    assert_eq!(active.status(), StatusCode::NOT_FOUND);
     let logout = service
         .call(submit("/owner/logout", ORIGIN, Some(&cookie), valid))
         .await
@@ -121,7 +132,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             .contains("Max-Age=0")
     );
     for (path, cookie, expected) in [
-        (DISCONNECTED_PATH, None, StatusCode::OK),
+        (DISCONNECTED_PATH, None, StatusCode::UNAUTHORIZED),
         (COLLECTION, Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
         ("/owner", Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
     ] {

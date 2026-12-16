@@ -4,11 +4,13 @@ Accepted for the N03 prerequisite of #7. The default listener and Compose still 
 
 ## Private Linux desktop adapter (#204, partial)
 
-`caskhead desktop` opens the local collection on a fresh IPv4 loopback port. An installed, absolute-path GTK 3/WebKitGTK 4.1 helper gets a duplicate of the listening socket and one OS-generated 32-byte random capability via an inherited anonymous pipe. It holds the socket until the view exits so the port cannot be reused while that view is alive. The launcher does not pass credentials or the data path in arguments, environment variables, URLs or files. There is no desktop HTTP login or grant endpoint.
+[ADR 0015](0015-native-window.md) supersedes this decision's launch file and session deadlines only for the private desktop app.
+
+`caskhead desktop` opens the local collection on a fresh IPv4 loopback port. An installed, absolute-path GTK 3/WebKitGTK 4.1 helper gets a duplicate of the listening socket and one OS-generated 32-byte random capability via an inherited anonymous pipe. It holds the socket until the view exits so the port cannot be reused while that view is alive. The launcher does not pass credentials in arguments, environment variables, URLs or files. There is no desktop HTTP login or grant endpoint.
 
 The helper sets a session-only HttpOnly, SameSite=Strict cookie scoped to `/owner` in an ephemeral, sandboxed WebKit context. A fresh, independent CSRF secret protects mutations alongside the same canonical Host and Origin checks, CSP, no-store and history cleanup as the service. The desktop gates owner assets too; the static disconnected page and `/healthz` contain no collection data. This is not isolation from other software running as the same OS user with access to the graphical session or processes.
 
-The desktop grant lasts for that window, without the service idle or absolute deadlines. Disconnect clears the cookie and invalidates the grant; window exit or launcher shutdown invalidates it before draining the listener. The helper exits when the pipe closes. An admitted write may still commit; no write is retried automatically. Reopening creates a fresh context and grant. This command does not offer LAN, pairing or a browser fallback. [Package registration and qualification](../../../desktop/README.md#coordinator-registration) are pending; this extends the owner path without changing collection or export formats.
+The desktop grant lasts for that window, without the service idle or absolute deadlines. Disconnect clears the cookie and invalidates the grant; window exit or launcher shutdown invalidates it before draining the listener. The helper exits when the pipe closes. An admitted write may still commit; no write is retried automatically. Reopening creates a fresh context and grant. This command does not offer LAN, pairing or a browser fallback. [Linux packaging](../../user/INSTALLATION.md#linux-desktop) does not change collection or export formats. Platform qualification remains pending.
 
 ## Service decision (`serve --owner`)
 

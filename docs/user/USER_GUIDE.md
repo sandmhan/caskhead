@@ -1,14 +1,14 @@
 # User guide
 
-Start with [browser-based owner sign-in](#desktop-sign-in-native-only) in this development build. The separate [private Linux window](#private-linux-desktop-window) requires an installed helper. On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
+[Open the Linux app](#open-the-linux-app), or use the [separate browser preview](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.
 
 You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
 
-## Private Linux desktop window
+## Open the Linux app
 
-When the [Linux helper is installed](INSTALLATION.md#private-linux-desktop-window-adapter-preview), run `caskhead desktop` with the same [data directory](CLI_REFERENCE.md) as the CLI. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. This command does not enable [phone pairing](#pair-a-phone-native-preview).
+After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. This command does not enable [phone pairing](#pair-a-phone-native-preview).
 
 ## Desktop sign-in (native only)
 

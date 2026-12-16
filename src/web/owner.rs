@@ -240,9 +240,9 @@ fn owner_routes(
     let downloads = export::Slot::default();
     let pairing = sessions.is_some();
     let owner = if desktop {
-        // There is no HTTP grant or login route. The landing page contains
-        // no private data and must work after the cookie has been removed.
-        Router::new().route(DISCONNECTED_PATH, get(|| async { Html(DISCONNECTED_PAGE) }))
+        // No login route, even for the exact Origin. The guard serves the
+        // disconnected notice only after the window has lost its authority.
+        Router::new().route(DISCONNECTED_PATH, get(|| async { StatusCode::NOT_FOUND }))
     } else {
         Router::new().route("/owner/login", get(login_page).post(login))
     };
@@ -484,19 +484,14 @@ struct OwnerGuard {
 }
 
 impl OwnerGuard {
-    fn admit(&self, req: &Request) -> Result<(), StatusCode> {
+    fn admit(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
         // In the desktop, private assets and method fallbacks also need proof.
         // The existing handlers still recheck session/CSRF at their boundaries.
         if let Some(state) = &self.desktop {
-            if req.uri().path() == DISCONNECTED_PATH
-                && (req.method() == Method::GET || req.method() == Method::HEAD)
-            {
-                return Ok(());
-            }
             let mut access = state
                 .lock()
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            authenticate(&mut access, req.headers(), Instant::now())?;
+            authenticate(&mut access, headers, Instant::now())?;
         }
         Ok(())
     }
@@ -540,7 +535,7 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         && unique(headers, header::CONTENT_TYPE) != Some(content_type)
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
-    } else if let Err(status) = policy.admit(&req) {
+    } else if let Err(status) = policy.admit(headers) {
         status.into_response()
     } else {
         let path = req.uri().path();

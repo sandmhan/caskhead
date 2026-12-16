@@ -2,6 +2,8 @@
 
 ## Available now
 
+`caskhead desktop [--data-dir PATH]` opens the collection in a private window on the default Linux Nix build. The [desktop entry](INSTALLATION.md#linux-desktop) invokes the same command. No launch file or login URL is created. The viewer uses a temporary loopback port; service flags such as `--owner`, `--port` and `--lan` are not accepted. Close the window to quit. Builds without the bundled viewer fail instead of opening an external browser.
+
 `caskhead serve [--data-dir PATH] [--port PORT] [--owner [--lan IP:PORT --accept-plaintext]]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Malformed `serve` options exit 2 before storage opens. The diagnostic suggests `serve --help` without repeating your input. Arguments may still appear in shell history and process listings. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
 
 The first available setting wins:
@@ -21,10 +23,6 @@ Optional native `--owner` also enables [one-time sign-in](USER_GUIDE.md#desktop-
 For the [native phone preview](USER_GUIDE.md#pair-a-phone-native-preview), `--owner --lan IP:PORT --accept-plaintext` opens a separate, phone-only HTTP listener. Use a private IPv4 address assigned to this computer (10/8, 172.16/12 or 192.168/16) and a decimal port from 1 through 65535 without leading zeros. `--port` still controls loopback only. A failed bind stops startup; there is no fallback address. **Unencrypted: trusted private Wi-Fi only.** Read the precautions before opting in.
 
 The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
-
-### Open the private Linux desktop window (adapter preview)
-
-`caskhead desktop [--data-dir PATH]` uses the same data directory precedence as `serve` and opens the collection directly in one app window. It requires a build with the bundled Linux helper; package registration is pending. A build without that helper exits 1 before opening storage; it does not open a browser. This command does not take `--owner`, `--port` or `--lan`. For phone pairing, use the separate service command described above.
 
 ### Enable the optional paired OCR API
 
