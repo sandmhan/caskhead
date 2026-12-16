@@ -533,6 +533,16 @@ On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% pag
 
 ### Bottle photo dialog
 
+#### Photo dialog departure
+
+F03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#7](https://github.com/sandmhan/caskhead/issues/7). Tested `ac579758` on base `0b839752`. This joins `ce1df0a2` (Close/Escape guard), `2778e08e` (regressions) and `d2120fbd` (warning dialog), with an integration fix for uncertain saves. The guard protects selected files and pending or uncertain uploads in the Linux desktop and owner browser service. Any POST settlement dismisses its stale warning. Busy and invalid-file replies retain the selection; a lost or timed-out reply requires fresh consent. The confirmed readback is read-only and can be closed directly. No change to routes, authorization, storage or retry behavior.
+
+On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-photo.test.cjs` passed 90 checks and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 1,482 checks (both run with `--test-reporter=spec`). Before the integration fix, the lost-reply and HTTP 408 settlement regressions both closed the photo dialog without a fresh warning. The tests also simulate Escape keydown, focus return, and ignoring a late result without retry. On isolated Linux, `cargo test --locked --offline --lib --test owner` passed 477 library and 116 owner tests. Formatting, all-target Clippy with warnings denied and the offline debug build passed.
+
+With that build under Xvfb, AT-SPI drove the native window and GTK chooser with a synthetic PNG. **Close** focused **Keep open**; Escape restored **Close** with the revision unchanged. Keeping and saving advanced it once. After reload, Escape and **Discard selection** on a replacement preserved the revision and the saved photo was still visible on reopening. Before the guard, **Close** discarded the selection immediately.
+
+Separate sandboxed WebKitGTK checks used the owner service at 200% zoom (320 × 360 CSS px), dark and light, with a simulated native page hint in light mode. With synthetic file selection and intercepted POSTs, keyboard checks covered Escape and focus return, a held request, busy response, late result after closing, and fresh **Close anyway** consent after a lost reply. Three explicit submissions per run produced three intercepted POSTs, no retries. Both warning actions fit; axe-core 4.10.3 reported no violations on the selection or pending warnings. These checks do not replace the [human accessibility procedure](design/ACCESSIBILITY.md#photo-dialog-departure-regression), installed desktop or screen-reader qualification.
+
 #### Rejected photo replacements
 
 [PR #187](https://github.com/sandmhan/caskhead/pull/187), reviewed `96186a2e2bf2310b9d87c160dcc09a290e6f6c9d` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49657693697)), integrated at `d6be328`.
