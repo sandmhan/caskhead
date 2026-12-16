@@ -181,7 +181,7 @@
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
-- Prevent intermittent “Text file busy” failures when running the OCR transport tests in parallel.
+- Prevent intermittent “Text file busy” failures when the native launcher and OCR transport tests create and run temporary helpers in parallel.
 
 ### Security
 - Added regression checks for private Linux window relaunch, exclusion of session credentials from CSV and ZIP downloads, and confirmed phone entry after re-pairing. Session rules are unchanged.

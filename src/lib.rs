@@ -12,3 +12,9 @@ pub mod cli;
 pub mod config;
 pub mod desktop;
 pub mod web;
+
+// In this test binary, a concurrent spawn can inherit an open script writer
+// until exec, making another fixture's freshly written helper fail with ETXTBSY.
+// Hold this across executable creation and spawn, including unrelated spawns.
+#[cfg(all(test, unix))]
+static PROCESS_FIXTURE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

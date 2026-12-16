@@ -119,10 +119,7 @@ mod tests {
         time::Duration,
     };
 
-    // A concurrent spawn can inherit another test's open script writer until
-    // exec, causing ETXTBSY when that test launches its freshly written file.
-    // Serialize just these fixtures, including setup and the reaping probe.
-    static FIXTURE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    use crate::PROCESS_FIXTURE_LOCK as FIXTURE_LOCK;
 
     struct Fixture {
         dir: tempfile::TempDir,
