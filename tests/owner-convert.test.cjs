@@ -92,8 +92,11 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   review.append(reviewHeading, after, edit, save);
   const result = new Element('p', 'result');
   const returnLink = Object.assign(new Element('a'), {href: '/owner/collection', textContent: 'Return to collection'});
+  const header = new Element('header');
+  const collectionLink = Object.assign(new Element('a'), {href: '/owner/collection'});
+  header.append(collectionLink);
   const fragment = new Element('fragment');
-  fragment.append(heading, selected, form, review, result, returnLink);
+  fragment.append(header, heading, selected, form, review, result, returnLink);
 
   const template = Object.assign(new Element('template', 'convert-editor'), {
     dataset: {draft: draftToken}, content: {cloneNode(deep) { assert.equal(deep, true); return fragment; }},
@@ -112,7 +115,8 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   runInNewContext(readFileSync(scriptPath, 'utf8'), {document, fetch, location, TextEncoder, window});
   const open = (wish = draftWish) => window.dispatchEvent(new CustomEvent('caskhead:convert-wish', {detail: wish}));
   return {open, main, window, focus: () => focused, requests, tokenField, template, heading, selected,
-    form, fields, error, capacity, shelf, date, amount, currency, review, reviewHeading, after, edit, save, result, returnLink};
+    form, fields, error, capacity, shelf, date, amount, currency, review, reviewHeading, after, edit, save, result, returnLink,
+    collectionLink};
 }
 
 const settle = () => new Promise(setImmediate);
@@ -349,6 +353,21 @@ for (const [name, reply, message] of [
     assert.equal(ui.requests.length, 1);
   });
 }
+
+test('a delayed conversion result does not take focus from cellar navigation', async () => {
+  let complete;
+  const ui = setup({reply: () => new Promise(resolve => { complete = resolve; })});
+  startSave(ui);
+  assert.equal(ui.collectionLink.isConnected, true);
+  ui.collectionLink.focus();
+  complete({status: 409});
+  await settle();
+  assert.match(ui.result.textContent, /do not resubmit/i);
+  assert.ok(ui.result.textContent.includes(id));
+  assert.equal(ui.focus(), ui.collectionLink);
+  assert.equal(ui.collectionLink.scrolled, false);
+  assert.equal(ui.requests.length, 1);
+});
 
 test('page exit prevents idle activation and late results cannot update an exited or replaced editor', async () => {
   const idle = setup();

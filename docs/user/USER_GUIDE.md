@@ -178,6 +178,8 @@ For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_
 
 From the signed-in desktop collection, choose **Cellar menu** → **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
+The wishlist, wish editor and conversion editor all have **Collection** and **Owner session** links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft.
+
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
 If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).

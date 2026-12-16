@@ -50,7 +50,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 
 Using that Nix executable in a loopback-only namespace, sandboxed WebKitGTK at 200% (320 CSS px) compared three synthetic purchases with the same release name and brand. Two shared one release and location. Each full Bottle ID was visible on its card, and **More actions** revealed the matching Release ID. Keyboard activation preserved the correct purchase in **Bottle photo**, **Add tasting** and **Tasting history**, returned focus after closing the photo dialog and selected the right release for **Add another**. No writes or horizontal scrolling were observed. Axe-core 4.10.3 reported no violations on the first purchase’s tasting and history screens.
 
-The [desktop CSV import navigation](#csv-import-cellar-navigation) extends the ledger header to the import page. Its keyboard shortcut leads to the file picker without submitting a preview.
+The [desktop CSV import navigation](#csv-import-cellar-navigation) extends the ledger header to the import page. Its keyboard shortcut leads to the file picker without submitting a preview. The [desktop wishlist navigation](#desktop-wishlist-navigation) extends the header to browsing, entry and conversion.
 
 The [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) and physical phone qualification remain pending. Earlier browser observations below describe their recorded revisions, not the restyled candidate.
 
@@ -63,6 +63,16 @@ After merging `452b196` (PR #206), `63f291d` passed 821 checks with `TZ=Pacific/
 The browser run used `bcf7f38`, with the same source and tests as `63f291d`. With six synthetic bottles on isolated Linux loopback, automated WebKitGTK captures of owner session and new entry were inspected in both themes at 1280 × 800, 320 × 720 and 200% zoom (320 × 360 CSS px). Neither page overflowed horizontally. At zoom, **Sign out** followed **View collection** on Tab and fit at y = 340 instead of ending below the viewport at 509. The first entry layout pushed the bottom of **Release name** to y = 421; compact spacing brought it back to 326.
 
 At zoom in each theme, Enter on the skip link focused the heading and Tab reached the first field for both new and repeat purchases. Review focused its heading, preserved the new location or existing release identity, and made no write. Editing the new entry returned to its first field with the location intact. Default axe-core 4.10.3 scans of owner session, both entries and both reviews reported no violations. A separate opt-in run using an isolated loopback alias issued and revoked a PIN, downloaded a ZIP that passed a CRC check, signed out and checked Back did not restore pairing, backup or CSRF controls. This is not a restore test, physical LAN qualification or human keyboard and screen-reader evidence.
+
+### Desktop wishlist navigation
+
+F09, N04 (partial) — [#203](https://github.com/sandmhan/caskhead/issues/203), input `b02ab4a` on `85565c1` with integration edits. The [markup regressions](../tests/owner-wishlist-ledger.test.cjs) cover local header links, focusable skip targets with outline clearance in the shared stylesheet, and navigation outside the forms hidden on review. The [wish entry](../tests/owner-wish.test.cjs) and [conversion](../tests/owner-convert.test.cjs) simulations cover delayed save replies updating status without moving focus from a header link. The wishlist APIs and save requests are unchanged.
+
+On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-wish*.test.cjs tests/owner-convert*.test.cjs` passed 65 tests; `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 833. These are source and simulated-client checks.
+
+After joining the dashboard and journal on `27278ab`, the same full Node command passed 836 tests. On isolated loopback, `cargo test --locked --offline --test owner --test serve -- --test-threads=2` passed 113 owner and 11 serve tests. All-target Clippy with warnings denied and the offline debug build passed.
+
+Inspected synthetic WebKitGTK captures before and after the change in both themes at 1280 × 800, 320 × 720 and 200% zoom (320 × 360 CSS px). The new headers fit without horizontal scrolling on wish entry, the empty wishlist and conversion. At zoom, Enter on the skip links reached the headings. After entering a draft name, reviewing and saving, the wish appeared on the wishlist. After converting it with a capacity of 700 mL, the collection grew from six bottles to seven and showed the draft name. Review and skip navigation made no writes; each save sent one POST. Tab from the result reached **Return to collection**. Axe-core found no violations in the three views or the two reviews. This does not cover induced network delay in WebKit or the full [human accessibility procedure](design/ACCESSIBILITY.md#desktop-wishlist-navigation-regression).
 
 ### Dashboard and tasting navigation follow-up
 
