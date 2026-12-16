@@ -24,9 +24,12 @@ function editBarcode(button) {
   const error = form.querySelector('#barcode-error');
   const review = main.querySelector('#barcode-review');
   const conflictNote = review.querySelector('#barcode-conflict-note');
+  const unconfirmedNote = review.querySelector('#barcode-unconfirmed-note');
   const edit = review.querySelector('#barcode-edit');
   const save = review.querySelector('#barcode-save');
   const result = main.querySelector('#barcode-result');
+  const page = document.documentElement?.dataset;
+  const native = page?.nativeDesktop !== undefined;
   main.querySelector('h1').focus();
   let draft, invalidField, rejectedCode;
   const live = () => form.isConnected && review.isConnected && result.isConnected;
@@ -118,13 +121,26 @@ function editBarcode(button) {
     returnToEdit();
     format.focus();
   });
+  function showUnconfirmed(status) {
+    form.dataset.draftState = 'uncertain';
+    if (status === 401) {
+      result.textContent = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
+    } else if (status === 409) {
+      result.textContent = 'Release changed or is unavailable. Return to the collection to check the current release.';
+    } else if (native) {
+      // Keep the locked proposal available for readback without announcing private values.
+      unconfirmedNote.hidden = false;
+      result.textContent = 'Save not confirmed. Do not resubmit. See the review for how to check.';
+    } else {
+      result.textContent = 'Save not confirmed. Return to the collection before deciding whether to try again.';
+    }
+  }
   save.addEventListener('click', async () => {
     if (!live() || save.disabled || review.hidden || !draft) return;
     edit.disabled = save.disabled = true;
     form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
-    const uncertain = 'Save not confirmed. Return to the collection before deciding whether to try again.';
     try {
       const response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', redirect: 'manual',
@@ -143,28 +159,18 @@ function editBarcode(button) {
         result.textContent = reveal ? '' : 'Barcode not accepted. Check the warning beside Barcode digits.';
         showError(digits, validationError(digits), reveal);
         if (reveal) return;
-      } else if (response.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
+      } else if (response.status === 409 && native) {
         // ReleaseNotActive rejected this write. Keep the proposal locked and guarded.
         form.dataset.draftState = 'dirty';
         conflictNote.hidden = false;
         result.textContent = 'Release changed or is unavailable. Your proposed mapping was not saved. ' +
           'Keep this review open. Check the same Release ID in a fresh Caskhead window on the same collection before leaving.';
       } else {
-        // Only the manual redirect confirms a save; keep the guard for every other outcome.
-        form.dataset.draftState = 'uncertain';
-        if (response.status === 409) {
-          result.textContent = 'Release changed or is unavailable. Return to the collection to check the current release.';
-        } else if (response.status === 401) {
-          result.textContent = document.documentElement?.dataset?.nativeRecovery ??
-            'Session expired. Restart Caskhead to sign in.';
-        } else {
-          result.textContent = uncertain;
-        }
+        showUnconfirmed(response.status);
       }
     } catch {
       if (!live()) return;
-      form.dataset.draftState = 'uncertain';
-      result.textContent = uncertain;
+      showUnconfirmed();
     }
     // Keep the focused status or adjacent return link visible in the active window.
     const active = document.activeElement;
