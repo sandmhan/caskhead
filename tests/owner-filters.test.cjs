@@ -71,7 +71,11 @@ function setup({ rendered = {}, restored = {} } = {}) {
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
+  const advanced = element({localName: 'details', open: false});
   const tag = textarea('tag', 'Tag', '64', appliedTag);
+  for (const field of [...textareas, tag]) {
+    field.closest = selector => selector === 'details' && field !== search ? advanced : null;
+  }
   for (const field of [...textareas, tag]) {
     if (Object.hasOwn(restored, field.name)) field.value = restored[field.name];
   }
@@ -188,7 +192,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   }
   return {
     document, window, filters, reload, tag, status, archived, fields, alert, progress, csv, raw, download, result, print,
-    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
+    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses, advanced,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -280,6 +284,27 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
   assert.match(collection, /<p id="filter-reload" role="status" hidden>[^<]*<a href="\/owner\/collection">Reload the collection<\/a>/);
+});
+
+test('invalid advanced drafts reopen before focus on Apply and on error link activation', () => {
+  for (const name of ['kind', 'location', 'tag']) {
+    const ui = setup();
+    const field = ui.field(name);
+    field.value = ' ';
+    const focused = [];
+    const focus = field.focus.bind(field);
+    field.focus = () => { focused.push(ui.advanced.open); focus(); };
+    ui.apply();
+    assert.deepEqual(focused, [true]);
+    ui.advanced.open = false;
+    ui.alert.children[0].fire('click');
+    assert.deepEqual(focused, [true, true]);
+    assert.equal(ui.requests.length, 0);
+  }
+  const ui = setup();
+  ui.field('search').value = ' ';
+  ui.apply();
+  assert.equal(ui.advanced.open, false);
 });
 
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {
