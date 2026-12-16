@@ -135,7 +135,7 @@ This option appears in the paired manual draft only if the owner [enabled local 
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. In either form, a warning appears beside the invalid field and puts focus on that field. Use the warning link to return to it. For an invalid name, brand or location containing a pasted invisible null character or broken character, clear and retype the affected value instead of pasting it again. Leave an optional field empty if you do not need it. Choose **Review bottle** again.
 5. Choose **Edit** to correct the draft or **Return to collection** to discard it. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
 
-The header links to **Collection** and **Owner session** stay available while entering and reviewing either kind of bottle. Leaving before confirmation discards the draft. Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
+The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. Leaving before confirmation discards the draft. Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
@@ -156,7 +156,7 @@ Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A
 2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
 3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
 
-The top navigation keeps **Collection** and **Owner session** available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Leaving before **Save tasting** discards the unsaved draft.
+The top navigation keeps **Collection** and **Desktop settings** (**Owner session** in the browser service) available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Leaving before **Save tasting** discards the unsaved draft.
 
 If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** The request may still complete even if you leave the page or sign out. Check [Tasting history](#view-tasting-history) on that bottle for the ID and the details you entered.
 
@@ -164,7 +164,7 @@ If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** 
 
 Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
-The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Owner session**. To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
+The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
 
 A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
@@ -182,13 +182,19 @@ For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_
 
 From the signed-in desktop collection, choose **Cellar menu** → **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
+The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft.
+
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
 If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
 
+## Navigate desktop editors
+
+In **Edit shared release**, **Edit tags and fields**, **Edit purchase** and **Edit contents**, the top navigation stays available during editing and review. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the editor heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead. Leaving before confirming discards the unsaved draft. A save you already confirmed may still finish; check the saved state before trying again.
+
 ## If an editor cannot open
 
-**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus if you are still on the heading; otherwise focus stays where you moved it. If the session expired, restart Caskhead to sign in. Otherwise, choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
+**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus only if the tab is active and you haven't moved focus from the opening heading. If the session expired, restart Caskhead to sign in. Otherwise, choose **Collection** or **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
 ## While a desktop catalog save is pending
 
@@ -227,7 +233,7 @@ If Caskhead cannot check purchases when you open a review, confirmation stays di
 
 ## Finding bottles
 
-**Add bottle** is next to the **Collection** heading. Open **Cellar menu** for the dashboard, wishlist, collector tools, CSV import and **Owner session**. **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
+**Add bottle** is next to the **Collection** heading. Open **Cellar menu** for the dashboard, wishlist, collector tools, CSV import and **Desktop settings** (**Owner session** in the browser service). **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
 
 Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
 
@@ -268,7 +274,7 @@ A duplicate starts without tags or fields. Archiving and restoring keeps them. C
 
 To keep IDs, links, custom fields and history, use the [local JSON export](CLI_REFERENCE.md#export-the-collection-as-json). It includes archived purchases and **reveals blind flight assignments**, regardless of current filters. Keep the unencrypted file private. Photos are excluded. To move the collection, [initialize an empty destination and import the JSON file](CLI_REFERENCE.md#import-a-json-collection). This does not merge records or replace a collection.
 
-For recovery, use **Full backup** on the native **Owner session** page. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
+For recovery, use **Full backup** under **Desktop settings** or the browser service’s **Owner session**. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
 
 When you start a desktop CSV download, backup, CSV preview or import, focus moves to the progress message. If you move to another control while you wait, the reply won't take focus back. Check the result before trying again.
 

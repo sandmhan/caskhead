@@ -1,5 +1,11 @@
 <template id="purchase-editor">
-<h1 tabindex="-1">Edit purchase</h1>
+<header class="cellar-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#purchase-title">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">Owner session</a>
+</nav></header>
+<h1 id="purchase-title" tabindex="-1">Edit purchase</h1>
 <p>Selected bottle: <strong id="selected"></strong></p>
 <form method="post" action="/owner/acquisition" autocomplete="off" novalidate>
 <p id="purchase-error" role="alert"></p>
@@ -16,11 +22,11 @@
 <textarea id="shelf" rows="2"></textarea>
 <button type="submit">Review changes</button>
 </fieldset></form>
-<section id="review" hidden>
-<h2 tabindex="-1">Confirm purchase changes</h2>
+<section id="review" aria-labelledby="purchase-review-title" hidden>
+<h2 id="purchase-review-title" tabindex="-1">Confirm purchase changes</h2>
 <h3>Current</h3><dl class="purchase-values" id="before"></dl>
 <h3>Proposed</h3><dl class="purchase-values" id="after"></dl>
-<button id="edit">Edit</button> <button id="save">Save changes</button>
+<button type="button" id="edit">Edit</button> <button type="button" id="save">Save changes</button>
 </section>
 <p id="result" role="status" tabindex="-1">Loading purchase…</p>
 <a href="/owner/collection">Return to collection</a>

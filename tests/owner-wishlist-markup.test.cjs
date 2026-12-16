@@ -26,7 +26,7 @@ test('wishlist is an inert, uniquely identified owner template', () => {
 
 test('wishlist exposes focusable heading and status, list, paging and return', () => {
   const markup = html();
-  assert.match(markup, /<h1\s+tabindex="-1">Wishlist<\/h1>/i);
+  assert.match(markup, /<h1\s+id="wishlist-title"\s+tabindex="-1">Wishlist<\/h1>/i);
   assert.match(markup, /<p\s+id="wishlist-status"\s+role="status"\s+tabindex="-1"><\/p>/);
   assert.match(markup, /<ol\s+id="wishes"><\/ol>/);
   assert.match(markup, /<button\s+id="older-wishes"\s+type="button"\s+hidden>Show next page of wishes<\/button>/i);
