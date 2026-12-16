@@ -18,7 +18,10 @@ const blankActuals = {capacity_ml: 700, location: '', purchase_date: null, cost_
 const scriptPath = `${__dirname}/../src/web/owner/convert.js`;
 const priceSource = readFileSync(`${__dirname}/../src/web/price.js`, 'utf8');
 
-function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'opaqueredirect'})} = {}) {
+const nativePage = {nativeDesktop: '',
+  nativeRecovery: 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.'};
+
+function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'opaqueredirect'}), pageDataset = {}} = {}) {
   let focused, pageFocused = true;
   class Element extends EventTarget {
     constructor(tag, id) {
@@ -110,6 +113,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   const tokenField = Object.assign(new Element('input'), {name: 'csrf', value: token});
   main.append(template, tokenField);
   const document = {
+    documentElement: Object.assign(new Element('html'), {dataset: {...pageDataset}}),
     querySelector: selector => selector === 'main' ? main : main.querySelector(selector),
     createElement: tag => new Element(tag),
     get activeElement() { return focused; },
@@ -118,7 +122,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
   const window = new EventTarget();
-  const location = {origin};
+  const location = {origin, assign: () => assert.fail('unexpected navigation'), replace: () => assert.fail('unexpected navigation')};
   runInNewContext(priceSource + '\n' + readFileSync(scriptPath, 'utf8'), {document, fetch, location, TextEncoder, window});
   const open = (wish = draftWish) => window.dispatchEvent(new CustomEvent('caskhead:convert-wish', {detail: wish}));
   return {open, main, window, focus: () => focused, requests, tokenField, template, heading, selected,
@@ -434,24 +438,35 @@ test('conversion rechecks the original currency before review and requires clear
   assert.deepEqual({cost_minor, currency}, {cost_minor: '4900', currency: 'USD'});
 });
 
-for (const [name, reply, message] of [
+for (const [name, reply, message, pageDataset] of [
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i],
   ['timeout', async () => ({status: 408}), /save not confirmed/i],
   ['unexpected non-redirect success', async () => ({status: 200}), /save not confirmed/i],
   ['conflict', async () => ({status: 409}), /changed|already converted/i],
   ['missing wish', async () => ({status: 404}), /unavailable/i],
-  ['expired owner session', async () => ({status: 401}), /session expired/i],
+  ['expired browser session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
+  ['disconnected desktop', async () => ({status: 401}), nativePage.nativeRecovery, nativePage],
+  ['denied browser save', async () => ({status: 403}), 'Save not authorized. Check your owner session.'],
+  ['denied desktop save', async () => ({status: 403}), 'Save not authorized.', nativePage],
 ]) {
   test(`${name} offers the wishlist and original wish ID without enabling a retry`, async () => {
-    const ui = setup({reply});
+    const ui = setup({reply, pageDataset});
     startSave(ui, catalogWish);
+    const selection = ui.selected.textContent;
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
-    assert.match(ui.result.textContent, message);
-    assert.match(ui.result.textContent, /do not resubmit/i);
-    assert.ok(ui.result.textContent.includes(id));
+    const check = message === nativePage.nativeRecovery ? 'After reopening, use View wishlist' : 'Use Return to collection, then View wishlist';
+    if (typeof message === 'string') {
+      assert.equal(ui.result.textContent, `${message} Do not resubmit. ${check} to check this wish ID: ${id}`);
+    } else {
+      assert.match(ui.result.textContent, message);
+      assert.match(ui.result.textContent, /do not resubmit/i);
+      assert.ok(ui.result.textContent.includes(id));
+      assert.match(ui.result.textContent, /Return to collection, then View wishlist/);
+    }
+    assert.equal(ui.selected.textContent, selection);
+    assert.equal(ui.review.hidden, false);
     assert.ok(!ui.result.textContent.includes(bottleDraft));
-    assert.match(ui.result.textContent, /Return to collection, then View wishlist/);
     assert.equal(ui.returnLink.href, '/owner/collection');
     assert.ok(!ui.result.querySelector('a'), 'the JSON read route requires CSRF headers');
     focusIs(ui, ui.result);

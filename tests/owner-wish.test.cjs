@@ -16,7 +16,10 @@ const priceSource = readFileSync(`${__dirname}/../src/web/price.js`, 'utf8');
 const fieldsOnly = {name: null, release: null, revision: null, priority: 'normal', target_minor: null,
   currency: null, rarity: null, date: null, notes: null, links: []};
 
-function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect'}), token = csrf} = {}) {
+const nativePage = {nativeDesktop: '',
+  nativeRecovery: 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.'};
+
+function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect'}), token = csrf, pageDataset = {}} = {}) {
   let focused, pageFocused = true;
   class Element extends EventTarget {
     constructor(tag, id) {
@@ -107,6 +110,7 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
     main.append(card);
   } else main.append(button);
   const document = {
+    documentElement: Object.assign(new Element('html'), {dataset: {...pageDataset}}),
     querySelector: selector => ({main, '[name=csrf]': {value: token}, '#wish-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-wish]' ? [button] : [],
     createElement: tag => new Element(tag),
@@ -503,24 +507,33 @@ test('reference lines enforce inert domain rules, no blank rows, and UTF-8/count
   assert.equal(ui.requests.length, 0);
 });
 
-for (const [description, reply, message] of [
+for (const [description, reply, message, pageDataset] of [
   ['unexpected non-redirect success', async () => ({status: 200}), /save not confirmed/i],
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i],
   ['conflict', async () => ({status: 409}), /changed|already saved/i],
   ['missing release', async () => ({status: 404}), /unavailable/i],
-  ['expired owner session', async () => ({status: 401}), /session expired/i],
+  ['expired browser session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
+  ['disconnected desktop', async () => ({status: 401}), nativePage.nativeRecovery, nativePage],
 ]) {
   test(`${description} keeps the wish ID and points to the wishlist without offering a retry`, async () => {
-    const ui = setup({dataset: catalogDraft, reply});
+    const ui = setup({dataset: catalogDraft, reply, pageDataset});
     ui.button.fire('click');
     submit(ui);
+    const selection = ui.selected.textContent;
     ui.save.fire('click');
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
-    assert.match(ui.result.textContent, message);
-    assert.match(ui.result.textContent, /do not resubmit/i);
-    assert.ok(ui.result.textContent.includes(draft));
-    assert.match(ui.result.textContent, /return to collection.*wishlist/i);
+    const check = pageDataset ? 'After reopening, use View wishlist' : 'Use Return to collection, then View wishlist';
+    if (typeof message === 'string') {
+      assert.equal(ui.result.textContent, `${message} Do not resubmit. ${check} to check this wish ID: ${draft}`);
+    } else {
+      assert.match(ui.result.textContent, message);
+      assert.match(ui.result.textContent, /do not resubmit/i);
+      assert.ok(ui.result.textContent.includes(draft));
+      assert.match(ui.result.textContent, /return to collection.*wishlist/i);
+    }
+    assert.equal(ui.selected.textContent, selection);
+    assert.equal(ui.review.hidden, false);
     assert.doesNotMatch(ui.result.textContent, /history/i);
     focusIs(ui, ui.result);
     assert.equal(ui.save.disabled, true);

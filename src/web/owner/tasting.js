@@ -202,7 +202,11 @@ function openEditor(button) {
         message = 'Tasting saved.';
       } else if ([404, 409].includes(response.status)) {
         message = `The bottle changed, is unavailable, or this tasting was already saved. ${checkHistory}`;
-      } else if (response.status === 401) message = 'Session expired. Restart Caskhead to sign in.';
+      } else if (response.status === 401) {
+        const recovery = document.documentElement?.dataset?.nativeRecovery;
+        message = recovery ?? 'Session expired. Restart Caskhead to sign in.';
+        if (recovery != null) message += ` ${checkHistory}`;
+      }
     } catch {
       // A lost response does not establish that the write failed. Never retry it here.
     }
