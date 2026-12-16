@@ -32,7 +32,8 @@ function editBarcode(button) {
   const native = page?.nativeDesktop !== undefined;
   main.querySelector('h1').focus();
   let draft, invalidField, rejectedCode;
-  const live = () => form.isConnected && review.isConnected && result.isConnected;
+  const live = () => form.isConnected && review.isConnected && result.isConnected &&
+    (!native || form.dataset.leaveRequested !== 'true');
 
   function clearError() {
     if (!invalidField) return;

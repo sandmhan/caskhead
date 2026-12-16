@@ -335,7 +335,7 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(dialog.title.textContent, 'Save not confirmed');
     assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
     assert.match(dialog.message.textContent, /Do not resubmit\./);
-    assert.match(dialog.message.textContent, /If you already have a paired phone, you can check the code there\./);
+    assert.match(dialog.message.textContent, /You can check the code on a paired phone\./);
     assert.doesNotMatch(dialog.message.textContent, /check the collection|trying again/i);
     assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
     assert.equal(dialog.leave.textContent, 'Leave page');

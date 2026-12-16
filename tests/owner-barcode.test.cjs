@@ -604,6 +604,33 @@ test('native lost reply preserves the exact proposal for private readback withou
   assert.equal(ui.requests.length, 1);
 });
 
+for (const reply of [{type: 'opaqueredirect'}, {status: 409}, {status: 422}, new Error('connection dropped')]) {
+  test(`native barcode departure ignores ${reply.type ?? reply.status ?? reply.message} before pagehide`, async () => {
+    const pending = Promise.withResolvers();
+    const ui = setup(() => pending.promise, nativeDataset);
+    fill(ui);
+    ui.form.fire('submit');
+    ui.save.fire('click');
+    assert.equal(ui.activate(ui.ownerLink), true);
+    ui.dialog().querySelector('#draft-links-leave').fire('click');
+    assert.equal(ui.form.dataset.leaveRequested, 'true');
+    assert.equal(ui.form.isConnected, true, 'the next page has not mounted yet');
+    ui.actions.length = 0;
+
+    if (reply instanceof Error) pending.reject(reply); else pending.resolve(reply);
+    await settled();
+
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.unconfirmedNote.hidden, true);
+    assert.equal(ui.conflictNote.hidden, true);
+    assert.deepEqual(ui.actions, []);
+    assert.deepEqual(ui.navigation, [origin + '/owner']);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
 test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
   for (const [reply, message, dataset, state = 'uncertain', showReadback = false] of [
     [{type: 'opaqueredirect'}, /mapping saved/i],
