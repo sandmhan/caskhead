@@ -121,6 +121,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- In the native window, a stale [bottle contents correction](docs/user/USER_GUIDE.md#bottle-contents) or [shared release edit](docs/user/USER_GUIDE.md#edit-a-shared-release) rejected at save stays visible as an unsaved review. Check the saved record in another window; Caskhead does not retry the rejected edit.
 - **Bottle photo** asks before discarding a selected file or closing during an unconfirmed save. **Keep open** leaves the selection in place, and closing never retries the upload. If the window closes during a save, [check the same bottle after reopening](docs/user/USER_GUIDE.md#bottle-photos) before trying again.
 - The macOS desktop preview can open the collection recovery page after a timeout, filter conflict, or read error at startup, without retrying automatically.
 - The Linux desktop app exits without retrying if the initial collection response is invalid or stalls. Existing collection recovery pages remain available.

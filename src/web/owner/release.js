@@ -72,8 +72,10 @@ async function openRelease(button) {
     return;
   }
   const {purchases} = original;
-  get('impact').textContent = `Purchases affected: ${purchases}. Changes apply to every bottle of this release, including archived and filtered-out bottles.`;
-  get('confirm-impact').textContent = get('impact').textContent;
+  const reviewTitle = review.querySelector('h2');
+  const impact = get('impact'), confirmImpact = get('confirm-impact');
+  impact.textContent = `Purchases affected: ${purchases}. Changes apply to every bottle of this release, including archived and filtered-out bottles.`;
+  confirmImpact.textContent = impact.textContent;
   function describe(list, values) {
     list.replaceChildren();
     for (const input of inputs) {
@@ -157,9 +159,8 @@ async function openRelease(button) {
     form.dataset.draftState = 'dirty';
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    const title = review.querySelector('h2');
-    title.focus({preventScroll: true});
-    title.scrollIntoView({block: 'nearest'});
+    reviewTitle.focus({preventScroll: true});
+    reviewTitle.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     if (!live() || edit.disabled || review.hidden) return;
@@ -191,15 +192,19 @@ async function openRelease(button) {
     } catch {
       // A missing response does not prove the write failed.
     }
-    if (!live()) return;
+    // The shared link guard records an explicit departure before pagehide.
+    if (!live() || form.dataset.leaveRequested === 'true') return;
     if (confirmed) delete form.dataset.draftState;
     else if (nativeConflict) {
       form.dataset.draftState = 'dirty';
-      get('before-title').textContent = 'Stale snapshot';
-      get('after-title').textContent = 'Unsaved proposal';
-      message = 'Release or purchase count changed. Your proposal was not saved. ' +
-        'Open a fresh Caskhead window on the same collection. ' +
-        'Find the same Release ID and check the saved details and current purchase count.';
+      reviewTitle.textContent = 'Stale shared release review';
+      reviewTitle.setAttribute('aria-describedby', confirmImpact.id);
+      impact.hidden = true;
+      confirmImpact.textContent = `Purchases when opened: ${purchases} (may be out of date).`;
+      get('before-title').textContent = 'When opened (may be out of date)';
+      get('after-title').textContent = 'Proposed (not saved)';
+      message = 'Release or purchase count changed. Your proposal was not saved. Keep this review open. ' +
+        'Check the same Release ID and purchase count in a fresh Caskhead window on the same collection.';
     } else form.dataset.draftState = 'uncertain';
     result.textContent = message;
     // A longer message can push the focused return link below the viewport.

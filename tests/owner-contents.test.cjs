@@ -128,7 +128,9 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
     nav.append(Object.assign(el('a'), {href, textContent}));
   }
   const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
-  content.append(nav, heading, el('strong', 'current-bottle'));
+  const bottleLabel = el('span', 'contents-bottle-label');
+  bottleLabel.textContent = template.match(/<span id="contents-bottle-label">([^<]+)<\/span>/)?.[1];
+  content.append(nav, heading, bottleLabel, el('strong', 'current-bottle'));
   const textEl = (tag, textContent) => Object.assign(el(tag), {textContent});
   if (releaseReference) {
     const [, attributes, label, valueAttributes] = releaseReference;
@@ -413,7 +415,7 @@ test('correcting Remaining via Status or Capacity never refocuses, scrolls or sa
 const saved = 'Changes saved. Return to the collection and clear filters if needed.';
 const changed = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
 const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
-const stale = 'This review is stale. Your changes were not saved. Open a fresh Caskhead window with the same collection. Find the same Bottle ID shown above and check its current contents. Clear filters or include archived bottles if needed.';
+const stale = 'This bottle changed or was archived. Your changes were not saved. Keep this review open. Check the same Bottle ID in a fresh Caskhead window on the same collection.';
 
 function beginSave(dataset, prepare = () => {}) {
   const reply = Promise.withResolvers();
@@ -459,7 +461,8 @@ test('native 409 keeps a stale, unsaved contents review protected without replay
   assert.equal(ui.review.hidden, false);
   assert.equal(ui.fields.hidden, true);
   assert.equal(ui.fields.disabled, true);
-  assert.equal(ui.review.querySelector('h2').textContent, 'Stale contents review');
+  assert.equal(ui.review.querySelector('h2').textContent, 'Proposed contents (not saved)');
+  assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'When opened (may be out of date):');
   assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining');
   assert.equal(ui.main.querySelector('#current-bottle').textContent, identityFor(bottleIds[0]));
   assert.equal(ui.result.textContent, stale);
@@ -477,6 +480,24 @@ test('native 409 keeps a stale, unsaved contents review protected without replay
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.location.href, 'http://localhost/owner/collection');
   assert.deepEqual(ui.navigation, [['scroll', 'result', {block: 'nearest'}]]);
+});
+
+test('a native contents conflict cannot update the review after the draft guard confirms leaving', async () => {
+  const {ui, reply} = beginSave(nativeDataset);
+  ui.returnLink.focus();
+  // The shared link guard sets this before navigating, while the form is still connected.
+  ui.form.dataset.leaveRequested = 'true';
+  assert.equal(ui.form.isConnected, true);
+  ui.navigation.length = 0;
+
+  reply.resolve({status: 409});
+  await settle();
+  assert.equal(ui.result.textContent, 'Saving…');
+  assert.equal(ui.review.querySelector('h2').textContent, 'Confirm correction');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  assert.equal(ui.active(), ui.returnLink);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.requests.length, 1);
 });
 
 for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
@@ -499,7 +520,8 @@ for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
     respond(reply);
     await settle();
     assert.equal(ui.result.textContent, message);
-    assert.equal(ui.review.querySelector('h2').textContent, message === stale ? 'Stale contents review' : 'Confirm correction');
+    assert.equal(ui.review.querySelector('h2').textContent, message === stale ? 'Proposed contents (not saved)' : 'Confirm correction');
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, message === stale ? 'When opened (may be out of date):' : 'Current bottle:');
     if (draftState) assert.equal(ui.form.dataset.draftState, draftState);
     else assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
     assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');

@@ -1067,6 +1067,13 @@ After refreshing on `2a95a16`, `e001417` had identical sources, tests and debug 
 
 On `e001417`, `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 1,101 tests. With loopback only, `cargo test --locked --offline --lib -- web::owner:: desktop::` passed 93 and `cargo test --locked --offline --test owner` passed 116. Formatting, all-target Clippy with warnings denied and the locked offline debug build passed.
 
+### Native contents and shared release save conflicts
+
+F01, F04, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Candidate `6578c8ab` on `8ce59780`, with integration edits, combines `ccab0ea4` (contents review), `69a9b6b2` (shared release review) and `504dc185` (peer purchase regression). After a native save receives 409, the review stays locked as an unsaved draft. The shared release review labels the old details and count as stale, not current. The [departure guard](../src/web/owner/draft-links.js) offers **Discard draft** for a rejected review, and a reply arriving after **Leave page** does not update the review. A lost reply or timeout still leaves the save unconfirmed. No automatic readback, retry, API, storage or authorization change.
+
+- On Node 24.20.0, `TZ=Pacific/Honolulu node --test --test-reporter=spec tests/*.test.cjs` passed 1,503 tests. The [contents](../tests/owner-contents.test.cjs) and [shared release](../tests/owner-entry.test.cjs) simulations check retained proposal and selected ID, locked controls, focus and scroll behavior, departure and no repeat POST. Three focused assertions failed before the integration edits: the stale release review label and the two late replies after confirmed departure.
+- The [native router regression](../src/desktop/owner_tests.rs) uses two authenticated sessions: a peer adds a purchase, the original confirmation returns 409, a fresh read reports two purchases with unchanged release details, and both purchase rows are checked. `rustfmt --edition 2024 --check src/desktop/owner_tests.rs` passed; the router test was not run in this candidate pass. [Native two-window readback, viewport and accessibility checks](design/ACCESSIBILITY.md#native-stale-save-review) remain pending.
+
 ### Desktop save and add next
 
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). [PR #113](https://github.com/sandmhan/caskhead/pull/113), `8f21d45e1a2a737d87bd124b477857b46677f133` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49458121321)). See [Add a sealed bottle](user/USER_GUIDE.md#add-a-sealed-bottle).

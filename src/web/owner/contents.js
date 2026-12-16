@@ -124,14 +124,16 @@ function correct(button) {
     } catch {
       // A lost reply does not establish whether the correction committed.
     }
-    if (!editorIsLive()) return;
+    // The shared link guard records an explicit departure before pagehide.
+    if (!editorIsLive() || form.dataset.leaveRequested === 'true') return;
     if (response?.type === 'opaqueredirect') {
       delete form.dataset.draftState;
       result.textContent = 'Changes saved. Return to the collection and clear filters if needed.';
     } else if (response?.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
       // The correction was rejected. Keep the review protected as an unsaved draft.
       form.dataset.draftState = 'dirty';
-      reviewTitle.textContent = 'Stale contents review';
+      main.querySelector('#contents-bottle-label').textContent = 'When opened (may be out of date):';
+      reviewTitle.textContent = 'Proposed contents (not saved)';
       result.textContent = result.dataset.staleMessage;
     } else {
       form.dataset.draftState = 'uncertain';

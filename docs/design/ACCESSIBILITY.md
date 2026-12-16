@@ -179,6 +179,12 @@ Check success, stale revisions and lost responses. Verify one POST per confirmat
 
 Record browser focus and visibility separately from actual screen-reader announcements using the [evidence record](#evidence-record); this procedure is not a qualification result.
 
+### Native stale save review
+
+**Procedure only; not run for this candidate.** Use two native windows on the same synthetic collection. In one window, review a contents correction; in the peer window, save a different correction to the same Bottle ID. Confirm the stale review and check that the proposal remains visible, **Edit** and **Save changes** are disabled, and a fresh readback shows the peer's contents. Repeat for a shared release: after review, add another purchase to that release in the peer window. Check that the result distinguishes the stale snapshot, stale purchase count and unsaved proposal. Reopen the same Release ID and check that the saved details are unchanged and the count reflects both purchases.
+
+At 320 CSS px and 200% zoom in both themes, use the focus paths above. Check that a rejected review stays visible when you choose **Keep editing** or press Escape in the departure dialog and that focus returns to the link. **Discard draft** should follow the link without sending another write. Contrast a lost reply, which still warns that the save may have succeeded. Record actual status announcements and focus separately; run on each native viewer being qualified, and do not infer accessibility from the simulated tests.
+
 ## Owner pairing result visibility regression
 
 **Procedure only; not run for this candidate.** Use the [phone test prerequisites](../development/PHONE_CAPTURE.md#safety-and-prerequisites) and synthetic data in an isolated browser setup. On **Owner session**, use keyboard confirmation and delay **Generate a one-time PIN**. At 320 CSS px wide and at 200% zoom (320 CSS px effective width) in both themes, release the reply with focus still on the progress message. Check that the updated status keeps focus and that its outline and the separate PIN row are visible when both fit. Reduce the viewport height so only the status fits and verify it takes priority. Wait for expiry and check that the PIN clears, the expiry status remains visible if still focused, and there is no second request. Repeat with **Revoke phone access** for confirmation, denial and a lost reply; the PIN should clear when revocation starts.
