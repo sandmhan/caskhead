@@ -42,6 +42,17 @@ test('private collector shell uses the local dashboard header with a focusable s
   assert.match(html, /<\/header>\s*<main class="dashboard" id="collector-content" tabindex="-1">\s*<h1>\{title\}<\/h1>\s*\{body\}\s*<\/main>/);
 });
 
+test('the private collector shell mounts the shared draft guard with the mode-specific document root', () => {
+  const html = htmlDocument(flights, '{title} · Caskhead');
+  const asset = '<script defer src="/owner/draft-links.js"></script>';
+  assert.equal(html.split(asset).length, 2);
+  assert.ok(html.indexOf(asset) < html.indexOf('</head>'));
+  assert.match(html, /<html lang="en"\{draft_links_mode\}>/);
+  assert.match(flights, /let draft_links_mode = super::draft_links_mode\(desktop\);/);
+  assert.match(flights, /let draft_links = super::DRAFT_LINKS_TEMPLATE;/);
+  assert.match(html, /<\/main>\s*\{draft_links\}\s*<\/body>/);
+});
+
 test('the collector shortcut stays out of layout and the skip and review targets reserve space for focus', () => {
   assert.match(declarations('.collector-header .cellar-nav'), /position:\s*relative;/);
   assert.match(declarations('.collector-header .cellar-skip:focus'), /position:\s*absolute;/);
@@ -132,6 +143,7 @@ test('sheet and results remain separate displays without private navigation or c
   const results = htmlDocument(flights, 'Flight results · Caskhead');
   for (const html of [sheet, results]) {
     assert.doesNotMatch(html, /<(?:header|nav|a|form|button|input)\b|cellar-skip|collector-content|\bcsrf\b|\/owner\/flights/i);
+    assert.doesNotMatch(html, /draft.links|data-native-desktop/i);
     assert.match(html, /<th scope="col">Slot<\/th>/);
   }
   assert.doesNotMatch(sheet, /Release|Location|Bottle ID/);

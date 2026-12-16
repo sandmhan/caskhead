@@ -71,9 +71,13 @@ function initFlightActions(form) {
   }
 
   slot.addEventListener('change', () => {
+    if (!live() || locked || editor.hidden) return;
+    form.dataset.draftState = 'dirty';
     if (reported?.field === slot && validSlot()) clearProblem();
   });
   rating.addEventListener('input', () => {
+    if (!live() || locked || editor.hidden) return;
+    form.dataset.draftState = 'dirty';
     if (reported?.field === rating && ratingValue() !== null) clearProblem();
   });
 
@@ -100,6 +104,7 @@ function initFlightActions(form) {
       confirm.textContent = 'Reveal flight';
     }
     trigger = button;
+    form.dataset.draftState = 'dirty';
     editor.hidden = true;
     review.hidden = false;
     focusVisible(heading);
@@ -123,6 +128,9 @@ function initFlightActions(form) {
   confirm.addEventListener('click', async () => {
     if (!live() || locked || review.hidden || !reviewed) return;
     locked = edit.disabled = confirm.disabled = true;
+    // Do not reuse leave consent from an earlier rejected attempt.
+    delete form.dataset.leaveRequested;
+    form.dataset.draftState = 'saving';
     progress.textContent = 'Saving flight change…';
     focusVisible(heading);
     let status;
@@ -141,16 +149,23 @@ function initFlightActions(form) {
     if (!live()) return;
     progress.textContent = '';
     if (status === 204) {
-      location.reload();
+      delete form.dataset.draftState;
+      if (form.dataset.leaveRequested !== 'true') location.reload();
+      else {
+        progress.textContent = 'Flight change saved.';
+        reload.hidden = false;
+      }
       return;
     }
     // Check before hiding the review on rejection, which removes heading focus.
     const waiting = document.hasFocus() && document.activeElement === heading;
     if (status === 422) {
+      form.dataset.draftState = 'dirty';
       showEditor();
       locked = edit.disabled = confirm.disabled = false;
       problem.textContent = 'The change was rejected as invalid. Check your draft and review it again.';
     } else {
+      form.dataset.draftState = 'uncertain';
       let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
       if (status === 409) message = 'This flight changed or was already revealed.';
       else if (status === 404) message = 'This flight was not found.';

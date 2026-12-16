@@ -47,12 +47,12 @@ function editor(action = 'link') {
     get activeElement() { return activeElement; }, hasFocus: () => pageFocused};
   const window = new EventTarget();
   const fetch = (url, options) => new Promise((resolve, reject) => {
-    requests.push({url, options, resolve, reject});
+    requests.push({url, options, resolve, reject, draftState: controls.set.dataset.draftState});
   });
   runInNewContext(source, {document, window, TextEncoder, location, fetch});
   // Dispatch even on disabled controls so these checks exercise the script lock.
   const click = id => controls[id].dispatchEvent(new Event('click'));
-  return {click, controls, summary, slot, target, requests, navigations, href, focusCalls, scrollCalls,
+  return {click, controls, summary, fields, slot, target, requests, navigations, href, focusCalls, scrollCalls,
     focused: () => activeElement, background: () => { pageFocused = false; },
     leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
@@ -122,6 +122,38 @@ async function deliver(request, status) {
 }
 
 for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]]) {
+  test(`${action}: a field edit marks an untouched form dirty without sending a request`, () => {
+    const {controls, fields, slot, target, requests} = editor(action);
+    const form = controls.set;
+    assert.equal(form.dataset.draftState, undefined);
+    if (action === 'create') fields.name.value = 'Weekend tasting';
+    else if (action === 'link') target.value = '12'.repeat(16);
+    else slot.value = '3';
+    form.dispatchEvent(new Event(action === 'create' ? 'input' : 'change'));
+    assert.equal(form.dataset.draftState, 'dirty');
+    assert.equal(requests.length, 0);
+  });
+
+  test(`${action}: review and Edit keep a draft; only confirmation starts saving`, async () => {
+    const {click, controls, requests} = editor(action);
+    const form = controls.set;
+    click(action);
+    assert.equal(form.hidden, true);
+    assert.equal(form.dataset.draftState, 'dirty');
+    click('edit');
+    assert.equal(form.hidden, false);
+    assert.equal(form.dataset.draftState, 'dirty');
+    click('confirm');
+    assert.equal(requests.length, 0);
+    click(action);
+    assert.equal(requests.length, 0);
+    click('confirm');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].draftState, 'saving');
+    await deliver(requests[0], success);
+    assert.equal(form.dataset.draftState, undefined);
+  });
+
   for (const {reply, status, message} of failureReplies) {
     for (const owner of ['waiting', 'on Collection', 'in an inactive window']) {
       test(`${action}: ${reply} updates recovery with the owner ${owner}`, async () => {
@@ -138,6 +170,7 @@ for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]
         assert.match(controls.problem.textContent, message);
         const waiting = owner === 'waiting';
         const rejected = status === 422;
+        assert.equal(controls.set.dataset.draftState, rejected ? 'dirty' : 'uncertain');
         const remainingFocus = rejected && previousFocus === controls.heading ? undefined : previousFocus;
         assert.deepEqual(focusCalls.slice(focusCount), waiting ? ['problem'] : []);
         assert.deepEqual(scrollCalls.slice(scrollCount), waiting ? ['problem'] : []);
@@ -173,27 +206,66 @@ for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]
     assert.equal(app.requests.length, 1);
   });
 
-  test(`${action}: pagehide discards all late replies, including success`, async () => {
-    for (const status of [success, ...failureReplies.map(reply => reply.status)]) {
-      const app = editor(action);
-      const {controls, requests, navigations, focusCalls, scrollCalls} = app;
-      startSave(app, action);
-      controls.collection.focus();
-      const focusCount = focusCalls.length, scrollCount = scrollCalls.length;
-      app.leave();
-      await deliver(requests[0], status);
-      assert.equal(controls.progress.textContent, 'Saving…');
-      assert.equal(controls.problem.textContent, '');
-      assert.equal(controls.check.hidden, true);
-      assert.equal(controls.review.hidden, false);
-      assert.equal(controls.set.hidden, true);
-      assert.equal(controls.confirm.disabled, true);
-      assert.equal(controls.edit.disabled, true);
-      assert.equal(app.focused(), controls.collection);
-      assert.equal(focusCalls.length, focusCount);
-      assert.equal(scrollCalls.length, scrollCount);
-      assert.deepEqual(navigations, []);
-      assert.equal(requests.length, 1);
-    }
+  test(`${action}: success before pagehide does not override a chosen departure`, async () => {
+    const app = editor(action);
+    const {click, controls, requests, navigations} = app;
+    startSave(app, action);
+    controls.collection.focus();
+    // The link guard records consent before starting navigation.
+    controls.set.dataset.leaveRequested = 'true';
+    await deliver(requests[0], success);
+    assert.deepEqual(navigations, []);
+    assert.equal(controls.set.dataset.draftState, undefined);
+    assert.equal(controls.progress.textContent, 'Set saved.');
+    assert.equal(controls.check.hidden, false, 'manual readback is available if navigation stalls');
+    assert.equal(app.focused(), controls.collection);
+    click('edit');
+    click('confirm');
+    assert.equal(requests.length, 1);
   });
+
+  for (const exit of ['pagehide', 'detached form']) {
+    test(`${action}: ${exit} discards all late replies, including success`, async () => {
+      for (const status of [success, ...failureReplies.map(reply => reply.status)]) {
+        const app = editor(action);
+        const {controls, requests, navigations, focusCalls, scrollCalls} = app;
+        startSave(app, action);
+        controls.collection.focus();
+        const focusCount = focusCalls.length, scrollCount = scrollCalls.length;
+        if (exit === 'pagehide') app.leave();
+        else controls.set.isConnected = false;
+        await deliver(requests[0], status);
+        assert.equal(controls.set.dataset.draftState, 'saving');
+        assert.equal(controls.progress.textContent, 'Saving…');
+        assert.equal(controls.problem.textContent, '');
+        assert.equal(controls.check.hidden, true);
+        assert.equal(controls.review.hidden, false);
+        assert.equal(controls.set.hidden, true);
+        assert.equal(controls.confirm.disabled, true);
+        assert.equal(controls.edit.disabled, true);
+        assert.equal(app.focused(), controls.collection);
+        assert.equal(focusCalls.length, focusCount);
+        assert.equal(scrollCalls.length, scrollCount);
+        assert.deepEqual(navigations, []);
+        assert.equal(requests.length, 1);
+      }
+    });
+  }
 }
+
+test('a corrected 422 requires a new confirmation and is not bound by earlier leave consent', async () => {
+  const app = editor('create');
+  const {click, controls, fields, requests, navigations, href} = app;
+  startSave(app, 'create');
+  controls.set.dataset.leaveRequested = 'true';
+  await deliver(requests[0], 422);
+  fields.labels.value = 'Corrected first pour';
+  controls.set.dispatchEvent(new Event('input'));
+  click('create');
+  assert.equal(requests.length, 1);
+  click('confirm');
+  assert.equal(requests.length, 2);
+  assert.deepEqual(JSON.parse(requests[1].options.body).labels, ['Corrected first pour']);
+  await deliver(requests[1], 201);
+  assert.deepEqual(navigations, [href]);
+});

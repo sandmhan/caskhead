@@ -74,7 +74,7 @@ Record rendered focus and actual speech separately using the [evidence record](#
 
 1. Confirm with Enter and hold the reply on isolated loopback. Check that the review heading receives focus while the page shows it is saving. For a rejection (422), conflict (409) and lost reply, repeat with focus left on the heading, after tabbing to **Collection** without activating it, and with the window or tab inactive. The warning should update in all three paths; it should receive focus and be scrolled into view only if the heading still has focus in the active window. Check the navigation outline and watch for unwanted scrolling.
 2. After a 422, check the draft is available for a fresh review. After a conflict or lost reply, use **Reload flight**, **Check saved ledger**, or **Check saved set** to inspect what was saved before making another change. Verify one POST per confirmation and no automatic retry.
-3. Verify that confirmed success reloads the live private host or opens the saved blend or set. In a separate run, follow **Collection** before releasing the reply: neither success nor failure should redirect you or change focus on the destination page. Inspect the saved state before attempting another write.
+3. Verify that confirmed success reloads the live private host or opens the saved blend or set. In a separate run, activate **Collection** and confirm **Leave page** before releasing the reply. Neither success nor failure should redirect you or change focus on the destination page. Inspect the saved state before attempting another write.
 
 Record actual keyboard, scroll and speech observations separately using the [evidence record](#evidence-record). See the [Node simulations](../TRACEABILITY.md#delayed-host-blend-and-set-saves); they do not establish browser behavior or speech.
 
@@ -92,6 +92,12 @@ Record actual keyboard, scroll and speech observations separately using the [evi
 **Procedure only; not run.** Use the same themes, zoom and owner modes as above. For CSV, try the file selection and a completed preview: **Keep editing** and Escape preserve them, and **Discard draft** leaves without a commit or changes to the CSV file. For bottle archive/restore and release retire/restore, open the review and leave without confirming: no warning and no write. Include a delayed, read-only retirement impact check.
 
 Repeat the delayed-save checks from step 2 for each confirmation. Include a definite rejection, a timeout or lost reply, and choosing **Leave page** just before a reply arrives. Check for one write per confirmation, no retry or late focus change on departure, and current state in the collection afterward. For CSV, a new read-only preview after a lost reply must not remove the unconfirmed-save warning. Record focus and screen-reader results separately.
+
+### Collector draft departure
+
+**Human verification pending.** See [automated coverage](../TRACEABILITY.md#collector-draft-departure). Repeat the guarded Collection and settings link checks above on flight setup and private scoring (score, clear and reveal), infinity creation and ledger edits (add and withdraw), and set creation and slot edits (link and unlink). Check that **Skip to content** still works without discarding a review. Check that paging and opening records in the same window warn before discarding edits. In the native window, check **Show anonymous score sheet** with an unsaved score. A sheet opening in a separate browser tab should not prompt. Neither the anonymous sheet nor revealed results should load the guard. Explicit recovery links should still work without a prompt.
+
+Hold a confirmed write and open the warning. A 422 or lost reply should invalidate the open warning and return focus to the link; a fresh prompt should offer **Discard draft** after a 422 or **Leave page** with saved-record guidance after a lost reply. In a separate run, choose **Leave page** and deliver success before `pagehide`: the selected destination must win over the automatic reload or redirect. Read back the saved change and verify one POST per confirmation and no retry. In both themes at 200%, check the warning text and both button outlines fit.
 
 ## Desktop editor navigation regression
 

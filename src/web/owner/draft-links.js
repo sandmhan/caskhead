@@ -13,6 +13,11 @@
       const url = location.origin + path;
       if ((href === path || href === url) && link.href === url) return url;
     }
+    // Paging and opening another record replace the editor too. Keep the
+    // explicit readback after an uncertain write available without a detour.
+    if (/^\/owner\/(?:saved-flights|flights|sets|infinity)(?:\/[a-z0-9]+)*$/.test(href) &&
+        link.href === location.origin + href && document.querySelector('#collector-content')?.contains(link) &&
+        !link.matches('#check a, #flight-reload')) return link.href;
   }
 
   function draftsNow() {
@@ -51,10 +56,13 @@
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
     title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
     if (saveUnconfirmed) {
-      // Collection cards do not list the saved barcode mappings.
-      const check = drafts.some(([form]) => form.action === location.origin + '/owner/barcode')
-        ? 'Check the code on a paired phone.'
-        : 'Check the collection before trying again.';
+      // Collection cards do not show collector changes or saved barcode mappings.
+      let check = 'Check the collection before trying again.';
+      if (document.querySelector('#collector-content')) {
+        check = 'Check the saved record before trying again.';
+      } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
+        check = 'Check the code on a paired phone.';
+      }
       message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
     } else if (drafts.some(([root]) => root.id === 'csv-import')) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';

@@ -49,6 +49,7 @@ function setup(status, deferred = false) {
     },
   });
   form.dataset = {csrf: 'fixture', draft: host.split('/').at(-1)};
+  form.isConnected = true;
   form.elements = {namedItem: key => Object.assign(select(key), fields[key])};
   select('a').href = host;
   select('#check').hidden = true;
@@ -57,13 +58,13 @@ function setup(status, deferred = false) {
     document: {querySelector: select, get activeElement() { return nodes[focus]; }, hasFocus: () => focused},
     window: {addEventListener(type, fn) { if (type === 'pagehide') pagehide = fn; }}, TextEncoder, location,
     async fetch(path, options) {
-      calls.push({path, options});
+      calls.push({path, options, draftState: form.dataset.draftState});
       if (deferred) return new Promise((resolve, reject) => { resolveFetch = resolve; rejectFetch = reject; });
       if (!status) throw Error('connection lost');
       return {status};
     },
   });
-  return {calls, fields, nodes, host, location, reveals, focusCalls, focus: () => focus,
+  return {calls, fields, nodes, form, host, location, reveals, focusCalls, focus: () => focus,
     moveFocus: key => select(key).focus(), background: () => { focused = false; },
     leave: () => pagehide(), resolve: status => resolveFetch({status}), reject: () => rejectFetch(Error('connection lost')),
     review() {
@@ -77,10 +78,51 @@ function setup(status, deferred = false) {
     }};
 }
 
+for (const event of ['input', 'change']) {
+  test(`draw ${event} marks a pristine form dirty without sending a request`, () => {
+    const {form, fields, calls} = setup(201);
+    assert.equal(form.dataset.draftState, undefined);
+    fields.search.value = 'peat';
+    form[event]?.();
+    assert.equal(form.dataset.draftState, 'dirty');
+    assert.equal(calls.length, 0);
+  });
+}
+
+test('leaving a pending draw takes priority over opening the saved flight before pagehide', async () => {
+  const app = setup(201, true);
+  app.review();
+  const result = app.confirm();
+  app.form.dataset.leaveRequested = 'true'; // The guard sets this before navigating.
+  app.resolve(201);
+  await result;
+  assert.equal(app.location.next, undefined);
+  assert.equal(app.form.dataset.draftState, undefined);
+  assert.equal(app.nodes['#check'].hidden, false);
+  assert.equal(app.nodes.a.href, app.host);
+  await app.confirm();
+  assert.equal(app.calls.length, 1);
+});
+
+test('a detached draw form ignores a late reply and cannot submit again', async () => {
+  const app = setup(201, true);
+  app.review();
+  const result = app.confirm();
+  app.form.isConnected = false;
+  app.resolve(201);
+  await result;
+  assert.equal(app.location.next, undefined);
+  assert.equal(app.form.dataset.draftState, 'saving');
+  assert.equal(app.nodes['#check'].hidden, true);
+  await app.confirm();
+  assert.equal(app.calls.length, 1);
+});
+
 test('review reveals and brings its focused heading into view after hiding the form', () => {
   const app = setup(201);
   app.review();
   assert.equal(app.nodes['#flight'].hidden, true);
+  assert.equal(app.form.dataset.draftState, 'dirty');
   assert.equal(app.nodes['#review'].hidden, false);
   assert.equal(app.focus(), '#flight-review-title');
   assert.deepEqual(app.reveals, [{target: '#flight-review-title', focused: true, visible: true, formHidden: true, block: 'start'}]);
@@ -96,7 +138,9 @@ test('review captures one draw and supplies WebKit a public same-origin referrer
   app.fields.location.value = 'changed after review';
   await Promise.all([app.confirm(), app.confirm()]);
   assert.equal(app.calls.length, 1);
-  const [{path, options}] = app.calls;
+  const [{path, options, draftState}] = app.calls;
+  assert.equal(draftState, 'saving');
+  assert.equal(app.form.dataset.draftState, undefined);
   assert.equal(path, '/owner/flights');
   assert.equal(options.method, 'POST');
   assert.equal(options.mode, 'same-origin');
@@ -111,6 +155,7 @@ test('edit and filter validation return to the form; rejected draws remain edita
   const app = setup(422);
   app.review();
   app.nodes['#edit'].click();
+  assert.equal(app.form.dataset.draftState, 'dirty');
   app.fields.tag.value = 'é'.repeat(33);
   app.review();
   assert.equal(app.focus(), 'tag');
@@ -131,6 +176,8 @@ test('delayed rejection and uncertain replies update the page without stealing n
     app.review();
     const result = app.confirm();
     assert.match(app.nodes['#progress'].textContent, /Saving/);
+    app.form.input?.(); // A hidden draft must not overwrite the saving marker.
+    assert.equal(app.form.dataset.draftState, 'saving');
     app.moveFocus('navigation');
     const before = [app.focusCalls.length, app.reveals.length];
     if (status) app.resolve(status); else app.reject();
@@ -141,6 +188,7 @@ test('delayed rejection and uncertain replies update the page without stealing n
     assert.equal(app.nodes['#progress'].textContent, '');
     assert.match(app.nodes['#problem'].textContent, message);
     assert.equal(app.nodes[status === 422 ? '#flight' : '#check'].hidden, false);
+    assert.equal(app.form.dataset.draftState, status === 422 ? 'dirty' : 'uncertain');
     if (status !== 422) {
       app.review();
       const repeated = app.confirm();
@@ -156,8 +204,10 @@ test('a delayed 422 keeps the draft editable and needs a new explicit review and
   app.review();
   const result = app.confirm();
   app.moveFocus('navigation');
+  app.form.dataset.leaveRequested = 'true'; // Simulate departure requested, but not completed.
   app.resolve(422);
   await result;
+  assert.equal(app.form.dataset.draftState, 'dirty');
   assert.equal(app.fields.location.value, '<Top>');
   assert.equal(app.nodes['#flight'].hidden, false);
   assert.equal(app.calls.length, 1);
@@ -166,7 +216,8 @@ test('a delayed 422 keeps the draft editable and needs a new explicit review and
   assert.equal(app.calls.length, 1);
   const second = app.confirm();
   assert.equal(app.calls.length, 2);
-  assert.equal(JSON.parse(app.calls[1].options.body).location, 'Shelf');
+  assert.deepEqual(JSON.parse(app.calls[1].options.body), {count: 2, csrf: 'fixture', draft: app.host.split('/').at(-1),
+    search: '', kind: null, location: 'Shelf', tag: null, confirm: true});
   app.resolve(201);
   await second;
   assert.equal(app.location.next, app.host);
@@ -202,6 +253,7 @@ test('pagehide discards late replies, including confirmed success', async () => 
     if (status) app.resolve(status); else app.reject();
     await result;
     assert.equal(app.location.next, undefined);
+    assert.equal(app.form.dataset.draftState, 'saving');
     assert.equal(app.nodes['#progress'].textContent, 'Saving flight…');
     assert.equal(app.nodes['#review'].hidden, false);
     assert.equal(app.nodes['#check'].hidden, true);
