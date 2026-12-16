@@ -1,6 +1,37 @@
-use super::{Server, csrf_value, logout_during_owner_read};
+use super::{Server, csrf_value, logout_during_owner_read, offline_assets};
 
 const GET: &str = "GET /owner/dashboard";
+const ASSETS: [&str; 2] = ["/owner/collection.css", "/owner/history.js"];
+
+fn assert_dashboard_shell(html: &str, heading: &str) {
+    let (_, body) = html.split_once("<body>").expect("dashboard body");
+    let (header, content) = body.split_once("</header>").expect("cellar header");
+    assert!(
+        header.starts_with(r#"<header class="cellar-header dashboard"><strong>Caskhead</strong>"#)
+    );
+    let nav = header
+        .split_once(r#"<nav class="cellar-nav" aria-label="Cellar navigation">"#)
+        .and_then(|(_, nav)| nav.strip_suffix("</nav>"))
+        .expect("labelled cellar navigation");
+    let mut links = nav.split_inclusive("</a>").map(str::trim);
+    for link in [
+        r##"<a class="cellar-skip" href="#dashboard-content">Skip to content</a>"##,
+        r#"<a href="/owner/collection">View collection</a>"#,
+        r#"<a href="/owner">Owner session</a>"#,
+    ] {
+        assert_eq!(links.next(), Some(link));
+    }
+    assert!(links.all(str::is_empty));
+
+    let main = format!(
+        r#"<main class="dashboard" id="dashboard-content" tabindex="-1"><h1>{heading}</h1>"#,
+    );
+    assert!(
+        content.trim_start().starts_with(&main),
+        "focusable dashboard main and heading"
+    );
+    assert_eq!(html.matches(r#"id="dashboard-content""#).count(), 1);
+}
 
 #[tokio::test]
 async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
@@ -15,6 +46,7 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
     let collection = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(collection.contains(r#"href="/owner/dashboard""#));
     let empty = server.send(GET, &cookie, "", 200).await;
+    assert_dashboard_shell(&empty, "Collection dashboard");
     assert!(empty.contains(r#"href="/owner/new""#));
     for label in [
         "No recent entries.",
@@ -25,7 +57,7 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
     ] {
         assert!(empty.contains(label), "missing: {label}");
     }
-    assert!(empty.contains("/owner/history.js") && empty.contains("/owner/collection.css"));
+    assert_eq!(offline_assets::check(&server, &empty).await, ASSETS);
     assert!(!empty.contains(csrf_value(&account)));
     server
         .send("GET /owner/dashboard?scope=all", &cookie, "", 400)
@@ -66,8 +98,8 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
         .await;
 
     let page = server.send(GET, &cookie, "", 200).await;
+    assert_dashboard_shell(&page, "Collection dashboard");
     for expected in [
-        "<h1>Collection dashboard</h1>",
         "<caption>Recent entries</caption>",
         "&lt;strong&gt;Rye&lt;/strong&gt; &amp; oak",
         r#"scope="row">Total</th><td>3</td>"#,
@@ -116,7 +148,8 @@ async fn dashboard_storage_failure_does_not_render_a_partial_report() {
     let cookie = server.login().await;
     pool.close().await;
     let failure = server.send(GET, &cookie, "", 500).await;
-    assert!(failure.contains("<h1>Dashboard unavailable</h1>"));
-    assert!(failure.contains("href=\"/owner\""));
+    assert_dashboard_shell(&failure, "Dashboard unavailable");
+    assert!(failure.contains(r#"<a href="/owner/dashboard">Try the dashboard again</a>"#));
     assert!(!failure.contains("<table") && !failure.contains("sqlx"));
+    assert_eq!(offline_assets::check(&server, &failure).await, ASSETS);
 }

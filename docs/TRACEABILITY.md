@@ -70,6 +70,14 @@ F09, N04 (partial) — [#203](https://github.com/sandmhan/caskhead/issues/203), 
 
 On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-wish*.test.cjs tests/owner-convert*.test.cjs` passed 65 tests; `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 833. These are source and simulated-client checks, not native HTTP or rendered behavior. [Browser keyboard, zoom and human screen-reader checks](design/ACCESSIBILITY.md#desktop-wishlist-navigation-regression) remain pending for this candidate.
 
+### Dashboard and tasting navigation follow-up
+
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F08, F10, N01 and N04. `58e411c` joins `0c30a27` and `30fa5c8` with `85565c1` and integration edits. The dashboard report and its unavailable page share a local navigation shell. Tasting entry, review and history keep the collection and owner-session links available. No changes to authorization, save requests, report values or journal data.
+
+- `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 831 tests. The two [tasting navigation source checks](../tests/owner-tasting-ledger.test.cjs) failed against the base templates because neither had a cellar header. A [delayed-save simulation](../tests/owner-tasting.test.cjs) reproduced focus moving from the collection link to a late save result before the focus fix and passed afterward.
+- Rust 1.98.1 on isolated Linux loopback: `cargo test --locked --offline --test owner --test serve -- --test-threads=2` passed 113 owner and 11 serve tests. The [dashboard HTTP checks](../tests/owner/dashboard.rs) include empty and populated reports, storage failure, retry navigation and local assets. `cargo clippy --locked --offline --all-targets -- -D warnings` and `cargo build --locked --offline` passed.
+- Inspected automated WebKitGTK captures of the dashboard, tasting history and entry with six synthetic bottles in both themes at 1280 × 800, 320 × 720 and 200% zoom (320 × 360 CSS px). No horizontal overflow. The initial header pushed the sample selection below the viewport at zoom (bottom y = 382); compact spacing brought the full identity and location back to y = 332. Longer names can still wrap. At zoom, Enter on the focused skip link reached the main landmark or heading, the collection links returned to the shelf, and six axe-core 4.10.3 scans reported no violations. This is not the full [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#dashboard-and-tasting-navigation-regression), nor a rendered delayed-save test.
+
 ## Offline owner assets
 
 [PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.
