@@ -31,25 +31,72 @@ function photo(revision, blob) {
 
 function setup(dataset = {}) {
   let active, focused = true;
-  const dialogs = [], requests = [], decodes = [], draws = [], reveals = [];
+  const dialogs = [], modals = [], requests = [], decodes = [], draws = [], reveals = [];
   class Control extends EventTarget {
     constructor(id) { super(); this.id = id; this.attributes = {}; this.children = []; this.focusCalls = 0; }
     set innerHTML(_) { assert.fail('render collection values as literal text'); }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
-    replaceChildren(...children) { this.children = children; }
+    replaceChildren(...children) {
+      this.children = children;
+      for (const child of children) child.parentDialog = this.parentDialog;
+    }
+    get interactive() {
+      const top = modals.at(-1);
+      return !this.disabled && !this.hidden && !this.group?.hidden &&
+        (!this.parentDialog || this.parentDialog.open) && (!top || top.contains(this));
+    }
     focus() {
       this.focusCalls++;
-      if (!this.disabled && !this.group?.hidden) active = this;
+      if (this.interactive) active = this;
     }
     scrollIntoView({block}) { reveals.push({target: this, block}); }
     click() {
-      if (this.disabled || this.group?.hidden) return;
+      if (!this.interactive) return;
       this.focus();
       const event = new Event('click', {cancelable: true});
       this.dispatchEvent(event);
       return event;
     }
+  }
+  function modal(controls, autofocus, id) {
+    let opener;
+    const dialog = Object.assign(new Control(id), {
+      open: false,
+      querySelector: selector => controls[selector],
+      contains(control) {
+        for (let node = control; node; node = node.parentDialog) {
+          if (node === this) return true;
+        }
+        return false;
+      },
+      showModal() {
+        if (this.open) return;
+        opener = active;
+        this.open = true;
+        modals.push(this);
+        controls[autofocus].focus();
+      },
+      close() {
+        if (!this.open) return;
+        // Programmatic close is unconditional and does not dispatch cancel.
+        this.open = false;
+        modals.splice(modals.indexOf(this), 1);
+        opener?.focus();
+        setImmediate(() => this.dispatchEvent(new Event('close')));
+      },
+      requestClose() {
+        if (!this.open) return;
+        const event = new Event('cancel', {cancelable: true});
+        if (this.dispatchEvent(event)) this.close();
+        return event;
+      },
+    });
+    Object.defineProperty(dialog, 'isConnected', {
+      get() { return dialog.parentDialog?.isConnected ?? dialogs.includes(dialog); },
+    });
+    for (const control of Object.values(controls)) control.parentDialog ??= dialog;
+    return dialog;
   }
   function cloneDialog() {
     // Mirror the initial state in src/web/owner/photo.html. Only the script's
@@ -63,8 +110,17 @@ function setup(dataset = {}) {
     };
     const releaseReference = Object.assign(new Control(), {open: false});
     const releaseIDText = new Control();
+    const departureControls = {
+      '#photo-warning': new Control('photo-warning'),
+      '#photo-message': new Control('photo-message'),
+      '#photo-keep': Object.assign(new Control('photo-keep'), {textContent: 'Keep open'}),
+      '#photo-discard': new Control('photo-discard'),
+    };
+    const departure = modal(departureControls, '#photo-keep', 'photo-departure');
     const controls = {
       canvas, fieldset: fields, input: file,
+      '#photo-departure': departure,
+      ...departureControls,
       '.release-reference': releaseReference,
       '.release-reference .bottle-id': releaseIDText,
       '#photo-close': new Control('photo-close'),
@@ -74,29 +130,20 @@ function setup(dataset = {}) {
       '#photo-error': new Control('photo-error'),
       '#photo-save': Object.assign(new Control('photo-save'), {group: fields, disabled: true}),
     };
-    let opener;
-    const dialog = Object.assign(new Control(), {
-      open: false,
-      querySelector: selector => controls[selector],
-      showModal() {
-        opener = active;
-        this.open = true;
-        controls['#photo-close'].focus();
+    const dialog = modal(controls, '#photo-close');
+    return Object.assign(dialog, {
+      remove() {
+        if (dialogs.includes(this)) dialogs.splice(dialogs.indexOf(this), 1);
+        for (const child of [departure, this]) {
+          if (modals.includes(child)) modals.splice(modals.indexOf(child), 1);
+        }
       },
-      close() {
-        // Native close clears open and restores focus before the close event.
-        this.open = false;
-        opener.focus();
-        setImmediate(() => this.dispatchEvent(new Event('close')));
-      },
-      remove() { dialogs.splice(dialogs.indexOf(this), 1); },
       select(selected) {
-        assert.ok(this.open && !fields.hidden && !file.disabled, 'picker is usable');
+        assert.ok(file.interactive, 'picker is usable');
         file.files = [selected];
         file.dispatchEvent(new Event('change'));
       },
     });
-    return dialog;
   }
   const cards = purchases.map((dataset, i) => {
     const release = {textContent: releaseID};
@@ -140,6 +187,7 @@ function setup(dataset = {}) {
   });
   return {
     dialogs, requests, decodes, draws, reveals, active: () => active, cards,
+    escape: () => modals.at(-1)?.requestClose(),
     leavePage: () => window.dispatchEvent(new Event('pagehide')),
     setFocused: value => { focused = value; },
     open(i) {
@@ -244,7 +292,7 @@ test('a GET completing after native close does not start reading or decoding the
   const [read] = ui.requests;
   const image = bitmap('closed purchase');
   let reads = 0;
-  dialog.close(); // Same native close path as Escape; the close event is still queued.
+  dialog.close(); // Forced teardown: bypass cancel; the close event is still queued.
   read.respond(photo(purchases[0].revision, async () => { reads++; return image; }));
   await settle();
   assert.equal(read.options.signal.aborted, true);
@@ -337,6 +385,150 @@ async function startSave(ui) {
   assert.equal(ui.requests[1].options.method, 'POST');
   return dialog;
 }
+
+test('photo departure warning is nested, named and described, with Keep open as the default', () => {
+  const tags = [...markup.matchAll(/<(\/?dialog)\b[^>]*>/g)];
+  assert.deepEqual(tags.map(tag => tag[1]), ['dialog', 'dialog', '/dialog', '/dialog'],
+    'the warning dialog is inside Bottle photo');
+  const [, opening, closing] = tags;
+  assert.match(opening[0], /\bid="photo-departure"/);
+  assert.match(opening[0], /\baria-labelledby="photo-warning"/);
+  assert.match(opening[0], /\baria-describedby="photo-message"/);
+  const content = markup.slice(opening.index + opening[0].length, closing.index);
+  assert.match(content, /<h2\b[^>]*\bid="photo-warning"/);
+  assert.match(content, /<p\b[^>]*\bid="photo-message"/);
+  assert.match(content, /<button\b(?=[^>]*\bid="photo-keep")(?=[^>]*\btype="button")(?=[^>]*\bautofocus\b)[^>]*>\s*Keep open\s*<\/button>/);
+  assert.match(content, /<button\b(?=[^>]*\bid="photo-discard")(?=[^>]*\btype="button")[^>]*>/);
+});
+
+const photoModes = [['desktop', {nativeDesktop: ''}], ['service', {}]];
+const depart = (ui, dialog, trigger) => trigger === 'Close'
+  ? dialog.querySelector('#photo-close').click() : ui.escape();
+
+function warnBeforeClosing(ui, dialog, trigger, action) {
+  const event = depart(ui, dialog, trigger);
+  assert.equal(dialog.open, true, `${trigger} must not close Bottle photo without consent`);
+  if (trigger === 'Escape') assert.equal(event.defaultPrevented, true);
+  const warning = dialog.querySelector('#photo-departure');
+  assert.equal(warning.open, true);
+  assert.equal(ui.active(), warning.querySelector('#photo-keep'));
+  assert.equal(warning.querySelector('#photo-discard').textContent, action);
+  return warning;
+}
+
+for (const [mode, dataset] of photoModes) {
+  for (const trigger of ['Close', 'Escape']) {
+    test(`${mode} ${trigger} protects a selected photo until explicit discard`, async () => {
+      const ui = setup(dataset);
+      const dialog = ui.open(0);
+      const file = dialog.querySelector('input'), save = dialog.querySelector('#photo-save');
+      const canvas = dialog.querySelector('canvas');
+      const selected = {name: 'draft.png', size: 100};
+      const [read] = ui.requests;
+      read.respond(photo(purchases[0].revision, async () => bitmap('existing photo')));
+      await settle();
+      dialog.select(selected);
+
+      for (const dismiss of [warning => warning.querySelector('#photo-keep').click(), () => ui.escape()]) {
+        const warning = warnBeforeClosing(ui, dialog, trigger, 'Discard selection');
+        assert.match(warning.querySelector('#photo-message').textContent, /selection|selected|chosen|discard/i);
+        dismiss(warning);
+        await settle();
+        assert.equal(warning.open, false);
+        assert.equal(dialog.open, true, 'Keep open and Escape leave the photo dialog open');
+        assert.equal(ui.active(), dialog.querySelector('#photo-close'));
+        assert.equal(file.files[0], selected);
+        assert.equal(save.disabled, false);
+        assert.equal(canvas.hidden, false);
+        assert.equal(read.options.signal.aborted, false);
+        assert.equal(ui.requests.length, 1, 'no upload on selection, warning or dismissal');
+      }
+
+      const warning = warnBeforeClosing(ui, dialog, trigger, 'Discard selection');
+      warning.querySelector('#photo-discard').click();
+      await settle();
+      assert.equal(dialog.open, false);
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.active(), ui.cards[0]);
+      assert.equal(file.files.length, 0);
+      assert.equal(read.options.signal.aborted, true);
+      assert.equal(ui.requests.length, 1, 'discard neither saves nor reloads');
+    });
+  }
+}
+
+for (const [settlement, finish, nextAction] of [
+  ['busy', post => post.respond({status: 429}), 'Discard selection'],
+  ['lost reply', post => post.fail(new Error('lost')), 'Close anyway'],
+  ['confirmed save', post => post.respond({type: 'opaqueredirect'}), null],
+]) {
+  test(`photo POST settlement (${settlement}) invalidates an open departure warning`, async () => {
+    const ui = setup();
+    const dialog = await startSave(ui);
+    const post = ui.requests[1];
+    const warning = warnBeforeClosing(ui, dialog, 'Close', 'Close anyway');
+    assert.match(warning.querySelector('#photo-message').textContent,
+      /\b(?:may|might)\b.*\b(?:save[ds]?|finish(?:ed)?|succeed(?:ed)?|complete[ds]?)\b|\b(?:does not|will not|(?:doesn|won)[’']t) (?:cancel|undo|stop)\b/is);
+    assert.equal(post.options.signal.aborted, false, 'the warning must not abort the pending upload');
+    assert.equal(ui.requests.length, 2);
+    finish(post);
+    await settle();
+
+    assert.equal(warning.open, false, 'settlement dismisses the stale warning');
+    const staleDiscard = warning.querySelector('#photo-discard');
+    staleDiscard.dispatchEvent(new Event('click'));
+    await settle();
+    assert.equal(dialog.open, true, 'settlement and stale consent must not close Bottle photo');
+    if (settlement === 'busy') {
+      assert.equal(dialog.querySelector('input').files[0], post.options.body);
+      assert.equal(dialog.querySelector('#photo-save').disabled, false);
+    } else if (settlement === 'confirmed save') {
+      const check = ui.requests[2];
+      assert.equal(check.options.method ?? 'GET', 'GET');
+      check.respond(photo(purchases[1].revision, async () => bitmap('saved')));
+      await settle();
+    }
+    if (nextAction) {
+      const updated = warnBeforeClosing(ui, dialog, 'Escape', nextAction);
+      updated.querySelector('#photo-discard').click();
+    } else {
+      depart(ui, dialog, 'Escape');
+      assert.equal(warning.open, false, 'a confirmed save no longer needs consent');
+    }
+    await settle();
+    assert.equal(ui.dialogs.length, 0);
+    assert.equal(ui.active(), ui.cards[0]);
+    assert.equal(ui.requests.length, settlement === 'confirmed save' ? 3 : 2);
+    assert.deepEqual(ui.requests.filter(request => request.options.method === 'POST'), [post]);
+  });
+}
+
+test('keeping a pending photo save open never replays it; Close anyway tears down without readback', async () => {
+  const ui = setup(photoModes[0][1]);
+  const dialog = await startSave(ui);
+  const post = ui.requests[1];
+  const file = dialog.querySelector('input'), save = dialog.querySelector('#photo-save');
+  const warning = warnBeforeClosing(ui, dialog, 'Escape', 'Close anyway');
+  warning.querySelector('#photo-keep').click();
+  await settle();
+  assert.equal(warning.open, false);
+  assert.equal(dialog.open, true);
+  assert.equal(post.options.signal.aborted, false);
+  assert.equal(file.files[0], post.options.body);
+  save.click();
+  assert.equal(ui.requests.length, 2, 'there is only one pending POST');
+
+  warnBeforeClosing(ui, dialog, 'Close', 'Close anyway').querySelector('#photo-discard').click();
+  post.respond({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(post.options.signal.aborted, true);
+  assert.equal(dialog.open, false);
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.active(), ui.cards[0]);
+  assert.equal(ui.requests.length, 2, 'no automatic readback or replay after closing');
+  ui.open(0);
+  assert.equal(ui.requests[2].options.method ?? 'GET', 'GET', 'reopening only checks the current photo');
+});
 
 test('Save focuses Saving synchronously and reveals the updated status without refocusing', async () => {
   const ui = setup();
@@ -591,6 +783,25 @@ for (const afterSave of [false, true]) {
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const macPreview = {nativeDesktop: '', nativeRecovery, nativeFilesUnavailable: ''};
 const photoUnavailable = /photo selection and saving.*unavailable.*macOS preview/i;
+
+for (const [scenario, dataset] of [['unselected', {}], ['archived', {}], ['macOS read-only', macPreview]]) {
+  test(`photo departure does not prompt when ${scenario}`, async () => {
+    const ui = setup(dataset);
+    if (scenario === 'archived') ui.cards[0].dataset = {...purchases[0], archived: 'true'};
+    for (const [i, trigger] of ['Close', 'Escape'].entries()) {
+      const dialog = ui.open(0);
+      ui.requests[i].respond(photo(purchases[0].revision));
+      await settle();
+      assert.equal(dialog.querySelector('fieldset').hidden, scenario !== 'unselected');
+      depart(ui, dialog, trigger);
+      assert.equal(dialog.open, false);
+      assert.equal(dialog.querySelector('#photo-departure').open, false);
+      await settle();
+      assert.equal(ui.active(), ui.cards[0]);
+      assert.equal(ui.requests.length, i + 1);
+    }
+  });
+}
 
 for (const present of [true, false]) {
   test(`macOS preview opens ${present ? 'a saved photo' : 'an empty photo dialog'} on demand without offering edits`, async () => {
