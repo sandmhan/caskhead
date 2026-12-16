@@ -50,7 +50,7 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 
 Using that Nix executable in a loopback-only namespace, sandboxed WebKitGTK at 200% (320 CSS px) compared three synthetic purchases with the same release name and brand. Two shared one release and location. Each full Bottle ID was visible on its card, and **More actions** revealed the matching Release ID. Keyboard activation preserved the correct purchase in **Bottle photo**, **Add tasting** and **Tasting history**, returned focus after closing the photo dialog and selected the right release for **Add another**. No writes or horizontal scrolling were observed. Axe-core 4.10.3 reported no violations on the first purchase’s tasting and history screens.
 
-The [desktop CSV import navigation](#csv-import-cellar-navigation) extends the ledger header to the import page; rendered checks for that slice are pending.
+The [desktop CSV import navigation](#csv-import-cellar-navigation) extends the ledger header to the import page. Its keyboard shortcut leads to the file picker without submitting a preview.
 
 The [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) and physical phone qualification remain pending. Earlier browser observations below describe their recorded revisions, not the restyled candidate.
 
@@ -640,7 +640,11 @@ A valid 64 MiB CSV preview succeeded, but desktop confirmation returned 408 even
 
 F14, N04 (partial) — [#203](https://github.com/sandmhan/caskhead/issues/203). The [markup checks](../tests/owner-import-ledger.test.cjs) cover **Skip to import**, its focusable landmark target, and direct links to **Collection** and **Owner session**. The [client simulations](../tests/owner-import.test.cjs) check that delayed preview and confirmation replies do not steal focus or scroll after focus moves to a header link. The import handlers and confirmation flow are unchanged.
 
-On the candidate from `1071a2c`, `TZ=Pacific/Honolulu node --test tests/owner-import*.test.cjs` passed 48 tests, and the full Node suite passed 818 on Node 24.20.0. With only the import template replaced by the one from base `452b196`, the six navigation cases failed. These are source and simulated checks; [rendered focus, reflow and keyboard workflow checks](design/ACCESSIBILITY.md#csv-import-focus-regression) and human screen-reader qualification are pending.
+On `3d7fcca`, `TZ=Pacific/Honolulu node --test tests/owner-import*.test.cjs` passed 48 tests. With only the import template replaced by the one from base `452b196`, the six navigation cases failed. After integration and two more regressions for field order and outline clearance, `cb8d56e` passed 828 checks with `TZ=Pacific/Honolulu node --test tests/*.test.cjs` on Node 24.20.0.
+
+Automated WebKitGTK captures on isolated Linux loopback with six synthetic bottles were inspected before and after in both themes at 1280 × 800, 320 × 720 and 200% zoom (320 × 360 CSS px). The first header layout pushed the picker bottom from y = 466 to 545 at zoom and clipped its keyboard outline. Moving the picker just after the backup warning, before its linked safety instructions, brought it to y = 325 without horizontal overflow. A delayed preview initially left 6.91 px for the 7 px outline around **Return to collection**; the [extra scroll margin](../tests/owner-save-focus-markup.test.cjs) left 7.91 px.
+
+At zoom in each theme, Tab revealed **Skip to import**, Enter focused the landmark, the next Tab focused the picker and both header links reached their destinations. With a synthetic File supplied in the page, focus stayed on **Return to collection** across a delayed preview. Explicit confirmation with **Reject** inserted one new purchase; a second preview and confirmation with **Skip** skipped that duplicate. The collection then showed seven cards. Default axe-core 4.10.3 scans of the picker and preview reported no violations. These checks do not qualify a native file dialog or replace the [human keyboard and screen-reader procedure](design/ACCESSIBILITY.md#csv-import-focus-regression).
 
 ### Large CSV records
 
