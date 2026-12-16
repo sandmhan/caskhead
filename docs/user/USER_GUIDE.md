@@ -182,6 +182,10 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 **Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus if you are still on the heading; otherwise focus stays where you moved it. If the session expired, restart Caskhead to sign in. Otherwise, choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
+## Correct a field before review
+
+In **Edit purchase**, **Edit tags and fields** or **Edit shared release**, choosing **Review changes** moves focus to the first field that needs attention. The warning appears directly below it. Press Tab to read the link and Enter to return to the field. Correct the value and review again. Your other edits stay in the form, and nothing is saved until you confirm.
+
 ## While a desktop catalog save is pending
 
 When you confirm tags and fields, shared release changes, retirement or restoration, keyboard focus moves to **Saving…**. Press Tab to reach the return link while you wait. When the result arrives, it does not move your focus. A save already sent may still finish after you return to the collection. If you don’t see confirmation, check the current bottle or release before trying again.

@@ -95,6 +95,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Show [correction messages](docs/user/USER_GUIDE.md#correct-a-field-before-review) next to the focused field instead of above the screen when reviewing purchases, tags, custom fields or shared releases.
 - If another tab changes the desktop collection filters during a read, choose **Try the first page** to see the current matches instead of results from the old selection.
 - **Apply filters** and **Clear filters** focus a progress message while the desktop collection waits. If the request fails, your draft stays intact and the error does not take focus if you’ve already moved on.
 - CSV downloads, full backups, CSV previews and imports focus the progress message while you wait. If you move to another control, the reply no longer takes focus back.
