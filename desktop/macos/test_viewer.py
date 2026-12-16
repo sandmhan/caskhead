@@ -22,12 +22,17 @@ COOKIE = 'caskhead_owner=' + RECORD[:-1].decode()
 
 
 class QuietHandler(http.server.BaseHTTPRequestHandler):
+    # Match the Rust listener's HTTP version and one-request lifetime.
+    protocol_version = 'HTTP/1.1'
+
     def log_message(self, *_):
         pass
 
     def reply(self, status=200, body=b'', headers=()):
         self.send_response(status)
         self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        self.close_connection = True
         self.send_header('Cache-Control', 'no-store')
         for name, value in headers:
             self.send_header(name, value)
@@ -99,6 +104,28 @@ class Viewer(unittest.TestCase):
             with socket.socket() as replacement:
                 replacement.bind(address)
 
+    def test_unexpected_probe_status_exits_without_sending_cookie(self):
+        requests = queue.Queue()
+
+        class App(QuietHandler):
+            def do_GET(self):
+                requests.put((self.path, self.headers.get('Cookie') is not None))
+                self.reply(body=b'<title>Unexpected probe response</title>', headers=[('Content-Type', 'text/html')])
+
+        with listener(App) as app:
+            with subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket) as child:
+                try:
+                    child.stdin.write(RECORD)
+                    child.stdin.flush()
+                    self.assertEqual(requests.get(timeout=20), ('/owner/collection', False))
+                    # Leave the lease open: only the bad probe should end the viewer.
+                    self.assertNotEqual(child.wait(timeout=5), 0)
+                    self.assertTrue(requests.empty(), 'unexpected request after a rejected probe')
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+
     def test_isolated_window_cookie_post_redirect_and_eof(self):
         for navigation in ('direct', 'redirect'):
             with self.subTest(navigation=navigation):
@@ -126,6 +153,7 @@ class Viewer(unittest.TestCase):
                     self.reply(403)
                     return
                 if self.path == '/owner/collection' and not self.headers.get('Cookie'):
+                    expected.put('cookieless collection probe')
                     self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
                     return
                 if self.headers.get('Cookie') != COOKIE:
@@ -175,7 +203,8 @@ class Viewer(unittest.TestCase):
                 try:
                     child.stdin.write(RECORD)
                     child.stdin.flush()
-                    for event in ('collection', 'empty', 'post', 'blocked,blocked,blocked,blocked'):
+                    for event in ('cookieless collection probe', 'collection', 'empty', 'post',
+                                  'blocked,blocked,blocked,blocked'):
                         self.assertEqual(expected.get(timeout=20), event)
                     if navigation == 'redirect':
                         self.assertEqual(expected.get(timeout=8), 'navigation redirect')

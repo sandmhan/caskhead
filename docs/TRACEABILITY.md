@@ -1224,6 +1224,12 @@ Review follow-up `a4c3878`: the original viewer did not reliably preserve an exi
 
 Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
+### Private macOS viewer preparation
+
+N01, N02, N03 (preparation only) — [#204](https://github.com/sandmhan/caskhead/issues/204). Input `3fe9706bed19ffb1603bb36f17876b31c7425a08` adds the [WKWebView helper and qualification runbook](../desktop/macos/README.md). The helper uses the same inherited socket and lease as the Linux launcher. Its [synthetic tests](../desktop/macos/test_viewer.py) check that a cookieless 401 probe precedes the authenticated load and an unexpected probe status exits without sending an owner cookie. They also cover destination restrictions, same-origin POST and lease teardown. These are test cases, not macOS observations.
+
+The [input commit](https://github.com/sandmhan/caskhead/commit/3fe9706bed19ffb1603bb36f17876b31c7425a08) reports six portable policy groups passing on Linux; this is not a macOS SDK build or WKWebView run. The Rust launcher and package still leave macOS disabled. Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, then launcher/package registration and a packaged persistence and session-isolation check. This slice does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
+
 ### Desktop sign-in file and collection landing
 
 N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On `391a385`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 812 tests on Node.js 24.20.0, including 13 [sign-in regressions](../tests/owner-signin-ux.test.cjs). They check markup, local asset wiring, bounded file parsing, explicit code-only submission, single navigation, paste and error recovery, sign-out and clearing the code on page exit.

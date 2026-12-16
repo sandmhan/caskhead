@@ -11,6 +11,10 @@
 
 The local account and its graphical session must be trusted. See [ADR 0015](../docs/architecture/decisions/0015-native-window.md) for assumptions and limits. Native mode has no LAN socket. The [separate service](../docs/user/USER_GUIDE.md#desktop-sign-in-native-only) retains its explicit owner launch and opt-in phone workflow. Compose and health-only mode get no desktop access.
 
+## macOS viewer (development only)
+
+The [WKWebView adapter and qualification runbook](macos/README.md) are available for development. The viewer is not registered with `caskhead desktop` or shipped in a macOS package. Unsupported builds still fail closed without opening a browser or collection.
+
 ## Verification
 
 Run `python3 -B desktop/test_linux.py Policy` for the URI, flight-return and launch-record rules. For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py` on a graphical display or Xvfb. The synthetic servers exercise cookie isolation, same-origin POST, direct and redirected navigation, and pipe closure. Do not disable the sandbox.
