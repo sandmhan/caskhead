@@ -130,7 +130,8 @@ function correct(button) {
       if ([404, 409].includes(response?.status)) {
         result.textContent = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
       } else if (response?.status === 401) {
-        result.textContent = 'Session expired. Restart Caskhead to sign in.';
+        result.textContent = document.documentElement?.dataset?.nativeRecovery ??
+          'Session expired. Restart Caskhead to sign in.';
       } else {
         result.textContent = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
       }

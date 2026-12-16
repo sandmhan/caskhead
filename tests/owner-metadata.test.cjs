@@ -9,9 +9,12 @@ const root = resolve(__dirname, '..');
 const script = readFileSync(resolve(root, 'src/web/owner/metadata.js'), 'utf8');
 const html = readFileSync(resolve(root, 'src/web/owner/metadata.html'), 'utf8');
 const history = readFileSync(resolve(root, 'src/web/history.js'), 'utf8');
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const nativeDataset = {nativeDesktop: '', nativeRecovery};
+const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
 function setup(original = {tags: [], fields: []}, load = async () => ({status: 200, json: async () => original}),
-    post = async () => ({type: 'opaqueredirect'})) {
+    post = async () => ({type: 'opaqueredirect'}), dataset = {}) {
   let active, pageFocused = true, focusCount = 0;
   class Element extends EventTarget {
     constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.dataset = {}; this.value = ''; }
@@ -94,6 +97,7 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   button.closest = () => ({querySelectorAll: () => [Object.assign(el('h2'), {textContent: 'Synthetic bottle'})]});
   const template = {content};
   const document = {
+    documentElement: {dataset},
     body,
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#metadata-editor': template})[selector],
     querySelectorAll: selector => selector === 'button[data-metadata]' ? [button] : [],
@@ -130,8 +134,9 @@ function assertLoadBlocked(ui) {
   assertOnlyLoad(ui);
 }
 
-for (const [reason, load, message] of [
-  ['expired session', () => ({status: 401}), /Session expired/],
+for (const [reason, load, message, dataset] of [
+  ['browser 401', () => ({status: 401}), browserRecovery],
+  ['native 401', () => ({status: 401}), nativeRecovery, nativeDataset],
   ['missing bottle', () => ({status: 404}), /Bottle changed or unavailable/],
   ['stale selection', () => ({status: 409}), /Bottle changed or unavailable/],
   ['server error', () => ({status: 500}), /Cannot load tags and fields/],
@@ -140,12 +145,15 @@ for (const [reason, load, message] of [
   ['invalid data', () => ({status: 200, json: async () => ({tags: [], fields: [['Batch', 'unknown', '001']]})}), /Cannot load tags and fields/],
 ]) {
   test(`${reason} brings the metadata load result into view if the heading still has focus`, async () => {
-    const ui = setup(undefined, load);
+    const ui = setup(undefined, load, undefined, dataset);
     ui.button.fire('click');
     assert.equal(ui.active(), ui.main.querySelector('h1'));
     await settle();
     const result = ui.get('result');
-    assert.match(result.textContent, message);
+    if (typeof message === 'string') assert.equal(result.textContent, message);
+    else assert.match(result.textContent, message);
+    assert.equal(ui.get('selected').textContent, 'Synthetic bottle');
+    assert.equal(ui.form.dataset.draftState, undefined);
     assert.ok(ui.active() === result, 'focus the load result');
     assert.equal(result.scrollBlock, 'nearest');
     assertLoadBlocked(ui);
@@ -239,10 +247,10 @@ for (const stage of ['headers', 'body']) {
   });
 }
 
-async function startDelayedSave() {
+async function startDelayedSave(dataset) {
   let finish, fail;
   const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
-  const ui = setup(undefined, undefined, () => pending);
+  const ui = setup(undefined, undefined, () => pending, dataset);
   ui.button.fire('click');
   await settle();
   ui.form.fire('submit');
@@ -270,16 +278,17 @@ test('the focusable metadata status immediately precedes Return to collection', 
   assert.match(html, /<p id="result" role="status" tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
 });
 
-for (const [outcome, complete, message] of [
+for (const [outcome, complete, message, dataset] of [
   ['success', ({finish}) => finish({type: 'opaqueredirect'}), /Tags and fields saved/],
   ['stale revision', ({finish}) => finish({status: 409}), /Bottle changed or unavailable/],
-  ['expired session', ({finish}) => finish({status: 401}), /Session expired/],
+  ['browser 401', ({finish}) => finish({status: 401}), browserRecovery],
+  ['native 401', ({finish}) => finish({status: 401}), nativeRecovery, nativeDataset],
   ['server error', ({finish}) => finish({status: 500}), /Save not confirmed/],
   ['network failure', ({fail}) => fail(new Error('network')), /Save not confirmed.*check the bottle before editing again/],
 ]) {
   for (const moveToReturn of [false, true]) {
     test(`delayed metadata save ${outcome} keeps ${moveToReturn ? 'Return' : 'the status'} focused and in view`, async () => {
-      const saving = await startDelayedSave();
+      const saving = await startDelayedSave(dataset);
       const {ui, save, result, back, beforeSave} = saving;
       const pendingFocus = ui.active(), pendingFocusCount = ui.focusCount();
       if (moveToReturn) back.focus();
@@ -290,7 +299,8 @@ for (const [outcome, complete, message] of [
       save.fire('click');
       complete(saving);
       await settle();
-      assert.match(result.textContent, message);
+      if (typeof message === 'string') assert.equal(result.textContent, message);
+      else assert.match(result.textContent, message);
       assert.equal(ui.form.dataset.draftState, outcome === 'success' ? undefined : 'uncertain');
       assert.ok(ui.active() === target, 'the reply must not move focus');
       assert.equal(target.scrollBlock, 'nearest');

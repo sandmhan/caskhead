@@ -14,8 +14,12 @@ const revision = '9007199254740993';
 const releaseId = 'a'.repeat(32);
 const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const nativeDataset = {nativeDesktop: '', nativeRecovery};
+const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
-function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
+function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
+    get = () => ({status: 200, json: async () => original}), dataset = {}) {
   const state = {focused: null, pageFocused: true, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
   const frames = [], tabScrolls = [];
   let scrollTop = 0;
@@ -173,7 +177,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   Object.assign(document, {
     hasFocus: () => state.pageFocused,
     visibilityState: 'visible',
-    documentElement: {clientHeight: 360, hasAttribute: () => false},
+    documentElement: {clientHeight: 360, dataset, hasAttribute: name => name === 'data-native-desktop' && 'nativeDesktop' in dataset},
     querySelector: selector => ({
       '#another': mode === 'another' ? {content} : null,
       '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
@@ -623,10 +627,14 @@ for (const mode of ['new', 'another']) {
     });
   }
 
-  for (const [outcome, reply, message, draftState] of [
+  for (const [outcome, reply, message, draftState, dataset] of [
     ['success', saved, /^Bottle saved\./, undefined],
     ['lost response', new Error('network failed'), /^Save not confirmed\./, 'uncertain'],
+    ['native lost response', new Error('network failed'),
+      'Save not confirmed. Check the collection and clear filters before adding another bottle.', 'uncertain', nativeDataset],
     ['422 rejection', {status: 422}, /^Not saved\./, 'dirty'],
+    ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
+    ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
   ]) {
     for (const destination of ['the status', 'Return', 'the page heading']) {
       test(`Add ${mode}: delayed ${outcome} keeps focus on ${destination}`, async () => {
@@ -634,7 +642,7 @@ for (const mode of ['new', 'another']) {
         const pending = new Promise((resolve, reject) => {
           finish = () => reply instanceof Error ? reject(reply) : resolve(reply);
         });
-        const ui = setup(mode, () => pending);
+        const ui = setup(mode, () => pending, undefined, 0, undefined, dataset);
         const {state, nodes, form, title, review} = ui;
         fillBottle(ui);
         form.fire('submit');
@@ -644,8 +652,10 @@ for (const mode of ['new', 'another']) {
         const focused = state.focused, focusCalls = state.focusCalls, scrollCount = state.scrolls.length;
         finish();
         await settle();
-        assert.match(nodes.result.textContent, message);
+        if (typeof message === 'string') assert.equal(nodes.result.textContent, message);
+        else assert.match(nodes.result.textContent, message);
         assert.equal(form.dataset.draftState, draftState, 'a live reply updates the guard regardless of focus');
+        assert.equal(ui.values.at(-1).textContent, 'Shelf A');
         assert.equal(state.focused, focused);
         assert.equal(state.focusCalls, focusCalls);
         assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused, {block: 'nearest'}]]);
@@ -773,16 +783,17 @@ for (const mode of ['new', 'another']) {
     assertSaveLocked(ui, 1);
   });
 
-  for (const [failure, post] of [
+  for (const [failure, post, message, dataset] of [
     ['a readable 200', () => ({type: 'basic', status: 200, ok: true, redirected: true})],
-    ['session expiry', () => ({type: 'basic', status: 401})],
+    ['browser 401', () => ({type: 'basic', status: 401}), browserRecovery],
+    ['native 401', () => ({type: 'basic', status: 401}), nativeRecovery, nativeDataset],
     ['a missing release', () => ({type: 'basic', status: 404})],
     ['a conflict', () => ({type: 'basic', status: 409})],
     ['a server error', () => ({type: 'basic', status: 500})],
     ['a lost response', () => { throw new Error('network failed'); }],
   ]) {
     test(`Add ${mode}: Save and add next neither navigates nor retries after ${failure}`, async () => {
-      const ui = setup(mode, post);
+      const ui = setup(mode, post, undefined, 0, undefined, dataset);
       const {state, nodes, form} = ui;
       fillBottle(ui);
       form.fire('submit');
@@ -790,6 +801,7 @@ for (const mode of ['new', 'another']) {
       assert.equal(state.requests.length, 1);
       await settle();
       assert.equal(state.focused, nodes.result);
+      if (message) assert.equal(nodes.result.textContent, message);
       assertSaveLocked(ui, 1);
       form.fire('input', nodes.location);
       assert.equal(form.dataset.draftState, 'uncertain', 'a locked, unconfirmed save stays guarded');
@@ -1148,8 +1160,9 @@ for (const [mode, ids] of [['new', ['release-name', 'brand', 'location']], ['ano
   }
 }
 
-for (const [failure, response, message] of [
-  ['expired session', {status: 401}, /Session expired/],
+for (const [failure, response, message, dataset] of [
+  ['browser 401', {status: 401}, browserRecovery],
+  ['native 401', {status: 401}, nativeRecovery, nativeDataset],
   ['missing release', {status: 404}, /Release or purchase count changed/],
   ['stale release', {status: 409}, /Release or purchase count changed/],
   ['server error', {status: 500}, /Cannot load/],
@@ -1163,7 +1176,7 @@ for (const [failure, response, message] of [
       const pending = new Promise((resolve, reject) => {
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
-      const ui = setup('shared', undefined, original, 0, () => pending);
+      const ui = setup('shared', undefined, original, 0, () => pending, dataset);
       const {state, nodes, fields, form, review, title, window, returnLink} = ui;
       assert.equal(state.focused, title);
       if (destination === 'return link') returnLink.focus();
@@ -1172,7 +1185,10 @@ for (const [failure, response, message] of [
       finish();
       await settle();
       if (destination === 'pagehide') assert.equal(nodes.result.textContent, loading);
+      else if (typeof message === 'string') assert.equal(nodes.result.textContent, message);
       else assert.match(nodes.result.textContent, message);
+      assert.equal(nodes.selected.textContent, `${original.name} · ${original.brand}`);
+      assert.equal(form.dataset.draftState, undefined);
       assert.deepEqual(state.scrolls, destination === 'heading' ? [[nodes.result, {block: 'nearest'}]] : []);
       assert.equal(state.focused, destination === 'heading' ? nodes.result : focused);
       assert.equal(state.focusCalls, calls + (destination === 'heading' ? 1 : 0));
@@ -1317,12 +1333,13 @@ test('Edit shared release: valid review and Edit keep the draft guarded without 
   assert.equal(state.requests.length, 1);
 });
 
-for (const [outcome, response, message, draftState] of [
+for (const [outcome, response, message, draftState, dataset] of [
   ['success', saved, /^Release saved\./, undefined],
   ['stale response', {status: 409}, /^Release or purchase count changed\./, 'uncertain'],
   ['network failure', new Error('network'), /^Save not confirmed\./, 'uncertain'],
   ['nonredirect success status', {type: 'basic', status: 200}, /^Save not confirmed\./, 'uncertain'],
-  ['expired session', {status: 401}, /^Session expired\./, 'uncertain'],
+  ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
+  ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
   ['rejected save', {status: 422}, /^Save not confirmed\./, 'uncertain'],
 ]) {
   const destinations = ['success', 'stale response', 'network failure'].includes(outcome)
@@ -1337,7 +1354,7 @@ for (const [outcome, response, message, draftState] of [
       const {state, nodes: {name, save, edit, result}, form, fields, review, heading, title, window, returnLink} = setup('shared', () => {
         stateAtPost = form.dataset.draftState;
         return pending;
-      });
+      }, undefined, 0, undefined, dataset);
       await settle();
       assert.equal(form.fire('submit'), true);
       assert.equal(state.requests.length, 1, 'review only reads');
@@ -1376,7 +1393,8 @@ for (const [outcome, response, message, draftState] of [
         assert.equal(result.textContent, 'Saving…', 'do not update a detached result');
         assert.equal(form.dataset.draftState, 'saving', 'do not update a detached form');
       } else {
-        assert.match(result.textContent, message);
+        if (typeof message === 'string') assert.equal(result.textContent, message);
+        else assert.match(result.textContent, message);
         assert.equal(form.dataset.draftState, draftState);
         assert.equal(Object.hasOwn(form.dataset, 'draftState'), draftState !== undefined);
         form.fire('change', name);

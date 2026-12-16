@@ -148,7 +148,8 @@ function editBarcode(button) {
         if (response.status === 409) {
           result.textContent = 'Release changed or is unavailable. Return to the collection to check the current release.';
         } else if (response.status === 401) {
-          result.textContent = 'Session expired. Restart Caskhead to sign in.';
+          result.textContent = document.documentElement?.dataset?.nativeRecovery ??
+            'Session expired. Restart Caskhead to sign in.';
         } else {
           result.textContent = uncertain;
         }
