@@ -141,6 +141,15 @@ function assertError(ui, target, extra = '') {
   return link;
 }
 
+test('adding a flavor tag row is a draft change before typing or review', () => {
+  const ui = setup();
+  assert.equal(ui.form.dataset.draftState, undefined);
+  ui.add.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.tags.childElementCount, 1);
+  assert.deepEqual(ui.requests, []);
+});
+
 test('draft state protects editing, review, pending and unconfirmed saves', async () => {
   let complete;
   const ui = setup(() => new Promise(resolve => { complete = resolve; }));

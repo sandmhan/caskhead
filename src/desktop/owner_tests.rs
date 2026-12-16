@@ -43,7 +43,12 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             .to_string_lossy()
             .starts_with("owner-")
     }));
-    for path in [COLLECTION, "/owner", "/owner/form.js"] {
+    for path in [
+        COLLECTION,
+        "/owner",
+        "/owner/form.js",
+        "/owner/draft-links.js",
+    ] {
         let reply = service.call(read(path, None)).await.unwrap();
         assert_eq!(reply.status(), StatusCode::UNAUTHORIZED);
         assert!(!reply.headers().contains_key(header::SET_COOKIE));

@@ -819,6 +819,14 @@ On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-entry*.test.cjs` p
 
 In isolated WebKitGTK at 200% zoom (320 × 360 CSS px), **Brand** previously ended at 372.09 px after Tab. With the joined debug build `ba5381d` it ended at 351.09 px, including room below for the 7 px outline. In both themes, Tab from the first input to **Review bottle** and Shift+Tab back kept every destination and outline within the viewport on **Add bottle** and **Add another of this release**. Review retained the entered capacity and the new name or selected release ID, without a POST. Four axe scans of the reviews found no violations. These are automated browser-service checks, not the full [keyboard procedure](design/ACCESSIBILITY.md#desktop-bottle-entry-tab-focus-at-high-zoom), macOS or human screen-reader qualification.
 
+### Desktop draft departure guard
+
+F01, F08, F09, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), inputs `b2d9949`, `f623171` and `269e902` on `36118a4` with candidate integration wiring. The [local guard](../src/web/owner/draft-links.js) and [shared dialog](../src/web/owner/draft-links.html) cover ordinary same-window Collection, Return to collection and settings links for both bottle forms, tastings, wishes and conversion. They do not intercept browser history or window close, store draft data, or submit or retry any write.
+
+**Candidate checks:** On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-{draft-links,entry,tasting,wish,convert}.test.cjs` passed 201 checks and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 1071. The [guard tests](../tests/owner-draft-links.test.cjs) check source wiring and simulate link activation, focus restoration, stale warnings and page exit. The editor simulations check dirty, saving, unconfirmed and confirmed states. The wiring and tasting-tag regressions failed before the integration changes and passed after them.
+
+The [HTTP route and rendered-page regression](../tests/owner.rs) and [desktop credential regression](../src/desktop/owner_tests.rs) were added or extended but not run in this lightweight preparation. Actual browser dialog, focus and departure behavior and [human qualification](design/ACCESSIBILITY.md#desktop-draft-departure-regression) remain pending.
+
 ### Desktop save and add next
 
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). [PR #113](https://github.com/sandmhan/caskhead/pull/113), `8f21d45e1a2a737d87bd124b477857b46677f133` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49458121321)). See [Add a sealed bottle](user/USER_GUIDE.md#add-a-sealed-bottle).

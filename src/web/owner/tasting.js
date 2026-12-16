@@ -116,7 +116,8 @@ function openEditor(button) {
   form.addEventListener('change', markDirty);
 
   add.addEventListener('click', () => {
-    if (editor.hidden || tags.childElementCount >= tagLimit) return;
+    if (editor.hidden || pageLeft || tags.childElementCount >= tagLimit) return;
+    markDirty();
     const number = ++serial;
     const row = document.createElement('div');
     const label = document.createElement('label'), input = document.createElement('textarea');

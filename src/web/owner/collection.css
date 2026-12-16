@@ -262,5 +262,8 @@ li > [id^="details-"] > p:last-child,
 }
 dialog { width: min(32rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1.5rem; color: var(--text); background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
 dialog::backdrop { background: rgb(0 0 0 / 60%); }
+dialog[aria-labelledby="draft-links-title"] { padding: 1rem; }
+.draft-links-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block-start: 1rem; }
+.draft-links-actions button { scroll-margin-block: 8px; }
 dialog canvas { max-width: 100%; height: auto; }
 dialog input { display: block; width: 100%; margin-block: 0.75rem; }

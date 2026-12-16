@@ -4043,11 +4043,34 @@ async fn contents_correction_is_private_confirmed_and_revision_checked() {
 }
 
 #[tokio::test]
+async fn draft_link_guard_is_served_on_bottle_entry_and_collection() {
+    const ASSET: &str = r#"<script defer src="/owner/draft-links.js"></script>"#;
+    const TEMPLATE: &str = include_str!("../src/web/owner/draft-links.html");
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    for route in ["GET /owner/new", "GET /owner/collection"] {
+        let page = server.send(route, &cookie, "", 200).await;
+        let (main_page, after_main) = page.rsplit_once("</main>").unwrap();
+        assert!(main_page.split_once("</head>").unwrap().0.contains(ASSET));
+        assert_eq!(page.matches(ASSET).count(), 1);
+        assert!(!main_page.contains(TEMPLATE));
+        assert!(after_main.trim_start().starts_with(TEMPLATE));
+        assert!(!page.contains("{draft_links}"));
+    }
+    let response = server
+        .send("GET /owner/draft-links.js", &cookie, "", 200)
+        .await;
+    let (headers, js) = response.split_once("\r\n\r\n").unwrap();
+    assert!(headers.contains("content-type: text/javascript; charset=utf-8"));
+    assert_eq!(js, include_str!("../src/web/owner/draft-links.js"));
+}
+
+#[tokio::test]
 async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     let server = Server::start().await;
     let cookie = server.login().await;
     let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
-    assert!(!empty.contains("/owner/photo.js") && !empty.contains("<dialog"));
+    assert!(!empty.contains("/owner/photo.js") && !empty.contains("id=\"photo-template\""));
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
         "INSERT INTO release(id,name,brand) VALUES(x'11111111111111111111111111111111','Sample <Rye>','A  & B');
@@ -4057,7 +4080,11 @@ async fn photo_controls_distinguish_purchases_without_public_image_urls() {
     ).execute(&pool).await.unwrap();
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains(r#"<script type="module" src="/owner/photo.js"></script>"#));
-    assert_eq!(page.matches("<dialog").count(), 1);
+    assert_eq!(
+        page.matches(r#"<dialog aria-labelledby="photo-title""#)
+            .count(),
+        1
+    );
     assert!(page.contains(r#"<label for="photo-file""#));
     assert!(page.contains(r#"type="file" accept="image/png""#));
     assert!(page.contains(r#"id="photo-save" disabled"#));

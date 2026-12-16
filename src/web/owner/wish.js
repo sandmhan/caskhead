@@ -223,8 +223,7 @@ function openEditor(button) {
       if (response.type === 'opaqueredirect') {
         saved = true;
         message = `Wish saved. Wish ID: ${draft}`;
-      }
-      else if ([404, 409].includes(response.status)) {
+      } else if ([404, 409].includes(response.status)) {
         message = `The release changed, is unavailable, or this wish was already saved. ${keepId}`;
       } else if (response.status === 401) message = `Session expired. Restart Caskhead to sign in. ${keepId}`;
     } catch {

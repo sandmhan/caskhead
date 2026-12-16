@@ -61,6 +61,7 @@ const ABSOLUTE: Duration = Duration::from_secs(28800);
 const COOKIE: &str = "caskhead_owner";
 const DISCONNECTED_PATH: &str = "/owner/disconnected";
 const DISCONNECTED_PAGE: &str = include_str!("../desktop/disconnected.html");
+const DRAFT_LINKS_TEMPLATE: &str = include_str!("owner/draft-links.html");
 const ATTRS: &str = "Path=/owner; HttpOnly; SameSite=Strict";
 
 // No Debug, URL parameters or persisted sessions. Hex is safe in the cookie and hidden input.
@@ -309,6 +310,7 @@ fn owner_routes(
         .route("/owner/form.js", get(form_script))
         .route("/owner/backup.js", get(export::backup_script))
         .route("/owner/history.js", get(history_script))
+        .route("/owner/draft-links.js", get(draft_links_script))
         .route(
             "/owner/backup.zip",
             post(export::backup).layer(axum::Extension(downloads.clone())),
@@ -682,6 +684,13 @@ async fn history_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("history.js"),
+    )
+}
+
+async fn draft_links_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("owner/draft-links.js"),
     )
 }
 

@@ -7,9 +7,40 @@ const {runInNewContext} = require('node:vm');
 const origin = 'http://127.0.0.1:3210';
 const collection = '/owner/collection';
 const settings = '/owner';
+const read = path => readFileSync(`${__dirname}/../src/web/${path}`, 'utf8');
+
+test('both owner pages load one local guard and keep its inert dialog outside the replaceable main', () => {
+  const asset = '<script defer src="/owner/draft-links.js"></script>';
+  const entry = read('owner/entry.html');
+  const collectionSource = read('owner/collection.rs');
+  const collectionPage = collectionSource.slice(collectionSource.indexOf('fn render('));
+  for (const page of [entry, collectionPage]) {
+    assert.equal(page.split(asset).length - 1, 1);
+    assert.ok(page.indexOf(asset) < page.indexOf('</head>'));
+  }
+  assert.match(entry, /<\/main>\s*\{draft_links\}\s*<\/body>/);
+  assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links\}", super::DRAFT_LINKS_TEMPLATE\)/);
+  assert.match(collectionPage, /html\.push_str\("<\/main>"\);\s*html\.push_str\(super::DRAFT_LINKS_TEMPLATE\);\s*html\.push_str\("<\/body><\/html>"\)/);
+  const router = read('owner.rs');
+  assert.match(router, /\.route\("\/owner\/draft-links\.js", get\(draft_links_script\)\)/);
+  assert.match(router, /include_str!\("owner\/draft-links\.js"\)/);
+  assert.match(router, /include_str!\("owner\/draft-links\.html"\)/);
+
+  const template = read('owner/draft-links.html');
+  assert.match(template, /^<template id="draft-links-template">\s*<dialog\b[^>]*aria-labelledby="draft-links-title"[^>]*aria-describedby="draft-links-message"/);
+  assert.match(template, /<h2 id="draft-links-title">/);
+  assert.match(template, /<p id="draft-links-message">/);
+  assert.match(template, /<button type="button" id="draft-links-keep" autofocus>Keep editing<\/button>\s*<button type="button" id="draft-links-leave">/);
+  assert.doesNotMatch(template, /<(?:form|a)\b|<dialog\b[^>]*\sopen\b/);
+});
+
+test('the scrollable leave dialog reserves space for the focused button outline', () => {
+  const css = read('owner/collection.css');
+  assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
+});
 
 function setup() {
-  const script = readFileSync(`${__dirname}/../src/web/owner/draft-links.js`, 'utf8');
+  const script = read('owner/draft-links.js');
   const document = new EventTarget();
   const window = new EventTarget();
   const forms = [], dialogs = [], visits = [], observers = new Set();
@@ -148,6 +179,7 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(opener.activate(), true);
     const [dialog] = ui.dialogs;
     assert.match(dialog.message.textContent, /may .*have succeeded/i);
+    assert.match(dialog.message.textContent, /leaving .*cancel/i);
     assert.match(dialog.message.textContent, /check the collection before trying again/i);
     assert.equal(dialog.leave.textContent, 'Leave page');
     dialog.escape();

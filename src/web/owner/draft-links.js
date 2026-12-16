@@ -47,7 +47,7 @@
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
     title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
     message.textContent = saveUnconfirmed
-      ? 'The save may already have succeeded. Check the collection before trying again. Leaving does not cancel a save that was already sent.'
+      ? 'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.'
       : 'Your changes have not been saved. Leaving this page will discard the draft.';
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
 
