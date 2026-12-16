@@ -127,6 +127,8 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     }
     for path in [
         "/owner/new",
+        "/owner/dashboard",
+        "/owner/import",
         "/owner/flights",
         "/owner/infinity",
         "/owner/sets",

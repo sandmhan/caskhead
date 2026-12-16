@@ -1,8 +1,5 @@
 //! Native, host-operated flight setup, private pouring order and anonymous display.
-use super::{
-    Access, Reply, Shared, authenticate, collection::text, entry, flight_controls, flight_sheet,
-    recheck,
-};
+use super::{Reply, Shared, collection::text, entry, flight_controls, flight_sheet, recheck};
 use crate::{
     application::flights::{FlightError, SavedFlight, load_flight, load_flight_in},
     domain::FlightId,
@@ -15,7 +12,7 @@ use axum::{
     response::{Html, IntoResponse},
 };
 use sqlx::SqlitePool;
-use std::{fmt::Write as _, time::Instant};
+use std::fmt::Write as _;
 
 pub(super) const PATH: &str = "/owner/flights";
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
@@ -35,16 +32,8 @@ pub(super) async fn actions() -> impl IntoResponse {
 }
 
 pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Reply {
-    let mut access = state.lock().map_err(|_| INTERNAL)?;
-    let desktop = matches!(*access, Access::Desktop { .. });
-    let now = Instant::now();
-    let owner = authenticate(&mut access, &headers, now)?;
-    owner.last = now;
-    let form = entry::render_form(
-        include_str!("flights.html"),
-        &owner.csrf,
-        &entry::draft::<16>()?,
-    );
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
+    let form = entry::render_form(include_str!("flights.html"), &csrf, &entry::draft::<16>()?);
     Ok(Html(document("Set up a blind flight", &form, desktop)).into_response())
 }
 
@@ -112,14 +101,7 @@ pub(super) async fn host(
 ) -> Reply {
     let id = identify(&state, &headers, &key)?;
     let result = labelled_order(&pool, id, Display::Host).await;
-    let (csrf, desktop) = {
-        let mut access = state.lock().map_err(|_| INTERNAL)?;
-        let desktop = matches!(*access, Access::Desktop { .. });
-        let now = Instant::now();
-        let owner = authenticate(&mut access, &headers, now)?;
-        owner.last = now;
-        (owner.csrf.clone(), desktop)
-    };
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
     let (flight, labels) = result?;
     Ok(Html(render(id, &flight, &labels, &csrf, desktop)).into_response())
 }

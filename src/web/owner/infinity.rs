@@ -1,7 +1,7 @@
 //! Native owner pages for saved blends. Only opaque container IDs and page numbers are in URLs.
 use super::{
-    Access, Reply, Shared, authenticate, collection::text, entry, flights::document,
-    infinity_command, infinity_summary, recheck,
+    Reply, Shared, collection::text, entry, flights::document, infinity_command, infinity_summary,
+    recheck,
 };
 use crate::storage::{
     infinity_pages::{self, PAGE_SIZE},
@@ -14,7 +14,7 @@ use axum::{
     response::{Html, IntoResponse},
 };
 use sqlx::SqlitePool;
-use std::{collections::HashMap, fmt::Write as _, time::Instant};
+use std::{collections::HashMap, fmt::Write as _};
 
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 const MISSING: StatusCode = StatusCode::NOT_FOUND;
@@ -35,15 +35,6 @@ fn page(params: &Params, name: &str) -> Result<u32, StatusCode> {
         .ok()
         .filter(|n| *n > 0 && n.to_string() == *raw)
         .ok_or(StatusCode::BAD_REQUEST)
-}
-
-fn form_context(state: &Shared, headers: &HeaderMap) -> Result<(String, bool), StatusCode> {
-    let mut access = state.lock().map_err(|_| INTERNAL)?;
-    let desktop = matches!(*access, Access::Desktop { .. });
-    let now = Instant::now();
-    let owner = authenticate(&mut access, headers, now)?;
-    owner.last = now;
-    Ok((owner.csrf.clone(), desktop))
 }
 
 fn links(body: &mut String, label: &str, number: u32, more: bool, url: impl Fn(u32) -> String) {
@@ -93,7 +84,7 @@ pub(super) async fn index(
         infinity_pages::containers(&mut db, number).await
     }
     .await;
-    let (csrf, desktop) = form_context(&state, &headers)?;
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
     let rows = result.map_err(|_| INTERNAL)?;
     if number > 1 && rows.is_empty() {
         return Err(MISSING);
@@ -174,7 +165,7 @@ pub(super) async fn detail(
     let ledger = page(&params, "ledger")?;
     let sources = page(&params, "sources")?;
     let result = read(&pool, id, ledger, sources).await;
-    let (csrf, desktop) = form_context(&state, &headers)?;
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
     let Detail {
         stored,
         entries,

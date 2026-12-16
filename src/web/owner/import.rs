@@ -50,11 +50,9 @@ pub(super) async fn script() -> impl IntoResponse {
 }
 
 pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap) -> Reply {
-    let mut access = state.lock().map_err(|_| INTERNAL)?;
-    let now = Instant::now();
-    let owner = authenticate(&mut access, &headers, now)?;
-    owner.last = now;
-    Ok(Html(include_str!("import.html").replace("{{csrf}}", &owner.csrf)).into_response())
+    let (csrf, desktop) = super::entry::page_session(&state, &headers)?;
+    let html = include_str!("import.html").replace("{{csrf}}", &csrf);
+    Ok(Html(super::entry::editor_links(html, desktop)).into_response())
 }
 
 fn decision<'a>(
