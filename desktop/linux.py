@@ -4,6 +4,8 @@ import os
 import re
 import socket
 import sys
+import tempfile
+from pathlib import Path
 from urllib.parse import urlsplit
 
 
@@ -30,12 +32,52 @@ def flight_return(origin, uri, previous):
     return page is not None and previous == uri.rsplit('/', 1)[0]
 
 
+def save_export(download, destination, notice):
+    if destination is None:  # User cancelled the chooser.
+        download.cancel()
+        return
+    target = Path(destination)
+    try:
+        if os.path.lexists(target):
+            raise FileExistsError
+        # WebKit must never write directly to a user-selected backup path.
+        staging = tempfile.TemporaryDirectory(dir=target.parent, prefix='.caskhead-')
+    except OSError:
+        download.cancel()
+        notice('Export not saved')
+        return
+    staged = Path(staging.name, 'export')
+    failed = False
+
+    def download_failed(_item, _error):
+        nonlocal failed
+        failed = True
+
+    def finished(_item):
+        # WebKit emits finished even on failure. Publish only a complete file,
+        # atomically refusing an existing name even if it appeared mid-save.
+        try:
+            with staging:
+                if not failed:
+                    os.link(staged, target)
+        except OSError:
+            notice('Export not saved')
+            return
+        if failed:
+            notice('Export not saved')
+
+    download.connect('failed', download_failed)
+    download.connect('finished', finished)
+    download.set_allow_overwrite(False)
+    download.set_destination(staged.as_uri())
+
+
 def run(origin, credential):
     import gi
     gi.require_version('Gtk', '3.0')
     gi.require_version('WebKit2', '4.1')
     gi.require_version('Soup', '3.0')
-    from gi.repository import Gio, GLib, GLibUnix, Gtk, Soup, WebKit2
+    from gi.repository import GLib, GLibUnix, Gtk, Soup, WebKit2
 
     GLib.set_prgname('caskhead')
     GLib.set_application_name('Caskhead')
@@ -142,6 +184,14 @@ def run(origin, credential):
         if can_return_to_flight():
             view.go_back()
 
+    def export_notice(title):
+        if closing:
+            return
+        dialog = alert(title, 'Check the destination and available space. '
+                       'Choose a new name in a private local folder. Verify the file before relying on it.')
+        dialog.connect('response', lambda dialog, _response: dialog.destroy())
+        dialog.show_all()
+
     def download_started(_context, download):
         uri = download.get_request().get_uri()
         if download.get_web_view() != view or not (
@@ -161,12 +211,10 @@ def run(origin, credential):
                                                 Gtk.FileChooserAction.SAVE, 'Save', 'Cancel')
             chooser.set_local_only(True)
             chooser.set_current_name(filename)
-            if chooser.run() == Gtk.ResponseType.ACCEPT and not closing and chooser.get_filename():
-                item.set_allow_overwrite(False)
-                item.set_destination(Gio.File.new_for_path(chooser.get_filename()).get_uri())
-            else:
-                item.cancel()
+            accepted = chooser.run() == Gtk.ResponseType.ACCEPT and not closing
+            path = chooser.get_filename() if accepted else None
             chooser.destroy()
+            save_export(item, path, export_notice)
             return True
 
         download.connect('decide-destination', destination)

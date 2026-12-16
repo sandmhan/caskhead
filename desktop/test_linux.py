@@ -5,7 +5,9 @@ from pathlib import Path
 import queue
 import subprocess
 import threading
+import tempfile
 import unittest
+from unittest.mock import Mock
 
 from linux import app_uri, flight_return, launch_record
 
@@ -34,6 +36,46 @@ class Policy(unittest.TestCase):
                               (host + '/sheet?x=1', host),
                               (host + '/sheet', host.replace(':4567', ':4568'))):
             self.assertFalse(flight_return(origin, uri, previous))
+
+    def test_export_preserves_existing_backup_and_reports_write_failures(self):
+        from linux import save_export
+
+        with tempfile.TemporaryDirectory() as folder:
+            backup = Path(folder, 'caskhead.zip')
+            for outcome in ('existing', 'race', 'failed', 'cancel', 'success'):
+                with self.subTest(outcome=outcome):
+                    backup.unlink(missing_ok=True)
+                    if outcome == 'existing':
+                        backup.write_bytes(b'previous')
+                    download, notice = Mock(), Mock()
+                    handlers = {}
+                    download.connect.side_effect = lambda name, fn: handlers.update({name: fn})
+                    save_export(download, None if outcome == 'cancel' else backup, notice)
+                    if outcome in ('existing', 'cancel'):
+                        download.cancel.assert_called_once()
+                        download.set_destination.assert_not_called()
+                    else:
+                        from urllib.parse import unquote, urlsplit
+                        staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
+                        self.assertNotEqual(staged, backup)
+                        staged.write_bytes(b'new')
+                        if outcome == 'race':
+                            backup.write_bytes(b'previous')
+                        if outcome == 'failed':
+                            handlers['failed'](download, object())
+                        # WebKit emits finished even after failed.
+                        handlers['finished'](download)
+                    if outcome in ('existing', 'race', 'failed'):
+                        notice.assert_called_once_with('Export not saved')
+                    else:
+                        notice.assert_not_called()
+                    if outcome in ('existing', 'race'):
+                        self.assertEqual(backup.read_bytes(), b'previous')
+                    elif outcome == 'success':
+                        self.assertEqual(backup.read_bytes(), b'new')
+                    else:
+                        self.assertFalse(backup.exists())
+                    self.assertEqual(list(Path(folder).iterdir()), [backup] if backup.exists() else [])
 
     def test_only_fixed_width_launch_record_is_accepted(self):
         self.assertEqual(launch_record(b'a' * 64 + b'\n'), 'a' * 64)
