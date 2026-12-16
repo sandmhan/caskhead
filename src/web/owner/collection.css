@@ -39,8 +39,8 @@ nav, .cellar-nav { justify-content: flex-start; }
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-underline-offset: 0.18em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages, #entry-title, #entry-review-title,
-#wish-title, #wishlist-title, #convert-title,
-#dashboard-content, #tasting-title, #tasting-history-title,
+#wish-title, #wishlist-title, #wishlist-status, #convert-title,
+#dashboard-content, #tasting-title, #tasting-history-title, #history-status,
 .collector-header .cellar-nav a, #collector-content, #flight-review-title,
 #flight-review > h2, #collector-content #review > h2,
 #flight-problem, #collector-content #problem,

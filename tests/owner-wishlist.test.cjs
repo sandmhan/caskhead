@@ -17,6 +17,8 @@ const page = (wishes, more = false) => ({status: 200, json: async () => ({wishes
 
 function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = false} = {}) {
   let active;
+  let pageFocused = true;
+  let focusEffects = 0;
   let reloads = 0;
   let body;
   class Element extends EventTarget {
@@ -60,8 +62,8 @@ function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = f
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     setAttribute(name, value) { this.attributes.set(name, String(value)); }
     removeAttribute(name) { this.attributes.delete(name); }
-    focus() { active = this; }
-    scrollIntoView({block}) { this.scrollBlock = block; }
+    focus() { active = this; focusEffects++; }
+    scrollIntoView({block}) { this.scrollBlock = block; focusEffects++; }
     click() { this.dispatchEvent(new Event('click')); }
   }
 
@@ -82,6 +84,8 @@ function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = f
       selector === '#wishlist-view' ? (withTemplate ? {content} : null) : body.querySelector(selector),
     createElement: tag => new Element(tag),
     get activeElement() { return active; },
+    hasFocus: () => pageFocused,
+    visibilityState: 'visible',
   };
   const window = new EventTarget();
   const requests = [];
@@ -94,7 +98,14 @@ function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = f
   window.addEventListener('caskhead:convert-wish', event => selections.push({...event.detail}));
   runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController, CustomEvent});
   return {main, collection, opener, requests, selections, get: selector => main.querySelector(selector),
-    active: () => active, leave: () => window.dispatchEvent(new Event('pagehide')),
+    active: () => active, focusEffects: () => focusEffects,
+    setPageState({focused = true, visibility = 'visible'} = {}) {
+      document.visibilityState = visibility;
+      if (focused === pageFocused) return;
+      pageFocused = focused;
+      window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
+    },
+    leave: () => window.dispatchEvent(new Event('pagehide')),
     restore: () => window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true})),
     reloads: () => reloads};
 }
@@ -305,6 +316,90 @@ for (const [name, response, message] of [
     assert.equal(ui.active(), status);
     assert.equal(status.scrollBlock, 'nearest');
     assert.equal(ui.requests.length, 1);
+  });
+}
+
+for (const [name, state, deliver] of [
+  ['unfocused window', {focused: false}, request => request.resolve({status: 500})],
+  ['hidden tab', {focused: false, visibility: 'hidden'}, request => request.reject(new Error('Lost reply'))],
+]) {
+  test(`delayed initial error (${name}) updates status without moving focus or scrolling`, async () => {
+    const ui = fixture();
+    ui.opener.click();
+    const heading = ui.get('h1');
+    ui.setPageState(state);
+    assert.equal(ui.active(), heading, 'the inactive document still remembers its focused heading');
+    const effects = ui.focusEffects();
+    deliver(ui.requests[0]);
+    await settle();
+
+    assert.match(ui.get('#wishlist-status').textContent, /cannot load/i);
+    assert.equal(ui.focusEffects(), effects, 'the error must not call focus or scroll');
+    assert.equal(ui.active(), heading);
+    assert.equal(ui.get('#older-wishes').hidden, true);
+    assert.equal(ui.get('#older-wishes').attributes.has('aria-disabled'), false);
+    ui.setPageState();
+    await settle();
+    assert.equal(ui.focusEffects(), effects, 'returning does not replay focus or scroll');
+    assert.equal(ui.requests.length, 1, 'returning does not retry the failed read');
+  });
+}
+
+test('delayed initial error in the foreground keeps focus on the return link', async () => {
+  const ui = fixture();
+  ui.opener.click();
+  const back = ui.get('a');
+  back.focus();
+  const effects = ui.focusEffects();
+  ui.requests[0].resolve({status: 500});
+  await settle();
+  assert.match(ui.get('#wishlist-status').textContent, /cannot load/i);
+  assert.equal(ui.active(), back);
+  assert.equal(ui.focusEffects(), effects);
+  assert.equal(ui.requests.length, 1);
+});
+
+for (const [name, response, message, ids, more, state] of [
+  ['next page', page([sample(2)], true), /1 wish\b/i, [id(2)], true, {focused: false}],
+  // Visibility alone must suppress focus, even when document focus is still reported.
+  ['last page', page([sample(2)]), /1 wish\b/i, [id(2)], false, {visibility: 'hidden'}],
+  ['session expired', {status: 401}, /session expired/i, [], false, {focused: false}],
+]) {
+  test(`inactive pagination (${name}) updates the live view without moving focus or scrolling`, async () => {
+    const ui = fixture();
+    ui.opener.click();
+    const first = sample(3);
+    ui.requests[0].resolve(page([first], true));
+    await settle();
+    const older = ui.get('#older-wishes');
+    older.click();
+    assertGet(ui.requests[1], first.id);
+    ui.setPageState(state);
+    assert.equal(ui.active(), older);
+    const effects = ui.focusEffects();
+    ui.requests[1].resolve(response);
+    await settle();
+
+    assert.match(ui.get('#wishlist-status').textContent, message);
+    assert.deepEqual(ui.get('#wishes').children.map(item => fields(item)['Wish ID'][0]), ids);
+    assert.equal(ui.focusEffects(), effects, 'the paging result must not call focus or scroll');
+    assert.equal(older.hidden, !more);
+    assert.equal(older.attributes.has('aria-disabled'), false);
+    ui.setPageState();
+    await settle();
+    assert.equal(ui.focusEffects(), effects, 'returning does not replay focus or scroll');
+    assert.equal(ui.requests.length, 2, 'returning does not replay the read');
+    older.click();
+    assert.equal(ui.requests.length, more ? 3 : 2);
+    if (more) {
+      assertGet(ui.requests[2], ids.at(-1));
+      ui.requests[2].resolve(page([]));
+      await settle();
+      const status = ui.get('#wishlist-status');
+      assert.match(status.textContent, /no older wishes/i);
+      assert.equal(ui.active(), status);
+      assert.equal(status.scrollBlock, 'nearest');
+    }
   });
 }
 
