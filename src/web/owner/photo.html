@@ -17,5 +17,13 @@
       <p id="photo-error" role="alert"></p>
       <button type="button" id="photo-save" disabled>Save photo</button>
     </fieldset>
+    <dialog id="photo-departure" aria-labelledby="photo-warning" aria-describedby="photo-message">
+      <h2 id="photo-warning">Unsaved selection</h2>
+      <p id="photo-message">Your photo selection has not been saved.</p>
+      <div class="draft-links-actions">
+        <button type="button" id="photo-keep" autofocus>Keep open</button>
+        <button type="button" id="photo-discard">Discard selection</button>
+      </div>
+    </dialog>
   </dialog>
 </template>
