@@ -69,8 +69,8 @@ function openHistory(button) {
   function showPage(message, items, next, focusFrom) {
     notes.replaceChildren(...items);
     status.textContent = message;
-    // Don't steal focus if the owner moved on while the request was pending.
-    if (focusFrom && document.activeElement === focusFrom) focusVisible(status);
+    // An inactive window can still report the heading or pagination button as active.
+    if (focusFrom && document.activeElement === focusFrom && document.hasFocus()) focusVisible(status);
     cursor = next;
     older.hidden = cursor === undefined;
   }

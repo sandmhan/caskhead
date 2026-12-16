@@ -20,6 +20,7 @@ const page = (notes, more = false) => ({status: 200, json: async () => ({notes, 
 
 function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 'Shelf  A'} = {}) {
   let active;
+  let windowFocused = true;
   let reloads = 0;
   let tree;
   class Element extends EventTarget {
@@ -103,6 +104,7 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
     querySelectorAll: selector => selector === 'button[data-tasting-history]' ? [button, second] : [],
     createElement: tag => new Element(tag),
     get activeElement() { return active; },
+    hasFocus: () => windowFocused,
   };
   const window = new EventTarget();
   const requests = [];
@@ -114,6 +116,11 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
   runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController});
   const get = id => main.querySelector('#' + id);
   return {main, title, button, second, unowned, requests, get, active: () => active,
+    setWindowFocus(focused) {
+      // An inactive WebKit window can still report the previously focused control.
+      windowFocused = focused;
+      window.dispatchEvent(new Event(focused ? 'focus' : 'blur'));
+    },
     leave: () => window.dispatchEvent(new Event('pagehide')),
     restore: persisted => window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted})),
     reloads: () => reloads};
@@ -280,8 +287,115 @@ for (const [name, response, message] of [
     assert.equal(ui.get('history-notes').children.length, 0);
     assert.equal(ui.get('older').hidden, true);
     assert.equal(ui.active(), name === 'empty' ? ui.main.querySelector('h1') : status);
+    assert.equal(status.scrollBlock, name === 'empty' ? undefined : 'nearest');
   });
 }
+
+for (const [name, reply, message] of [
+  ['stale response', request => request.resolve({status: 409}), /bottle changed or unavailable/i],
+  ['lost response', request => request.reject(new Error('connection closed')), /cannot load/i],
+]) {
+  test(`initial ${name} updates the status without focusing or scrolling an inactive window`, async () => {
+    const ui = fixture();
+    ui.button.click();
+    const heading = ui.main.querySelector('h1');
+    const status = ui.get('history-status');
+    ui.setWindowFocus(false);
+    assert.equal(ui.active(), heading);
+    reply(ui.requests[0]);
+    await settle();
+    assert.match(status.textContent, message);
+    assert.equal(ui.active(), heading);
+    assert.equal(status.scrollBlock, undefined);
+    assert.equal(ui.get('older').hidden, true);
+    assert.equal(ui.get('older').attributes.has('aria-disabled'), false);
+
+    ui.setWindowFocus(true);
+    await settle();
+    assert.equal(ui.active(), heading, 'returning to the window does not replay reply focus');
+    assert.equal(status.scrollBlock, undefined);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+test('an initial failure updates the status without stealing focus from navigation', async () => {
+  const ui = fixture();
+  ui.button.click();
+  const back = ui.get('return');
+  back.focus();
+  ui.requests[0].resolve({status: 500});
+  await settle();
+  const status = ui.get('history-status');
+  assert.match(status.textContent, /cannot load/i);
+  assert.equal(ui.active(), back);
+  assert.equal(status.scrollBlock, undefined);
+  assert.equal(ui.requests.length, 1);
+});
+
+test('older notes replace the page without focusing or scrolling if the window blurs during JSON decoding', async () => {
+  const ui = fixture();
+  ui.button.click();
+  ui.requests[0].resolve(page([sample(10)], true));
+  await settle();
+  const older = ui.get('older');
+  const status = ui.get('history-status');
+  const list = ui.get('history-notes');
+  older.click();
+  assertGet(ui.requests[1], sample(10).id);
+  let finish;
+  ui.requests[1].resolve({status: 200, json: () => new Promise(resolve => { finish = resolve; })});
+  await settle();
+  ui.setWindowFocus(false);
+  assert.equal(ui.active(), older);
+  finish({notes: [sample(9), sample(8)], more: true});
+  await settle();
+  assert.match(status.textContent, /2 tasting notes/i);
+  assert.deepEqual(list.children.map(item => fields(item).ID[0]), [sample(9).id, sample(8).id]);
+  assert.equal(ui.active(), older);
+  assert.equal(status.scrollBlock, undefined);
+  assert.equal(older.hidden, false);
+  assert.equal(older.attributes.has('aria-disabled'), false);
+
+  ui.setWindowFocus(true);
+  await settle();
+  assert.equal(ui.active(), older, 'returning to the window does not replay reply focus');
+  assert.equal(status.scrollBlock, undefined);
+  assert.equal(ui.requests.length, 2);
+  older.click();
+  assert.equal(ui.requests.length, 3);
+  assertGet(ui.requests[2], sample(8).id);
+  ui.requests[2].resolve(page([sample(7)]));
+  await settle();
+  assert.equal(ui.active(), status, 'an explicit next request can still focus its foreground reply');
+  assert.equal(status.scrollBlock, 'nearest');
+});
+
+test('expiry in an inactive window clears prior notes without focusing or scrolling the status', async () => {
+  const ui = fixture();
+  ui.button.click();
+  ui.requests[0].resolve(page([sample(10)], true));
+  await settle();
+  const older = ui.get('older');
+  const status = ui.get('history-status');
+  older.click();
+  ui.setWindowFocus(false);
+  assert.equal(ui.active(), older);
+  ui.requests[1].resolve({status: 401});
+  await settle();
+  assert.match(status.textContent, /session expired/i);
+  assert.equal(ui.get('history-notes').children.length, 0);
+  assert.equal(older.hidden, true);
+  assert.equal(older.attributes.has('aria-disabled'), false);
+  assert.notEqual(ui.active(), status);
+  assert.equal(status.scrollBlock, undefined);
+
+  ui.setWindowFocus(true);
+  await settle();
+  assert.notEqual(ui.active(), status);
+  assert.equal(status.scrollBlock, undefined);
+  older.click();
+  assert.equal(ui.requests.length, 2, 'returning to the window or activating the old control does not replay the read');
+});
 
 test('expiry during pagination clears prior notes without stealing focus from the return link', async () => {
   const ui = fixture();
@@ -297,6 +411,8 @@ test('expiry during pagination clears prior notes without stealing focus from th
   assert.equal(ui.get('history-notes').children.length, 0);
   assert.equal(ui.get('older').hidden, true);
   assert.equal(ui.active(), back);
+  assert.equal(ui.get('history-status').scrollBlock, undefined);
+  assert.equal(ui.requests.length, 2);
 });
 
 test('page exit aborts and ignores a late network response before reading its body', async () => {
