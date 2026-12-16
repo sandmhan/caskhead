@@ -750,6 +750,12 @@ On isolated Linux loopback with WebKitGTK 2.52.6, submitted `00` then typed anot
 
 A second keyboard check kept warnings on February 30 and a spaces-only location. Changing `000` to `0` moved the price warning to the missing currency without moving focus from the amount. After corrections, review left every bottle unchanged. Only **Save changes** advanced one bottle to revision 2, with February 29, 2024, zero cost and the leading spaces in its location preserved. These automated checks do not establish screen-reader announcements or human qualification.
 
+#### Inline warnings in desktop editors
+
+F01, F03, F04, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). On assembled `efbb01e` with the added [template assertions](../tests/owner-editor-load-markup.test.cjs), Node 24.20.0 on Linux x86_64 passed `TZ=Pacific/Honolulu node --test tests/owner-{acquisition,editor-load-markup,entry,metadata}.test.cjs` (180) and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (761). Six selected simulations failed when only the three editor scripts were replaced by those from base `15546a3` in a temporary copy and passed again with the candidate scripts.
+
+The [purchase](../tests/owner-acquisition.test.cjs), [shared release](../tests/owner-entry.test.cjs) and [tags and fields](../tests/owner-metadata.test.cjs) simulations cover moving the alert beside the invalid control, linked ARIA feedback, focus and a nearest-scroll request on review or link activation, correction without refocus or another scroll, moving a price warning between amount and currency, reusing the alert after removing a metadata row, and no write during correction or review. The template checks cover the initial alert and purchase price help. These checks do not establish rendered visibility or announcements; the [browser and human checks](design/ACCESSIBILITY.md#desktop-inline-editor-warnings-regression) remain pending.
+
 ## Desktop catalog save focus
 
 [PR #190](https://github.com/sandmhan/caskhead/pull/190), reviewed `1bd61928f959c96d121124cc25ddde16711ac402` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49665212090)), integrated at `aa5ec59`.
