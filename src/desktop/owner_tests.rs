@@ -1127,6 +1127,151 @@ async fn native_wish_conversion_lost_reply_peer_conflict_and_restart_readback() 
 }
 
 #[tokio::test]
+async fn native_infinity_add_lost_reply_survives_restart_without_replay() {
+    const ID: &str = "00112233445546778899aabbccddeeff";
+    const SOURCE: &str = "00000000000000000000000000000000";
+    const PATH: &str = "/owner/infinity";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name, abv_bp) VALUES (zeroblob(16), 'Synthetic rye', 4800);
+         INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status)
+         VALUES (zeroblob(16), zeroblob(16), 700, 50, 'opened');
+         INSERT INTO infinity(id, name, capacity_ml)
+         VALUES (x'00112233445546778899aabbccddeeff', 'Synthetic blend', 100);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service.call(read(PATH, Some(&old_cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let old_csrf = std::str::from_utf8(&body)
+        .unwrap()
+        .split_once("data-csrf=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
+    let add = |cookie: &str, csrf: &str| {
+        let body = serde_json::json!({
+            "csrf": csrf, "confirm": true, "infinity": ID, "action": "add",
+            "revision": "1", "source": SOURCE, "bottle_revision": "1",
+            "release_revision": "1", "volume_ml": 30
+        });
+        Request::post(PATH)
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let saved = service.call(add(&old_cookie, &old_csrf)).await.unwrap();
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+    // The write committed, but the client never received its successful response.
+    drop(saved);
+    drop(first);
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let fresh = DesktopAccess::new().unwrap();
+    let cookie = format!("{COOKIE}={}", fresh.credential());
+    let service = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
+    let detail = format!("{PATH}/{ID}");
+    for request in [
+        read(&detail, Some(&old_cookie)),
+        add(&old_cookie, &old_csrf),
+    ] {
+        assert_eq!(
+            service.call(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        service
+            .call(add(&cookie, &old_csrf))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let page = service.call(read(&detail, Some(&cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains("30 mL / 100 mL"));
+    assert!(html.contains("<dt>Revision</dt><dd>2</dd>"));
+    assert!(html.contains("<dt>Weighted ABV</dt><dd>48.00%</dd>"));
+    let (_, ledger) = html.split_once("<h2>Ledger</h2>").unwrap();
+    assert_eq!(
+        ledger.matches("Added Synthetic rye · 48.00% ABV").count(),
+        1
+    );
+    let fresh_csrf = html
+        .split_once("data-csrf=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    // Even an explicit submission of the old reviewed revisions cannot debit twice.
+    assert_eq!(
+        service
+            .call(add(&cookie, fresh_csrf))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    type LedgerRow = (String, i64, i64, String, String, i64);
+    let entries: Vec<LedgerRow> = sqlx::query_as(
+        "SELECT lower(hex(infinity_id)), position, volume_ml, lower(hex(bottle_id)), source_name, abv_bp
+         FROM infinity_entry ORDER BY infinity_id, position",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        entries,
+        vec![(
+            ID.into(),
+            1,
+            30,
+            SOURCE.into(),
+            "Synthetic rye".into(),
+            4800
+        )]
+    );
+    let blend: (i64,) = sqlx::query_as("SELECT revision FROM infinity")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(blend, (2,));
+    let source: (i64, i64, String) =
+        sqlx::query_as("SELECT remaining_ml, revision, status FROM bottle")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(source, (20, 2, "opened".into()));
+    let history: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT revision, remaining_ml, status FROM bottle_history ORDER BY revision",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, vec![(1, 50, "opened".into())]);
+}
+
+#[tokio::test]
 async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart() {
     const PHOTO: &str = "/owner/photo";
     const BOTTLE: &str = "00000000000000000000000000000000";
