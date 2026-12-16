@@ -171,6 +171,7 @@
     assert.equal(page.form.hidden, true);
     assert.match(page.status.textContent, /Phone paired/);
     assert.match(page.status.textContent, /entry is not available/);
+    assert.notEqual(page.status.className, 'paired-announcement');
     assert.ok(!page.status.textContent.includes(token));
     assert.ok(!page.status.textContent.includes(options.body));
     await page.submit('01234567');
@@ -237,6 +238,8 @@
     assert.equal(save, undefined);
     await page.submit('00012345');
     assertPairingState(page, true);
+    assert.equal(page.status.className, 'paired-announcement');
+    assert.equal(page.status.textContent, 'Phone paired.');
     assert.equal(typeof save, 'function');
     assert.equal(writes.length, 0);
     assert.equal(await save(draft), 201);
@@ -245,6 +248,8 @@
     const stale = save;
     page.pagehide();
     assertPairingState(page, false);
+    assert.notEqual(page.status.className, 'paired-announcement');
+    assert.match(page.status.textContent, /fresh PIN/);
     assert.equal(removed, 1);
     assert.equal(options.signal.aborted, true);
     await page.submit('00012346');

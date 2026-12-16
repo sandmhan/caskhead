@@ -59,6 +59,14 @@ test('phone layout avoids empty feedback gaps without hiding live regions', () =
   assert.doesNotMatch(css, /(?:role="(?:status|alert)"[^{}]*|:empty)\s*\{[^}]*(?:display:\s*none|visibility:\s*hidden)/s);
 });
 
+test('phone outlines clear adjacent labels and hints and the success announcement stays accessible', () => {
+  assert.match(css, /label\s*\{[^}]*margin-block-end:\s*8px/);
+  assert.match(css, /input\s*\+\s*span\s*\{[^}]*display:\s*block;[^}]*margin-block-start:\s*8px/);
+  const announcement = css.match(/#pairing-status\.paired-announcement\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(announcement, /clip-path:\s*inset\(50%\)/);
+  assert.doesNotMatch(announcement, /display:\s*none|visibility:\s*hidden/);
+});
+
 test('phone headings, legends and file pickers have narrow layout constraints', () => {
   assert.match(css, /header\s*\{[^}]*margin-block-end:\s*1rem/s);
   assert.match(css, /h1\s*\{[^}]*font-size:\s*clamp\(1\.75rem,/s);

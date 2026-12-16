@@ -223,6 +223,7 @@
             if (typeof mountPhoneEntry === 'function') {
               status.textContent = 'Phone paired.';
               startEntry();
+              if (heading) status.className = 'paired-announcement';
             } else {
               status.textContent = 'Phone paired. Bottle entry is not available on this page.';
               status.focus();
@@ -267,6 +268,7 @@
       pin.readOnly = false;
       button.disabled = false;
       setPaired(false);
+      status.className = '';
       status.textContent = needsFreshPin ? 'Ask the owner for a fresh PIN to pair this page again.' : '';
     });
 
