@@ -88,7 +88,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
-- Skip to the main content on private flight, infinity bottle and collectible set pages. **Review draw** brings the focused heading into view without saving; the score sheet and revealed results stay separate from the private navigation.
+- Skip to the main content on private flight, infinity bottle and collectible set pages. **Review draw** brings the focused heading into view without saving; the score sheet and revealed results stay separate from the private navigation. These tools, the dashboard and CSV import now link to **Desktop settings** in the native window.
 - Use **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service) when reviewing a barcode mapping, bottle archive or restore, or release retirement or restore.
 - Use **Skip to content** on the wishlist, wish conversion and bottle or release editors. Review keeps the focused heading in view and leaves **Collection** and **Desktop settings** (**Owner session** in the browser service) within reach.
 - Skip directly to the content on the desktop dashboard, its retry page, and tasting entry and history. Collection and owner-session links stay available during tasting review.

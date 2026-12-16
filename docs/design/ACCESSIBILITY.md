@@ -50,7 +50,7 @@ Repeat with two different active releases with the exact same name and brand. On
 
 ## Private collector tools navigation regression
 
-**Procedure only; not run.** Use synthetic data and test the native window and the separate [browser service](#setup) in both themes at 320 CSS px, including at 200% zoom with that effective width.
+**Human verification pending.** See [automated coverage](../TRACEABILITY.md#private-collector-tools-navigation). Use synthetic data and test the native window and the separate [browser service](#setup) in both themes at 320 CSS px, including at 200% zoom with that effective width.
 
 1. Open flight setup, the private host page, and the lists and saved details for infinity bottles and collectible sets. On each, Tab to **Skip to content** and press Enter. Verify focus moves to the main content without adding a URL fragment or causing the header to reflow. Check the visible focus outline at the viewport edge, the next Tab stop, and no horizontal scrolling. On separate visits, follow **Collection** and **Desktop settings** (**Owner session** in the browser service) to verify both destinations.
 2. On flight setup, activate **Review draw** with a valid draft. Check that **Review before saving** and its outline come into view as the form closes. Check that **Edit choices** restores the draft and that reviewing, editing and using the skip link do not send a POST. On blend and set pages, open an applicable review and check that the navigation stays available outside the hidden form.
