@@ -146,6 +146,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_startup_reports_generic_error_without_retry_and_releases_listener() {
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("synthetic-private-helper-path");
+        let marker = dir.path().join("launches");
+        fs::write(
+            &helper,
+            r#"#!/bin/sh
+marker=${0%/*}/launches
+printf 'launch\n' >> "$marker"
+IFS= read -r record || exit 2
+[ "$record" = 'synthetic-launch-record' ] || exit 3
+printf 'record-read\n' >> "$marker"
+exit 42
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+        let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = socket.local_addr().unwrap();
+        let record = "synthetic-launch-record";
+        let mut window = Window::start(&helper, socket, record).unwrap();
+        let error = tokio::time::timeout(std::time::Duration::from_secs(5), window.wait())
+            .await
+            .expect("failed helper did not exit")
+            .expect_err("failed helper must report an error");
+        let message = format!("{error} {error:?}");
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(message.contains("native desktop window could not run"));
+        assert!(!message.contains(record));
+        assert!(!message.contains("synthetic-private-helper-path"));
+        assert!(!message.contains(dir.path().to_string_lossy().as_ref()));
+        assert!(TcpListener::bind(address).is_ok());
+        // Leave time for an unintended background retry, then count launches.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert_eq!(fs::read_to_string(marker).unwrap(), "launch\nrecord-read\n");
+    }
+
+    #[tokio::test]
     async fn child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments() {
         let dir = tempfile::tempdir().unwrap();
         let helper = dir.path().join("viewer");
