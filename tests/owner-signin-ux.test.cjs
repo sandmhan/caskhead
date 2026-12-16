@@ -24,14 +24,33 @@ function setup({logout = false, desktop = false, port = '8080'} = {}) {
   const requests = [], navigations = [], reveals = [];
   let reloaded = 0;
   let cleared = 0;
-  const doc = {body: {replaceChildren() { cleared++; }}};
+  const doc = {
+    body: {replaceChildren() { cleared++; }}, visibilityState: 'visible', focused: true,
+    hasFocus() { return this.focused; },
+  };
   doc.activeElement = doc.body;
   class Element extends EventTarget {
     attrs = new Map();
     textContent = '';
     value = '';
-    disabled = false;
-    focus() { doc.activeElement = this; }
+    #disabled = false;
+    get disabled() { return this.#disabled; }
+    set disabled(value) {
+      this.#disabled = value;
+      // Disabling a native control can drop focus to the body in WebKit.
+      if (value) this.blur();
+    }
+    focus(options) {
+      if (doc.activeElement === this || this.disabled) return;
+      doc.activeElement.blur?.();
+      doc.activeElement = this;
+      this.focusOptions = options;
+    }
+    blur() {
+      if (doc.activeElement !== this) return;
+      doc.activeElement = doc.body;
+      this.fire('blur');
+    }
     scrollIntoView(options) {
       assert.equal(options.block, 'nearest');
       assert.equal(options.behavior, 'instant');
@@ -312,10 +331,12 @@ test('shared script preserves explicit sign-out with only the CSRF field', async
 test('desktop settings submits only CSRF once and lands on the disconnected page, never login', async () => {
   const settings = read('../desktop/settings.html');
   assert.match(settings, /<form action="\/owner\/logout" method="post" data-desktop-disconnect>/);
+  assert.match(settings, /<\/form>\s*<p role="alert" tabindex="-1"><\/p>\s*<\/section>\s*<nav\b/);
   assert.match(settings, /<script src="\/owner\/history.js"><\/script>/);
   assert.match(settings, /<script defer src="\/owner\/form.js"><\/script>/);
   assert.doesNotMatch(settings, /name="token"|\/owner\/login/);
   const ui = setup({desktop: true});
+  ui.button.focus();
   ui.submit();
   ui.submit();
   assert.equal(ui.requests.length, 1);
@@ -323,19 +344,76 @@ test('desktop settings submits only CSRF once and lands on the disconnected page
   ui.requests[0].respond({type: 'opaqueredirect', status: 0});
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/disconnected']);
+  assert.deepEqual(ui.reveals, []);
 });
 
 test('desktop disconnect can show the landing page after revocation but not on CSRF denial', async () => {
   for (const status of [401, 403]) {
     const ui = setup({desktop: true});
     ui.submit();
+    // Visibility gates failure focus, not confirmed/expired session navigation.
+    if (status === 401) ui.doc.visibilityState = 'hidden';
     ui.requests[0].respond({status});
     await settle();
     assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.reveals, []);
     assert.deepEqual(ui.navigations, status === 401 ? ['/owner/disconnected'] : []);
     if (status === 403) assert.match(ui.alert.textContent, /close this window/i);
   }
 });
+
+for (const [outcome, finish, message] of [
+  ['denied', request => request.respond({status: 403}), /could not disconnect.*close this window/i],
+  ['uncertain', request => request.reject(new Error('network failure')), /could not confirm.*close this window.*open caskhead again/i],
+]) {
+  test(`${outcome} desktop disconnect reveals the focused alert for the waiting keyboard user`, async () => {
+    const ui = setup({desktop: true});
+    ui.button.focus();
+    ui.submit();
+    ui.submit();
+    assert.equal(ui.requests.length, 1);
+    assertPost(ui.requests[0], '/owner/logout', `csrf=${code}`);
+    assert.equal(ui.doc.activeElement, ui.button);
+    assert.equal(ui.button.getAttribute('aria-disabled'), 'true');
+    assert.deepEqual(ui.reveals, []);
+    finish(ui.requests[0]);
+    await settle();
+    assert.match(ui.alert.textContent, message);
+    assert.equal(ui.doc.activeElement, ui.alert);
+    assert.equal(ui.alert.focusOptions.preventScroll, true);
+    assert.deepEqual(ui.reveals, [ui.alert]);
+    assert.equal(ui.button.disabled, false);
+    assert.notEqual(ui.button.getAttribute('aria-disabled'), 'true');
+    assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.navigations, []);
+  });
+
+  test(`${outcome} desktop disconnect leaves moved focus and background pages alone`, async () => {
+    for (const [scenario, change, startsOnButton = true] of [
+      ['focus reached the button only after submitting', ui => ui.button.focus(), false],
+      ['another control', ui => ui.fileOption.focus()],
+      ['no focused control', ui => ui.button.blur()],
+      ['moved and came back', ui => { ui.fileOption.focus(); ui.button.focus(); }],
+      ['hidden tab', ui => { ui.doc.visibilityState = 'hidden'; }],
+      ['inactive window', ui => { ui.doc.focused = false; }],
+      ['left page', ui => ui.window.fire('pagehide')],
+    ]) {
+      const ui = setup({desktop: true});
+      if (startsOnButton) ui.button.focus();
+      ui.submit();
+      change(ui);
+      const active = ui.doc.activeElement;
+      finish(ui.requests[0]);
+      await settle();
+      if (scenario === 'left page') assert.equal(ui.alert.textContent, '');
+      else assert.match(ui.alert.textContent, message);
+      assert.equal(ui.doc.activeElement, active, scenario);
+      assert.deepEqual(ui.reveals, [], scenario);
+      assert.equal(ui.requests.length, 1, scenario);
+      assert.deepEqual(ui.navigations, [], scenario);
+    }
+  });
+}
 
 test('desktop disconnect never navigates from a page that was left or retries a lost reply', async () => {
   const late = setup({desktop: true});
