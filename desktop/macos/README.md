@@ -1,0 +1,37 @@
+# Private macOS viewer for #204
+
+This adapter is for the `caskhead desktop` launcher, not a standalone app or URL opener. It uses public Apple system APIs and requires **macOS 14 or newer** and a logged-in AppKit session. No browser fallback. See [ADR 0015](../../docs/architecture/decisions/0015-native-window.md).
+
+## Launcher and authority boundary
+
+- Start the helper with no arguments. FD 0 is the read end of an anonymous pipe; write exactly 64 lowercase hex digits and LF, and keep the writer open. FD 1 is the already-listening IPv4 `127.0.0.1` TCP socket. Keep serving it from Rust. The helper neither accepts from it nor writes to it; it reserves the port until exit. It marks both FDs close-on-exec before initializing WebKit. End the lease by closing the writer. Anything after the record ends the lease, never renews it.
+- The helper requires one nonpersistent WKWebsiteDataStore and installs a mandatory, authenticated local SOCKSv5 gate **instead of inheriting the system proxy**. The gate has no DNS, external destination, listen-on-LAN or failover path. It forwards only to the reserved socket's exact IP and port, and checks the first HTTP/1.1 request line for a GET or POST on a canonical `/owner` path. The Rust listener serves one request per connection; the gate depends on that invariant. WK content rules also block other requests and cookie use; navigation checks independently reject non-owner pages, other schemes and ports, subframes, and popups. App pages still rely on the Rust Host, Origin, CSRF, CSP, no-store and operation-level authorization checks.
+- Before provisioning, the viewer makes a cookieless GET to `/owner/collection`, requires the expected 401 and actual traffic through the gate, and discards the response. A platform that bypasses the gate for loopback cannot get a credential. Only then does the helper install and verify a host-only, session-only, HttpOnly, SameSite=Strict cookie in the isolated store. No proof goes in launch arguments, environment, policy files, URLs, page JS, or logs. The authenticated collection must return successfully before the window opens.
+- Close and Quit ask before discarding a draft; **Keep open** is the default. Lease EOF, unexpected pipe data or a web-process failure tears down the view without prompting. The viewer does not renew a session, reload an interrupted draft, or replay a save. An admitted write may already have committed; inspect the collection before repeating it. The only native Back control returns a flight sheet/results page to its matching private host page.
+
+## Scope and qualification limits
+
+File selection (CSV import and photo uploads), downloads (CSV/ZIP), printing, popups, external apps, and device grants are not supported by this slice. No file is automatically opened or written; use supported local CLI operations where available. This is not a sandbox against hostile code on the same OS account or an administrator. The gate protects the app's HTTP traffic; the page-script guard is not an arbitrary-code network sandbox. Do not substitute these tests for platform, accessibility, or package qualification.
+
+## Build and focused tests
+
+From the repository root on macOS with the Apple SDK (14.0+):
+
+```sh
+out=$(mktemp -d "${TMPDIR:-/tmp}/caskhead-macos.XXXXXX")
+xcrun --sdk macosx clang -std=gnu11 -fobjc-arc -fblocks -mmacosx-version-min=14.0 \
+  -Wall -Wextra -Wno-unused-parameter -Werror=unguarded-availability \
+  desktop/macos/viewer.m desktop/macos/proxy.m desktop/macos/policy.c \
+  -framework AppKit -framework Foundation -framework WebKit -framework Network \
+  -o "$out/caskhead-macos-viewer"
+xcrun --sdk macosx clang -std=gnu11 -mmacosx-version-min=14.0 -Wall -Wextra -Werror \
+  desktop/macos/test_policy.c desktop/macos/policy.c -o "$out/test-policy"
+"$out/test-policy"
+CASKHEAD_TEST_MACOS_HELPER="$out/caskhead-macos-viewer" python3 -B desktop/macos/test_viewer.py -v
+```
+
+On other Unix development hosts, the portable groups can be run with `cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror desktop/macos/test_policy.c desktop/macos/policy.c -o "$out/test-policy"` then `"$out/test-policy"`. The Darwin-specific anonymous-versus-named FIFO check and real WebKit tests still require macOS. The synthetic WebKit suite checks descriptor validation/reservation, same-origin POST and HttpOnly, direct and redirected cross-port and non-owner-path traffic, ordinary unauthenticated loopback, EOF and an invalid second record. It deliberately does not rely on fixture CSP for the transport checks.
+
+Before enabling the helper in a shipped macOS build, run the suite on a logged-in macOS system with no proxy and repeat in a disposable session with a monitored system HTTP proxy (and no bypass for the fixture addresses). Prove that an ordinary client configured to use the system proxy hits the monitor, then verify the helper reaches its fixture and the monitor receives no helper traffic. Do not log synthetic headers on the monitor. Also test Close and Quit with a populated draft: Return/Keep open preserves the draft without submitting; explicit Close loses the draft without submitting; closing the launcher while confirmation is open removes the window without waiting for input. Record macOS build, WebKit version, CPU, and results in traceability. If a version bypasses the gate, relax neither the probe nor the routing policy; keep that viewer disabled pending a verified fix.
+
+Coordinator registration: after these checks, register the built executable's **absolute path at Rust compile time** as `CASKHEAD_DESKTOP_HELPER` for the supported macOS build, enable the inherited-FD `spawn` and installed-helper branches for `target_os = "macos"`, and retain the unsupported fallback otherwise. Keep diagnostics and debugging environment overrides out of the child, including `CFNETWORK_DIAGNOSTICS`, WebKit inspector variables and `DYLD_*` loader overrides. Never pass a cookie to the environment. Link this runbook from `desktop/README.md` and add actual evidence to the #204 **Private Linux desktop adapter** area of `docs/TRACEABILITY.md` and N01–N03 rows of `docs/ACCEPTANCE.md`; do not present a build or synthetic run as full platform acceptance.

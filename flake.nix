@@ -131,6 +131,11 @@
               meta.mainProgram = "caskhead-desktop";
             };
         }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          desktop = import ./desktop/darwin.nix {
+            inherit pkgs craneLib packageArgs;
+          };
+        }
       );
 
       apps = lib.genAttrs systems (system: {
