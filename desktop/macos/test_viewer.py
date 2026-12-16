@@ -165,6 +165,114 @@ class Viewer(unittest.TestCase):
                     child.kill()
                     child.wait(timeout=5)
 
+    def test_interrupted_post_is_not_replayed_by_fresh_launch(self):
+        requests = queue.Queue()
+        release_post = threading.Event()
+        stall_expired = threading.Event()
+        fresh_record = b'f' * 64 + b'\n'
+        fresh_cookie = 'caskhead_owner=' + fresh_record[:-1].decode()
+
+        class App(QuietHandler):
+            timeout = 5
+
+            def do_GET(self):
+                cookies = self.headers.get_all('Cookie', ())
+                if self.path == '/owner/collection' and not cookies:
+                    requests.put('probe')
+                    self.reply(401, body=b'<title>No lease</title>',
+                               headers=[('Content-Type', 'text/html')])
+                elif self.path == '/owner/collection' and cookies == [COOKIE]:
+                    requests.put('first collection')
+                    # This document makes exactly one write and never retries it.
+                    self.reply(body=b'''<!doctype html><title>First collection</title>
+                        <script>fetch('/owner/save', {method: 'POST', body: 'synthetic=save'});</script>''',
+                               headers=[('Content-Type', 'text/html')])
+                elif self.path == '/owner/collection' and cookies == [fresh_cookie]:
+                    requests.put('fresh collection')
+                    # This document only reports that it actually ran.
+                    self.reply(body=b'''<!doctype html><title>Fresh collection</title>
+                        <script>fetch('/owner/ready');</script>''',
+                               headers=[('Content-Type', 'text/html')])
+                elif self.path == '/owner/ready' and cookies == [fresh_cookie]:
+                    requests.put('fresh document ready')
+                    self.reply(204)
+                else:
+                    requests.put('unexpected GET')
+                    self.reply(403)
+
+            def do_POST(self):
+                valid = (self.path == '/owner/save' and self.headers.get_all('Cookie', ()) == [COOKIE]
+                         and self.headers.get_all('Origin', ()) == [origin]
+                         and self.headers.get('Content-Length') == str(len(b'synthetic=save'))
+                         and self.rfile.read(len(b'synthetic=save')) == b'synthetic=save')
+                requests.put('first POST' if valid else 'unexpected POST')
+                if valid:
+                    # No headers or body until both leases have ended. The save may have committed.
+                    self.close_connection = True
+                    if release_post.wait(timeout=90):
+                        try:
+                            self.reply(204)
+                        except OSError:
+                            pass  # The interrupted viewer normally closes its connection.
+                    else:
+                        stall_expired.set()
+                else:
+                    self.reply(403)
+
+        def expect(event):
+            try:
+                observed = requests.get(timeout=10)
+            except queue.Empty:
+                self.fail(f'did not observe {event}')
+            self.assertEqual(observed, event, 'unexpected synthetic request')
+
+        with listener(App) as app:
+            origin = f'http://127.0.0.1:{app.server_port}'
+            first = second = None
+            try:
+                launched_at = time.monotonic()
+                first = subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket,
+                                         stderr=subprocess.DEVNULL)
+                first.stdin.write(RECORD)
+                first.stdin.flush()
+                for event in ('probe', 'first collection', 'first POST'):
+                    expect(event)
+                self.assertIsNone(first.poll(), 'viewer exited before interruption')
+                deadline = time.monotonic() + 5
+                self.assertLess(deadline, launched_at + 15,
+                                'startup was too slow to distinguish lease EOF from the watchdog')
+                first.stdin.close()
+                try:
+                    status = first.wait(timeout=max(0, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    self.fail('viewer did not exit while the POST response was held')
+                self.assertEqual(status, 0, 'lease EOF should close the viewer cleanly')
+                self.assertFalse(release_post.is_set())
+                self.assertFalse(stall_expired.is_set(), 'POST hold expired before the first lease ended')
+
+                second = subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket,
+                                          stderr=subprocess.DEVNULL)
+                second.stdin.write(fresh_record)
+                second.stdin.flush()
+                for event in ('probe', 'fresh collection', 'fresh document ready'):
+                    expect(event)
+                self.assertIsNone(second.poll(), 'fresh viewer exited before lease EOF')
+                second.stdin.close()
+                self.assertEqual(second.wait(timeout=5), 0, 'fresh lease did not close cleanly')
+                self.assertFalse(release_post.is_set())
+                self.assertFalse(stall_expired.is_set(), 'POST hold expired before the test completed')
+                with self.assertRaises(queue.Empty, msg='unexpected request or replayed POST'):
+                    requests.get_nowait()
+            finally:
+                release_post.set()
+                for child in (first, second):
+                    if child is not None:
+                        if child.stdin and not child.stdin.closed:
+                            child.stdin.close()
+                        if child.poll() is None:
+                            child.kill()
+                            child.wait(timeout=5)
+
     def test_unexpected_probe_status_exits_without_sending_cookie(self):
         self.exercise_startup_response('probe', 200, [('Content-Type', 'text/html')])
 
