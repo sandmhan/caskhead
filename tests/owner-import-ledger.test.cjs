@@ -23,6 +23,17 @@ test('CSV import offers a first keyboard link to bypass cellar navigation', () =
   assert.equal((html.match(/\sid="csv-import"/g) ?? []).length, 1);
 });
 
+test('the picker follows the backup warning without pushing safety guidance past Preview', () => {
+  const markers = ['Make a full ZIP backup', 'for="import-file"', 'id="import-file"',
+    'id="import-format"', 'id="import-limits"', 'id="import-preview"'];
+  let previous = -1;
+  for (const marker of markers) {
+    const position = html.indexOf(marker);
+    assert.ok(position > previous, `missing or misplaced ${marker}`);
+    previous = position;
+  }
+});
+
 test('the compact cellar header links directly to collection and owner session', () => {
   const header = html.match(/<header\b[^>]*class="[^"]*\bcellar-header\b[^"]*"[^>]*>([\s\S]*?)<\/header>/)?.[1];
   assert.ok(header, 'expected the compact cellar header');

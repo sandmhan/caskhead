@@ -18,10 +18,10 @@
 <p>Make a full ZIP backup before importing. CSV is not a backup.</p>
 <noscript><p>Enable JavaScript to preview and confirm a CSV import.</p></noscript>
 <fieldset><legend>Choose a file to preview</legend>
-  <p id="import-format">Use raw Caskhead CSV (UTF-8, no BOM), not a spreadsheet-safe export. Do not open raw CSV in a spreadsheet: formulas could run.</p>
-  <p id="import-limits">Limits: 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.</p>
   <label for="import-file">CSV file</label>
   <div class="fields"><input type="file" id="import-file" accept=".csv,text/csv" aria-describedby="import-format import-limits" disabled></div>
+  <p id="import-format">Use raw Caskhead CSV (UTF-8, no BOM), not a spreadsheet-safe export. Do not open raw CSV in a spreadsheet: formulas could run.</p>
+  <p id="import-limits">Limits: 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.</p>
   <p>Preview does not change your collection.</p>
   <button type="button" id="import-preview" disabled>Preview</button>
 </fieldset>
