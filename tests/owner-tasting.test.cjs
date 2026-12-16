@@ -72,6 +72,9 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
 
   const main = new Element('main');
   const heading = new Element('h1'), selected = new Element('strong', 'selected');
+  const selectedLabel = Object.assign(new Element('span', 'selected-label'), {textContent: 'Selected bottle:'});
+  const selection = new Element('p');
+  selection.append(selectedLabel, selected);
   const form = Object.assign(new Element('form'), {action: 'http://localhost:9090/owner/tastings'});
   const error = new Element('p', 'tasting-error'), tags = new Element('div', 'tags');
   const add = Object.assign(new Element('button', 'add-tag'), {type: 'button'});
@@ -83,7 +86,9 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const review = Object.assign(new Element('section', 'review'), {hidden: true});
   const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
-  review.append(reviewHeading, after, edit, save);
+  const readback = Object.assign(new Element('div', 'tasting-readback'), {hidden: true});
+  readback.append(new Element('code', 'tasting-readback-id'));
+  review.append(reviewHeading, after, edit, save, readback);
   const result = new Element('p', 'result'), returnLink = new Element('a', 'return');
   const nav = new Element('nav');
   const collectionLink = new Element('a', 'collection-link');
@@ -91,7 +96,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const content = new Element('fragment');
   const reference = new Element('details', 'release-reference');
   reference.append(new Element('summary'), Object.assign(new Element('p', 'release-id'), {className: 'bottle-id'}));
-  content.append(nav, heading, selected, reference, form, review, result, returnLink);
+  content.append(nav, heading, selection, reference, form, review, result, returnLink);
   const title = 'Sample <Rye> A & B';
   const buttons = ['1', '2'].map((digit, i) => {
     const card = new Element('li'), button = new Element('button');
@@ -122,7 +127,9 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
   const window = new EventTarget(), origin = 'http://localhost:9090';
-  const location = {origin, assign: () => assert.fail('unexpected navigation'), replace: () => assert.fail('unexpected navigation')};
+  const unexpectedNavigation = () => assert.fail('unexpected navigation');
+  const location = {origin, assign: unexpectedNavigation, replace: unexpectedNavigation,
+    set href(_) { unexpectedNavigation(); }};
   const script = readFileSync(resolve(__dirname, '../src/web/owner/tasting.js'), 'utf8');
   runInNewContext(script, {document, fetch, location, TextEncoder, window});
   buttons[selectedIndex].fire('click');
@@ -402,16 +409,15 @@ test('tag rows have unique labels, a 32-row cap, and predictable focus and error
   assert.equal(ui.requests.length, 0);
 });
 
-for (const [description, response, message, pageDataset] of [
+for (const [description, response, message] of [
   ['non-redirect success', async () => ({type: 'basic', status: 200}), /Save not confirmed.*Do not resubmit.*Keep this tasting ID/i],
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /Save not confirmed.*Do not resubmit.*Keep this tasting ID/i],
   ['stale or replayed draft', async () => ({status: 409}), /changed|already saved/i],
   ['missing bottle', async () => ({status: 404}), /unavailable/i],
-  ['expired browser session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
-  ['disconnected desktop', async () => ({status: 401}), nativePage.nativeRecovery, nativePage],
+  ['expired session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
 ]) {
-  test(`${description} reports recovery and does not offer a duplicate save`, async () => {
-    const ui = setup(response, 1, pageDataset);
+  test(`browser ${description} retains recovery and does not offer a duplicate save`, async () => {
+    const ui = setup(response);
     enter(ui.date, '2026-03-18');
     submit(ui);
     const selection = ui.selected.textContent;
@@ -419,10 +425,7 @@ for (const [description, response, message, pageDataset] of [
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
     const tastingId = ui.buttons[1].dataset.draft;
-    if (pageDataset) {
-      assert.equal(ui.result.textContent,
-        `${message} Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${tastingId}`);
-    } else if (typeof message === 'string') {
+    if (typeof message === 'string') {
       assert.equal(ui.result.textContent, message);
     } else {
       assert.match(ui.result.textContent, message);
@@ -430,6 +433,8 @@ for (const [description, response, message, pageDataset] of [
       assert.match(ui.result.textContent, /Tasting history/);
     }
     assert.equal(ui.selected.textContent, selection);
+    assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
+    assert.equal(ui.get('tasting-readback').hidden, true);
     assert.equal(ui.review.hidden, false);
     assert.equal(ui.focus(), ui.result);
     assert.equal(ui.edit.disabled, true);
@@ -441,9 +446,66 @@ for (const [description, response, message, pageDataset] of [
   });
 }
 
-test('a delayed tasting save does not take focus from cellar navigation', async () => {
+for (const [description, respond, status] of [
+  ['409 conflict', complete => complete({status: 409}), /changed|already saved/i],
+  ['404 missing bottle', complete => complete({status: 404}), /unavailable/i],
+  ['lost reply', (_, reject) => reject(new Error('synthetic lost reply')), /Save not confirmed/],
+  ['unexpected reply', complete => complete({status: 200}), /Save not confirmed/],
+  ['401 disconnect', complete => complete({status: 401}), /^Desktop disconnected\./],
+]) {
+  test(`native ${description} keeps the exact proposed tasting ID in the locked review, not the status`, async () => {
+    let complete, reject;
+    const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }), 1, nativePage);
+    enter(ui.date, '2026-03-18');
+    enter(ui.get('notes'), 'Synthetic reviewed notes');
+    submit(ui);
+    const selection = ui.selected.textContent;
+    const values = reviewValues(ui);
+    const readback = ui.review.querySelector('#tasting-readback');
+    const id = readback.querySelector('#tasting-readback-id');
+    ui.save.fire('click');
+    assert.equal(readback.hidden, true, 'do not display recovery while saving');
+    assert.equal(id.textContent, '');
+    assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
+    assert.equal(ui.focus(), ui.result);
+    const effects = ui.focusEffects();
+    respond(complete, reject);
+    await settle();
+
+    const {draft, bottle} = JSON.parse(ui.requests[0].options.body);
+    assert.match(ui.result.textContent, status);
+    assert.ok(!ui.result.textContent.includes(draft), 'do not announce the proposed tasting ID');
+    assert.ok(!ui.result.textContent.includes(bottle), 'do not announce the selected Bottle ID');
+    assert.match(ui.result.textContent, /Do not resubmit.*review/i);
+    if (description === '401 disconnect') assert.ok(ui.result.textContent.startsWith(nativePage.nativeRecovery));
+    assert.match(draft, /^[a-f0-9]{32}$/);
+    assert.equal(draft, ui.buttons[1].dataset.draft);
+    assert.equal(id.textContent, draft);
+    assert.equal(readback.hidden, false);
+    assert.equal(ui.get('selected-label').textContent, 'Bottle when opened (may be out of date):');
+    assert.equal(ui.selected.textContent, selection);
+    assert.deepEqual(reviewValues(ui), values);
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.focus(), ui.result);
+    assert.equal(ui.focusEffects(), effects + 1, 'keep the focused status visible without refocusing');
+    assert.equal(ui.edit.disabled, true);
+    assert.equal(ui.save.disabled, true);
+    ui.edit.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 1, 'do not replay the write or fetch history automatically');
+  });
+}
+
+function checkBothModes(name, run) {
+  test(`browser: ${name}`, () => run(undefined));
+  test(`native: ${name}`, () => run(nativePage));
+}
+
+checkBothModes('a delayed tasting save does not take focus from cellar navigation', async page => {
   let complete;
-  const ui = setup(() => new Promise(resolve => { complete = resolve; }));
+  const ui = setup(() => new Promise(resolve => { complete = resolve; }), 1, page);
   enter(ui.date, '2026-03-18');
   submit(ui);
   ui.save.fire('click');
@@ -454,15 +516,18 @@ test('a delayed tasting save does not take focus from cellar navigation', async 
   complete({type: 'opaqueredirect'});
   await settle();
   assert.equal(ui.result.textContent, 'Tasting saved.');
+  assert.equal(ui.get('tasting-readback').hidden, true);
+  assert.equal(ui.get('tasting-readback-id').textContent, '');
+  assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
   assert.ok(ui.focus() === ui.collectionLink, 'leave focus on the collection link');
   assert.equal(ui.collectionLink.scrolled, false);
 });
 
 for (const target of ['result', 'returnLink']) {
   for (const inactive of ['unfocused', 'hidden']) {
-    test(`lost save response updates ${inactive} page without scrolling ${target}`, async () => {
+    checkBothModes(`lost save response updates ${inactive} page without scrolling ${target}`, async page => {
       let reject;
-      const ui = setup(() => new Promise((_, fail) => { reject = fail; }));
+      const ui = setup(() => new Promise((_, fail) => { reject = fail; }), 1, page);
       enter(ui.date, '2026-03-18');
       submit(ui);
       ui.save.fire('click');
@@ -474,16 +539,18 @@ for (const target of ['result', 'returnLink']) {
       reject(new Error('synthetic lost response'));
       await settle();
       assert.match(ui.result.textContent, /Save not confirmed.*Do not resubmit/);
-      assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
+      const id = ui.buttons[1].dataset.draft;
+      assert.equal(ui.result.textContent.includes(id), !page);
+      assert.equal(ui.get('tasting-readback-id').textContent, page ? id : '');
       assert.equal(ui.focus(), ui[target]);
       assert.equal(ui.focusEffects(), effects, 'the reply must not call focus or scroll');
       ui.save.fire('click');
       assert.equal(ui.requests.length, 1);
     });
   }
-  test(`foreground lost response keeps ${target} visible`, async () => {
+  checkBothModes(`foreground lost response keeps ${target} visible`, async page => {
     let reject;
-    const ui = setup(() => new Promise((_, fail) => { reject = fail; }));
+    const ui = setup(() => new Promise((_, fail) => { reject = fail; }), 1, page);
     enter(ui.date, '2026-03-18');
     submit(ui);
     ui.save.fire('click');
@@ -501,9 +568,9 @@ for (const target of ['result', 'returnLink']) {
 }
 
 for (const outcome of ['saved', 'lost']) {
-  test(`leaving during a save suppresses late ${outcome} updates and focus`, async () => {
+  checkBothModes(`leaving during a save suppresses late ${outcome} updates and focus`, async page => {
     let complete, reject;
-    const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }));
+    const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }), 1, page);
     enter(ui.date, '2026-03-18');
     submit(ui);
     ui.save.fire('click');
@@ -515,6 +582,9 @@ for (const outcome of ['saved', 'lost']) {
     else reject(new Error('synthetic lost response'));
     await settle();
     assert.equal(ui.result.textContent, pending);
+    assert.equal(ui.get('tasting-readback').hidden, true);
+    assert.equal(ui.get('tasting-readback-id').textContent, '');
+    assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
     assert.ok(ui.focus() === ui.collectionLink, 'no late focus change');
     assert.equal(ui.collectionLink.scrolled, false);
     ui.save.fire('click');

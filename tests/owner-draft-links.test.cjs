@@ -324,6 +324,20 @@ test('only an explicit discard navigates, once, to the captured destination', ()
 });
 
 for (const state of ['saving', 'uncertain']) {
+  test(`${state} directs native tasting verification to history without suggesting another save`, () => {
+    const ui = setup(() => {}, true);
+    ui.form(state).action = origin + '/owner/tastings';
+    assert.equal(ui.link(collection).activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.match(dialog.message.textContent, /may .*have succeeded/i);
+    assert.match(dialog.message.textContent, /Do not resubmit.*Tasting history/);
+    assert.doesNotMatch(dialog.message.textContent, /trying again/i);
+    assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
+    assert.match(dialog.message.textContent, state === 'uncertain' ? /both IDs/ : /Wait for the result/);
+    dialog.escape();
+    assert.deepEqual(ui.visits, []);
+  });
+
   test(`${state} directs barcode verification to the paired phone, not the collection`, () => {
     const ui = setup();
     ui.form(state).action = origin + '/owner/barcode';

@@ -6,7 +6,7 @@
 <a href="/owner">Owner session</a>
 </nav></header>
 <h1 id="tasting-title" tabindex="-1">Add tasting</h1>
-<p>Selected bottle: <strong id="selected"></strong></p>
+<p><span id="selected-label">Selected bottle:</span> <strong id="selected"></strong></p>
 <details class="release-reference"><summary>Release ID</summary><p class="bottle-id" id="release-id"></p></details>
 <form method="post" action="/owner/tastings" autocomplete="off" novalidate>
 <p id="tasting-error" role="alert"></p>
@@ -37,6 +37,12 @@
 <dl class="purchase-values" id="after"></dl>
 <div class="review-actions">
 <button type="button" id="edit">Edit</button> <button type="button" id="save">Save tasting</button>
+</div>
+<div id="tasting-readback" hidden>
+<p>Proposed Tasting ID: <code id="tasting-readback-id" class="bottle-id"></code></p>
+<p>Note both IDs before closing. In a fresh Caskhead window on the same collection, find the same Bottle ID.
+If needed, select <strong>Include archived bottles</strong> and apply filters.
+Open <strong>Tasting history</strong> and check for the exact Tasting ID.</p>
 </div>
 </section>
 <p id="result" role="status" tabindex="-1"></p>

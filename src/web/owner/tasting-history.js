@@ -95,6 +95,13 @@ function openHistory(button) {
         headers: before === undefined ? headers : {...headers, 'X-Caskhead-Before': before},
       });
       if (!isLive()) return;
+      if (response.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
+        main.querySelector('#history-bottle-label').textContent = 'Earlier bottle details (may be out of date):';
+        showPage('Bottle changed. In a fresh Caskhead window on the same collection, ' +
+          'apply filters with Include archived bottles selected. Check Tasting history for the same Bottle ID.',
+          [], undefined, focusFrom);
+        return;
+      }
       if (response.status !== 200) {
         const message = response.status === 401 ?
           (document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.') :

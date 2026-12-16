@@ -30,8 +30,7 @@ function formBody() {
 
 test('tasting editor establishes bottle context and an accessible review form', () => {
   assert.match(template, /<h1\b[^>]*\stabindex="-1"[^>]*>Add tasting<\/h1>/);
-  assert.match(template, /Selected bottle:\s*<strong\b[^>]*\sid="selected"[^>]*>/);
-  assert.match(template, /<p>Selected bottle: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id" id="release-id"><\/p>\s*<\/details>/);
+  assert.match(template, /<p><span id="selected-label">Selected bottle:<\/span> <strong id="selected"><\/strong><\/p>\s*<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id" id="release-id"><\/p>\s*<\/details>/);
   const form = template.match(/<form\b[^>]*>/)?.[0];
   assert.ok(form);
   assert.match(form, /\smethod="post"/);
@@ -78,7 +77,21 @@ test('the date is required and all optional fields describe their limits', () =>
 test('tasting review groups only Edit and Save tasting in their original order', () => {
   const review = template.match(/<section\b[^>]*\sid="review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
   assert.ok(review);
-  assert.match(review, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save tasting<\/button>\s*<\/div>\s*$/);
+  assert.match(review, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save tasting<\/button>\s*<\/div>/);
+  assert.equal((review.match(/<button\b/g) ?? []).length, 2);
+});
+
+test('native manual readback belongs in the initially hidden review guidance, not a live region', () => {
+  const review = template.match(/<section\b[^>]*\sid="review"[^>]*>([\s\S]*?)<\/section>/)?.[0];
+  assert.ok(review);
+  const readback = review.match(/(<div\b[^>]*\sid="tasting-readback"[^>]*>)([\s\S]*?)<\/div>/);
+  assert.ok(readback, 'readback stays inside the tasting review');
+  assert.match(readback[1], /\shidden(?:\s|>)/);
+  assert.doesNotMatch(review, /\s(?:aria-live|role|aria-describedby)=/);
+  assert.match(readback[2], /Proposed Tasting ID:\s*<code\b[^>]*\sid="tasting-readback-id"[^>]*><\/code>/);
+  assert.match(openingTag(readback[2], 'code', 'tasting-readback-id'), /\sclass="bottle-id"/);
+  assert.match(readback[2], /fresh Caskhead window on the same collection[\s\S]*same Bottle ID[\s\S]*Include archived bottles[\s\S]*apply filters[\s\S]*Tasting history[\s\S]*exact Tasting ID/i);
+  assert.doesNotMatch(readback[2], /<(?:a|button|input)\b/, 'readback instructions do not offer navigation or resubmission controls');
 });
 
 test('flavor tags are added without submission, and saving is separate from review', () => {

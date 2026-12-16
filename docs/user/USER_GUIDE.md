@@ -187,13 +187,23 @@ The top navigation keeps **Collection** and **Desktop settings** (**Owner sessio
 
 If you switch tabs or windows while a tasting saves, the result appears when you return without jumping to it.
 
-If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** The request may still complete even if you leave the page or sign out. Check [Tasting history](#view-tasting-history) on that bottle for the ID and the details you entered.
+### If a tasting save is not confirmed
+
+If you follow a link while a tasting save is pending or unconfirmed in the native app, choose **Stay here** or press Escape to keep the locked review open. Wait for the result if the save is still pending. **Leave page** does not cancel the save.
+
+**Do not resubmit.** The request may still complete after you leave the page. In the native app, the review stays open with **Edit** and **Save tasting** disabled. Note the **Proposed Tasting ID** in the review and the full **Bottle ID** before closing the window. The bottle details are from when you opened the form and may be out of date.
+
+Reopen Caskhead with the same collection. Find the same Bottle ID, not just the same release name. If the bottle may have been archived, select **Include archived bottles** under **Advanced filters** and choose **Apply filters**. Open [Tasting history](#view-tasting-history) for that bottle and compare the full tasting ID and observations, paging to older notes if needed. Not seeing the ID is not a reason to resubmit; the original request may not have finished.
+
+In the separate browser service, keep the tasting ID from the status message when shown and check the same bottle’s history.
 
 ## View tasting history
 
 Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. Open **Release ID** to check the shared catalog entry. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
-The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
+The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes, return to the collection and reopen the bottle’s history.
+
+If the native history view reports **Bottle changed**, the selected details are marked as earlier information and the old notes and paging control are cleared. Open a fresh Caskhead window with the same collection, apply filters with **Include archived bottles** selected, and reopen history for the same Bottle ID. The app does not repeat the read automatically. In the browser service, return to the collection and reopen the current bottle’s history.
 
 If you switch tabs or windows during a read, the notes or error still update without jumping to the status message. A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
@@ -237,7 +247,7 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 ### If the desktop disconnects
 
-If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, check the original tasting ID in **Tasting history**, compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 

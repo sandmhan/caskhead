@@ -189,7 +189,11 @@ function openEditor(button) {
     form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     focusVisible(result);
-    const checkHistory = `Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${draft}`;
+    const page = document.documentElement?.dataset;
+    const native = page?.nativeDesktop !== undefined;
+    const checkHistory = native
+      ? 'Do not resubmit. See the review for how to check Tasting history.'
+      : `Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${draft}`;
     let message = `Save not confirmed. ${checkHistory}`;
     let saved = false;
     try {
@@ -206,18 +210,26 @@ function openEditor(button) {
       } else if ([404, 409].includes(response.status)) {
         message = `The bottle changed, is unavailable, or this tasting was already saved. ${checkHistory}`;
       } else if (response.status === 401) {
-        const recovery = document.documentElement?.dataset?.nativeRecovery;
-        message = recovery ?? 'Session expired. Restart Caskhead to sign in.';
-        if (recovery != null) message += ` ${checkHistory}`;
+        message = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
+        if (native) message += ` ${checkHistory}`;
       }
     } catch {
       // A lost response does not establish that the write failed. Never retry it here.
     }
     if (pageLeft || !result.isConnected) return;
-    if (saved) delete form.dataset.draftState;
-    else form.dataset.draftState = 'uncertain';
+    if (saved) {
+      delete form.dataset.draftState;
+    } else {
+      form.dataset.draftState = 'uncertain';
+      if (native) {
+        // The proposed ID is needed for manual readback, but not in the announcement.
+        get('selected-label').textContent = 'Bottle when opened (may be out of date):';
+        get('tasting-readback-id').textContent = draft;
+        get('tasting-readback').hidden = false;
+      }
+    }
     result.textContent = message;
-    // A longer status can move the return link; never scroll an inactive page.
+    // Recovery details and status can shift focus targets; never scroll an inactive page.
     const active = document.activeElement;
     if (document.hasFocus() && document.visibilityState === 'visible' && active &&
         (active === result || active === result.nextElementSibling)) {
