@@ -8,7 +8,7 @@ You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. 
 
 ## Open the Linux app
 
-After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
+After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings** → **Desktop access**, choose **Disconnect desktop** to end access, then close the window. If Caskhead cannot complete or confirm the disconnect, close the window to end access. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
 
 ## Zoom the native window
 
@@ -225,7 +225,7 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 ### If the desktop disconnects
 
-If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. Caskhead does not retry the interrupted action. Before repeating a save, check the affected bottle or release, check the original tasting ID in **Tasting history** or the wish ID in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, check the original tasting ID in **Tasting history** or the wish ID in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 

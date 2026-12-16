@@ -36,8 +36,6 @@ function showDisconnectError(message, waiting) {
   warning.textContent = message;
   if (!waiting || document.activeElement !== button ||
       document.visibilityState !== 'visible' || !document.hasFocus()) return;
-  if (warning.getAttribute('tabindex') === null) warning.setAttribute('tabindex', '-1');
-  warning.style.scrollMarginBlock = '8px'; // Leave room for the focus outline at high zoom.
   warning.focus({preventScroll: true});
   warning.scrollIntoView({block: 'nearest', behavior: 'instant'});
 }
