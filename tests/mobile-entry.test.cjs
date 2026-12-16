@@ -198,7 +198,11 @@ test('HTML contains only an inert template with named controls and live feedback
   for (const id of fieldIds) assert.ok(html.includes(`for="${prefix}${id}"`), id);
   assert.match(html, /<input\b[^>]*id="phone-entry-name"[^>]*\brequired\b/);
   assert.match(html, /<input\b[^>]*id="phone-entry-capacity"[^>]*inputmode="numeric"[^>]*\brequired\b/);
-  assert.match(html, /<section\b[^>]*id="phone-entry-review"[^>]*\bhidden\b/);
+  const review = html.match(/<section\b[^>]*id="phone-entry-review"[^>]*>[\s\S]*?<\/section>/)?.[0];
+  assert.ok(review);
+  assert.match(review, /^<section\b[^>]*\bhidden\b/);
+  assert.match(review, /^<section\b[^>]*aria-labelledby="phone-entry-review-title"/);
+  assert.match(review, /<h3\b[^>]*id="phone-entry-review-title"[^>]*tabindex="-1"/);
   assert.match(html, /id="phone-entry-error"[^>]*role="alert"/);
   assert.match(html, /id="phone-entry-result"[^>]*role="status"/);
 });

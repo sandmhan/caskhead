@@ -111,6 +111,16 @@ On the joined `a99a3cf` candidate, `cargo test --locked --offline --test owner -
 
 Remaining checks include [desktop save focus](design/ACCESSIBILITY.md#desktop-save-focus-regression), [release retirement](design/ACCESSIBILITY.md#release-retirement-and-restoration-regression) and [wishlist navigation](design/ACCESSIBILITY.md#desktop-wishlist-navigation-regression) with human keyboard and screen-reader users. Automation is not accessibility sign-off.
 
+### Paired phone review and late focus feedback
+
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F03, F05, F06 and N04. Candidate `84e5d0f` joins `5a37a06`, `dc6dd61` and `a834399` on `1e04075`; integration adds regression assertions and documentation. No route, authorization, upload, retry or storage contract changes.
+
+- [Phone entry](../tests/mobile-entry.test.cjs): manual and matched review hide entry before focusing and revealing the heading, without a write. Delayed single and multiple barcode results still update an inactive page without scripted focus or scroll, including when the optional label panel hides.
+- [Phone pairing](../tests/mobile-pair.test.cjs): a denied PIN or lost reply restores retry controls and reports the need for a fresh PIN without moving focus in an inactive page. Foreground retry still focuses the cleared PIN; a late reply after page exit is ignored.
+- [Photo dialog](../tests/owner-photo.test.cjs): a delayed save or preview still updates feedback in an inactive view without scrolling to **Saving…** or **Close**. HTTP 413 and 422 retain the linked picker correction without automatically focusing it in the background. Returning to the foreground between upload and preview lets **Close** be revealed without refocusing it. Correction still needs an explicit save.
+
+Node 24.20.0 with `TZ=Pacific/Honolulu` passed 153 focused checks (`node --test tests/mobile-entry.test.cjs tests/mobile-pair.test.cjs tests/owner-photo.test.cjs tests/phone-ledger.test.cjs`) and all 927 checks in `node --test tests/*.test.cjs`. The 13 new behavior cases failed as expected against the three base scripts in a temporary directory. This is simulation and source evidence only. [Rendered phone review and delayed feedback](design/ACCESSIBILITY.md#paired-phone-review-and-late-feedback-regression), [desktop photo focus](design/ACCESSIBILITY.md#desktop-save-focus-regression), physical phone capture, and human keyboard and screen-reader qualification remain pending for this slice.
+
 ## Offline owner assets
 
 [PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.

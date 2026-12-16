@@ -311,6 +311,31 @@ for (const focusTarget of ['status', 'close']) {
   });
 }
 
+test('a background upload starts confirmation without scrolling and a foreground preview reveals Close', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  const close = dialog.querySelector('#photo-close'), status = dialog.querySelector('#photo-status');
+  close.focus();
+  const calls = close.focusCalls;
+  ui.setFocused(false);
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(status.textContent, 'Saved. Checking the photo…');
+  assert.equal(ui.requests[2].options.method, undefined, 'confirmation only reads');
+  assert.equal(ui.active(), close);
+  assert.deepEqual(ui.reveals, []);
+
+  ui.setFocused(true);
+  ui.requests[2].respond(photo(purchases[1].revision, async () => bitmap('saved')));
+  await settle();
+  assert.match(status.textContent, /^Photo saved\./);
+  assert.equal(dialog.querySelector('canvas').hidden, false);
+  assert.equal(ui.active(), close);
+  assert.equal(close.focusCalls, calls);
+  assert.deepEqual(ui.reveals, [{target: close, block: 'nearest'}]);
+  assert.equal(ui.requests.length, 3);
+});
+
 for (const code of [413, 422]) {
   test(`HTTP ${code} rejection in the background links correction without focusing or scrolling`, async () => {
     const ui = setup();
