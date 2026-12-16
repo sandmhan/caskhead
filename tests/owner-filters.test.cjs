@@ -18,10 +18,11 @@ const multilineFilters = [
   ['location', 'Location', 'Cellar\nShelf A\n'],
 ];
 
-function setup({ rendered = {}, restored = {} } = {}) {
+function setup({ rendered = {}, restored = {}, nativeDesktop = false } = {}) {
   let pageFocused = true;
   const document = Object.assign(new EventTarget(), {
-    activeElement: null, hasFocus: () => pageFocused, visibilityState: 'visible', documentElement: {clientHeight: 682},
+    activeElement: null, hasFocus: () => pageFocused, visibilityState: 'visible',
+    documentElement: {clientHeight: 682, hasAttribute: (name) => name === 'data-native-desktop' && nativeDesktop},
   });
   const frames = [];
   const scrolls = [];
@@ -1301,6 +1302,45 @@ for (const raw of [false, true]) {
     ]) {
       const {status, filename} = await downloadWithRecordCount(raw, records);
       assert.equal(status, `Check your downloads for ${filename}. Keep it private.`, JSON.stringify(records));
+    }
+  });
+}
+
+for (const raw of [false, true]) {
+  test(`native ${raw ? 'raw' : 'safe'} CSV gives conditional save guidance without assuming a file exists`, async () => {
+    const ui = setup({nativeDesktop: true});
+    if (raw) selectRaw(ui);
+    ui.download.focus();
+    ui.download.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Csv'], raw ? 'raw-confirmed' : undefined);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.result.textContent, 'Preparing CSV…');
+
+    // The click records the save request, but reports no outcome to the page,
+    // just as when the chooser is cancelled or not supported.
+    ui.requests[0].reply(csvResponse({raw, records: raw ? '10001' : '1'}));
+    await settle();
+    assert.deepEqual(ui.clicks.map(({filename}) => filename), [raw ? 'caskhead-raw.csv' : 'caskhead.csv']);
+    assert.deepEqual(ui.files, [csvFile]);
+    assert.equal(ui.requests.length, 1, 'do not retry automatically');
+    assertRawReset(ui);
+    assert.equal(ui.csv.disabled, false);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.deepEqual(ui.focuses, [ui.download, ui.result]);
+
+    const message = ui.result.textContent;
+    assert.match(message, /CSV prepared/i);
+    assert.match(message, /if .*save dialog.*choose a new filename in a private folder/i);
+    assert.match(message, /verify.*file.*before relying on it/i);
+    assert.doesNotMatch(message, /check your downloads|\bsaved\b/i);
+    if (raw) {
+      assert.match(message, /10001 data records/);
+      assert.match(message, /import limit of 10,000.*Apply narrower filters.*never open it in a spreadsheet/);
+    } else {
+      assert.match(message, /1 data record\./);
+      assert.doesNotMatch(message, /import limit/);
     }
   });
 }

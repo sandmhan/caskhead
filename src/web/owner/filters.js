@@ -290,7 +290,11 @@ download.addEventListener('click', async () => {
         releaseFile = () => {};
       };
       link.click();
-      let status = `Check your downloads for ${link.download}. Keep it private.`;
+      // The native chooser does not report a save outcome to the page.
+      let status = document.documentElement?.hasAttribute?.('data-native-desktop')
+        ? `${machine ? 'Raw CSV' : 'CSV'} prepared. If a save dialog opens, choose a new filename in a private folder outside the data directory. ` +
+          'Verify the file before relying on it.'
+        : `Check your downloads for ${link.download}. Keep it private.`;
       const records = response.headers.get('X-Caskhead-Csv-Records');
       // Advisory metadata only. Keep the decimal text exact; convert only for the limit check.
       if (records !== null && /^(?:0|[1-9][0-9]*)$/.test(records)) {
