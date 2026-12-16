@@ -214,19 +214,30 @@ test('metadata draft tracks user edits, row changes and valid review without dir
   assertOnlyLoad(ui);
 });
 
-test('late successful metadata load does not populate the discarded editor', async () => {
-  let finish;
-  const ui = setup(undefined, () => new Promise(resolve => { finish = resolve; }));
-  ui.button.fire('click');
-  const result = ui.get('result');
-  ui.leave();
-  finish({status: 200, json: async () => ({tags: ['oak'], fields: []})});
-  await settle();
-  assert.equal(ui.tags.children.length, 0);
-  assert.equal(ui.editor.disabled, true);
-  assert.equal(result.textContent, 'Loading tags and fields…');
-  assert.equal(ui.form.dataset.draftState, undefined);
-});
+for (const stage of ['headers', 'body']) {
+  test(`late metadata ${stage} do not populate the discarded editor`, async () => {
+    const reply = Promise.withResolvers();
+    const fresh = {tags: ['oak'], fields: []};
+    let reading = false;
+    const response = {status: 200, json() {
+      reading = true;
+      return stage === 'body' ? reply.promise : fresh;
+    }};
+    const ui = setup(undefined, () => stage === 'headers' ? reply.promise : response);
+    ui.button.fire('click');
+    const result = ui.get('result');
+    await settle();
+    assert.equal(reading, stage === 'body');
+    ui.leave();
+    reply.resolve(stage === 'headers' ? response : fresh);
+    await settle();
+    assert.equal(reading, stage === 'body', 'do not start reading a response after leaving');
+    assert.equal(ui.tags.children.length, 0);
+    assert.equal(ui.editor.disabled, true);
+    assert.equal(result.textContent, 'Loading tags and fields…');
+    assert.equal(ui.form.dataset.draftState, undefined);
+  });
+}
 
 async function startDelayedSave() {
   let finish, fail;
@@ -244,6 +255,16 @@ async function startDelayedSave() {
   assert.equal(ui.form.dataset.draftState, 'saving');
   return {ui, save, result, back, finish, fail, beforeSave};
 }
+
+test('events from disabled metadata inputs cannot replace pending or cleared state', async () => {
+  const {ui, finish} = await startDelayedSave();
+  ui.form.fire('change');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  finish({type: 'opaqueredirect'});
+  await settle();
+  ui.form.fire('input');
+  assert.equal(ui.form.dataset.draftState, undefined);
+});
 
 test('the focusable metadata status immediately precedes Return to collection', () => {
   assert.match(html, /<p id="result" role="status" tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
