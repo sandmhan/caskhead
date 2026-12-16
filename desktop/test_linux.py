@@ -116,6 +116,20 @@ class Policy(unittest.TestCase):
                         self.assertFalse(backup.exists())
                     self.assertEqual(list(Path(folder).iterdir()), [backup] if backup.exists() else [])
 
+    def test_export_refuses_nonprivate_staging_before_download(self):
+        from linux import save_export
+
+        with tempfile.TemporaryDirectory() as folder:
+            download, notice = Mock(), Mock()
+            staging = tempfile.TemporaryDirectory(dir=folder)
+            Path(staging.name).chmod(0o755)  # Filesystem did not honor mkdir mode.
+            with patch('linux.tempfile.TemporaryDirectory', return_value=staging):
+                save_export(download, Path(folder, 'caskhead.csv'), notice)
+            download.set_destination.assert_not_called()
+            download.cancel.assert_called_once()
+            notice.assert_called_once_with('Export not saved')
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
     def _stage_permissive_export(self, target):
         from linux import save_export
 
@@ -150,6 +164,22 @@ class Policy(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), b'private synthetic export')
                 notice.assert_not_called()
                 self.assertEqual(list(Path(folder).iterdir()), [target])
+
+    def test_export_rejects_staged_hardlink_without_changing_existing_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder, 'caskhead.zip')
+            staged, notice, finish = self._stage_permissive_export(target)
+            previous = Path(folder, 'previous.zip')
+            previous.write_bytes(b'previous')
+            previous.chmod(0o640)
+            staged.unlink()
+            staged.hardlink_to(previous)
+            finish()
+
+            self.assertEqual(stat.S_IMODE(previous.stat().st_mode), 0o640)
+            self.assertEqual(previous.read_bytes(), b'previous')
+            self.assertEqual(list(Path(folder).iterdir()), [previous])
+            notice.assert_called_once_with('Export not saved')
 
     def test_export_links_the_checked_inode_even_if_the_staged_path_changes(self):
         link = os.link

@@ -70,8 +70,10 @@ def flight_return(origin, uri, previous):
 def publish_private_export(staged, target):
     fd = os.open(staged, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise OSError('not a regular export')
+        info = os.fstat(fd)
+        # Never change permissions on a file that has another name.
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
+            raise OSError('not a private staged file')
         # A default ACL can bypass umask. Restrict and verify before publication.
         os.fchmod(fd, 0o600)
         if stat.S_IMODE(os.fstat(fd).st_mode) != 0o600:
@@ -96,6 +98,15 @@ def save_export(download, destination, notice):
             raise FileExistsError
         # WebKit must never write directly to a user-selected backup path.
         staging = tempfile.TemporaryDirectory(dir=target.parent, prefix='.caskhead-')
+        try:
+            # WebKit may create a readable file before the finished callback.
+            info = os.lstat(staging.name)
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+                    or info.st_mode & 0o777 != 0o700):
+                raise OSError('not a private staging directory')
+        except OSError:
+            staging.cleanup()
+            raise
     except OSError:
         download.cancel()
         notice('Export not saved')
