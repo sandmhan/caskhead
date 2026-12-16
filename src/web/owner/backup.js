@@ -2,11 +2,16 @@ const backup = document.querySelector('#backup');
 const confirmed = document.querySelector('#backup-confirm');
 const download = document.querySelector('#backup-download');
 const result = document.querySelector('#backup-result');
+const nativeDesktop = document.documentElement?.hasAttribute?.('data-native-desktop');
 const filesUnavailable = document.documentElement?.hasAttribute?.('data-native-files-unavailable');
 const localBackupGuidance = 'No backup was downloaded. Keep earlier backups. ' +
   'Try caskhead backup --data-dir PATH --output NEW_ZIP with your collection’s data folder ' +
   'and a new filename in a private folder outside it. Archive limits still apply. ' +
   'If a ZIP is created, verify it with caskhead restore NEW_ZIP --preview.';
+const nativeBackupGuidance = 'Keep earlier backups. For a local backup, close the app first if needed. ' +
+  'Run caskhead backup --data-dir PATH --output NEW_ZIP with the same data directory as the app ' +
+  'and a new filename in a private folder outside it. Archive limits still apply. ' +
+  'Verify any completed ZIP with caskhead restore NEW_ZIP --preview before relying on it.';
 let releaseFile = () => {};
 let active = true;
 
@@ -67,11 +72,19 @@ download.addEventListener('click', async () => {
     if (response.status === 401) {
       result.textContent = document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
     } else if (response.status === 408) {
-      result.textContent = 'Preparing the backup timed out. Preparation may still be running. ' +
-        `Wait before trying again in the browser. ${localBackupGuidance}`;
+      result.textContent = nativeDesktop
+        ? 'Backup preparation timed out (five-second deadline). No new ZIP was offered to save. ' +
+          'Preparation may still be running. Wait before trying again in Desktop settings with fresh confirmation ' +
+          `or using the command line. ${nativeBackupGuidance}`
+        : 'Preparing the backup timed out. Preparation may still be running. ' +
+          `Wait before trying again in the browser. ${localBackupGuidance}`;
     } else if (response.status === 413) {
-      result.textContent = 'A size limit blocked the backup. This could be the 64 MiB browser download limit ' +
-        `or another request or archive limit. ${localBackupGuidance}`;
+      result.textContent = nativeDesktop
+        ? 'A size limit blocked the backup. This could be the 64 MiB download limit in Desktop settings ' +
+          'or another request or archive limit. No new ZIP was offered to save. ' +
+          `Filters cannot shrink a full backup. ${nativeBackupGuidance}`
+        : 'A size limit blocked the backup. This could be the 64 MiB browser download limit ' +
+          `or another request or archive limit. ${localBackupGuidance}`;
     } else if (response.status === 429) {
       result.textContent = 'A CSV import, CSV download or backup is still in progress. Wait for it to finish.';
     } else if (response.status === 200 && response.headers.get('Content-Type') === 'application/zip') {
@@ -90,13 +103,18 @@ download.addEventListener('click', async () => {
         releaseFile = () => {};
       };
       link.click();
-      result.textContent = document.documentElement?.hasAttribute?.('data-native-desktop')
+      result.textContent = nativeDesktop
         ? 'Backup prepared. If a save dialog opens, choose a new filename in a private folder outside the data directory. ' +
           'No new copy is saved if you cancel or no dialog opens. Keep earlier backups. Verify the completed ZIP before relying on it.'
         : 'Check your downloads for caskhead.zip. Keep earlier backups until you verify this one.';
     } else throw new Error();
   } catch {
-    if (active) result.textContent = 'Cannot download a full backup. Keep previous copies. Check the server, free space and original photos.';
+    if (active) {
+      result.textContent = nativeDesktop
+        ? 'No new backup was confirmed. Preparation may still be running. ' +
+          `Wait before trying again or using the command line. Check free space and original photos. ${nativeBackupGuidance}`
+        : 'Cannot download a full backup. Keep previous copies. Check the server, free space and original photos.';
+    }
   } finally {
     if (active) {
       confirmed.checked = false;
