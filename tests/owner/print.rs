@@ -60,6 +60,8 @@ async fn print_is_private_unpaged_filtered_and_escaped() {
     let csrf = csrf_value(&collection);
     let initial = server.send("GET /owner/print/0", &cookie, "", 200).await;
     assert!(initial.contains("Excluded release"));
+    assert!(initial.contains("browser’s Print command"));
+    assert!(!initial.contains("Ctrl+P"));
     let headers = format!("{}{cookie}", server.origin());
     let filters = serde_json::json!({"csrf":csrf,"search":"","kind":"","location":"secret-filter-location",
         "tag":"secret-filter-tag","status":"","sort":"name","archived":false});

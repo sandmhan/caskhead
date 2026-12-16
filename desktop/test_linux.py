@@ -154,6 +154,137 @@ class PageZoom(unittest.TestCase):
         self.view.set_zoom_level.assert_not_called()
 
 
+class CatalogPrint(unittest.TestCase):
+    ORIGIN = 'http://127.0.0.1:4567'
+
+    def setUp(self):
+        from linux import CatalogPrint
+        self.uri = self.ORIGIN + '/owner/print/0'
+        self.view = Mock()
+        self.view.get_uri.return_value = self.uri
+        self.window = Mock()
+        self.operation = Mock()
+        self.handlers = {}
+        self.operation.connect.side_effect = lambda name, fn: self.handlers.update({name: fn})
+        self.operation.run_dialog.return_value = 'print'
+        self.webkit = SimpleNamespace(PrintOperation=SimpleNamespace(new=Mock(return_value=self.operation)),
+                                      PrintOperationResponse=SimpleNamespace(PRINT='print', CANCEL='cancel'))
+        self.gdk = SimpleNamespace(ModifierType=SimpleNamespace(CONTROL_MASK=4), keyval_name=lambda key: key)
+        self.dialog = Mock()
+        self.gtk = SimpleNamespace(accelerator_get_default_mod_mask=lambda: 1 | 4 | 8 | 32,
+                                   Window=SimpleNamespace(list_toplevels=lambda: [self.dialog, object()]),
+                                   Dialog=Mock, ResponseType=SimpleNamespace(CANCEL=-6))
+        self.notice = Mock()
+        self.printer = CatalogPrint(self.ORIGIN, self.window, self.view, self.gdk, self.gtk,
+                                    self.webkit, self.notice)
+
+    def ready(self, uri=None, status=200, mime='text/html'):
+        self.view.get_uri.return_value = uri or self.uri
+        self.printer.started()
+        self.printer.response(self.view.get_uri(), status, mime)
+        self.printer.finished()
+
+    def press(self, key='p', state=4):
+        return self.printer.on_key(self.window, SimpleNamespace(keyval=key, state=state))
+
+    def test_exact_canonical_catalog_and_successful_completed_response_only(self):
+        for suffix in ('0', '1', '18446744073709551615'):
+            self.ready(self.ORIGIN + '/owner/print/' + suffix)
+            self.assertTrue(self.press())
+            self.operation.run_dialog.assert_called_with(self.window)
+            self.handlers['finished'](self.operation)
+        for uri in (self.ORIGIN + '/owner/collection', self.ORIGIN + '/owner/print/00',
+                    self.ORIGIN + '/owner/print/18446744073709551616',
+                    self.ORIGIN + '/owner/print/1?x=1', self.ORIGIN + '/owner/print/1#x',
+                    self.ORIGIN + '/owner/print/1/', 'http://localhost:4567/owner/print/1'):
+            self.ready(uri)
+            self.press()
+            self.assertEqual(self.operation.run_dialog.call_count, 3, uri)
+        for status, mime in ((401, 'text/html'), (409, 'text/html'), (413, 'text/html'),
+                             (500, 'text/html'), (200, 'text/plain')):
+            self.ready(status=status, mime=mime)
+            self.press()
+            self.assertEqual(self.operation.run_dialog.call_count, 3)
+
+    def test_rejected_navigation_does_not_disable_the_visible_catalog(self):
+        self.ready()
+        self.assertFalse(self.printer.begin_navigation('https://example.invalid/owner/print/0'))
+        self.press()
+        self.operation.run_dialog.assert_called_once_with(self.window)
+
+    def test_pending_failure_and_uri_changes_invalidate(self):
+        self.ready()
+        self.assertTrue(self.printer.begin_navigation(self.ORIGIN + '/owner/collection'))
+        self.press()
+        self.assertFalse(self.operation.run_dialog.called)
+        self.ready()
+        self.printer.started()
+        self.printer.response(self.uri, 200, 'text/html')
+        self.press()
+        self.printer.failed()
+        self.printer.finished()
+        self.press()
+        self.assertFalse(self.operation.run_dialog.called)
+        self.ready()
+        self.view.get_uri.return_value = self.ORIGIN + '/owner/collection'
+        self.press()
+        self.assertFalse(self.operation.run_dialog.called)
+
+    def test_finished_document_must_match_the_successful_response(self):
+        self.printer.started()
+        self.printer.response(self.uri, 200, 'text/html')
+        self.view.get_uri.return_value = self.ORIGIN + '/owner/print/1'
+        self.printer.finished()
+        self.assertTrue(self.press())
+        self.operation.run_dialog.assert_not_called()
+
+    def test_script_print_signal_is_suppressed(self):
+        from linux import deny_page_print
+        self.assertTrue(deny_page_print(self.view, self.operation))
+        self.operation.run_dialog.assert_not_called()
+
+    def test_lease_end_cancels_the_modal_print_loop(self):
+        self.ready()
+
+        def run(_parent):
+            self.printer.close()
+            self.dialog.response.assert_called_once_with(self.gtk.ResponseType.CANCEL)
+            return 'cancel'
+
+        self.operation.run_dialog.side_effect = run
+        self.press()
+        self.dialog.response.assert_called_once_with(self.gtk.ResponseType.CANCEL)
+        self.assertIsNone(self.printer.operation)
+        self.notice.assert_not_called()
+
+    def test_key_filter_duplicates_cancel_errors_and_teardown(self):
+        self.ready()
+        for key, state in (('p', 0), ('p', 5), ('p', 12), ('x', 4)):
+            self.assertFalse(self.press(key, state))
+        self.assertTrue(self.press('P', 4))
+        self.assertTrue(self.press())
+        self.assertEqual(self.operation.run_dialog.call_count, 1)
+        self.handlers['failed'](self.operation, Exception('private'))
+        self.handlers['finished'](self.operation)
+        self.notice.assert_called_once()
+        self.operation.run_dialog.return_value = 'cancel'
+        self.press()
+        self.press()
+        self.assertEqual(self.operation.run_dialog.call_count, 3)
+        self.operation.run_dialog.side_effect = RuntimeError('private')
+        self.press()
+        self.assertEqual(self.notice.call_count, 2)
+        self.operation.run_dialog.side_effect = None
+        self.operation.run_dialog.return_value = 'print'
+        self.press()
+        self.printer.close()
+        self.handlers['failed'](self.operation, Exception('private'))
+        self.handlers['finished'](self.operation)
+        self.press()
+        self.assertEqual(self.notice.call_count, 2)
+        self.assertEqual(self.operation.run_dialog.call_count, 5)
+
+
 @unittest.skipUnless(os.environ.get('CASKHEAD_TEST_LINUX_HELPER'), 'requires real WebKit helper and display')
 class WebKitSmoke(unittest.TestCase):
     def test_uses_private_cookie_and_does_not_follow_cross_origin_navigation(self):
