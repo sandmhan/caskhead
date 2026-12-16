@@ -1,9 +1,38 @@
 const filters = document.querySelector('form');
+const nativeDesktop = document.documentElement.hasAttribute('data-native-desktop');
 const sessionFailure = () => document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
 const message = filters.querySelector('#filter-error');
 const filterProgress = filters.querySelector('#filter-progress');
 const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
+let nativeDisconnected = false;
+
+function showSessionFailure(feedback) {
+  feedback.textContent = sessionFailure();
+  if (!nativeDesktop) return;
+  // A revoked native session cannot recover in this window, even after a later lost reply.
+  nativeDisconnected = true;
+  for (const target of [message, result]) {
+    target.querySelector('a[href="/owner/collection"]')?.remove();
+  }
+  const deferredReload = document.querySelector('#filter-reload');
+  if (deferredReload) deferredReload.hidden = true;
+}
+
+function showReloadFeedback(feedback, browserText, nativeText) {
+  if (nativeDisconnected) {
+    feedback.textContent = sessionFailure();
+  } else if (!nativeDesktop) {
+    feedback.textContent = browserText;
+  } else {
+    const link = document.createElement('a');
+    link.href = '/owner/collection';
+    link.textContent = 'Reload collection';
+    // Keep the existing alert or live region. A plain link requests only a fresh collection page.
+    feedback.textContent = `${nativeText} `;
+    feedback.append(link);
+  }
+}
 
 function queueReveal(target, {tabEvent, warning} = {}) {
   const reveal = {target, tabEvent};
@@ -164,7 +193,7 @@ filters.addEventListener('submit', async event => {
   filterProgress.textContent = clear ? 'Clearing filters…' : 'Applying filters…';
   filterProgress.focus();
   fields.disabled = true;
-  let failure;
+  let failed = false;
   try {
     // As on sign-in, send the public root only so WebKit supplies Origin.
     const response = await fetch(filters.action, {
@@ -184,19 +213,21 @@ filters.addEventListener('submit', async event => {
       const reload = document.querySelector('#filter-reload');
       if (reload) reload.hidden = false;
     } else {
-      failure = response.status === 401 ? sessionFailure()
-        : 'Cannot apply filters. Check your entries or reload the collection.';
+      failed = true;
+      if (response.status === 401) showSessionFailure(message);
+      else showReloadFeedback(message, 'Cannot apply filters. Check your entries or reload the collection.',
+        'Cannot apply filters. Check your entries.');
     }
   } catch {
-    failure = 'Cannot confirm filters. Check that Caskhead is running and reload.';
+    if (!filterFormIsLive()) return;
+    failed = true;
+    showReloadFeedback(message, 'Cannot confirm filters. Check that Caskhead is running and reload.',
+      'Cannot confirm filters. Check that Caskhead is running, then reload and review Applied filters before trying again.');
   }
   if (!filterFormIsLive()) return;
   fields.disabled = false;
-  if (failure) {
-    message.textContent = failure;
-    if (document.activeElement === filterProgress && document.hasFocus() && document.visibilityState === 'visible') {
-      message.focus();
-    }
+  if (failed && document.activeElement === filterProgress && document.hasFocus() && document.visibilityState === 'visible') {
+    message.focus();
   }
   filterProgress.textContent = '';
 });
@@ -271,9 +302,11 @@ download.addEventListener('click', async () => {
       mode: 'same-origin', redirect: 'error', headers,
     });
     if (!csvIsActive()) return;
-    if (response.status === 401) result.textContent = sessionFailure();
-    else if (response.status === 409) result.textContent = 'Filters changed. Reload the collection and check the filters.';
-    else if ([408, 413].includes(response.status)) {
+    if (response.status === 401) showSessionFailure(result);
+    else if (response.status === 409) {
+      showReloadFeedback(result, 'Filters changed. Reload the collection and check the filters.',
+        'Filters changed. Review Applied filters after reloading.');
+    } else if ([408, 413].includes(response.status)) {
       const reason = response.status === 408 ? 'CSV preparation timed out.' : 'CSV file is too large (64 MiB limit).';
       result.textContent = `${reason} Narrow the filters, choose Apply filters, check Applied filters, then download again.`;
     } else if (response.status === 429) {
@@ -300,7 +333,7 @@ download.addEventListener('click', async () => {
       };
       link.click();
       // The native chooser does not report a save outcome to the page.
-      let status = document.documentElement?.hasAttribute?.('data-native-desktop')
+      let status = nativeDesktop
         ? `${machine ? 'Raw CSV' : 'CSV'} prepared. If a save dialog opens, choose a new filename in a private folder outside the data directory. ` +
           'Verify the file before relying on it.'
         : `Check your downloads for ${link.download}. Keep it private.`;
@@ -315,7 +348,10 @@ download.addEventListener('click', async () => {
       result.textContent = status;
     } else throw new Error();
   } catch {
-    if (csvIsActive()) result.textContent = 'Could not download CSV. Check that Caskhead is running and reload.';
+    if (csvIsActive()) {
+      showReloadFeedback(result, 'Could not download CSV. Check that Caskhead is running and reload.',
+        'Could not download CSV. Check that Caskhead is running.');
+    }
   } finally {
     if (csvIsActive()) {
       fields.disabled = csv.disabled = false;
