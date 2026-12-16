@@ -37,7 +37,7 @@ function setup(form) {
   }
   form.addEventListener('submit', event => event.preventDefault());
   function changed() {
-    if (!live()) return;
+    if (!live() || !review.hidden) return;
     form.dataset.draftState = 'dirty';
     clear();
   }
@@ -99,6 +99,8 @@ function setup(form) {
   confirm.addEventListener('click', async () => {
     if (!live() || !draft) return;
     locked = edit.disabled = confirm.disabled = true;
+    // Leave consent for a previous rejected save does not apply to this confirmation.
+    delete form.dataset.leaveRequested;
     form.dataset.draftState = 'saving';
     progress.textContent = 'Saving…';
     focus(heading);
@@ -119,7 +121,12 @@ function setup(form) {
     progress.textContent = '';
     if (status === (draft.action === 'create' ? 201 : 204)) {
       delete form.dataset.draftState;
-      if (form.dataset.leaveRequested !== 'true') location.replace(check.querySelector('a').href);
+      if (form.dataset.leaveRequested !== 'true') {
+        location.replace(check.querySelector('a').href);
+      } else {
+        progress.textContent = 'Blend saved.';
+        check.hidden = false;
+      }
       return;
     }
     if (status === 422) {

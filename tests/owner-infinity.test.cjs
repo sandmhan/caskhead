@@ -93,10 +93,14 @@ for (const action of ['create', 'add', 'withdraw']) {
     const ui = setup(action);
     ui.start();
     ui.nodes.blend.dataset.leaveRequested = 'true';
+    ui.nodes.navigation.focus();
     ui.finish(action === 'create' ? 201 : 204);
     await ui.settle();
     assert.equal(ui.nodes.blend.dataset.draftState, undefined);
     assert.equal(ui.location.next, undefined);
+    assert.equal(ui.nodes.progress.textContent, 'Blend saved.');
+    assert.equal(ui.nodes.check.hidden, false, 'manual readback is available if navigation stalls');
+    assert.equal(ui.active(), ui.nodes.navigation);
     ui.nodes.confirm.click();
     assert.equal(ui.calls.length, 1);
   });
@@ -186,9 +190,10 @@ test('pagehide blocks confirmation even before an infinity save is pending', () 
   assert.equal(ui.calls.length, 0);
 });
 
-test('422 preserves the draft and requires a fresh review and confirmation', async () => {
+test('422 preserves the draft; a fresh confirmation is not bound by earlier leave consent', async () => {
   const ui = setup('add');
   ui.start();
+  ui.nodes.blend.dataset.leaveRequested = 'true';
   ui.finish(422);
   await ui.settle();
   assert.equal(ui.fields.volume_ml.value, '100');
@@ -200,4 +205,5 @@ test('422 preserves the draft and requires a fresh review and confirmation', asy
   assert.equal(JSON.parse(ui.calls[1].options.body).volume_ml, 120);
   ui.finish(204);
   await ui.settle();
+  assert.equal(ui.location.next, ui.nodes.link.href);
 });

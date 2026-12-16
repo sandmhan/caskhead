@@ -49,7 +49,7 @@ test('the scrollable leave dialog reserves space for the focused button outline'
   assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
 });
 
-function setup(onAssign = () => {}, nativeDesktop = false) {
+function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
   const script = read('owner/draft-links.js');
   const document = new EventTarget();
   const window = new EventTarget();
@@ -100,6 +100,7 @@ function setup(onAssign = () => {}, nativeDesktop = false) {
       '#draft-links-template': templateAvailable
         ? {content: {querySelector: () => ({cloneNode: cloneDialog})}} : null,
       'base[target]': base,
+      '#collector-content': collector ? {} : null,
     })[selector],
     querySelectorAll: selector => {
       assert.equal(selector, 'form[data-draft-state]');
@@ -207,6 +208,19 @@ for (const state of ['saving', 'uncertain']) {
     assert.doesNotMatch(textContent, /check the collection/i);
   });
 
+  test(`${state} directs collector verification to the saved record, not to shelf cards`, () => {
+    const ui = setup(() => {}, true, true);
+    const form = ui.form(state);
+    assert.equal(ui.link(settings).activate({type: 'auxclick', button: 1}), true);
+    const [dialog] = ui.dialogs;
+    assert.match(dialog.message.textContent, /may .*have succeeded/i);
+    assert.match(dialog.message.textContent, /check the saved record before trying again/i);
+    assert.doesNotMatch(dialog.message.textContent, /check the collection/i);
+    dialog.leave.click();
+    assert.deepEqual(ui.visits, [origin + settings]);
+    assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+  });
+
   test(`${state} warns that a save may have succeeded without preventing deliberate departure`, () => {
     const ui = setup();
     ui.form('dirty');
@@ -270,6 +284,7 @@ test('other paths, fragments, queries, downloads and alternate windows keep nati
   for (const href of [
     '#editor', collection + '#', collection + '#results', collection + '?', collection + '?page=2',
     '/owner/collection/2', '/owner/collection/', '/owner/./collection', '/ownerish', '/owner/new',
+    '/owner/saved-flights', '/owner/flights/demo/sheet', '/owner/sets/page/2', '/owner/infinity/page/2',
     'https://example.test/owner', '//example.test/owner/collection', 'http://127.0.0.1:9999/owner',
   ]) assert.equal(ui.link(href).activate(), false, href);
   assert.equal(ui.link(collection, {download: ''}).activate(), false);

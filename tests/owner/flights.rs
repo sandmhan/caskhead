@@ -21,6 +21,9 @@ async fn host_draws_once_and_disjoint_bottles_produce_identical_anonymous_sheets
     assert!(setup.contains(csrf) && setup.contains("/owner/flights.js"));
     assert!(setup.contains(r#"<a href="/owner">Owner session</a>"#));
     assert!(!setup.contains(r#"<a href="/owner">Desktop settings</a>"#));
+    assert!(setup.contains(r#"<script defer src="/owner/draft-links.js"></script>"#));
+    assert!(setup.contains(r#"<template id="draft-links-template">"#));
+    assert!(!setup.contains("data-native-desktop"));
     server.send(&sheet(A), &cookie, "", 404).await;
     server.send(&host(A), &cookie, "", 404).await;
     server
@@ -80,6 +83,8 @@ async fn host_draws_once_and_disjoint_bottles_produce_identical_anonymous_sheets
             "Bottom",
             "<form",
             "<a ",
+            "draft-links",
+            "data-native-desktop",
             "x-caskhead-",
         ] {
             assert!(!display.contains(forbidden));
@@ -138,6 +143,8 @@ async fn only_confirmed_host_can_change_scores_then_unlock_a_separate_display() 
         .await;
     let private = server.send(&host, &cookie, "", 200).await;
     assert!(private.contains(csrf) && private.contains("/owner/flight-actions.js"));
+    assert!(private.contains(r#"<script defer src="/owner/draft-links.js"></script>"#));
+    assert!(private.contains(r#"<template id="draft-links-template">"#));
     assert!(!private.contains("/results"));
     assert!(private.contains("data-revision=\"1\"") && private.contains("Slot 2: Not scored"));
     assert!(private.contains("North") && private.contains("South"));
@@ -237,6 +244,8 @@ async fn only_confirmed_host_can_change_scores_then_unlock_a_separate_display() 
         "Private shelf",
         "<form",
         "<a ",
+        "draft-links",
+        "data-native-desktop",
         &"0".repeat(32),
     ] {
         assert!(!shown.contains(forbidden));
