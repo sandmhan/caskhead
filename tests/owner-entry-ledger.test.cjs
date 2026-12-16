@@ -63,10 +63,11 @@ for (const file of ['entry.html', 'another.html']) {
     assert.match(fields.slice(purchase.index + purchase[0].length), /^\s*<button type="submit">Review bottle<\/button>\s*$/);
   });
 
-  test(`${file}: hidden confirmation is named by its focus target and preserves the save exit path`, () => {
-    const review = html.match(/<section id="review"[^>]*\baria-labelledby="([\w-]+)"[^>]*\shidden>([\s\S]*?)<\/section>/);
-    assert.ok(review, 'named confirmation starts hidden');
+  test(`${file}: hidden confirmation keeps its focus target, groups actions after the summary, and preserves the exit path`, () => {
+    const review = html.match(/<\/form>\s*<section id="review"[^>]*\baria-labelledby="([\w-]+)"[^>]*\shidden>([\s\S]*?)<\/section>/);
+    assert.ok(review, 'named confirmation starts hidden outside the form');
     assert.match(review[2], new RegExp(`<h2 id="${review[1]}" tabindex="-1">Confirm `));
+    assert.match(review[2], /<\/dl>\s*<div class="review-actions">/, 'action group follows the summary');
     assert.match(html, /<p id="result" role="status" tabindex="-1"><\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
   });
 }
