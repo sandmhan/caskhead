@@ -356,11 +356,16 @@ typedef NS_ENUM(NSUInteger, CHState) {
         return;
     }
     const BOOL live = _state == CHLoading || _state == CHReady;
-    const BOOL attach = [http valueForHTTPHeaderField:@"Content-Disposition"].length != 0;
+    NSString *disposition = [http valueForHTTPHeaderField:@"Content-Disposition"];
+    const BOOL attach = disposition.length != 0;
     const BOOL render = live && appMain && !attach && response.canShowMIMEType &&
                         [http.MIMEType isEqualToString:@"text/html"];
     if (_state == CHLoading && response.isForMainFrame) {
-        const BOOL valid = render && http.statusCode == 200 && [http.URL isEqual:_collection];
+        // Require declared HTML as well as a MIME type WebKit can render.
+        NSString *contentType = [http valueForHTTPHeaderField:@"Content-Type"];
+        const BOOL valid = render && disposition == nil &&
+                           [http.URL.absoluteString isEqualToString:_collection.absoluteString] &&
+                           ch_bootstrap_response(http.statusCode, contentType.UTF8String);
         // Allow the validated document's scripts and styles before WebKit parses it.
         if (valid)
             [_proxy allowOwnerRequests];
