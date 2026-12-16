@@ -64,7 +64,7 @@ function setup({reply = async () => ({status: 204}), metadata = {}, scoring = tr
     get activeElement() { return focused === heading && review.hidden ? null : focused; },
   };
   const requests = [];
-  const fetch = (url, options) => { requests.push({url, options}); return reply(); };
+  const fetch = (url, options) => { requests.push({url, options, draftState: form.dataset.draftState}); return reply(); };
   let reloads = 0;
   const location = {origin, reload() { reloads += 1; }};
   const window = new EventTarget();
@@ -105,6 +105,17 @@ test('owner CSS hides the recovery link until the script offers manual reload', 
   assert.match(css, /#flight-reload\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
 });
 
+for (const [field, event, value] of [['slot', 'change', '2'], ['rating', 'input', '7.5']]) {
+  test(`editing the ${field} marks a pristine scoring form dirty without writing`, () => {
+    const ui = setup();
+    assert.equal(ui.form.dataset.draftState, undefined);
+    ui[field].value = value;
+    ui[field].fire(event);
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+    assert.equal(ui.requests.length, 0);
+  });
+}
+
 test('score reviews and edits without writes, then confirms the reviewed zero once and reloads on 204', async () => {
   let respond;
   const ui = setup({reply: () => new Promise(resolve => { respond = resolve; })});
@@ -115,6 +126,7 @@ test('score reviews and edits without writes, then confirms the reviewed zero on
   ui.score.fire('click');
   assert.equal(ui.review.hidden, false);
   assert.equal(ui.form.parentElement.hidden, true);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
   assert.match(ui.summary.textContent, /slot 5\b.*7\.5/i);
   focusIs(ui, ui.heading);
   assert.equal(ui.requests.length, 0);
@@ -123,6 +135,7 @@ test('score reviews and edits without writes, then confirms the reviewed zero on
   focusIs(ui, ui.score);
   assert.equal(ui.review.hidden, true);
   assert.equal(ui.form.parentElement.hidden, false);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
   assert.equal(ui.rating.value, '7.5');
   ui.confirm.fire('click');
   assert.equal(ui.requests.length, 0);
@@ -145,7 +158,10 @@ test('score reviews and edits without writes, then confirms the reviewed zero on
   assert.equal(ui.reload.hidden, true);
   assert.equal(ui.reloads(), 0);
 
-  const [{url, options}] = ui.requests;
+  const [{url, options, draftState}] = ui.requests;
+  assert.equal(draftState, 'saving');
+  ui.rating.fire('input');
+  assert.equal(ui.form.dataset.draftState, 'saving');
   assert.equal(url, '/owner/flights/change');
   assert.equal(options.method, 'POST');
   assert.equal(options.mode, 'same-origin');
@@ -158,6 +174,7 @@ test('score reviews and edits without writes, then confirms the reviewed zero on
   assert.deepEqual(body(ui), {...base, action: 'score', slot: 24, rating: '0.0'});
   respond({status: 204});
   await settle();
+  assert.equal(ui.form.dataset.draftState, undefined);
   assert.equal(ui.reloads(), 1);
   assert.equal(ui.requests.length, 1);
 });
@@ -167,6 +184,7 @@ test('clear reviews the selected slot and removes its rating, not the input rati
   ui.slot.value = '2';
   ui.rating.value = '7.5';
   ui.clear.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
   assert.match(ui.summary.textContent, /clear.*slot 2\b/i);
   assert.match(ui.summary.textContent, /no rating/i);
   assert.doesNotMatch(ui.summary.textContent, /7\.5/);
@@ -183,6 +201,7 @@ test('revealing explicitly warns that scoring closes permanently and sends neith
   ui.slot.value = '';
   ui.rating.value = 'not a score';
   ui.reveal.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
   assert.match(ui.summary.textContent, /reveal/i);
   assert.match(ui.summary.textContent, /permanently closes scoring/i);
   focusIs(ui, ui.heading);
@@ -236,12 +255,14 @@ test('invalid slot or score stays in the editor with linked field focus; exact d
 });
 
 test('empty 422 focuses the error, preserves the draft and requires a new review before another write', async () => {
-  const ui = setup({reply: async () => ({status: 422})});
+  const ui = setup({reply: async () => ({status: ui.requests.length === 1 ? 422 : 204})});
   ui.rating.value = '7.5';
   ui.score.fire('click');
   ui.confirm.fire('click');
+  ui.form.dataset.leaveRequested = 'true'; // Simulate departure requested, but not completed.
   await settle();
   focusIs(ui, ui.problem);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
   assert.match(ui.problem.textContent, /invalid/i);
   assert.equal(ui.progress.textContent, '');
   assert.equal(ui.reloads(), 0);
@@ -256,6 +277,7 @@ test('empty 422 focuses the error, preserves the draft and requires a new review
   ui.confirm.fire('click');
   assert.equal(ui.requests.length, 2);
   await settle();
+  assert.equal(ui.reloads(), 1);
 });
 
 for (const [name, reply, message] of [
@@ -275,6 +297,7 @@ for (const [name, reply, message] of [
     ui.confirm.fire('click');
     await settle();
     focusIs(ui, ui.problem);
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.match(ui.problem.textContent, message);
     assert.match(ui.problem.textContent, /reload the flight/i);
     assert.equal(ui.progress.textContent, '');
@@ -327,6 +350,19 @@ for (const [result, action, finish, message, editable] of [
   }
 }
 
+test('leaving a pending flight change takes priority over reloading the saved flight before pagehide', async () => {
+  const {ui, respond} = pendingChange('score');
+  ui.form.dataset.leaveRequested = 'true'; // The guard sets this before navigating.
+  respond(204);
+  await settle();
+  assert.equal(ui.reloads(), 0);
+  assert.equal(ui.form.dataset.draftState, undefined);
+  assert.equal(ui.reload.hidden, false);
+  assert.equal(ui.reload.href, flightPath);
+  ui.confirm.fire('click');
+  assert.equal(ui.requests.length, 1);
+});
+
 test('a delayed 204 still reloads the live host page after focus moves to Collection', async () => {
   const {ui, respond} = pendingChange('reveal');
   ui.collection.focus();
@@ -372,6 +408,7 @@ test('pagehide ignores late success, rejection, conflict and lost replies', asyn
     finish(pending);
     await settle();
     assert.equal(ui.progress.textContent, progress);
+    assert.equal(ui.form.dataset.draftState, 'saving');
     assert.equal(ui.problem.textContent, '');
     assert.equal(ui.problem.scrolled, undefined);
     assert.equal(ui.focused(), ui.heading);
@@ -388,6 +425,7 @@ test('a detached scoring form ignores even a successful reply', async () => {
   ui.form.isConnected = false;
   respond(204);
   await settle();
+  assert.equal(ui.form.dataset.draftState, 'saving');
   assert.equal(ui.reloads(), 0);
   ui.confirm.fire('click');
   assert.equal(ui.requests.length, 1);
