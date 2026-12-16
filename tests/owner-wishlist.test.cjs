@@ -6,6 +6,7 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 const scriptPath = resolve(__dirname, '../src/web/owner/wishlist.js');
+const priceSource = readFileSync(resolve(__dirname, '../src/web/price.js'), 'utf8');
 const settle = () => new Promise(setImmediate);
 const id = n => n.toString(16).padStart(32, '0');
 const sample = (n, fields = {}) => ({
@@ -96,7 +97,7 @@ function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = f
   }
   const selections = [];
   window.addEventListener('caskhead:convert-wish', event => selections.push({...event.detail}));
-  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController, CustomEvent});
+  runInNewContext(priceSource + '\n' + readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController, CustomEvent});
   return {main, collection, opener, requests, selections, get: selector => main.querySelector(selector),
     active: () => active, focusEffects: () => focusEffects,
     setPageState({focused = true, visibility = 'visible'} = {}) {
@@ -183,14 +184,14 @@ test('opens on activation only; renders exact catalog and draft details and iner
   assert.deepEqual(fields(list.children[0]), {
     'Wish ID': [retired.id], 'Release ID': [retired.release], Brand: [retired.brand],
     'Release revision': [retired.revision], 'Release status': ['Retired'], Conversion: ['Converted'],
-    'Bottle ID': [retired.bottle], Priority: ['high'], 'Target price': ['JPY 0 minor units'],
+    'Bottle ID': [retired.bottle], Priority: ['high'], 'Target price': ['0 JPY (minor units)'],
     Rarity: [retired.rarity], Date: [retired.date], Notes: [retired.notes], References: retired.links,
   });
   const activeFields = fields(list.children[1]);
   assert.deepEqual(activeFields['Wish ID'], [active.id]);
   assert.deepEqual(activeFields['Release status'], ['Active']);
   assert.deepEqual(activeFields.Conversion, ['Not converted']);
-  assert.deepEqual(activeFields['Target price'], ['USD 9223372036854775807 minor units']);
+  assert.deepEqual(activeFields['Target price'], ['$92233720368547758.07']);
   assert.deepEqual(fields(list.children[2]), {
     'Wish ID': [draft.id], 'Release ID': ['Not specified'], Brand: ['Not specified'],
     'Release revision': ['Not specified'], 'Release status': ['Draft name'], Conversion: ['Converted'],
@@ -199,6 +200,17 @@ test('opens on activation only; renders exact catalog and draft details and iner
   });
   assert.match(ui.get('#wishlist-status').textContent, /3 wishes/i);
   assert.equal(ui.active(), ui.get('h1'));
+  assert.equal(ui.requests.length, 1);
+});
+
+test('wishlist formats known USD minor-unit strings as exact dollars, including zero and small cents', async () => {
+  const ui = fixture();
+  ui.opener.click();
+  const minor = ['4900', '0', '5', '1250'];
+  ui.requests[0].resolve(page(minor.map((target_minor, index) => sample(4 - index, {target_minor, currency: 'USD'}))));
+  await settle();
+  assert.deepEqual(ui.get('#wishes').children.map(item => fields(item)['Target price'][0]),
+    ['$49.00', '$0.00', '$0.05', '$12.50']);
   assert.equal(ui.requests.length, 1);
 });
 

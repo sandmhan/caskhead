@@ -17,11 +17,11 @@
 </div>
 <label for="priority">Priority</label>
 <select id="priority"><option value="low">Low</option><option value="normal" selected>Normal</option><option value="high">High</option></select>
-<label for="amount">Target price in minor units (optional)</label>
-<input id="amount" type="text" inputmode="numeric" aria-describedby="price-help">
+<label for="amount">Target price (optional)</label>
+<input id="amount" type="text" inputmode="decimal" aria-describedby="price-help">
 <label for="currency">Target price currency (optional)</label>
 <select id="currency" aria-describedby="price-help"><option value="">Unknown</option>{currencies}</select>
-<p id="price-help">For example, enter 1250 minor units for USD 12.50. Enter digits only, without leading zeros or commas. The range is 0 to 9,223,372,036,854,775,807. Choose a currency when entering an amount, or leave both fields blank if the price is unknown.</p>
+<p id="price-help">For USD, enter dollars (for example, 12.50), with up to two decimal places. For other currencies, enter whole minor units. Do not use leading zeros or commas. Choose a currency with an amount, or leave both fields blank if the price is unknown. If you change the currency, clear the amount or restore the original currency.</p>
 <label for="rarity">Rarity (optional)</label>
 <textarea id="rarity" rows="2" aria-describedby="rarity-help"></textarea>
 <p id="rarity-help">Use up to 512 UTF-8 bytes.</p>

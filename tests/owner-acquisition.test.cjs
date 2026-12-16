@@ -5,7 +5,8 @@ const {resolve} = require('node:path');
 const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
-const script = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.js'), 'utf8');
+const script = ['price.js', 'owner/acquisition.js'].map(path =>
+  readFileSync(resolve(__dirname, '../src/web', path), 'utf8')).join('\n');
 const template = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.html'), 'utf8');
 const settle = () => new Promise(setImmediate);
 const unknownPurchase = {purchase_date: '', cost_minor: '', currency: '', location: ''};
@@ -635,6 +636,54 @@ for (const [name, location] of [
     });
   });
 }
+
+test('purchase price hints distinguish USD from whole minor units', () => {
+  assert.match(template, /id="amount" inputmode="decimal" aria-describedby="price-help"/);
+  assert.match(template, /id="price-help">[^<]*USD[^<]*49\.00[^<]*whole minor units/);
+  assert.doesNotMatch(template, /Price in minor units/);
+});
+
+for (const [typed, display, minor] of [
+  ['49', '$49.00', '4900'], ['12.5', '$12.50', '1250'], ['0', '$0.00', '0'],
+  ['0.05', '$0.05', '5'], ['92233720368547758.07', '$92233720368547758.07', '9223372036854775807'],
+]) {
+  test(`stored USD 4900 loads as 49.00 and ${typed} saves exactly`, async () => {
+    const ui = await open({...unknownPurchase, cost_minor: '4900', currency: 'USD'});
+    assert.equal(ui.amount.value, '49.00');
+    update(ui.amount, typed);
+    ui.form.fire('submit');
+    assert.equal(ui.get('before').children[3].textContent, '$49.00');
+    assert.equal(ui.get('after').children[3].textContent, display);
+    assert.equal(ui.requests.length, 1);
+    ui.get('save').fire('click');
+    await settle();
+    assert.equal(JSON.parse(ui.requests[1].options.body).cost_minor, minor);
+    const reopened = await open({...unknownPurchase, cost_minor: minor, currency: 'USD'});
+    assert.equal(reopened.amount.value, display.slice(1));
+  });
+}
+
+test('purchase rejects excess USD precision and overflow and never reinterprets a draft', async () => {
+  const ui = await open({...unknownPurchase, cost_minor: '4900', currency: 'USD'});
+  for (const invalid of ['1.001', '92233720368547758.08']) {
+    update(ui.amount, invalid);
+    ui.form.fire('submit');
+    linkedError(ui, ui.amount, /decimal/);
+    stillEditing(ui);
+  }
+  update(ui.amount, '49');
+  update(ui.currency, 'JPY', 'change');
+  ui.form.fire('submit');
+  linkedError(ui, ui.currency, /Clear the amount/);
+  update(ui.currency, 'USD', 'change');
+  unmarked(ui, ui.currency);
+  update(ui.amount, '');
+  update(ui.currency, 'JPY', 'change');
+  update(ui.amount, '49');
+  ui.form.fire('submit');
+  assert.equal(ui.get('after').children[3].textContent, '49 JPY (minor units)');
+  assert.equal(ui.requests.length, 1);
+});
 
 test('review and explicit save preserve exact minor units and untouched location bytes', async () => {
   const original = {purchase_date: '2000-02-29', cost_minor: '9007199254740993', currency: 'JPY', location: ' Shelf A\r\nShelf B\rShelf C '};

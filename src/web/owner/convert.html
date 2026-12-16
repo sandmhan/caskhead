@@ -21,11 +21,11 @@
 <label for="date">Purchase date (optional)</label>
 <input id="date" type="date" aria-describedby="date-help">
 <p id="date-help">Enter the actual purchase date, or leave blank if unknown.</p>
-<label for="amount">Purchase price in minor units (optional)</label>
-<input id="amount" type="text" inputmode="numeric" aria-describedby="price-help">
+<label for="amount">Purchase price (optional)</label>
+<input id="amount" type="text" inputmode="decimal" aria-describedby="price-help">
 <label for="currency">Purchase price currency (optional)</label>
 <select id="currency" aria-describedby="price-help"><option value="">Unknown</option>{currencies}</select>
-<p id="price-help">For example, enter 1250 minor units for USD 12.50. Enter digits only, without leading zeros or commas. The range is 0 to 9,223,372,036,854,775,807. Choose a currency with an amount, or leave both blank if unknown.</p>
+<p id="price-help">For USD, enter dollars (for example, 12.50), with up to two decimal places. For other currencies, enter whole minor units. Do not use leading zeros or commas. Choose a currency with an amount, or leave both fields blank if the price is unknown. If you change the currency, clear the amount or restore the original currency.</p>
 <p><button type="submit">Review bottle</button></p>
 </fieldset></form>
 <section id="review" aria-labelledby="convert-review-title" hidden>

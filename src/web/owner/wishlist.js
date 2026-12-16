@@ -50,7 +50,7 @@ function renderWish(wish) {
   describe('Conversion', wish.bottle === null ? 'Not converted' : 'Converted');
   describe('Bottle ID', wish.bottle);
   describe('Priority', wish.priority);
-  describe('Target price', wish.target_minor === null ? null : `${wish.currency} ${wish.target_minor} minor units`);
+  describe('Target price', wish.target_minor === null ? null : priceLabel(wish.target_minor, wish.currency));
   describe('Rarity', wish.rarity);
   describe('Date', wish.date);
   describe('Notes', wish.notes);

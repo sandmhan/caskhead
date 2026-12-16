@@ -21,6 +21,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const inputs = inputIds.map(get);
   const amount = get('amount');
   const currency = get('currency');
+  const currencyMismatch = priceCurrencyGuard(amount, currency);
   const priceValue = get('price-value');
   const isPriceField = input => input === amount || input === currency;
   const descriptions = new Map([...inputs, amount, currency].map(input => [input, input.getAttribute('aria-describedby')]));
@@ -157,14 +158,14 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   }
 
   function priceError() {
-    const minor = amount.value;
-    // With equal digit counts, string comparison checks the i64 bound without rounding.
-    if (minor !== '' && (!/^(?:0|[1-9][0-9]{0,18})$/.test(minor)
-        || (minor.length === 19 && minor > '9223372036854775807'))) {
-      return [amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
+    const mismatch = currencyMismatch();
+    if (mismatch) return [currency, 'Clear the amount or restore the original currency before changing currency.'];
+    const value = amount.value;
+    if (!priceAmountValid(value, currency.value)) {
+      return [amount, 'Enter USD dollars with up to two decimal places, or whole minor units for other currencies, without leading zeros and within the supported limit.'];
     }
-    if (minor !== '' && currency.value === '') return [currency, 'Choose a currency for this price.'];
-    if (minor === '' && currency.value !== '') return [amount, 'Enter a price or choose Unknown for currency.'];
+    if (value !== '' && currency.value === '') return [currency, 'Choose a currency for this price.'];
+    if (value === '' && currency.value !== '') return [amount, 'Enter a price or choose Unknown for currency.'];
   }
 
   function draftId(uuidCount) {
@@ -194,11 +195,13 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   function draftEdited(input) {
     barcodeCheck.cancelScan();
     labelCheck?.cancelRead();
-    if (isPriceField(invalidField) && isPriceField(input)) {
-      // Either field can resolve the reported price error, or move it to the other field.
+    if (isPriceField(input)) {
+      // Observe every edit, even before validation, to bind an entered amount to its currency.
       const problem = priceError();
-      if (problem) invalid(...problem, false);
-      else clearError();
+      if (isPriceField(invalidField)) {
+        if (problem) invalid(...problem, false);
+        else clearError();
+      }
     } else if (invalidField && input === invalidField && !validationError(invalidField)) {
       clearError();
     }
@@ -213,7 +216,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
 
   form.addEventListener('input', event => draftEdited(event.target), {signal});
   form.addEventListener('change', event => {
-    if (event.target === currency) draftEdited(currency);
+    if (isPriceField(event.target)) draftEdited(event.target);
   }, {signal});
 
   errorLink.addEventListener('click', event => {
@@ -245,7 +248,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     const details = {draft: id, confirm: true, location: location.value};
     if (purchased.value !== '') details.purchase_date = purchased.value;
     if (amount.value !== '') {
-      details.cost_minor = amount.value;
+      details.cost_minor = priceMinor(amount.value, currency.value);
       details.currency = currency.value;
     }
     let bottle;
@@ -273,7 +276,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     get('purchased-value').textContent = details.purchase_date ?? 'Not specified';
     get('location-value').textContent = details.location || 'Not specified';
     priceValue.textContent = details.cost_minor === undefined
-      ? 'Unknown' : `${details.cost_minor} ${details.currency} (minor units)`;
+      ? 'Unknown' : priceLabel(details.cost_minor, details.currency);
     barcodeCheck.pause();
     labelCheck?.clear();
     labelCheck?.show(false);
@@ -308,6 +311,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       barcodeCheck.reset();
       labelCheck?.reset();
       form.reset();
+      currencyMismatch();
       showFields();
       result.textContent = 'Bottle saved. You can add another bottle.';
     } else if (status === 403) {

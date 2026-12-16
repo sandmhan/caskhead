@@ -70,8 +70,11 @@ test('the editor labels and describes draft identity, priority, exact price and 
 
   const amount = control(fields, 'input', 'amount');
   assert.match(amount, /\stype="text"/);
-  assert.match(amount, /\sinputmode="numeric"/);
-  assert.match(help(fields, amount), /minor units.*leading zeros or commas.*0 to 9,223,372,036,854,775,807/);
+  assert.match(amount, /\sinputmode="decimal"/);
+  assert.match(fields, /<label for="amount">Target price \(optional\)<\/label>/);
+  assert.match(help(fields, amount), /USD.*dollars.*12\.50.*two decimal places/i);
+  assert.match(help(fields, amount), /other currencies.*whole minor units/i);
+  assert.match(help(fields, amount), /clear.*restore/i);
   assert.match(help(fields, control(fields, 'select', 'currency')), /both.*unknown/i);
   assert.match(element(fields, 'select', 'currency')[1], /^\s*<option value="">Unknown<\/option>\s*\{currencies\}\s*$/);
 

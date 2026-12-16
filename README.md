@@ -20,11 +20,11 @@ Open **Advanced filters** to [filter by status, location, type or tag](docs/user
 
 ### 2. Review and save a purchase
 
-Choose **Add bottle** for a new release like *Lantern Cut Bourbon*. Enter the name and capacity, plus any purchase details you want to keep. Choose **Review bottle**, check the draft, then choose **Save bottle**. If you already own the release, use **More actions** → [**Add another of this release**](docs/user/USER_GUIDE.md#add-a-sealed-bottle) on its card instead.
+Choose **Add bottle** for a new release like *Lantern Cut Bourbon*. Enter the name and capacity, plus any purchase details you want to keep. For a $49 purchase, enter `49` or `49.00` and choose **USD**. For other currencies, enter whole minor units. Choose **Review bottle**, check the draft, then choose **Save bottle**. If you already own the release, use **More actions** → [**Add another of this release**](docs/user/USER_GUIDE.md#add-a-sealed-bottle) on its card instead.
 
-![Add a sealed bottle review for Lantern Cut Bourbon: 750 mL, on the middle shelf, with Edit and Save bottle actions.](docs/screenshots/review-bottle.png)
+![Add a sealed bottle review for Lantern Cut Bourbon: 750 mL, $49.00, on the middle shelf, with Edit and Save bottle actions.](docs/screenshots/review-bottle.png)
 
-*The review hasn’t saved anything yet. The price is shown in minor units: 4900 USD means $49.00.*
+*The review shows $49.00. You can still choose Edit without saving anything.*
 
 ### 3. See the whole cellar
 
@@ -32,7 +32,7 @@ Choose **Return to collection**, then **Cellar menu** → [**Dashboard**](docs/u
 
 ![Collection dashboard after the save: two sealed bottles, one opened bottle, and separate GBP and USD acquisition totals.](docs/screenshots/dashboard.png)
 
-*After saving Lantern Cut Bourbon, the cellar has three bottles. Costs are totaled separately for each currency, without conversion.*
+*After saving Lantern Cut Bourbon, the cellar has three bottles. The two USD purchases total $91.00. The GBP purchase stays separate, without conversion.*
 
 ## Quickstart
 

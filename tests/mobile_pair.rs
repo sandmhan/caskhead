@@ -56,6 +56,16 @@ async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
             assert!(head.contains("content-type: text/css"));
         } else {
             assert!(head.contains("content-type: text/javascript"));
+            if path == "/mobile-entry.js" {
+                assert_eq!(
+                    body,
+                    concat!(
+                        include_str!("../src/web/price.js"),
+                        "\n",
+                        include_str!("../src/web/mobile-entry.js")
+                    )
+                );
+            }
         }
     } else {
         assert!(body.is_empty());
