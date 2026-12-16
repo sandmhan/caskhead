@@ -404,13 +404,19 @@ test('settlement leaves unrelated focus and scroll position alone', async () => 
 
 test('a detached editor ignores a delayed reply without changing status or scrolling', async () => {
   const {ui, reply} = beginSave();
+  // Keep the simulated active element stale to exercise the connectivity guard independently.
+  ui.result.focus();
+  const focusCount = ui.result.focusCount;
   ui.main.replaceChildren();
+  assert.equal(ui.result.isConnected, false);
   assert.equal(ui.form.isConnected, false);
   ui.navigation.length = 0;
   reply.resolve({type: 'opaqueredirect'});
   await settle();
   assert.equal(ui.result.textContent, 'Saving…');
   assert.equal(ui.form.dataset.draftState, 'saving');
+  assert.equal(ui.result.focusCount, focusCount);
+  assert.deepEqual(ui.result.scrolls, []);
   assert.deepEqual(ui.navigation, []);
   assert.equal(ui.requests.length, 1);
 });
