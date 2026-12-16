@@ -8,9 +8,9 @@ use std::{
 use super::{CHILD_POLL, CLOSE_LIMIT};
 
 pub(super) fn installed_helper() -> io::Result<&'static Path> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let path = option_env!("CASKHEAD_DESKTOP_HELPER").map(Path::new);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let path: Option<&Path> = None;
     path.filter(|p| p.is_absolute() && p.is_file())
         .ok_or_else(|| {
@@ -78,17 +78,25 @@ impl Drop for Window {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn spawn(helper: &Path, socket: TcpListener) -> io::Result<Child> {
     use std::{
         os::fd::OwnedFd,
         process::{Command, Stdio},
     };
 
+    // Do not propagate loader overrides or network tracing into a viewer
+    // that will receive the session cookie. Keep the graphical environment.
+    let mut child = Command::new(helper);
+    for (key, _) in std::env::vars_os() {
+        if key.as_encoded_bytes().starts_with(b"DYLD_") {
+            child.env_remove(key);
+        }
+    }
     // The helper never writes to stdout. It verifies this FD is the actual
     // listening socket and holds it open, preventing same-port replacement
     // while its view exists, including if the server process exits first.
-    Command::new(helper)
+    child
         .stdin(Stdio::piped())
         .stdout(Stdio::from(OwnedFd::from(socket)))
         .stderr(Stdio::null())
@@ -96,11 +104,12 @@ fn spawn(helper: &Path, socket: TcpListener) -> io::Result<Child> {
         .env_remove("WEBKIT_INSPECTOR_HTTP_SERVER")
         .env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS")
         .env_remove("LD_PRELOAD")
+        .env_remove("CFNETWORK_DIAGNOSTICS")
         .spawn()
         .map_err(|_| launch_error())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn spawn(_: &Path, _: TcpListener) -> io::Result<Child> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
@@ -114,7 +123,7 @@ fn launch_error() -> io::Error {
     )
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
     use std::{fs, net::Ipv4Addr, os::unix::fs::PermissionsExt};
@@ -125,7 +134,15 @@ mod tests {
         let helper = dir.path().join("viewer");
         fs::write(
             &helper,
-            "#!/bin/sh\n[ \"$#\" = 0 ] || exit 1\nIFS= read -r record || exit 2\n[ \"${#record}\" = 64 ] || exit 3\nIFS= read -r extra && exit 4\nexit 0\n",
+            r#"#!/bin/sh
+[ "$#" = 0 ] || exit 1
+[ -z "${DYLD_INSERT_LIBRARIES}${DYLD_LIBRARY_PATH}${DYLD_FRAMEWORK_PATH}" ] || exit 5
+[ -z "${CFNETWORK_DIAGNOSTICS}${DYLD_PRINT_TO_FILE}" ] || exit 6
+IFS= read -r record || exit 2
+[ "${#record}" = 64 ] || exit 3
+IFS= read -r extra && exit 4
+exit 0
+"#,
         )
         .unwrap();
         fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
