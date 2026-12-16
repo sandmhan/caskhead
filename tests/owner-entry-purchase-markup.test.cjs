@@ -31,9 +31,13 @@ for (const file of ['entry.html', 'another.html']) {
       assert.match(input, new RegExp(`\\baria-describedby="${hint}"`));
       assert.doesNotMatch(input, /\b(?:required|disabled|hidden)\b/i);
     }
-    assert.match(fields, /<input\b[^>]*id="entry-amount"[^>]*\binputmode="numeric"/i);
+    assert.match(fields, /<label for="entry-amount">Purchase price \(optional\)<\/label>/);
+    assert.match(fields, /<input\b[^>]*id="entry-amount"[^>]*\binputmode="decimal"/i);
     assert.match(fields, /<[^>]+\bid="entry-date-hint"[^>]*>[^<]*YYYY-MM-DD[^<]*<\//i);
-    assert.match(fields, /<[^>]+\bid="entry-amount-hint"[^>]*>[^<]*minor units[^<]*<\//i);
+    const priceHint = fields.match(/<p id="entry-amount-hint">([^<]+)<\/p>/)?.[1] ?? '';
+    assert.match(priceHint, /USD[^.]*dollars and cents[^.]*49\.05/i);
+    assert.match(priceHint, /other currencies[^.]*whole minor units/i);
+    assert.match(priceHint, /leave (?:the price )?blank[^.]*Unknown/i);
     assert.match(fields, /<label\b[^>]*for="entry-currency"[^>]*>[^<]+<\/label>/i);
     const select = fields.match(/<select\b[^>]*id="entry-currency"[^>]*>[\s\S]*?<\/select>/i)?.[0] ?? '';
     assert.match(select, /\bname="currency"/);
