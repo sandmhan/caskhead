@@ -36,12 +36,13 @@ function editBarcode(button) {
     error.replaceChildren();
   }
   function revealError(field) {
-    field.focus();
+    field.focus({preventScroll: true});
     error.scrollIntoView({block: 'nearest'});
+    // Prioritize the field if the wrapped warning and field don't fit together.
     field.scrollIntoView({block: 'nearest'});
   }
   function showError(field, message) {
-    field.after(error);
+    if (field.nextElementSibling !== error) field.after(error);
     const link = document.createElement('a');
     link.href = '#' + field.id;
     link.textContent = message;

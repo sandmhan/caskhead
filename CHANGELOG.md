@@ -95,6 +95,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Put linked warnings beside the invalid field when adding a sealed bottle, editing contents or saving a barcode on desktop. Review brings the field and warning into view when both fit; correcting a field does not save the draft.
 - Desktop CSV and ZIP downloads now report an ended session before a preparation error. CSV also asks you to reload if the applied filters changed during preparation.
 - If another tab changes the desktop collection filters during a read, choose **Try the first page** to see the current matches instead of results from the old selection.
 - **Apply filters** and **Clear filters** focus a progress message while the desktop collection waits. If the request fails, your draft stays intact and the error does not take focus if you’ve already moved on.

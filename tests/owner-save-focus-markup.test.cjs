@@ -22,6 +22,22 @@ for (const [file, id] of [['entry.html', 'result'], ['another.html', 'result'], 
   });
 }
 
+for (const [file, id, form] of [
+  ['entry.html', 'error', 'form[action="/owner/new"]'],
+  ['another.html', 'error', 'form[action="/owner/new"]'],
+  ['contents.html', 'contents-error', 'form'],
+  ['barcode.html', 'barcode-error', 'form'],
+]) {
+  test(`${file}: the linked validation warning and field have room for keyboard focus outlines`, () => {
+    const html = read(file);
+    assert.match(html, new RegExp(`<p id="${id}" role="alert"></p>`));
+    if (id === 'error') assert.match(html, /<form\b[^>]*\saction="\/owner\/new"/);
+    assert.match(declarations(`.session ${form} [aria-describedby~="${id}"]`), /scroll-margin-block:\s*7px;/);
+    const link = id === 'error' ? `.session ${form} #${id} a` : `#${id} a`;
+    assert.match(declarations(link), /outline-offset:\s*-3px;/);
+  });
+}
+
 test('transfer progress and results can receive focus with space for the outline', () => {
   assert.match(declarations('#import-review + a'), /scroll-margin-block:\s*7px;/);
   for (const [file, id] of [

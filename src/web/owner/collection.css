@@ -29,10 +29,15 @@ a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac
 /* Leave room for the 3px outline and its 4px offset when revealing transfer focus. */
 #photo-close, #photo-status, #backup-result, #csv-result,
 #import-status, #import-error, #import-review-title, #import-review + a { scroll-margin-block: 7px; }
+/* Reserve the same outline clearance when bringing an invalid field into view. */
+.session form[action="/owner/new"] [aria-describedby~="error"],
+.session form [aria-describedby~="contents-error"],
+.session form [aria-describedby~="barcode-error"] { scroll-margin-block: 7px; }
 /* Tab can align these links flush with the viewport or dialog edge. */
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],
-#photo-error a {
+.session form[action="/owner/new"] #error a,
+#contents-error a, #barcode-error a, #photo-error a {
   box-sizing: border-box;
   max-width: 100%;
   padding: 0.5rem;

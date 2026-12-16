@@ -762,6 +762,12 @@ On isolated Linux loopback with WebKitGTK 2.52.6, submitted `00` then typed anot
 
 A second keyboard check kept warnings on February 30 and a spaces-only location. Changing `000` to `0` moved the price warning to the missing currency without moving focus from the amount. After corrections, review left every bottle unchanged. Only **Save changes** advanced one bottle to revision 2, with February 29, 2024, zero cost and the leading spaces in its location preserved. These automated checks do not establish screen-reader announcements or human qualification.
 
+#### Desktop field warning visibility
+
+F01, F04, F06, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). F06 coverage here is desktop barcode mapping only. On the integration candidate (`6ea3876` plus the unstaged focus and style changes), `TZ=Pacific/Honolulu node --test tests/owner-{entry,contents,barcode,save-focus-markup}.test.cjs` passed 141 checks on Node 24.20.0. The full `TZ=Pacific/Honolulu node --test tests/*.test.cjs` run passed 768. Replacing the three editor scripts and stylesheet in a temporary copy with those from `29128a5` failed 12 focused checks.
+
+The simulations check warning placement outside wrapping labels in both sealed-entry forms, price-pair hint retention, remaining-volume corrections through capacity or status, and a linked digits warning after barcode rejection. They check focus, scroll requests, and no write on correction. The markup and stylesheet checks cover live alerts and outline clearance rules, not rendered focus or speech. The [narrow-view browser and human keyboard/screen-reader procedure](design/ACCESSIBILITY.md#desktop-field-warning-visibility-regression) and CI remain pending for this candidate.
+
 ## Desktop catalog save focus
 
 [PR #190](https://github.com/sandmhan/caskhead/pull/190), reviewed `1bd61928f959c96d121124cc25ddde16711ac402` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49665212090)), integrated at `aa5ec59`.

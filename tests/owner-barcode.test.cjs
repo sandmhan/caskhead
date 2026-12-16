@@ -40,7 +40,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     get firstElementChild() { return this.children[0] ?? null; }
     setAttribute(key, value) { this.attributes[key] = value; }
     removeAttribute(key) { delete this.attributes[key]; }
-    focus() { active = this; actions.push(['focus', this.id]); }
+    focus(options) { active = this; actions.push(['focus', this.id, {...options}]); }
     scrollIntoView(options) { this.scrolls.push(options); actions.push(['scroll', this.id, options.block]); }
     querySelector(selector) {
       for (const child of this.children) {
@@ -182,11 +182,12 @@ test('invalid review and warning link place and reveal the alert beside each fie
     const field = ui[fieldName];
     const link = linked(ui, field, /.+/);
     assert.equal(field.nextElementSibling, ui.error);
-    assert.deepEqual(ui.actions, [['focus', field.id], ['scroll', 'barcode-error', 'nearest'], ['scroll', field.id, 'nearest']]);
-    ui.heading.focus();
+    const reveal = [['focus', field.id, {preventScroll: true}], ['scroll', 'barcode-error', 'nearest'], ['scroll', field.id, 'nearest']];
+    assert.deepEqual(ui.actions, reveal);
+    link.focus();
     ui.actions.length = 0;
-    link.fire('click');
-    assert.deepEqual(ui.actions, [['focus', field.id], ['scroll', 'barcode-error', 'nearest'], ['scroll', field.id, 'nearest']]);
+    assert.equal(link.fire('click').defaultPrevented, true);
+    assert.deepEqual(ui.actions, reveal);
     ui.actions.length = 0;
     ui.form.fire('input');
     ui.form.fire('change');
@@ -209,11 +210,12 @@ test('server rejection reveals the linked alert at digits, and editing does not 
   await settled();
   const link = linked(ui, ui.digits, /check digit/i);
   assert.equal(ui.digits.nextElementSibling, ui.error);
-  assert.deepEqual(ui.actions, [['focus', 'barcode-digits'], ['scroll', 'barcode-error', 'nearest'], ['scroll', 'barcode-digits', 'nearest']]);
-  ui.heading.focus();
+  const reveal = [['focus', 'barcode-digits', {preventScroll: true}], ['scroll', 'barcode-error', 'nearest'], ['scroll', 'barcode-digits', 'nearest']];
+  assert.deepEqual(ui.actions, reveal);
+  link.focus();
   ui.actions.length = 0;
-  link.fire('click');
-  assert.deepEqual(ui.actions, [['focus', 'barcode-digits'], ['scroll', 'barcode-error', 'nearest'], ['scroll', 'barcode-digits', 'nearest']]);
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.deepEqual(ui.actions, reveal);
   ui.actions.length = 0;
   ui.size.value = '700'; ui.form.fire('input');
   linked(ui, ui.digits, /check digit/i);

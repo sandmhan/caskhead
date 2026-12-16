@@ -583,7 +583,7 @@ for (const mode of ['new', 'another']) {
     const input = nodes.capacity;
     const label = input.parentElement;
     input.value = '0';
-    assert.equal(form.fire('submit'), true);
+    assertWarningReveal(ui, input, () => form.fire('submit'));
     assert.equal(error.parentElement, fields, 'the warning must stay outside the wrapping label');
     assert.equal(fields.children[fields.children.indexOf(label) + 1], error);
     assert.deepEqual(label.children, [input]);
