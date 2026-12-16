@@ -41,7 +41,7 @@ a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac
 #results, #pages, #entry-title, #entry-review-title,
 #wish-title, #wishlist-title, #convert-title,
 #dashboard-content, #tasting-title, #tasting-history-title,
-#collector-content, #flight-review-title,
+#collector-content, #flight-review-title, #flight-problem, #collector-content #problem,
 #purchase-title, #contents-title, #release-title, #metadata-title,
 #archive-title, #retirement-title, #barcode-title, #barcode-confirm-heading,
 .session #review > h2[tabindex="-1"], .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
