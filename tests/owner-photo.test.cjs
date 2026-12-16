@@ -22,7 +22,7 @@ function photo(revision, blob) {
   return {status: blob ? 200 : 204, headers, blob};
 }
 
-function setup() {
+function setup(dataset = {}) {
   let active, focused = true;
   const dialogs = [], requests = [], decodes = [], draws = [], reveals = [];
   class Control extends EventTarget {
@@ -93,6 +93,7 @@ function setup() {
     ]}),
   }));
   const document = {
+    documentElement: {dataset},
     get activeElement() { return active; },
     hasFocus: () => focused,
     querySelector: selector => ({
@@ -482,10 +483,18 @@ for (const afterSave of [false, true]) {
   });
 }
 
-for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
-  for (const moveFocus of [false, true]) {
-    test(`expired session on ${stage} clears the dialog without retry${moveFocus ? ' and keeps Close focused' : ''}`, async () => {
-      const ui = setup();
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const recoveryModes = [
+  ['browser', {}, 'Session expired. Restart Caskhead to sign in.'],
+  ['native', {nativeDesktop: '', nativeRecovery}, nativeRecovery],
+];
+
+for (const [mode, dataset, message, moveFocus] of recoveryModes.flatMap(mode => [
+  [...mode, false], [...mode, true],
+])) {
+  for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
+    test(`photo ${mode} 401 on ${stage} clears the dialog without retry${moveFocus ? ' and keeps Close focused' : ''}`, async () => {
+      const ui = setup(dataset);
       const dialog = ui.open(0);
       const file = dialog.querySelector('input'), save = dialog.querySelector('#photo-save');
       const fields = dialog.querySelector('fieldset'), canvas = dialog.querySelector('canvas');
@@ -502,13 +511,14 @@ for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
       }
       if (moveFocus) close.focus();
       const focused = ui.active();
+      assert.equal(focused, moveFocus || stage === 'initial GET' ? close : status);
       const focusCalls = focused.focusCalls;
       ui.requests.at(-1).respond({status: 401});
       await settle();
 
-      assert.match(status.textContent, stage === 'confirmation GET'
-        ? /^Photo saved\. Session expired\..*sign in/i
-        : /^Session expired\..*sign in/i);
+      assert.equal(status.textContent, (stage === 'confirmation GET' ? 'Photo saved. ' : '') + message);
+      assert.equal(dialog.querySelector('#photo-details').textContent,
+        `Same release · Bottle ID: ${purchases[0].bottle} · Location: Shelf 1`);
       assert.equal(fields.hidden, true);
       assert.equal(file.disabled, true);
       assert.equal(save.disabled, true);
@@ -550,9 +560,11 @@ for (const stage of ['initial GET', 'POST', 'confirmation GET']) {
   });
 }
 
-for (const failure of ['HTTP 408', 'a network error']) {
-  test(`${failure} after a POST leaves the save uncertain and prevents a repeat`, async () => {
-    const ui = setup();
+for (const [mode, dataset, failure] of recoveryModes.flatMap(([mode, dataset]) => [
+  [mode, dataset, 'HTTP 408'], [mode, dataset, 'a network error'],
+])) {
+  test(`${mode} ${failure} after a photo POST leaves the save uncertain and prevents a repeat`, async () => {
+    const ui = setup(dataset);
     const dialog = await startSave(ui);
     const post = ui.requests[1];
     if (failure === 'HTTP 408') post.respond({status: 408});

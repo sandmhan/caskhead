@@ -1549,6 +1549,22 @@ for (const success of [true, false]) {
   });
 }
 
+test('native filters and CSV downloads explain how to reopen without retrying a 401', async () => {
+  const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  for (const download of [false, true]) {
+    const ui = setup();
+    ui.document.documentElement = {dataset: {nativeRecovery}};
+    if (download) ui.download.fire('click');
+    else ui.apply();
+    ui.requests[0].reply(new Response(null, {status: 401}));
+    await settle();
+    assert.equal((download ? ui.result : ui.alert).textContent, nativeRecovery);
+    assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.navigations, []);
+    assert.deepEqual(ui.files, []);
+  }
+});
+
 for (const raw of [false, true]) {
   test(`${raw ? 'raw' : 'safe'} CSV sign-out (401) requires sign-in, not a filter change or retry`, async () => {
     const ui = setup();

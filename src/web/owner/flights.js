@@ -99,10 +99,16 @@ save.addEventListener('click', async () => {
   }
   form.dataset.draftState = 'uncertain';
   review.hidden = true;
-  check.hidden = false;
-  problem.textContent = status === 401 || status === 403
-    ? 'Session no longer valid. Sign in again before checking this flight.'
-    : 'Save not confirmed. Check for this flight before starting another draw.';
+  const nativeRecovery = document.documentElement?.dataset?.nativeRecovery;
+  check.hidden = status === 401 && Boolean(nativeRecovery);
+  if (check.hidden) {
+    problem.textContent = `${nativeRecovery} After reopening, check Saved flights before starting another draw.`;
+  } else if ((status === 401 || status === 403) && !nativeRecovery) {
+    problem.textContent = 'Session no longer valid. Sign in again before checking this flight.';
+  } else {
+    const reason = status === 403 ? 'This change was not authorized.' : 'Save not confirmed.';
+    problem.textContent = `${reason} Check for this flight before starting another draw.`;
+  }
   if (waiting) problem.focus();
 });
 form.hidden = false;

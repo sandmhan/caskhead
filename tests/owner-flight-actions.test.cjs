@@ -11,7 +11,7 @@ const revision = '9223372036854775807';
 const csrf = 'a1'.repeat(32);
 const flightPath = `/owner/flights/${flight}`;
 
-function setup({reply = async () => ({status: 204}), metadata = {}, scoring = true, count = 24} = {}) {
+function setup({reply = async () => ({status: 204}), metadata = {}, scoring = true, count = 24, nativeRecovery} = {}) {
   let focused, documentFocused = true;
   class Element extends EventTarget {
     parentElement = null;
@@ -57,6 +57,7 @@ function setup({reply = async () => ({status: 204}), metadata = {}, scoring = tr
     '#flight-progress': progress, '#flight-reload': reload};
   const collection = Object.assign(new Element(), {href: '/owner/collection'});
   const document = {
+    documentElement: {dataset: nativeRecovery === undefined ? {} : {nativeRecovery}},
     querySelector: selector => page[selector] ?? null,
     createElement: () => new Element(),
     hasFocus: () => documentFocused,
@@ -278,6 +279,31 @@ test('empty 422 focuses the error, preserves the draft and requires a new review
   assert.equal(ui.requests.length, 2);
   await settle();
   assert.equal(ui.reloads(), 1);
+});
+
+test('session failures retain browser wording and native recovery without disguising denial', async () => {
+  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  for (const native of [false, true]) for (const status of [401, 403]) {
+    const ui = setup({reply: async () => ({status}), nativeRecovery: native ? recovery : undefined});
+    ui.reveal.fire('click');
+    ui.confirm.fire('click');
+    await settle();
+    const message = ui.problem.textContent;
+    const disconnected = native && status === 401;
+    if (disconnected) {
+      assert.equal(message, `${recovery} After reopening, use Saved flights to check this flight before trying again.`);
+    } else {
+      if (status === 401) assert.ok(message.startsWith('Your owner session expired.'));
+      else assert.match(message, /not authorized/i);
+      assert.match(message, /reload the flight to check its current state/i);
+    }
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(ui.reload.hidden, disconnected, 'only offer in-window readback when not disconnected');
+    focusIs(ui, ui.problem);
+    ui.confirm.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.reloads(), 0);
+  }
 });
 
 for (const [name, reply, message] of [

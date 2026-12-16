@@ -27,7 +27,7 @@ class Element extends EventTarget {
   textContent = '';
 }
 
-function setup({nativeDesktop = false} = {}) {
+function setup({nativeRecovery, nativeDesktop = Boolean(nativeRecovery)} = {}) {
   const template = nativeDesktop ? 'src/desktop/settings.html' : 'src/web/account.html';
   const html = readFileSync(resolve(root, template), 'utf8');
   const script = readFileSync(resolve(root, 'src/web/owner/backup.js'), 'utf8');
@@ -35,7 +35,10 @@ function setup({nativeDesktop = false} = {}) {
   let nextTimer = 0;
   let pageFocused = true;
   const document = {
-    documentElement: {hasAttribute: (name) => nativeDesktop && name === 'data-native-desktop'},
+    documentElement: {
+      hasAttribute: (name) => nativeDesktop && name === 'data-native-desktop',
+      dataset: nativeRecovery ? {nativeRecovery} : {},
+    },
     activeElement: null,
     hasFocus: () => pageFocused,
     querySelector: (selector) => selector === '[name=csrf]' ? {value: csrf} : get(selector),
@@ -244,6 +247,12 @@ test('429 tells the owner to wait, not to switch to the CLI or sign in', async (
   const message = await receiveBackupError(setup(), 429);
   assert.match(message, /CSV import, CSV download or backup is still in progress.*wait/i);
   assert.doesNotMatch(message, /timed out|64 MiB|caskhead backup|session expired/i);
+});
+
+test('a native backup 401 offers reopening the window without retrying or suggesting sign-in', async () => {
+  const guidance = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  const message = await receiveBackupError(setup({nativeRecovery: guidance}), 401);
+  assert.equal(message, guidance);
 });
 
 test('401 tells the owner to sign in again, not to wait or switch to the CLI', async () => {

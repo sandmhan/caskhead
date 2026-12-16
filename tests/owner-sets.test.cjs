@@ -8,7 +8,7 @@ const source = readFileSync(`${__dirname}/../src/web/owner/sets.js`, 'utf8');
 const set = 'ab'.repeat(16), bottle = 'cd'.repeat(16), csrf = 'ef'.repeat(32);
 const revision = '9007199254740993';
 
-function editor(action = 'link') {
+function editor(action = 'link', nativeRecovery) {
   const controls = {}, focusCalls = [], scrollCalls = [];
   let activeElement, pageFocused = true;
   for (const id of ['set', 'create', 'link', 'unlink', 'edit', 'confirm', 'review', 'heading',
@@ -43,7 +43,7 @@ function editor(action = 'link') {
   Object.assign(controls.check, {hidden: true, querySelector: () => ({href})});
   const requests = [], navigations = [];
   const location = {origin: 'http://127.0.0.1:8080', replace: url => navigations.push(url)};
-  const document = {querySelector: () => controls.set, getElementById: id => controls[id],
+  const document = {documentElement: {dataset: nativeRecovery === undefined ? {} : {nativeRecovery}}, querySelector: () => controls.set, getElementById: id => controls[id],
     get activeElement() { return activeElement; }, hasFocus: () => pageFocused};
   const window = new EventTarget();
   const fetch = (url, options) => new Promise((resolve, reject) => {
@@ -95,6 +95,28 @@ test('lost link response offers manual readback and does not allow another write
   click('confirm');
   assert.equal(requests.length, 1);
   assert.deepEqual(navigations, []);
+});
+
+test('session failures preserve browser wording and native denial with set check', async () => {
+  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  for (const native of [false, true]) for (const status of [401, 403]) {
+    const app = editor('link', native ? recovery : undefined);
+    startSave(app, 'link');
+    await deliver(app.requests[0], status);
+    const message = app.controls.problem.textContent;
+    if (native) {
+      assert.equal(message.includes(recovery), status === 401);
+      if (status === 403) assert.match(message, /not authorized/i);
+    } else assert.equal(message, 'Check your owner session. Check the saved set first.');
+    assert.match(message, /check the saved set first/i);
+    assert.equal(app.controls.set.dataset.draftState, 'uncertain');
+    assert.equal(app.controls.check.hidden, native && status === 401);
+    if (native && status === 401) assert.match(message, /after reopening.*check the saved set/i);
+    assert.equal(app.focused(), app.controls.problem);
+    assert.deepEqual(app.navigations, []);
+    app.click('confirm');
+    assert.equal(app.requests.length, 1);
+  }
 });
 
 const failureReplies = [

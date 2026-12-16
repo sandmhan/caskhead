@@ -12,8 +12,11 @@ const settle = () => new Promise(setImmediate);
 const unknownPurchase = {purchase_date: '', cost_minor: '', currency: '', location: ''};
 const loaded = original => ({status: 200, json: async () => original});
 const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle-id', 'Location: Rack  B'];
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const nativeDataset = {nativeDesktop: '', nativeRecovery};
+const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
-function start(load, save = () => ({type: 'opaqueredirect'})) {
+function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {}) {
   let active, pageFocused = true, inDocument = true;
   let focusCount = 0;
   class Element extends EventTarget {
@@ -103,6 +106,7 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
     closest: () => ({querySelectorAll: () => identity.map(textContent => ({textContent}))}),
   });
   const document = {
+    documentElement: {dataset},
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#purchase-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-purchase]' ? [button] : [],
     createElement: el,
@@ -126,8 +130,8 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
     blurPage: () => { pageFocused = false; }};
 }
 
-async function open(original = unknownPurchase, save) {
-  const ui = start(() => loaded(original), save);
+async function open(original = unknownPurchase, save, dataset) {
+  const ui = start(() => loaded(original), save, dataset);
   await settle();
   assert.equal(ui.fields.disabled, false, 'the editor loaded');
   return ui;
@@ -142,19 +146,23 @@ function assertReadOnly(ui) {
   assert.deepEqual(ui.requests.map(({url, options}) => [url, options.method ?? 'GET']), [['/owner/acquisition', 'GET']]);
 }
 
-for (const [reason, load, message] of [
+for (const [reason, load, message, dataset] of [
   ['stale revision', () => ({status: 409}), /Bottle changed or unavailable/],
   ['missing bottle', () => ({status: 404}), /Bottle changed or unavailable/],
-  ['expired session', () => ({status: 401}), /Session expired/],
+  ['browser 401', () => ({status: 401}), browserRecovery],
+  ['native 401', () => ({status: 401}), nativeRecovery, nativeDataset],
   ['unexpected status', () => ({status: 503}), /Cannot load this purchase/],
   ['network error', () => Promise.reject(new TypeError('offline')), /Cannot load this purchase/],
   ['invalid purchase data', () => loaded({...unknownPurchase, cost_minor: 1}), /Cannot load this purchase/],
 ]) {
   test(`purchase load focuses the error for ${reason} if the heading still has focus`, async () => {
-    const ui = start(load);
+    const ui = start(load, undefined, dataset);
     assert.equal(ui.active(), ui.heading);
     await settle();
-    assert.match(ui.result.textContent, message);
+    if (typeof message === 'string') assert.equal(ui.result.textContent, message);
+    else assert.match(ui.result.textContent, message);
+    assert.equal(ui.get('selected').textContent, identity.join(' · '));
+    assert.equal(ui.form.dataset.draftState, undefined);
     assertReadOnly(ui);
     assert.ok(ui.active() === ui.result, 'the load error receives focus');
     assert.equal(ui.result.scrollBlock, 'nearest');
@@ -289,10 +297,11 @@ test('only valid purchase review marks a pristine form dirty and Edit keeps it d
   stillEditing(ui);
 });
 
-for (const [name, response, message] of [
+for (const [name, response, message, dataset] of [
   ['success', {type: 'opaqueredirect'}, 'Purchase saved. Return to the collection and clear filters if needed.'],
   ['stale', {status: 409}, 'Bottle changed or unavailable. Return to the collection and check the current bottle.'],
-  ['expired', {status: 401}, 'Session expired. Restart Caskhead to sign in.'],
+  ['browser 401', {status: 401}, browserRecovery],
+  ['native 401', {status: 401}, nativeRecovery, nativeDataset],
   ['unexpected success status', {status: 200}, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
   ['network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
 ]) {
@@ -304,7 +313,7 @@ for (const [name, response, message] of [
       const ui = await open(unknownPurchase, () => {
         stateAtSend = ui.form.dataset.draftState;
         return pending;
-      });
+      }, dataset);
       ui.form.fire('submit');
       ui.get('save').fire('click');
       assert.equal(ui.result.textContent, 'Saving…');

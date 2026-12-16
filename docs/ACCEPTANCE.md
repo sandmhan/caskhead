@@ -53,7 +53,7 @@ Every row below is **partial / not formally accepted**: evidence exists for some
 
 The [inventory evidence check](development/INVENTORY_EVIDENCE.md) compares #7 and #8 with the integrated `3c03b8e` baseline. The owner restart and recovery checks above supplement that review; they do not establish human or platform qualification.
 
-The [#204 private Linux window](TRACEABILITY.md#private-linux-desktop-adapter) adds synthetic Xvfb coverage for N01–N03. It does not qualify an installed desktop session, macOS or Windows, establish physical device isolation, or change F05 acceptance. Phone pairing still requires the separate opt-in service.
+The [#204 private Linux window](TRACEABILITY.md#private-linux-desktop-adapter) adds synthetic Xvfb coverage for N01–N03. It does not qualify an installed desktop session, macOS or Windows, establish physical device isolation, or change F05 acceptance. Phone pairing still requires the separate opt-in service. The [native disconnection recovery checks](TRACEABILITY.md#native-desktop-disconnection-recovery) cover router isolation, Linux debug launch and restart, and WebKit feedback with simulated desktop hints. In-window failure and human accessibility qualification remain pending.
 
 The [#204 native CSV and ZIP save guidance](TRACEABILITY.md#native-csv-and-zip-save-guidance) has simulated coverage for F14, F16 and N04. Save, cancel, and file verification in the actual Linux window remain pending for this change.
 

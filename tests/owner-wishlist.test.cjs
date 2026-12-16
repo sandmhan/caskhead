@@ -16,7 +16,10 @@ const sample = (n, fields = {}) => ({
 });
 const page = (wishes, more = false) => ({status: 200, json: async () => ({wishes, more})});
 
-function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = false} = {}) {
+const nativePage = {nativeDesktop: '',
+  nativeRecovery: 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.'};
+
+function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = false, pageDataset = {}} = {}) {
   let active;
   let pageFocused = true;
   let focusEffects = 0;
@@ -80,6 +83,7 @@ function fixture({csrf = 'csrf-token', withTemplate = true, withHistoryGuard = f
     Object.assign(new Element('button', 'older-wishes', 'Show next page of wishes'), {hidden: true}),
     Object.assign(new Element('a', '', 'Return to collection'), {href: '/owner/collection'}));
   const document = {
+    documentElement: Object.assign(new Element('html'), {dataset: {...pageDataset}}),
     body,
     querySelector: selector => selector === '[name=csrf]' ? {value: csrf} :
       selector === '#wishlist-view' ? (withTemplate ? {content} : null) : body.querySelector(selector),
@@ -295,8 +299,9 @@ test('empty wishlist has feedback and nothing to paginate', async () => {
   assert.equal(ui.active(), ui.get('h1'));
 });
 
-for (const [name, response, message] of [
-  ['expired', {status: 401}, /session expired/i],
+for (const [name, response, message, pageDataset] of [
+  ['expired browser session', {status: 401}, 'Session expired. Restart Caskhead to sign in.'],
+  ['disconnected desktop', {status: 401}, nativePage.nativeRecovery, nativePage],
   ['server error', {status: 500}, /cannot load/i],
   ['invalid JSON', {status: 200, json() { throw new Error('Private detail'); }}, /cannot load/i],
   ['missing more flag', {status: 200, json: async () => ({wishes: []})}, /cannot load/i],
@@ -312,7 +317,7 @@ for (const [name, response, message] of [
   ['malformed references', page([sample(1, {links: [{}]})]), /cannot load/i],
 ]) {
   test(`${name} gives safe feedback without rendering a page or enabling paging`, async () => {
-    const ui = fixture();
+    const ui = fixture({pageDataset});
     ui.opener.click();
     let readErrorBody = false;
     ui.requests[0].resolve(response.status === 200 ? response : {
@@ -321,7 +326,9 @@ for (const [name, response, message] of [
     await settle();
     const status = ui.get('#wishlist-status');
     assert.equal(readErrorBody, false);
-    assert.match(status.textContent, message);
+    if (typeof message === 'string') assert.equal(status.textContent, message);
+    else assert.match(status.textContent, message);
+    assert.equal(ui.get('h1').textContent, 'Wishlist');
     assert.doesNotMatch(ui.main.textContent, /Private detail/);
     assert.equal(ui.get('#wishes').children.length, 0);
     assert.equal(ui.get('#older-wishes').hidden, true);
@@ -371,14 +378,15 @@ test('delayed initial error in the foreground keeps focus on the return link', a
   assert.equal(ui.requests.length, 1);
 });
 
-for (const [name, response, message, ids, more, state] of [
+for (const [name, response, message, ids, more, state, pageDataset] of [
   ['next page', page([sample(2)], true), /1 wish\b/i, [id(2)], true, {focused: false}],
   // Visibility alone must suppress focus, even when document focus is still reported.
   ['last page', page([sample(2)]), /1 wish\b/i, [id(2)], false, {visibility: 'hidden'}],
   ['session expired', {status: 401}, /session expired/i, [], false, {focused: false}],
+  ['disconnected desktop', {status: 401}, nativePage.nativeRecovery, [], false, {focused: false}, nativePage],
 ]) {
   test(`inactive pagination (${name}) updates the live view without moving focus or scrolling`, async () => {
-    const ui = fixture();
+    const ui = fixture({pageDataset});
     ui.opener.click();
     const first = sample(3);
     ui.requests[0].resolve(page([first], true));
@@ -392,7 +400,9 @@ for (const [name, response, message, ids, more, state] of [
     ui.requests[1].resolve(response);
     await settle();
 
-    assert.match(ui.get('#wishlist-status').textContent, message);
+    const text = ui.get('#wishlist-status').textContent;
+    if (typeof message === 'string') assert.equal(text, message);
+    else assert.match(text, message);
     assert.deepEqual(ui.get('#wishes').children.map(item => fields(item)['Wish ID'][0]), ids);
     assert.equal(ui.focusEffects(), effects, 'the paging result must not call focus or scroll');
     assert.equal(older.hidden, !more);

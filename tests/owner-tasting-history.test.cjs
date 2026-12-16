@@ -18,7 +18,10 @@ const sample = (n, fields = {}) => ({
 });
 const page = (notes, more = false) => ({status: 200, json: async () => ({notes, more})});
 
-function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 'Shelf  A'} = {}) {
+const nativePage = {nativeDesktop: '',
+  nativeRecovery: 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.'};
+
+function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 'Shelf  A', pageDataset = {}} = {}) {
   let active;
   let windowFocused = true;
   let visibilityState = 'visible';
@@ -100,6 +103,7 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
     Object.assign(new Element('button', 'older', 'Older notes'), {hidden: true}),
     new Element('a', 'return', 'Return to collection'));
   const document = {
+    documentElement: Object.assign(new Element('html'), {dataset: {...pageDataset}}),
     body: tree,
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#tasting-history': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-tasting-history]' ? [button, second] : [],
@@ -270,9 +274,10 @@ test('older sends the last displayed ID once, replaces the page, and puts focus 
   assert.equal(ui.requests.length, 3, 'the hidden pagination control cannot request a page');
 });
 
-for (const [name, response, message] of [
+for (const [name, response, message, pageDataset] of [
   ['empty', page([]), /no tasting notes/i],
-  ['expired', {status: 401}, /session expired/i],
+  ['expired browser session', {status: 401}, 'Session expired. Restart Caskhead to sign in.'],
+  ['disconnected desktop', {status: 401}, nativePage.nativeRecovery, nativePage],
   ['missing', {status: 404}, /bottle changed or unavailable/i],
   ['stale', {status: 409}, /bottle changed or unavailable/i],
   ['server error', {status: 500}, /cannot load/i],
@@ -281,14 +286,20 @@ for (const [name, response, message] of [
   ['ill-typed tags', page([sample(1, {tags: ['valid', {}]})]), /cannot load/i],
 ]) {
   test(`${name} shows feedback without a page cursor`, async () => {
-    const ui = fixture();
+    const ui = fixture({pageDataset});
     ui.button.click();
     ui.requests[0].resolve(response);
     await settle();
     const status = ui.get('history-status');
-    assert.match(status.textContent, message);
+    if (typeof message === 'string') assert.equal(status.textContent, message);
+    else assert.match(status.textContent, message);
+    assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
     assert.equal(ui.get('history-notes').children.length, 0);
-    assert.equal(ui.get('older').hidden, true);
+    const older = ui.get('older');
+    assert.equal(older.hidden, true);
+    assert.equal(older.attributes.has('aria-disabled'), false);
+    older.click();
+    assert.equal(ui.requests.length, 1);
     assert.equal(ui.active(), name === 'empty' ? ui.main.querySelector('h1') : status);
     assert.equal(status.scrollBlock, name === 'empty' ? undefined : 'nearest');
   });
@@ -378,8 +389,8 @@ test('older notes replace the page without focusing or scrolling if the window b
   assert.equal(status.scrollBlock, 'nearest');
 });
 
-test('expiry in an inactive window clears prior notes without focusing or scrolling the status', async () => {
-  const ui = fixture();
+for (const native of [false, true]) test(`${native ? 'desktop disconnection' : 'session expiry'} in an inactive window clears prior notes without focusing or scrolling the status`, async () => {
+  const ui = native ? fixture({pageDataset: nativePage}) : fixture();
   ui.button.click();
   ui.requests[0].resolve(page([sample(10)], true));
   await settle();
@@ -390,7 +401,8 @@ test('expiry in an inactive window clears prior notes without focusing or scroll
   assert.equal(ui.active(), older);
   ui.requests[1].resolve({status: 401});
   await settle();
-  assert.match(status.textContent, /session expired/i);
+  if (native) assert.equal(status.textContent, nativePage.nativeRecovery);
+  else assert.match(status.textContent, /session expired/i);
   assert.equal(ui.get('history-notes').children.length, 0);
   assert.equal(older.hidden, true);
   assert.equal(older.attributes.has('aria-disabled'), false);

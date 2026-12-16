@@ -34,7 +34,8 @@ async function purchase(button) {
   const date = get('purchased'), amount = get('amount'), currency = get('currency'), shelf = get('shelf');
   const review = get('review'), save = get('save'), edit = get('edit');
   const result = get('result'), error = get('purchase-error');
-  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const expired = document.documentElement?.dataset?.nativeRecovery ??
+    'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   const options = {mode: 'same-origin', cache: 'no-store'};
   function loadFailed(message) {
