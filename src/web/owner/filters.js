@@ -57,6 +57,8 @@ window.addEventListener('blur', cancelReveal);
 
 function focusInvalid(input) {
   input.focus();
+  message.scrollIntoView({block: 'nearest'});
+  // If both cannot fit, keep the focused field and its outline visible.
   queueReveal(input);
 }
 
@@ -65,6 +67,8 @@ function clearError() {
   invalid?.removeAttribute('aria-invalid');
   invalid?.removeAttribute('aria-describedby');
   message.replaceChildren();
+  // Request feedback belongs outside the fieldset that is disabled during a POST.
+  if (message.previousElementSibling !== filterProgress) filterProgress.after(message);
 }
 
 function textError(input) {
@@ -124,6 +128,7 @@ filters.addEventListener('submit', async event => {
           event.preventDefault();
           focusInvalid(input);
         });
+        input.after(message);
         message.append(link);
         input.setAttribute('aria-invalid', 'true');
         input.setAttribute('aria-describedby', message.id);
