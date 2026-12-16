@@ -170,7 +170,10 @@ class CatalogPrint(unittest.TestCase):
         self.webkit = SimpleNamespace(PrintOperation=SimpleNamespace(new=Mock(return_value=self.operation)),
                                       PrintOperationResponse=SimpleNamespace(PRINT='print', CANCEL='cancel'))
         self.gdk = SimpleNamespace(ModifierType=SimpleNamespace(CONTROL_MASK=4), keyval_name=lambda key: key)
-        self.gtk = SimpleNamespace(accelerator_get_default_mod_mask=lambda: 1 | 4 | 8 | 32)
+        self.dialog = Mock()
+        self.gtk = SimpleNamespace(accelerator_get_default_mod_mask=lambda: 1 | 4 | 8 | 32,
+                                   Window=SimpleNamespace(list_toplevels=lambda: [self.dialog, object()]),
+                                   Dialog=Mock, ResponseType=SimpleNamespace(CANCEL=-6))
         self.notice = Mock()
         self.printer = CatalogPrint(self.ORIGIN, self.window, self.view, self.gdk, self.gtk,
                                     self.webkit, self.notice)
@@ -239,6 +242,20 @@ class CatalogPrint(unittest.TestCase):
         from linux import deny_page_print
         self.assertTrue(deny_page_print(self.view, self.operation))
         self.operation.run_dialog.assert_not_called()
+
+    def test_lease_end_cancels_the_modal_print_loop(self):
+        self.ready()
+
+        def run(_parent):
+            self.printer.close()
+            self.dialog.response.assert_called_once_with(self.gtk.ResponseType.CANCEL)
+            return 'cancel'
+
+        self.operation.run_dialog.side_effect = run
+        self.press()
+        self.dialog.response.assert_called_once_with(self.gtk.ResponseType.CANCEL)
+        self.assertIsNone(self.printer.operation)
+        self.notice.assert_not_called()
 
     def test_key_filter_duplicates_cancel_errors_and_teardown(self):
         self.ready()

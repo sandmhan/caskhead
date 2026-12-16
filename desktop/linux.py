@@ -106,7 +106,7 @@ class CatalogPrint:
 
     def __init__(self, origin, window, view, Gdk, Gtk, WebKit2, notice):
         self.origin, self.window, self.view = origin, window, view
-        self.Gdk, self.WebKit2, self.notice = Gdk, WebKit2, notice
+        self.Gdk, self.Gtk, self.WebKit2, self.notice = Gdk, Gtk, WebKit2, notice
         self.modifiers = Gtk.accelerator_get_default_mod_mask()
         self.candidate = self.ready = None
         self.operation = None
@@ -141,6 +141,13 @@ class CatalogPrint:
     def close(self):
         self.closing = True
         self.candidate = self.ready = None
+        if self.operation is not None:
+            # WebKit runs a nested GTK loop. Quitting the outer loop alone
+            # leaves the print dialog alive after the launcher lease ends.
+            # This private process owns only the one closing window.
+            for dialog in self.Gtk.Window.list_toplevels():
+                if isinstance(dialog, self.Gtk.Dialog):
+                    dialog.response(self.Gtk.ResponseType.CANCEL)
 
     def on_key(self, _window, event):
         if (event.state & self.modifiers != self.Gdk.ModifierType.CONTROL_MASK
