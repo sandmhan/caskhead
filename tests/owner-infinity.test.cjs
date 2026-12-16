@@ -61,6 +61,45 @@ const failures = [
 ];
 
 for (const action of ['create', 'add', 'withdraw']) {
+  test(`${action}: draft states track edits, review, saving and outcomes`, async () => {
+    for (const status of [action === 'create' ? 201 : 204, 422, 409, 404, 401, 403, 0]) {
+      const ui = setup(action);
+      assert.equal(ui.nodes.blend.dataset.draftState, undefined);
+      ui.nodes.blend.dispatchEvent(new Event('input'));
+      assert.equal(ui.nodes.blend.dataset.draftState, 'dirty');
+      ui.button.click();
+      assert.equal(ui.nodes.blend.dataset.draftState, 'dirty');
+      ui.nodes.confirm.click();
+      assert.equal(ui.nodes.blend.dataset.draftState, 'saving');
+      ui.finish(status);
+      await ui.settle();
+      assert.equal(ui.nodes.blend.dataset.draftState,
+        status === (action === 'create' ? 201 : 204) ? undefined : status === 422 ? 'dirty' : 'uncertain');
+      if (status !== 422 && status !== (action === 'create' ? 201 : 204)) {
+        ui.nodes.blend.dispatchEvent(new Event('input'));
+        assert.equal(ui.nodes.blend.dataset.draftState, 'uncertain');
+      }
+    }
+  });
+  test(`${action}: review and change mark a pristine form dirty`, () => {
+    const reviewed = setup(action);
+    reviewed.button.click();
+    assert.equal(reviewed.nodes.blend.dataset.draftState, 'dirty');
+    const changed = setup(action);
+    changed.nodes.blend.dispatchEvent(new Event('change'));
+    assert.equal(changed.nodes.blend.dataset.draftState, 'dirty');
+  });
+  test(`${action}: confirmed leave wins over late successful save`, async () => {
+    const ui = setup(action);
+    ui.start();
+    ui.nodes.blend.dataset.leaveRequested = 'true';
+    ui.finish(action === 'create' ? 201 : 204);
+    await ui.settle();
+    assert.equal(ui.nodes.blend.dataset.draftState, undefined);
+    assert.equal(ui.location.next, undefined);
+    ui.nodes.confirm.click();
+    assert.equal(ui.calls.length, 1);
+  });
   for (const [status, message] of failures) {
     test(`${action}: delayed ${status || 'lost reply'} only focuses an active waiting owner`, async () => {
       for (const destination of ['waiting', 'navigation', 'background']) {
