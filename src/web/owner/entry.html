@@ -6,18 +6,25 @@
 <script defer src="/owner/new.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><main class="session">
-<h1>Add a sealed bottle</h1>
+<header class="cellar-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#entry-title">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">Owner session</a>
+</nav></header>
+<h1 id="entry-title" tabindex="-1">Add a sealed bottle</h1>
 <p>This creates a new release, even if the name already exists. Check your collection first.</p>
 <form method="post" action="/owner/new" autocomplete="off">
 <input type="hidden" name="csrf" value="{csrf}">
 <input type="hidden" name="draft" value="{draft}">
-<fieldset><legend>New release and bottle</legend>
+<fieldset class="cellar-entry-fields"><legend>New release and bottle</legend>
 <label for="release-name">Release name</label>
 <input name="name" id="release-name" required>
 <label for="brand">Brand (optional)</label>
 <input name="brand" id="brand">
 <label for="capacity">Capacity in mL</label>
 <input name="capacity_ml" id="capacity" inputmode="numeric" required>
+<fieldset class="cellar-entry-purchase"><legend>Optional purchase details</legend>
 <label for="entry-date">Purchase date (optional)</label>
 <input type="text" name="purchase_date" id="entry-date" aria-describedby="entry-date-hint">
 <p id="entry-date-hint">Use YYYY-MM-DD; leave blank if unknown.</p>
@@ -28,10 +35,11 @@
 <select name="currency" id="entry-currency"><option value="">Unknown</option>{currencies}</select>
 <label for="location">Location (optional)</label>
 <input name="location" id="location">
+</fieldset>
 <button type="submit">Review bottle</button>
 </fieldset></form>
-<section id="review" hidden>
-<h2 tabindex="-1">Confirm new release and sealed bottle</h2>
+<section id="review" class="cellar-entry-review" aria-labelledby="entry-review-title" hidden>
+<h2 id="entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h2>
 <dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
 <button id="edit">Edit</button> <button id="save">Save bottle</button>
 <button type="button" id="save-next" aria-describedby="save-next-hint">Save and add next</button>
