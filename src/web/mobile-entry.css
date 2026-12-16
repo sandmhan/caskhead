@@ -52,6 +52,8 @@ button:disabled { cursor: default; opacity: .6; }
 a { color: var(--accent); text-underline-offset: .18em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 :focus { scroll-margin: 8px; }
+/* Reserve the outline space before hiding the entry fields changes layout. */
+#phone-entry-review-title { scroll-margin-block: 1rem; }
 dt { font-weight: bold; }
 dd { margin: 0 0 .75rem; white-space: pre-wrap; }
 #phone-entry-label-text { white-space: pre-wrap; overflow-wrap: anywhere; }
