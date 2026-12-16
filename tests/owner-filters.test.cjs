@@ -1303,6 +1303,26 @@ for (const success of [true, false]) {
 }
 
 for (const raw of [false, true]) {
+  test(`${raw ? 'raw' : 'safe'} CSV sign-out (401) requires sign-in, not a filter change or retry`, async () => {
+    const ui = setup();
+    if (raw) selectRaw(ui);
+    ui.download.focus();
+    ui.download.fire('click');
+    assertRawReset(ui);
+    ui.requests[0].reply(new Response('<h1>Sign-in required</h1>', {
+      status: 401, headers: {'Content-Type': 'text/html; charset=utf-8'},
+    }));
+    await settle();
+    assertRawReset(ui);
+    assert.match(ui.result.textContent, /session expired.*sign in/i);
+    assert.doesNotMatch(ui.result.textContent, /filters|too large|download again/i);
+    assert.equal(ui.document.activeElement, ui.result);
+    assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.navigations, []);
+    assert.deepEqual(ui.files, []);
+    assert.deepEqual(ui.clicks, []);
+  });
+
   test(`stale ${raw ? 'raw' : 'safe'} CSV filters (409) require reload without saving or retrying`, async () => {
     const ui = setup();
     if (raw) selectRaw(ui);
