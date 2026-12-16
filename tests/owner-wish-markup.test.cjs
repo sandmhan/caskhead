@@ -89,7 +89,26 @@ test('the editor labels and describes draft identity, priority, exact price and 
 
 test('wish review groups only Edit and Save wish in their original order', () => {
   const [, body] = element(template, 'section', 'review');
-  assert.match(body, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save wish<\/button>\s*<\/div>\s*$/);
+  assert.match(body, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save wish<\/button>\s*<\/div>/);
+  assert.equal((body.match(/<button\b/g) ?? []).length, 2);
+});
+
+test('native wish ID, earlier release warning and manual readback are in the review, not a live region', () => {
+  const [review, body] = element(template, 'section', 'review');
+  assert.doesNotMatch(review + body, /\b(?:role="(?:status|alert)"|aria-live=)/);
+  const [identity, value] = element(body, 'p', 'wish-identity');
+  const [warning, warningText] = element(body, 'p', 'wish-release-warning');
+  const [readback, advice] = element(body, 'p', 'wish-readback');
+  for (const panel of [identity, warning, readback]) assert.match(panel, /\shidden(?:\s|>)/);
+  assert.equal(element(value, 'span', 'wish-id-label')[1], '');
+  const [id, idText] = element(value, 'code', 'wish-id');
+  assert.equal(idText, '', 'only the current private ID is filled by the client');
+  assert.match(id, /\sclass="bottle-id"/, 'use the existing wrapping style for long IDs');
+  assert.match(warningText, /earlier release details may be out of date/i);
+  assert.match(advice, /fresh Caskhead window on the same collection.*Cellar menu.*View wishlist.*exact Wish ID/is);
+  assert.match(advice, /unconfirmed save can still finish/i, 'do not suggest a rejected submission is still pending');
+  assert.doesNotMatch(advice, /href=|Return to collection/i, 'no link from the locked review');
+  assert.equal(element(template, 'p', 'result')[1], '', 'the short live status starts empty');
 });
 
 test('confirmation is separate, labeled and focusable, with a collection return link', () => {
