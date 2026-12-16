@@ -140,6 +140,16 @@ class Policy(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_launch(source.fileno(), 0)
 
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux packet-mode pipes')
+    def test_oversized_launch_packet_is_not_truncated_to_a_valid_record(self):
+        from linux import read_launch
+
+        reader, writer = os.pipe2(os.O_DIRECT)
+        with os.fdopen(reader, 'rb') as source, os.fdopen(writer, 'wb', buffering=0) as sink:
+            sink.write(b'a' * 64 + b'\nextra')
+            with self.assertRaises(ValueError):
+                read_launch(source.fileno(), 0)
+
     def test_only_fixed_width_launch_record_is_accepted(self):
         self.assertEqual(launch_record(b'a' * 64 + b'\n'), 'a' * 64)
         for record in (b'', b'a' * 64, b'a' * 63 + b'\n', b'a' * 64 + b'\r\n',

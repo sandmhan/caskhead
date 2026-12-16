@@ -30,7 +30,9 @@ def read_launch(fd, timeout_ms=3000):
         raise ValueError('missing desktop launch record')
     # Rust sends one atomic 65-byte pipe write. Reject short records,
     # queued extra input and a lease already closed before provisioning.
-    proof = launch_record(os.read(fd, 65))
+    # A packet-mode pipe discards the rest of a short read. Read one
+    # byte past the record so a long packet cannot look valid at poll().
+    proof = launch_record(os.read(fd, 66))
     if lease.poll(0):
         raise ValueError('desktop lease ended')
     return proof

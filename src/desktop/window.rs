@@ -223,6 +223,20 @@ exec sleep 30
             io::ErrorKind::AddrInUse
         );
 
+        // Signal 0 observes even an exited, unreaped child without waiting for it.
+        // Check the same probe works before close, then use it before try_wait.
+        let pid = window.0.id().to_string();
+        let probe = || {
+            std::process::Command::new("sh")
+                .args(["-c", "kill -0 \"$1\"", "sh", &pid])
+                .output()
+                .unwrap()
+                .status
+        };
+        {
+            let _guard = crate::PROCESS_FIXTURE_LOCK.lock().await;
+            assert!(probe().success());
+        }
         let started = std::time::Instant::now();
         let error = tokio::time::timeout(Duration::from_secs(10), window.close())
             .await
@@ -232,7 +246,11 @@ exec sleep 30
         assert_eq!(error.kind(), io::ErrorKind::Other);
         assert_eq!(error.to_string(), launch_error().to_string());
         assert_eq!(fs::read_to_string(marker).unwrap(), "ready\neof\n");
-        let status = window.0.try_wait().unwrap().expect("child was not reaped");
+        {
+            let _guard = crate::PROCESS_FIXTURE_LOCK.lock().await;
+            assert_eq!(probe().code(), Some(1), "child still present after close");
+        }
+        let status = window.0.try_wait().unwrap().expect("missing cached status");
         assert_eq!(status.signal(), Some(9));
         assert!(TcpListener::bind(address).is_ok());
         // `window` is still alive here: Drop must not be needed for cleanup.
