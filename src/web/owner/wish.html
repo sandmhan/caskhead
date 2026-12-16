@@ -1,5 +1,11 @@
 <template id="wish-editor">
-<h1 tabindex="-1">Add wish</h1>
+<header class="cellar-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#wish-title">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">Owner session</a>
+</nav></header>
+<h1 id="wish-title" tabindex="-1">Add wish</h1>
 <p id="selected"></p>
 <form method="post" action="/owner/wishlist" autocomplete="off" novalidate>
 <p id="wish-error" role="alert"></p>

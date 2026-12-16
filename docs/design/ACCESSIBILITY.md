@@ -48,6 +48,16 @@ Repeat with two different active releases with the exact same name and brand. On
 - On **Add tasting** and **Tasting history**, opening from a card focuses the heading and preserves the selected Bottle ID. Shift+Tab back to **Skip to content**, then activate it to focus the heading again. Check **Collection** and **Owner session** in tasting entry, review and history, including history on an archived bottle. Leaving a review without **Save tasting** sends no POST.
 - Delay a confirmed tasting save on isolated loopback. While **Saving…** has focus, move to a top navigation link without activating it, then release the response. The status updates without taking focus or scrolling back. Check the full focus outline and absence of horizontal scrolling; record actual screen-reader feedback separately from browser behavior.
 
+## Desktop editor navigation regression
+
+**Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:
+
+1. From **More actions**, open **Edit shared release**, **Edit tags and fields**, **Edit purchase** and **Edit contents** for one purchase in turn. Check the selected identity against the card. Shift+Tab to **Skip to content** and press Enter: focus returns to the editor heading and the next Tab stays in the editor. Check the full focus outline and no horizontal scrolling.
+2. Review a valid draft without saving. Repeat the skip check with the review visible and verify the review stays open and no POST occurs. In separate visits, follow the **Collection** and **Owner session** (**Desktop settings** in the native window) links from review and check the destinations. Reopen the editor to confirm leaving discarded the unsaved draft.
+3. Delay a stale load reply for each editor that checks the selected record on open (shared release, tags and fields, purchase). Use **Skip to content** before releasing the reply, then separately switch tabs instead. Check that the error is available and editing stays disabled, without moving focus or scrolling. For confirmed saves in all four editors, repeat with focus on a header link and then with the tab in the background. Follow the [desktop save focus regression](#desktop-save-focus-regression) for the focused status and return-link cases. Do not retry an uncertain write before checking the saved state.
+
+Record rendered focus and actual screen-reader speech separately using the [evidence record](#evidence-record).
+
 ## Desktop editor load regression
 
 Use a long release name that wraps onto many lines at 200% (320 CSS px wide). Open the same collection in two tabs. In the second tab, change and save the purchase location. In the first, choose **Edit purchase** on that stale card. Check the change notice receives focus with its entire outline visible, editing stays disabled, and the next Tab reaches **Return to collection**. Return and reopen the purchase: check the saved location. Repeat for **Edit tags and fields** after another location change, then **Edit shared release** after a change to release notes. Only the second tab should write. With a delayed response, move focus to **Return to collection** while loading and verify a failure does not pull it back. Record human keyboard and screen-reader results separately from automated checks.
@@ -97,6 +107,12 @@ Using the same setup, open **Import CSV** from **Cellar menu**. At 320 CSS px an
 Preview a raw CSV with many existing bottle IDs. Choose **Skip**. Delay **Preview** and **Confirm import** replies separately. Activate each action with Enter. Check that focus moves to the progress message while the controls are unavailable, then to the preview heading, updated status or error, with the outline visible when the message fits.
 
 Repeat, tabbing to **Return to collection** before the reply arrives. Check that the link remains focused and visible even when many issues appear above it. Also repeat after moving focus back to a header link without activating it; the reply should not move focus or scroll the page. Include a failed response. Check for no automatic retry and a fresh preview and choice after each confirmation attempt. Record actual keyboard and screen-reader observations [separately](#evidence-record).
+
+## Desktop wishlist navigation regression
+
+**Procedure only; not run.** Use the private desktop [setup](#setup) and synthetic wishes. Open **View wishlist**, **Add wish by name**, **Add wish for this release**, and **Convert wish to a sealed bottle** from an unconverted wish. At 320 CSS px and at 200% zoom (320 CSS px effective width), in both themes, use Shift+Tab from the view heading to reach the header links. Verify that **Skip to content** is the first link, becomes visible on focus and focuses the current heading with its outline visible when activated. Follow **Collection** and **Owner session** (**Desktop settings** in the native window) on separate visits and check their destinations. Repeat from both editor review screens. Skipping, reviewing or leaving before confirmation must not send a POST.
+
+In each editor, delay a single explicitly confirmed save. Check that **Saving…** receives focus, then move to a header link without activating it. Release the reply and check that the result updates without moving focus or scrolling away from the link. Verify there was no retry. After an uncertain result, inspect the wishlist by wish ID; do not resubmit. Record browser keyboard results and actual screen-reader speech separately using the [evidence record](#evidence-record).
 
 ## Rejected photo regression
 

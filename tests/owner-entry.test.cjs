@@ -16,7 +16,7 @@ const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
-  const state = {focused: null, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
+  const state = {focused: null, pageFocused: true, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -143,6 +143,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     window,
     document: {
       get activeElement() { return state.focused; },
+      hasFocus: () => state.pageFocused,
       querySelector: selector => ({
         '#another': mode === 'another' ? {content} : null,
         '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
@@ -841,16 +842,19 @@ for (const [outcome, response, message] of [
   ['stale response', {status: 409}, /^Release or purchase count changed\./],
   ['network failure', new Error('network'), /^Save not confirmed\./],
 ]) {
-  for (const destination of ['status', 'Return', 'elsewhere', 'pagehide']) {
+  for (const destination of ['status', 'Return', 'elsewhere', 'background tab', 'pagehide']) {
     test(`Edit shared release: delayed save ${outcome} preserves focus (${destination})`, async () => {
       let finish;
       const pending = new Promise((resolve, reject) => {
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
-      const {state, nodes: {save, edit, result}, form, title, window, returnLink} = setup('shared', () => pending);
+      const {state, nodes: {save, edit, result}, form, heading, title, window, returnLink} = setup('shared', () => pending);
       await settle();
       assert.equal(form.fire('submit'), true);
       assert.equal(state.requests.length, 1, 'review only reads');
+      assert.equal(state.focused, heading);
+      assert.deepEqual(state.scrolls, [[heading, {block: 'nearest'}]]);
+      state.scrolls.length = 0;
 
       save.focus();
       const beforeSave = state.focusCalls;
@@ -865,6 +869,7 @@ for (const [outcome, response, message] of [
 
       if (destination === 'Return' || destination === 'pagehide') returnLink.focus();
       if (destination === 'elsewhere') title.focus();
+      if (destination === 'background tab') state.pageFocused = false;
       if (destination === 'pagehide') window.fire('pagehide');
       const {focused, focusCalls} = state;
       finish();

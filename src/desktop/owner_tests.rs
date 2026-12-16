@@ -113,7 +113,27 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         let body = to_bytes(reply.into_body(), 64 * 1024).await.unwrap();
         let html = std::str::from_utf8(&body).unwrap();
         assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
+        assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
+        for id in ["wish-editor", "wishlist-view", "convert-editor"] {
+            let template = html
+                .split_once(&format!(r#"<template id="{id}""#))
+                .unwrap()
+                .1
+                .split_once("</template>")
+                .unwrap()
+                .0;
+            assert!(template.contains(r#"<a href="/owner">Desktop settings</a>"#));
+        }
     }
+    let entry = service
+        .call(read("/owner/new", Some(&cookie)))
+        .await
+        .unwrap();
+    assert_eq!(entry.status(), StatusCode::OK);
+    let body = to_bytes(entry.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
+    assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
     let active = service
         .call(read(DISCONNECTED_PATH, Some(&cookie)))
         .await
