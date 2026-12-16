@@ -12,10 +12,10 @@ const review = html.match(/<section\b[^>]*\bid="phone-entry-review"[^>]*>([\s\S]
 test('optional price controls are labelled, linked to privacy guidance and precede location', () => {
   assert.match(fields, /<label\b[^>]*for="phone-entry-amount"[^>]*>[^<]*price[^<]*optional[^<]*<\/label>/i);
   const amount = fields.match(/<input\b(?=[^>]*\bid="phone-entry-amount")[^>]*>/)?.[0] ?? '';
-  for (const attribute of ['name="cost_minor"', 'type="text"', 'inputmode="numeric"', 'aria-describedby="phone-entry-amount-hint"']) assert.ok(amount.includes(attribute), attribute);
+  for (const attribute of ['name="cost_minor"', 'type="text"', 'inputmode="decimal"', 'aria-describedby="phone-entry-amount-hint"']) assert.ok(amount.includes(attribute), attribute);
   assert.doesNotMatch(amount, /\brequired\b|\bdisabled\b/);
   const hint = fields.match(/<[^>]+\bid="phone-entry-amount-hint"[^>]*>([^<]+)<\/[^>]+>/)?.[1] ?? '';
-  for (const check of [/whole minor units/i, /unencrypted HTTP|plaintext HTTP/i, /leave blank/i, /desktop/i]) assert.match(hint, check);
+  for (const check of [/USD.*dollars.*cents/i, /other currencies.*whole minor units/i, /unencrypted HTTP|plaintext HTTP/i, /leave blank/i, /desktop/i]) assert.match(hint, check);
   assert.match(fields, /<label\b[^>]*for="phone-entry-currency"[^>]*>[^<]*currency[^<]*<\/label>/i);
   const select = fields.match(/<select\b(?=[^>]*\bid="phone-entry-currency")([^>]*)>([\s\S]*?)<\/select>/);
   assert.ok(select);
