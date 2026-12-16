@@ -570,6 +570,12 @@ F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, chec
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
 
+### Native CSV and ZIP save guidance
+
+F14, F16, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). The candidate on `be4479f` combines `070c7d1` (safe and raw CSV) and `86e974f` (ZIP). The native collection and Desktop settings use the same document marker. Their status reports preparation, gives conditional private-save instructions and asks the owner to check the completed file. The separate browser service still directs the owner to browser downloads. This does not change viewer policy, export bytes, authorization or storage.
+
+Node 24.20.0 passed all 146 tests in `TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs` on the integrated working tree. The simulations check safe and raw CSV, ZIP confirmation, filenames, focus, and status when the download click provides no save outcome. The settings wiring check failed before wiring the native marker into the account renderer. These checks do not open a chooser or observe a saved file. The native router assertion and [Linux save/cancel procedure](development/TESTING_STRATEGY.md#linux-private-window-regression), including CSV inspection and ZIP restore preview, remain to be run on the final candidate. Human accessibility qualification is pending.
+
 ### Failed download preparation
 
 [PR #198](https://github.com/sandmhan/caskhead/pull/198), reviewed `1ac0f8075e5546d911c2f53a4c29263c0f4f574b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49683627397)), integrated at `29128a5`.
@@ -1468,7 +1474,7 @@ N03 — [PR #39](https://github.com/sandmhan/caskhead/pull/39), `21e082f21669db6
 
 ## Desktop backup
 
-See also [desktop download preparation focus](#desktop-download-preparation-focus) for the shared CSV/ZIP keyboard regressions.
+See also [desktop download preparation focus](#desktop-download-preparation-focus) and [native CSV and ZIP save guidance](#native-csv-and-zip-save-guidance).
 
 ### Backup beyond the browser limit
 

@@ -84,6 +84,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     let body = to_bytes(account.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
     assert!(html.contains("Desktop settings"));
+    assert!(html.contains(NATIVE_ROOT));
     let csrf = html
         .split_once("name=\"csrf\" value=\"")
         .unwrap()

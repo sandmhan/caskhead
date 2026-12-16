@@ -154,6 +154,15 @@ test('explicit confirmation is consumed once and pending requests cannot be dupl
   assert.equal(ui.requests.length, 2);
 });
 
+test('only native settings render the mode marker used by the shared backup script', () => {
+  const owner = readFileSync(resolve(root, 'src/web/owner.rs'), 'utf8');
+  const account = owner.split('async fn account(')[1].split('async fn logout(')[0];
+  assert.match(account, /if desktop \{\s*include_str!\("\.\.\/desktop\/settings\.html"\)\s*\} else \{\s*include_str!\("account\.html"\)/);
+  assert.ok(account.includes('.replace("{draft_links_mode}", draft_links_mode(desktop))'));
+  assert.match(setup({nativeDesktop: true}).html, /<html lang="en"\{draft_links_mode\}>/);
+  assert.doesNotMatch(setup().html, /data-native-desktop|\{draft_links_mode\}/);
+});
+
 test('native ZIP preparation gives private save instructions without confirming a save', async () => {
   const ui = setup({nativeDesktop: true});
   const status = ui.get('#backup-result');

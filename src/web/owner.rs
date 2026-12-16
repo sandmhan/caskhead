@@ -648,6 +648,7 @@ async fn account(
     };
     Ok(Html(
         template
+            .replace("{draft_links_mode}", draft_links_mode(desktop))
             .replace("{pairing}", controls)
             .replace("{csrf}", &owner.csrf),
     )

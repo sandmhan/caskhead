@@ -55,6 +55,8 @@ The [inventory evidence check](development/INVENTORY_EVIDENCE.md) compares #7 an
 
 The [#204 private Linux window](TRACEABILITY.md#private-linux-desktop-adapter) adds synthetic Xvfb coverage for N01–N03. It does not qualify an installed desktop session, macOS or Windows, establish physical device isolation, or change F05 acceptance. Phone pairing still requires the separate opt-in service.
 
+The [#204 native CSV and ZIP save guidance](TRACEABILITY.md#native-csv-and-zip-save-guidance) has simulated coverage for F14, F16 and N04. Save, cancel, and file verification in the actual Linux window remain pending for this change.
+
 1. **Unblock sequential gates:** reconcile foundation and inventory exit criteria with actual evidence, including offline browser assets and platform installation; finish open inventory work. The [roadmap](ROADMAP.md) permits independent work ahead, not skipping predecessor sign-off.
 2. **Obtain external evidence:** execute the [physical phone runbook](development/PHONE_CAPTURE.md) separately on Android and iOS; record failures and not-run checks. Run the documented human keyboard and screen-reader qualification and supported-platform install/recovery drills. None is claimed by this dashboard.
 3. **Close portability and release gaps:** finish required CLI parity and safe live restore; run failure-preservation and cross-platform drills. Measure N06 on documented hardware, then run final regression, security and license review and seek owner release approval. Keep [#15](https://github.com/sandmhan/caskhead/issues/15)–[#20](https://github.com/sandmhan/caskhead/issues/20) open until their own acceptance is demonstrated.
