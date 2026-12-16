@@ -1,6 +1,6 @@
 //! Native owner pages for collectible sets. Only set IDs and page numbers go into paths.
 use super::{
-    Reply, Shared, authenticate,
+    Access, Reply, Shared, authenticate,
     collection::text,
     entry,
     flights::document,
@@ -94,12 +94,13 @@ fn page(params: &Params) -> Result<u32, StatusCode> {
         .ok_or(StatusCode::BAD_REQUEST)
 }
 
-fn csrf(state: &Shared, headers: &HeaderMap) -> Result<String, StatusCode> {
+fn form_context(state: &Shared, headers: &HeaderMap) -> Result<(String, bool), StatusCode> {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
+    let desktop = matches!(*access, Access::Desktop { .. });
     let now = Instant::now();
     let owner = authenticate(&mut access, headers, now)?;
     owner.last = now;
-    Ok(owner.csrf.clone())
+    Ok((owner.csrf.clone(), desktop))
 }
 
 fn pager(body: &mut String, path: &str, number: u32, more: bool, label: &str) {
@@ -148,7 +149,7 @@ pub(super) async fn index(
         set_pages::headers(&mut db, number).await
     }
     .await;
-    let csrf = csrf(&state, &headers)?;
+    let (csrf, desktop) = form_context(&state, &headers)?;
     let rows = result.map_err(|_| INTERNAL)?;
     if number > 1 && rows.is_empty() {
         return Err(MISSING);
@@ -185,7 +186,7 @@ pub(super) async fn index(
         rows.len() > set_pages::PAGE_SIZE,
         "sets",
     );
-    Ok(Html(document("Collectible sets", &body)).into_response())
+    Ok(Html(document("Collectible sets", &body, desktop)).into_response())
 }
 
 struct Detail {
@@ -242,7 +243,7 @@ pub(super) async fn detail(
     let id = SetId(lower_id(key).map_err(|_| StatusCode::BAD_REQUEST)?);
     let number = page(&params)?;
     let result = read(&pool, id, number).await;
-    let csrf = csrf(&state, &headers)?;
+    let (csrf, desktop) = form_context(&state, &headers)?;
     let Detail {
         set,
         linked,
@@ -315,5 +316,5 @@ pub(super) async fn detail(
         choices.len() > set_bottles::PAGE_SIZE,
         "bottles",
     );
-    Ok(Html(document("Collectible set", &body)).into_response())
+    Ok(Html(document("Collectible set", &body, desktop)).into_response())
 }

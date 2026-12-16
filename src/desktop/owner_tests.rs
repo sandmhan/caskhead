@@ -125,15 +125,25 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             assert!(template.contains(r#"<a href="/owner">Desktop settings</a>"#));
         }
     }
-    let entry = service
-        .call(read("/owner/new", Some(&cookie)))
-        .await
-        .unwrap();
-    assert_eq!(entry.status(), StatusCode::OK);
-    let body = to_bytes(entry.into_body(), 64 * 1024).await.unwrap();
-    let html = std::str::from_utf8(&body).unwrap();
-    assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
-    assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
+    for path in [
+        "/owner/new",
+        "/owner/flights",
+        "/owner/infinity",
+        "/owner/sets",
+    ] {
+        let reply = service.call(read(path, Some(&cookie))).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::OK, "{path}");
+        let body = to_bytes(reply.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(
+            html.contains(r#"<a href="/owner">Desktop settings</a>"#),
+            "{path}"
+        );
+        assert!(
+            !html.contains(r#"<a href="/owner">Owner session</a>"#),
+            "{path}"
+        );
+    }
     let active = service
         .call(read(DISCONNECTED_PATH, Some(&cookie)))
         .await

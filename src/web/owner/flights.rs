@@ -36,6 +36,7 @@ pub(super) async fn actions() -> impl IntoResponse {
 
 pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Reply {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
+    let desktop = matches!(*access, Access::Desktop { .. });
     let now = Instant::now();
     let owner = authenticate(&mut access, &headers, now)?;
     owner.last = now;
@@ -44,11 +45,16 @@ pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Re
         &owner.csrf,
         &entry::draft::<16>()?,
     );
-    Ok(Html(document("Set up a blind flight", &form)).into_response())
+    Ok(Html(document("Set up a blind flight", &form, desktop)).into_response())
 }
 
 // Only private collector tools use this shell; the flight displays have their own documents.
-pub(super) fn document(title: &str, body: &str) -> String {
+pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
+    let owner_label = if desktop {
+        "Desktop settings"
+    } else {
+        "Owner session"
+    };
     format!(
         r##"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -56,11 +62,11 @@ pub(super) fn document(title: &str, body: &str) -> String {
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
 <script src="/owner/history.js"></script></head>
-<body><header class="cellar-header dashboard"><strong>Caskhead</strong>
+<body><header class="cellar-header dashboard collector-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Cellar navigation">
 <a class="cellar-skip" href="#collector-content">Skip to content</a>
 <a href="/owner/collection">Collection</a>
-<a href="/owner">Owner session</a>
+<a href="/owner">{owner_label}</a>
 </nav></header>
 <main class="dashboard" id="collector-content" tabindex="-1"><h1>{title}</h1>
 {body}
@@ -227,5 +233,5 @@ fn render(
         );
     }
     body.push_str(r#"<p><a href="/owner/flights">Set up another flight</a></p>"#);
-    document("Private flight", &body)
+    document("Private flight", &body, desktop)
 }

@@ -19,6 +19,8 @@ async fn host_draws_once_and_disjoint_bottles_produce_identical_anonymous_sheets
     let csrf = csrf_value(&account);
     let setup = server.send(SETUP, &cookie, "", 200).await;
     assert!(setup.contains(csrf) && setup.contains("/owner/flights.js"));
+    assert!(setup.contains(r#"<a href="/owner">Owner session</a>"#));
+    assert!(!setup.contains(r#"<a href="/owner">Desktop settings</a>"#));
     server.send(&sheet(A), &cookie, "", 404).await;
     server.send(&host(A), &cookie, "", 404).await;
     server

@@ -5,9 +5,18 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {test} = require('node:test');
+const {runInNewContext} = require('node:vm');
 const owner = file => readFileSync(join(__dirname, '../src/web/owner', file), 'utf8');
 const flights = owner('flights.rs');
 const setup = owner('flights.html');
+const css = owner('collection.css');
+const historyScript = owner('../history.js');
+
+function declarations(selector) {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+    .filter(([, selectors]) => selectors.split(',').some(part => part.trim() === selector))
+    .map(([, , body]) => body).join('\n');
+}
 
 function htmlDocument(source, title) {
   const html = [...source.matchAll(/<!doctype html>[\s\S]*?<\/html>/g)]
@@ -21,15 +30,48 @@ test('private collector shell uses the local dashboard header with a focusable s
   const html = htmlDocument(flights, '{title} · Caskhead');
   assert.match(html, /<link rel="stylesheet" href="\/owner\/collection\.css">/);
   assert.match(html, /<script src="\/owner\/history\.js"><\/script>/);
-  const header = html.match(/<body>\s*<header class="cellar-header dashboard"><strong>Caskhead<\/strong>\s*<nav class="cellar-nav" aria-label="Cellar navigation">([\s\S]*?)<\/nav>\s*<\/header>/)?.[1];
+  const header = html.match(/<body>\s*<header class="cellar-header dashboard collector-header"><strong>Caskhead<\/strong>\s*<nav class="cellar-nav" aria-label="Cellar navigation">([\s\S]*?)<\/nav>\s*<\/header>/)?.[1];
   assert.ok(header, 'header with the Caskhead wordmark precedes the main landmark');
   assert.deepEqual([...header.matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map(([, attrs, label]) => [attrs.trim(), label]), [
     ['class="cellar-skip" href="#collector-content"', 'Skip to content'],
     ['href="/owner/collection"', 'Collection'],
-    ['href="/owner"', 'Owner session'],
+    ['href="/owner"', '{owner_label}'],
   ]);
+  assert.match(flights, /let owner_label = if desktop \{\s*"Desktop settings"\s*\} else \{\s*"Owner session"\s*\};/);
   assert.equal((html.match(/\bid="collector-content"/g) || []).length, 1);
   assert.match(html, /<\/header>\s*<main class="dashboard" id="collector-content" tabindex="-1">\s*<h1>\{title\}<\/h1>\s*\{body\}\s*<\/main>/);
+});
+
+test('the collector shortcut stays out of layout and the skip and review targets reserve space for focus', () => {
+  assert.match(declarations('.collector-header .cellar-nav'), /position:\s*relative;/);
+  assert.match(declarations('.collector-header .cellar-skip:focus'), /position:\s*absolute;/);
+  for (const selector of ['#collector-content', '#flight-review-title']) {
+    assert.match(declarations(selector), /scroll-margin-block:\s*1rem;/, selector);
+  }
+});
+
+test('collector Skip to content focuses and scrolls without replacing the prior host URL with a fragment', () => {
+  const handlers = new Map();
+  const calls = [];
+  for (const hasShortcut of [false, true]) {
+    const link = {addEventListener(type, listener) { handlers.set(type, listener); }};
+    const content = {
+      focus(options) { calls.push(['focus', options.preventScroll]); },
+      scrollIntoView(options) { calls.push(['scroll', options.block]); },
+    };
+    runInNewContext(historyScript, {
+      window: {addEventListener(type, listener) { handlers.set(type, listener); }},
+      document: {
+        querySelector: selector => hasShortcut && selector === '.collector-header .cellar-skip' ? link : null,
+        getElementById: id => id === 'collector-content' ? content : null,
+      },
+    });
+    handlers.get('DOMContentLoaded')?.();
+    if (!hasShortcut) assert.equal(handlers.has('click'), false);
+  }
+  assert.equal(typeof handlers.get('click'), 'function');
+  handlers.get('click')({preventDefault() { calls.push(['prevent fragment']); }});
+  assert.deepEqual(calls, [['prevent fragment'], ['focus', true], ['scroll', 'start']]);
 });
 
 test('flight setup and host, infinity list and detail, and sets list and detail use the private shell', () => {
@@ -41,7 +83,7 @@ test('flight setup and host, infinity list and detail, and sets list and detail 
     [owner('sets.rs'), 'Collectible sets', 'body'],
     [owner('sets.rs'), 'Collectible set', 'body'],
   ]) {
-    assert.match(source, new RegExp(`\\bdocument\\(\\s*"${title}",\\s*&${body}\\b`), title);
+    assert.match(source, new RegExp(`\\bdocument\\(\\s*"${title}",\\s*&${body},\\s*desktop,?\\s*\\)`), title);
   }
 });
 

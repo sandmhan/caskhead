@@ -1,7 +1,7 @@
 //! Native owner pages for saved blends. Only opaque container IDs and page numbers are in URLs.
 use super::{
-    Reply, Shared, authenticate, collection::text, entry, flights::document, infinity_command,
-    infinity_summary, recheck,
+    Access, Reply, Shared, authenticate, collection::text, entry, flights::document,
+    infinity_command, infinity_summary, recheck,
 };
 use crate::storage::{
     infinity_pages::{self, PAGE_SIZE},
@@ -37,12 +37,13 @@ fn page(params: &Params, name: &str) -> Result<u32, StatusCode> {
         .ok_or(StatusCode::BAD_REQUEST)
 }
 
-fn csrf(state: &Shared, headers: &HeaderMap) -> Result<String, StatusCode> {
+fn form_context(state: &Shared, headers: &HeaderMap) -> Result<(String, bool), StatusCode> {
     let mut access = state.lock().map_err(|_| INTERNAL)?;
+    let desktop = matches!(*access, Access::Desktop { .. });
     let now = Instant::now();
     let owner = authenticate(&mut access, headers, now)?;
     owner.last = now;
-    Ok(owner.csrf.clone())
+    Ok((owner.csrf.clone(), desktop))
 }
 
 fn links(body: &mut String, label: &str, number: u32, more: bool, url: impl Fn(u32) -> String) {
@@ -92,7 +93,7 @@ pub(super) async fn index(
         infinity_pages::containers(&mut db, number).await
     }
     .await;
-    let csrf = csrf(&state, &headers)?;
+    let (csrf, desktop) = form_context(&state, &headers)?;
     let rows = result.map_err(|_| INTERNAL)?;
     if number > 1 && rows.is_empty() {
         return Err(MISSING);
@@ -125,7 +126,7 @@ pub(super) async fn index(
     links(&mut body, "bottles", number, rows.len() > PAGE_SIZE, |n| {
         format!("/owner/infinity/page/{n}")
     });
-    Ok(Html(document("Infinity bottles", &body)).into_response())
+    Ok(Html(document("Infinity bottles", &body, desktop)).into_response())
 }
 
 struct Detail {
@@ -173,7 +174,7 @@ pub(super) async fn detail(
     let ledger = page(&params, "ledger")?;
     let sources = page(&params, "sources")?;
     let result = read(&pool, id, ledger, sources).await;
-    let csrf = csrf(&state, &headers)?;
+    let (csrf, desktop) = form_context(&state, &headers)?;
     let Detail {
         stored,
         entries,
@@ -226,7 +227,7 @@ pub(super) async fn detail(
         entries.len() > PAGE_SIZE,
         |n| format!("{root}/{shares}/{n}/{sources}"),
     );
-    Ok(Html(document("Infinity bottle", &body)).into_response())
+    Ok(Html(document("Infinity bottle", &body, desktop)).into_response())
 }
 
 fn editor(
