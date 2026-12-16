@@ -87,6 +87,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Use **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service) when reviewing a barcode mapping, bottle archive or restore, or release retirement or restore.
 - Use **Skip to content** on the wishlist, wish conversion and bottle or release editors. Review keeps the focused heading in view and leaves **Collection** and **Desktop settings** (**Owner session** in the browser service) within reach.
 - Skip directly to the content on the desktop dashboard, its retry page, and tasting entry and history. Collection and owner-session links stay available during tasting review.
 - Find **View collection** and **Sign out** before the cellar tools on the desktop owner page. Both sealed-bottle forms group optional purchase details and keep collection and owner-session links available during review.
@@ -102,6 +103,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Delayed barcode rejections show the correction without taking focus from navigation. Barcode, archive, retirement, wish and conversion results no longer scroll an inactive tab or window.
 - Put linked warnings beside the invalid field when adding a sealed bottle, editing contents or saving a barcode on desktop. Review brings the field and warning into view when both fit; correcting a field does not save the draft.
 - When reviewing desktop purchase, tags and fields, or shared release changes, the warning appears beside the field that needs correction rather than at the top of the form.
 - Desktop CSV and ZIP downloads now report an ended session before a preparation error. CSV also asks you to reload if the applied filters changed during preparation.

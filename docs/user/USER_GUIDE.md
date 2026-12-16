@@ -182,7 +182,7 @@ For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_
 
 From the signed-in desktop collection, choose **Cellar menu** → **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
-The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft.
+The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft. A confirmed wish save or conversion still reports its result if you switch away, but it does not scroll the inactive tab or window.
 
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
@@ -190,7 +190,7 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 ## Navigate desktop editors
 
-In **Edit shared release**, **Edit tags and fields**, **Edit purchase** and **Edit contents**, the top navigation stays available during editing and review. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the editor heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead. Leaving before confirming discards the unsaved draft. A save you already confirmed may still finish; check the saved state before trying again.
+In the shared release, tags and fields, purchase, contents and barcode editors, the top navigation stays available during editing and review. It’s also available when reviewing bottle archive or restore and release retirement or restore. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead. Leaving before confirming discards the unsaved draft. A save you already confirmed may still finish; check the saved state before trying again.
 
 ## If an editor cannot open
 
@@ -214,7 +214,7 @@ If the release or purchase count changed, reopen it for a fresh review. If a sav
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
 3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
 
-Warnings appear beside the invalid field. Confirmation focuses **Saving…**. You can Tab to **Return to collection** without the save status pulling focus back. If the server rejects the barcode, focus returns to **Barcode digits** with the warning beside it.
+Warnings appear beside the invalid field. Confirmation focuses **Saving…**. If the server rejects the barcode, the draft reopens with a linked warning beside **Barcode digits**. Focus returns to that field only if you’re still on **Saving…** in the active tab or window. If you’ve moved to **Return to collection** or the top navigation, the warning appears without taking focus.
 
 Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The desktop form does not list or remove saved mappings. The paired phone can [look them up by code](#check-a-barcode).
 
@@ -227,7 +227,7 @@ Retiring a release stops new purchases against it and prevents edits to the shar
 1. On any linked bottle, choose **Retire shared release**. Check the name, brand and total purchases, including archived bottles and those outside your filters. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
 2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the details and choose **Confirm release restore**. Archived bottles stay archived.
 
-If Caskhead cannot check purchases when you open a review, confirmation stays disabled. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If the session expired, restart Caskhead to sign in.
+If Caskhead cannot check purchases when you open a review, confirmation stays disabled. The message gains focus only if the tab or window is active and you haven’t moved focus from the opening heading. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If the session expired, restart Caskhead to sign in.
 
 **Save not confirmed** is different: you chose to confirm, but the outcome is uncertain. Do not assume it failed or try again immediately; the save may still finish. Return to the collection and check the release before deciding whether to try again. **Restore shared release** means it is retired; **Retire shared release** means it is active. If necessary, [clear filters or include archived bottles](#finding-bottles) to find a linked bottle.
 
