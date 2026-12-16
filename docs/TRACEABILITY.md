@@ -1632,6 +1632,14 @@ On `7bc4bd8e`, the offline x86_64 Linux Nix build above passed (984 Rust tests, 
 
 Separately, a simulated successful WebKit completion on `bca90a41` published staged files changed to zero, fewer or more bytes than received. This was **not** observed on the full volumes. The Linux viewer now compares WebKit’s received byte count with the open file’s size and requires a nonempty match before publication. This check does not detect same-size corruption or replace [backup verification](user/BACKUP_RESTORE.md#verify-a-backup).
 
+#### Packaged Linux export size and round trip
+
+On `408ace6f`, the same offline Nix build passed 984 Rust tests and 31 Linux adapter checks, plus health, shutdown and restart. The Node and Xvfb commands above passed 1,482 and 39 tests without skips. In isolated Xvfb sessions, AT-SPI drove the packaged app with synthetic data:
+
+- **Save failures:** Both CSVs and the ZIP again failed cleanly on the one-block volume and under both restrictive default owner ACLs. Explicit saves to a different folder succeeded with mode `0600` and ACL mask `---`. On an empty shelf, both CSVs contained only the 20-column header, not zero bytes. The empty collection ZIP passed `restore --preview`. Paths included spaces, Unicode, `%` and `#`.
+- **Filtered transfer:** Saved raw CSV from the second page of the 27 matching purchases above. In a new collection, preview left the database empty and confirmation required a policy. Choosing reject and confirming inserted all 27. A duplicate attempt with reject reported a conflict. A fresh preview followed by skip inserted zero and skipped 27. The purchase IDs, release ID, notes, location, volumes, status and revision stayed unchanged. After relaunch, the same 25 and two IDs appeared in order and a new raw export matched the original byte for byte.
+- **Window lifetime:** Two app processes opened the same collection on distinct loopback ports. Unauthenticated collection reads returned 401 without cookies on both. Disconnecting and closing the second left the first window’s release name and 700 mL capacity intact. No bottle existed before confirmation. One explicit save produced one sealed purchase, still visible after relaunch. A separate disconnect and relaunch opened the collection directly both times.
+
 These checks do not qualify other filesystems, human accessibility, installed desktops, macOS or power-loss recovery.
 
 ### Linux initial collection failure
