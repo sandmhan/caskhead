@@ -12,6 +12,11 @@ function openPhoto(button) {
   const headers = {'X-Caskhead-Bottle': bottle, 'X-Caskhead-Csrf': csrf};
   const dialog = template.content.querySelector('dialog').cloneNode(true);
   const close = dialog.querySelector('#photo-close');
+  const departure = dialog.querySelector('#photo-departure');
+  const keep = departure?.querySelector('#photo-keep');
+  const discard = departure?.querySelector('#photo-discard');
+  const warning = departure?.querySelector('#photo-warning');
+  const message = departure?.querySelector('#photo-message');
   const status = dialog.querySelector('#photo-status');
   const reload = dialog.querySelector('#photo-reload');
   const canvas = dialog.querySelector('canvas');
@@ -32,21 +37,78 @@ function openPhoto(button) {
   const expired = document.documentElement?.dataset?.nativeRecovery ??
     'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed. Reload the collection before editing.';
+  let posting = false;
+  let returnFocus;
 
   function dispose() {
     lifetime.abort();
     window.removeEventListener('pagehide', dispose);
+    window.removeEventListener('keydown', escapePhoto);
     file.value = '';
     canvas.width = 0;
     dialog.remove();
   }
   window.addEventListener('pagehide', dispose);
   dialog.addEventListener('close', dispose, {once: true});
-  close.addEventListener('click', () => dialog.close());
 
   // Native close clears `open` before its event; pagehide may dispose while
   // `open` is still set. Check both before using an asynchronous result.
   const isLive = () => dialog.open && !lifetime.signal.aborted;
+
+  function needsDeparture() {
+    // A busy or rejected upload still leaves an editable file selection.
+    return departure && (departure.open || posting || (!fields.hidden && !file.disabled && file.files.length));
+  }
+
+  function showDeparture(source) {
+    if (departure.open) return;
+    warning.textContent = posting ? 'Photo save not confirmed' : 'Discard photo selection?';
+    message.textContent = posting
+      ? 'Closing won’t cancel the save. It may still succeed. Reopen Bottle photo and check the current photo before trying again.'
+      : 'Closing clears your selection without saving a photo. Your original file stays unchanged.';
+    discard.textContent = posting ? 'Close anyway' : 'Discard selection';
+    returnFocus = dialog.contains(source) ? source : close;
+    departure.showModal();
+  }
+
+  function dismissDeparture() {
+    if (!isLive() || !departure?.open) return;
+    departure.close();
+    // Native close restores focus; pointer activation may not have focused Close.
+    if (document.hasFocus() && document.activeElement !== returnFocus) returnFocus.focus();
+  }
+
+  function escapePhoto(event) {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !isLive()) return;
+    if (event.target !== document.body && !dialog.contains(event.target)) return;
+    if (!needsDeparture()) return;
+    // WebKit can send a non-cancelable cancel event on a later Escape.
+    event.preventDefault();
+    if (event.repeat) return;
+    if (departure.open) dismissDeparture();
+    else showDeparture(document.activeElement);
+  }
+  window.addEventListener('keydown', escapePhoto);
+  close.addEventListener('click', () => {
+    if (!isLive()) return;
+    if (needsDeparture()) showDeparture(close);
+    else dialog.close();
+  });
+  dialog.addEventListener('cancel', event => {
+    if (event.target !== dialog || !event.cancelable || !isLive() || !needsDeparture()) return;
+    event.preventDefault();
+    showDeparture(document.activeElement);
+  });
+  keep?.addEventListener('click', dismissDeparture);
+  departure?.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissDeparture();
+  });
+  discard?.addEventListener('click', () => {
+    if (!isLive() || !departure.open) return;
+    departure.close();
+    dialog.close();
+  });
 
   function expire(afterSave) {
     fields.hidden = true;
@@ -153,17 +215,26 @@ function openPhoto(button) {
 
   save.addEventListener('click', async () => {
     if (filesUnavailable || save.disabled || fields.hidden || !file.files.length) return;
+    posting = true;
     save.disabled = file.disabled = true;
     canvas.hidden = true;
     status.textContent = 'Saving…';
     status.focus();
     const uncertain = 'Save not confirmed. Close and reopen to check the current photo before trying again.';
     try {
-      const response = await fetch('/owner/photo', {
-        ...options, method: 'POST', redirect: 'manual', body: file.files[0],
-        headers: {...headers, 'Content-Type': 'image/png', 'X-Caskhead-Revision': revision},
-        referrer: location.origin + '/', referrerPolicy: 'same-origin',
-      });
+      let response;
+      try {
+        response = await fetch('/owner/photo', {
+          ...options, method: 'POST', redirect: 'manual', body: file.files[0],
+          headers: {...headers, 'Content-Type': 'image/png', 'X-Caskhead-Revision': revision},
+          referrer: location.origin + '/', referrerPolicy: 'same-origin',
+        });
+      } finally {
+        // The confirmation GET is read-only. Consent to closing during a POST
+        // does not carry over to its settled result, including a rejected file.
+        posting = false;
+        dismissDeparture();
+      }
       if (!isLive()) return;
       if (response.status === 429) {
         // Busy guarantees no write; a timeout or lost response does not.
