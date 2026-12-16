@@ -67,13 +67,16 @@ def flight_return(origin, uri, previous):
     return page is not None and previous == uri.rsplit('/', 1)[0]
 
 
-def publish_private_export(staged, target):
+def publish_private_export(staged, target, received):
     fd = os.open(staged, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(fd)
         # Never change permissions on a file that has another name.
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid():
             raise OSError('not a private staged file')
+        # Even an empty collection produces CSV headers or a nonempty ZIP.
+        if not received or info.st_size != received:
+            raise OSError('incomplete staged export')
         # A default ACL can bypass umask. Restrict and verify before publication.
         os.fchmod(fd, 0o600)
         if stat.S_IMODE(os.fstat(fd).st_mode) != 0o600:
@@ -118,13 +121,13 @@ def save_export(download, destination, notice):
         nonlocal failed
         failed = True
 
-    def finished(_item):
+    def finished(item):
         # WebKit emits finished even on failure. Publish only a complete file,
         # atomically refusing an existing name even if it appeared mid-save.
         try:
             with staging:
                 if not failed:
-                    publish_private_export(staged, target)
+                    publish_private_export(staged, target, item.get_received_data_length())
         except OSError:
             notice('Export not saved')
             return

@@ -95,7 +95,7 @@ class Policy(unittest.TestCase):
                     else:
                         staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
                         self.assertNotEqual(staged, backup)
-                        staged.write_bytes(b'new')
+                        download.get_received_data_length.return_value = staged.write_bytes(b'new')
                         if outcome == 'race':
                             backup.write_bytes(b'previous')
                             backup.chmod(0o640)
@@ -130,7 +130,7 @@ class Policy(unittest.TestCase):
             notice.assert_called_once_with('Export not saved')
             self.assertEqual(list(Path(folder).iterdir()), [])
 
-    def _stage_permissive_export(self, target):
+    def _stage_permissive_export(self, target, received=b'private synthetic export'):
         from linux import save_export
 
         download, notice = Mock(), Mock()
@@ -138,10 +138,28 @@ class Policy(unittest.TestCase):
         download.connect.side_effect = lambda name, fn: handlers.update({name: fn})
         save_export(download, target, notice)
         staged = Path(unquote(urlsplit(download.set_destination.call_args.args[0]).path))
-        staged.write_bytes(b'private synthetic export')
+        download.get_received_data_length.return_value = staged.write_bytes(received)
         staged.chmod(0o644)  # Simulate WebKit's output without relying on the process umask.
         self.assertEqual(stat.S_IMODE(staged.stat().st_mode), 0o644)
         return staged, notice, lambda: handlers['finished'](download)
+
+    def test_export_refuses_empty_download_even_when_sizes_match(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _, notice, finish = self._stage_permissive_export(Path(folder, 'caskhead.csv'), b'')
+            finish()
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            notice.assert_called_once_with('Export not saved')
+
+    def test_export_refuses_staged_size_mismatch_after_finished(self):
+        for contents in (b'', b'partial', b'private synthetic export plus extra'):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as folder:
+                target = Path(folder, 'caskhead.zip')
+                staged, notice, finish = self._stage_permissive_export(target)
+                # WebKit reports the original byte count and no download failure.
+                staged.write_bytes(contents)
+                finish()
+                self.assertEqual(list(Path(folder).iterdir()), [])
+                notice.assert_called_once_with('Export not saved')
 
     def test_export_is_owner_only_before_link_and_after_publication(self):
         link = os.link
@@ -168,7 +186,8 @@ class Policy(unittest.TestCase):
     def test_export_rejects_staged_hardlink_without_changing_existing_file(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder, 'caskhead.zip')
-            staged, notice, finish = self._stage_permissive_export(target)
+            # Equal sizes: the link count alone must prevent publication.
+            staged, notice, finish = self._stage_permissive_export(target, b'new file')
             previous = Path(folder, 'previous.zip')
             previous.write_bytes(b'previous')
             previous.chmod(0o640)
@@ -584,7 +603,7 @@ class ExportChooser(unittest.TestCase):
                 self.download.set_destination.assert_called_once()
                 staged = Path(unquote(urlsplit(self.download.set_destination.call_args.args[0]).path))
                 self.assertNotEqual(staged, target)
-                staged.write_bytes(b'synthetic export')
+                self.download.get_received_data_length.return_value = staged.write_bytes(b'synthetic export')
                 self.assertFalse(target.exists())
                 for call in self.download.connect.call_args_list:
                     if call.args[0] == 'finished':
