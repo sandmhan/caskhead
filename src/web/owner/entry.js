@@ -222,6 +222,8 @@ edit.addEventListener('click', () => {
 async function submit(addNext) {
   if (pageLeft || save.disabled || review.hidden) return;
   edit.disabled = save.disabled = saveNext.disabled = true;
+  // A previous rejected save may have outlived a blocked departure.
+  delete form.dataset.leaveRequested;
   form.dataset.draftState = 'saving';
   result.textContent = 'Saving…';
   result.focus();
@@ -264,7 +266,7 @@ async function submit(addNext) {
   if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
     active.scrollIntoView({block: 'nearest'});
   }
-  if (saved && addNext) {
+  if (saved && addNext && form.dataset.leaveRequested !== 'true') {
     // Load a fresh draft; a navigation failure cannot undo the confirmed save.
     try { location.replace('/owner/new'); } catch {}
   }

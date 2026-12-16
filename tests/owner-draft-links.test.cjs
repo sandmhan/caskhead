@@ -39,7 +39,7 @@ test('the scrollable leave dialog reserves space for the focused button outline'
   assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
 });
 
-function setup() {
+function setup(onAssign = () => {}) {
   const script = read('owner/draft-links.js');
   const document = new EventTarget();
   const window = new EventTarget();
@@ -97,7 +97,7 @@ function setup() {
     body: {append(dialog) { dialogs.push(dialog); dialog.isConnected = true; }},
   });
   runInNewContext(script, {
-    document, window, location: {origin, assign: href => visits.push(href)},
+    document, window, location: {origin, assign(href) { onAssign(); visits.push(href); }},
     MutationObserver: class {
       constructor(callback) { this.callback = callback; }
       observe() { observers.add(this); }
@@ -150,6 +150,20 @@ test('ordinary Collection click on a dirty draft opens a modal; Keep editing and
     assert.equal(form.dataset.draftState, 'dirty');
     assert.deepEqual(ui.visits, []);
   }
+});
+
+test('only explicit departure notifies the pending save before navigation begins', () => {
+  let atAssign;
+  const ui = setup(() => { atAssign = form.dataset.leaveRequested; });
+  const form = ui.form('saving');
+  const opener = ui.link(settings);
+  opener.activate();
+  ui.dialogs[0].keep.click();
+  assert.equal(form.dataset.leaveRequested, undefined);
+  opener.activate();
+  ui.dialogs[0].leave.click();
+  assert.equal(atAssign, 'true');
+  assert.deepEqual(ui.visits, [origin + settings]);
 });
 
 test('only an explicit discard navigates, once, to the captured destination', () => {

@@ -83,6 +83,11 @@
         dismiss();
         return;
       }
+      // A save can settle before pagehide. The chosen link takes priority
+      // over any automatic navigation from that pending request.
+      for (const [form, state] of drafts) {
+        if (state === 'saving') form.dataset.leaveRequested = 'true';
+      }
       dismiss(false);
       location.assign(url);
     });

@@ -156,7 +156,7 @@ This option appears in the paired manual draft only if the owner [enabled local 
 
 Use Tab and Shift+Tab to move through either draft. At high zoom, the form scrolls to show the focused control and its outline when they fit. Tabbing does not change the draft or save it.
 
-The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. See [Leaving a desktop draft](#leaving-a-desktop-draft) for what happens when you activate them. Confirming a save puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
+The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. See [Leaving a desktop draft](#leaving-a-desktop-draft) for what happens when you activate them. Confirming a save puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** opens the new form unless you already chose **Leave page**. In that case, Caskhead follows the link you chose.
 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 

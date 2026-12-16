@@ -677,6 +677,22 @@ for (const mode of ['new', 'another']) {
     });
   }
 
+  test(`Add ${mode}: Leave page wins over Save and add next even before pagehide`, async () => {
+    const reply = Promise.withResolvers();
+    const ui = setup(mode, () => reply.promise);
+    fillBottle(ui);
+    ui.form.fire('submit');
+    ui.nodes['save-next'].fire('click');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    // The link guard signals synchronously before it assigns the chosen URL.
+    ui.form.dataset.leaveRequested = 'true';
+    reply.resolve(saved);
+    await settle();
+    assert.deepEqual(ui.state.navigation, []);
+    assert.match(ui.nodes.result.textContent, /^Bottle saved\./);
+    assertSaveLocked(ui, 1);
+  });
+
   for (const restored of [false, true]) {
     for (const [outcome, reply] of [['success', saved], ['422 rejection', {status: 422}], ['lost response', new Error('network failed')]]) {
       test(`Add ${mode}: leaving during Save and add next ignores late ${outcome} (restored: ${restored})`, async () => {
