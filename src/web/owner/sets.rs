@@ -120,7 +120,7 @@ fn controls(key: &str) -> String {
         r#"</fieldset></form>
 <noscript><p>Enable JavaScript to review and save changes.</p></noscript>
 <section id="review" hidden><h2 tabindex="-1">Review before saving</h2><p class="purchase-values"></p>
-<button type="button" id="edit">Edit</button> <button type="button" id="confirm">Confirm and save</button></section>
+<div class="review-actions"><button type="button" id="edit">Edit</button> <button type="button" id="confirm">Confirm and save</button></div></section>
 <p role="alert" tabindex="-1" id="problem"></p><p role="status" id="progress"></p>
 <p hidden id="check"><a href="/owner/sets/{key}">Check saved set</a></p>
 <script type="module" src="/owner/sets.js"></script>"#
