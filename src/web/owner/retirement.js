@@ -29,7 +29,7 @@ async function review(button) {
   heading.addEventListener('blur', () => { leftHeading = true; }, {once: true});
 
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
-  const expired = 'Session expired. Restart Caskhead to sign in.';
+  const expired = document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
   const options = {mode: 'same-origin', cache: 'no-store'};
   const live = () => !pageLeft && main.isConnected && result.isConnected && main.dataset.leaveRequested !== 'true';
   function showImpactError(message) {

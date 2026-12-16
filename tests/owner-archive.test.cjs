@@ -85,6 +85,17 @@ function review(action) {
   }};
 }
 
+test('native 401 after archive offers reopening without retrying', async () => {
+  const ui = review('archive');
+  const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  ui.document.documentElement = {dataset: {nativeRecovery}};
+  ui.submit().resolve({status: 401});
+  await settle();
+  assert.equal(ui.result.textContent, nativeRecovery);
+  assert.equal(ui.main.dataset.draftState, undefined);
+  ui.assertNoRetry();
+});
+
 test('archive review provides a focusable live status and a Return link', () => {
   assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1"/);
   assert.match(template, /<a href="\/owner\/collection">Return to the collection<\/a>/);
