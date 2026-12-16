@@ -776,6 +776,8 @@ On `26b7fd0`, `cargo build --locked --offline` and `cargo test --locked --offlin
 
 With that correction and the template assertions together, `TZ=Pacific/Honolulu node --test tests/owner-{save-focus-markup,editor-load-markup,entry,metadata,acquisition}.test.cjs` passed 186 tests and the full Node command passed 762.
 
+After merging `29128a5`, repeated the full Honolulu Node suite on `b1c9966` (764 passed), the three Rust integration suites above (122 passed), `cargo clippy --locked --offline --all-targets -- -D warnings` and the offline build. Both isolated browser checks passed again on that build, including all three axe scans, the removed-row case and the price-to-currency correction. The accessibility bus was unavailable; these are layout, keyboard and DOM checks only.
+
 ## Desktop catalog save focus
 
 [PR #190](https://github.com/sandmhan/caskhead/pull/190), reviewed `1bd61928f959c96d121124cc25ddde16711ac402` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49665212090)), integrated at `aa5ec59`.
