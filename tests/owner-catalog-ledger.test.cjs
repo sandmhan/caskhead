@@ -49,7 +49,7 @@ for (const [name, title, selector] of [
       const heading = new Element(), result = Object.assign(new Element(), {isConnected: true});
       const nav = {skip: new Element(), collection: new Element(), session: new Element()};
       const returnLink = new Element();
-      const form = {action: '/owner/' + name, querySelector: () => ({querySelectorAll: () => []})};
+      const form = {action: '/owner/' + name, isConnected: true, querySelector: () => ({querySelectorAll: () => []})};
       const nodes = Object.fromEntries(['selected', 'review', 'save', 'edit', name + '-error'].map(id => [id, new Element()]));
       nodes.result = result;
       const main = {replaceChildren() {}, querySelector: query => ({h1: heading, form})[query] || nodes[query.slice(1)]};

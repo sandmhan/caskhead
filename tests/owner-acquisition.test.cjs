@@ -13,13 +13,14 @@ const loaded = original => ({status: 200, json: async () => original});
 const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle-id', 'Location: Rack  B'];
 
 function start(load, save = () => ({type: 'opaqueredirect'})) {
-  let active, pageFocused = true;
+  let active, pageFocused = true, inDocument = true;
   let focusCount = 0;
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], attributes: new Map(), textContent: '', value: ''});
+      Object.assign(this, {tag, id, children: [], attributes: new Map(), dataset: {}, textContent: '', value: ''});
     }
+    get isConnected() { return this === main ? inDocument : Boolean(this.parent?.isConnected); }
     set value(value) { this.rawValue = this.tag === 'textarea' ? value.replace(/\r\n?/g, '\n') : value; }
     get value() { return this.rawValue; }
     append(...children) {
@@ -108,10 +109,9 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
     hasFocus: () => pageFocused,
   };
   const window = new EventTarget();
-  result.isConnected = true;
   result.scrollIntoView = ({block}) => { result.scrollBlock = block; result.scrollCount = (result.scrollCount ?? 0) + 1; };
-  // history.js clears the document on pagehide.
-  window.addEventListener('pagehide', () => { result.isConnected = false; });
+  // history.js clears the document on pagehide, detaching main and its descendants.
+  window.addEventListener('pagehide', () => { inDocument = false; });
   const requests = [];
   const fetch = async (url, options) => {
     requests.push({url, options});
@@ -230,32 +230,89 @@ test('purchase load failure does not move focus after page exit', async () => {
   assertReadOnly(ui);
 });
 
-test('successful purchase load leaves focus on the heading and enables the editor', async () => {
-  const ui = await open({purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY', location: 'Shelf A'});
+test('successful purchase load leaves focus on the heading and enables the editor without a draft', async () => {
+  const reply = Promise.withResolvers();
+  const ui = start(() => reply.promise);
+  assert.equal(ui.form.dataset.draftState, undefined, 'loading is not an edit');
+  reply.resolve(loaded({purchase_date: '2024-02-29', cost_minor: '0', currency: 'JPY', location: 'Shelf A'}));
+  await settle();
   assert.equal(ui.active(), ui.heading);
   assert.equal(ui.fields.hidden, false);
+  assert.equal(ui.fields.disabled, false);
   assert.equal(ui.result.textContent, '');
   assert.equal(ui.shelf.value, 'Shelf A');
+  assert.equal(ui.form.dataset.draftState, undefined, 'initial values are not edits');
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.requests[0].options.method ?? 'GET', 'GET');
+});
+
+test('a purchase body received after page exit does not populate or enable the editor', async () => {
+  const body = Promise.withResolvers();
+  let reading = false;
+  const ui = start(() => ({status: 200, json() { reading = true; return body.promise; }}));
+  await settle();
+  assert.equal(reading, true);
+  ui.window.dispatchEvent(new Event('pagehide'));
+  body.resolve({...unknownPurchase, location: 'Late location'});
+  await settle();
+  assert.equal(ui.shelf.value, '');
+  assert.equal(ui.result.textContent, 'Loading purchase…');
+  assert.equal(ui.form.dataset.draftState, undefined);
+  assert.equal(ui.focusCount(), 1);
+  assertReadOnly(ui);
+});
+
+for (const event of ['input', 'change']) {
+  test(`purchase ${event} marks the live editing form dirty without reviewing or writing`, async () => {
+    const ui = await open();
+    update(ui.shelf, 'New shelf', event);
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+    stillEditing(ui);
+  });
+}
+
+test('only valid purchase review marks a pristine form dirty and Edit keeps it dirty', async () => {
+  const ui = await open();
+  ui.date.value = '2024-02-30'; // No input event, so only review can mark the form.
+  ui.form.fire('submit');
+  assert.equal(ui.form.dataset.draftState, undefined);
+  stillEditing(ui);
+  ui.date.value = '2024-02-29';
+  ui.form.fire('submit');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.equal(ui.requests.length, 1);
+  ui.get('edit').fire('click');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  stillEditing(ui);
 });
 
 for (const [name, response, message] of [
   ['success', {type: 'opaqueredirect'}, 'Purchase saved. Return to the collection and clear filters if needed.'],
   ['stale', {status: 409}, 'Bottle changed or unavailable. Return to the collection and check the current bottle.'],
+  ['expired', {status: 401}, 'Session expired. Restart Caskhead to sign in.'],
+  ['unexpected success status', {status: 200}, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
   ['network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
 ]) {
   for (const focusMoves of [true, false]) {
     test(`delayed purchase save ${name} ${focusMoves ? 'preserves Return focus' : 'keeps status focused'}`, async () => {
       let resolveSave, rejectSave;
       const pending = new Promise((resolve, reject) => { resolveSave = resolve; rejectSave = reject; });
-      const ui = await open(unknownPurchase, () => pending);
+      let stateAtSend;
+      const ui = await open(unknownPurchase, () => {
+        stateAtSend = ui.form.dataset.draftState;
+        return pending;
+      });
       ui.form.fire('submit');
       ui.get('save').fire('click');
       assert.equal(ui.result.textContent, 'Saving…');
+      assert.equal(stateAtSend, 'saving', 'the form is guarded before the request is sent');
       assert.equal(ui.active(), ui.result, 'Saving status receives focus immediately');
       assert.equal(ui.get('save').disabled, true);
       assert.equal(ui.get('edit').disabled, true);
+      ui.shelf.fire('change');
+      assert.equal(ui.form.dataset.draftState, 'saving', 'disabled fields cannot replace the pending state');
       ui.get('save').fire('click');
       assert.equal(ui.requests.length, 2, 'only one POST while pending');
       if (focusMoves) ui.returnLink.focus();
@@ -264,6 +321,7 @@ for (const [name, response, message] of [
       else rejectSave(new TypeError('offline'));
       await settle();
       assert.equal(ui.result.textContent, message);
+      assert.equal(ui.form.dataset.draftState, name === 'success' ? undefined : 'uncertain');
       assert.equal(ui.active(), focusMoves ? ui.returnLink : ui.result);
       assert.equal(ui.focusCount(), focusCount, 'settlement never calls focus');
       assert.equal(ui.result.scrollCount ?? 0, focusMoves ? 0 : 1);
@@ -322,19 +380,28 @@ test('delayed purchase save does not scroll an unfocused document', async () => 
   assert.equal(ui.result.scrollCount, undefined);
 });
 
-test('delayed save does not scroll a disconnected status', async () => {
-  let resolveSave;
-  const ui = await open(unknownPurchase, () => new Promise(resolve => { resolveSave = resolve; }));
-  ui.form.fire('submit');
-  ui.get('save').fire('click');
-  ui.window.dispatchEvent(new Event('pagehide'));
-  const focusCount = ui.focusCount();
-  resolveSave({type: 'opaqueredirect'});
-  await settle();
-  assert.equal(ui.result.textContent, 'Purchase saved. Return to the collection and clear filters if needed.');
-  assert.equal(ui.focusCount(), focusCount);
-  assert.equal(ui.result.scrollCount ?? 0, 0);
-});
+for (const [name, settleReply] of [
+  ['confirmed', reply => reply.resolve({type: 'opaqueredirect'})],
+  ['lost', reply => reply.reject(new TypeError('offline'))],
+]) {
+  test(`delayed ${name} purchase save does not update the editor after page exit`, async () => {
+    const reply = Promise.withResolvers();
+    const ui = await open(unknownPurchase, () => reply.promise);
+    ui.form.fire('submit');
+    ui.get('save').fire('click');
+    const stateAtExit = ui.form.dataset.draftState;
+    ui.window.dispatchEvent(new Event('pagehide'));
+    const focusCount = ui.focusCount();
+    settleReply(reply);
+    await settle();
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(stateAtExit, 'saving');
+    assert.equal(ui.form.dataset.draftState, stateAtExit);
+    assert.equal(ui.focusCount(), focusCount);
+    assert.equal(ui.result.scrollCount ?? 0, 0);
+    assert.equal(ui.requests.length, 2);
+  });
+}
 
 function update(field, value, event = 'input') { field.value = value; field.fire(event); }
 

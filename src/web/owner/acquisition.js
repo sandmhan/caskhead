@@ -38,7 +38,7 @@ async function purchase(button) {
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   const options = {mode: 'same-origin', cache: 'no-store'};
   function loadFailed(message) {
-    if (!result.isConnected) return;
+    if (!form.isConnected) return;
     result.textContent = message;
     if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus();
@@ -50,6 +50,8 @@ async function purchase(button) {
     const response = await fetch(form.action, {...options, redirect: 'error', headers: {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision,
     }});
+    // history.js detaches the editor on page exit, including while reading the body.
+    if (!form.isConnected) return;
     if (response.status !== 200) {
       if (response.status === 401) loadFailed(expired);
       else if ([404, 409].includes(response.status)) loadFailed(changed);
@@ -57,6 +59,7 @@ async function purchase(button) {
       return;
     }
     original = await response.json();
+    if (!form.isConnected) return;
     if (![original.purchase_date, original.cost_minor, original.currency, original.location].every(v => typeof v === 'string')) throw new Error();
     date.value = original.purchase_date;
     amount.value = original.cost_minor;
@@ -128,20 +131,22 @@ async function purchase(button) {
       return [shelf, 'Retype the location to remove invalid characters, or leave it blank.'];
     }
   }
-  // Only recheck what was reported. Price and currency can correct each other.
-  function refreshError({target}) {
-    if (!reported || fields.disabled) return;
+  function onEdit({target}) {
+    if (!form.isConnected || fields.disabled) return;
+    form.dataset.draftState = 'dirty';
+    // Only recheck what was reported. Price and currency can correct each other.
+    if (!reported) return;
     const {check, input} = reported;
     if (target !== input && !(check === checkPrice && (target === amount || target === currency))) return;
     const problem = check();
     if (problem) showError(check, ...problem);
     else clearError();
   }
-  form.addEventListener('input', refreshError);
-  form.addEventListener('change', refreshError);
+  form.addEventListener('input', onEdit);
+  form.addEventListener('change', onEdit);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (fields.disabled) return;
+    if (!form.isConnected || fields.disabled) return;
     for (const check of [checkDate, checkPrice, checkShelf]) {
       const problem = check();
       if (problem) {
@@ -153,6 +158,7 @@ async function purchase(button) {
     }
     clearError();
     draft = {purchase_date: date.value, cost_minor: amount.value, currency: currency.value, location: shelfValue()};
+    form.dataset.draftState = 'dirty';
     describe(get('before'), original);
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;
@@ -162,28 +168,37 @@ async function purchase(button) {
     title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
+    if (!form.isConnected || edit.disabled) return;
     review.hidden = true;
     fields.disabled = fields.hidden = false;
     date.focus();
   });
   save.addEventListener('click', async () => {
-    if (save.disabled || review.hidden) return;
+    if (!form.isConnected || save.disabled || review.hidden) return;
+    form.dataset.draftState = 'saving';
     edit.disabled = save.disabled = true;
     result.textContent = 'Saving…';
     result.focus();
     const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.';
+    let response;
     try {
-      const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
+      response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({...draft, csrf, bottle, revision, confirm: true}),
       });
-      if (response.type === 'opaqueredirect') result.textContent = 'Purchase saved. Return to the collection and clear filters if needed.';
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
-      else if (response.status === 401) result.textContent = expired;
-      else result.textContent = uncertain;
     } catch {
-      result.textContent = uncertain;
+      // Without a reply we cannot tell whether the write committed.
+    }
+    if (!form.isConnected) return;
+    if (response?.type === 'opaqueredirect') {
+      delete form.dataset.draftState;
+      result.textContent = 'Purchase saved. Return to the collection and clear filters if needed.';
+    } else {
+      form.dataset.draftState = 'uncertain';
+      if ([404, 409].includes(response?.status)) result.textContent = changed;
+      else if (response?.status === 401) result.textContent = expired;
+      else result.textContent = uncertain;
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;

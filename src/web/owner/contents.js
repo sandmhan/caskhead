@@ -1,4 +1,6 @@
 const csrf = document.querySelector('[name=csrf]').value;
+let pageLeft = false;
+window.addEventListener('pagehide', () => { pageLeft = true; });
 for (const button of document.querySelectorAll('button[data-contents]')) {
   button.addEventListener('click', () => correct(button));
 }
@@ -26,6 +28,7 @@ function correct(button) {
   const result = main.querySelector('#result');
   main.querySelector('#contents-title').focus();
   let draft;
+  const editorIsLive = () => !pageLeft && form.isConnected && result.isConnected;
 
   function revealError(input) {
     input.focus({preventScroll: true});
@@ -66,18 +69,20 @@ function correct(button) {
     if (state.value === 'opened' && !amount) return 'Remaining must be at least 1 mL for an opened bottle.';
     return '';
   }
-  function refreshError() {
+  function draftChanged() {
+    if (!editorIsLive() || fields.disabled) return;
+    form.dataset.draftState = 'dirty';
     const field = fields.querySelector('[aria-invalid]');
     if (!field) return;
     const message = validationError(field);
     if (!message) clearError();
     else if (error.firstElementChild.textContent !== message) error.firstElementChild.textContent = message;
   }
-  form.addEventListener('input', refreshError);
-  form.addEventListener('change', refreshError);
+  form.addEventListener('input', draftChanged);
+  form.addEventListener('change', draftChanged);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (fields.disabled) return;
+    if (!editorIsLive() || fields.disabled) return;
     clearError();
     for (const field of [size, left]) {
       const message = validationError(field);
@@ -86,6 +91,7 @@ function correct(button) {
     const full = Number(size.value);
     const amount = Number(left.value);
     draft = {csrf, bottle, revision, capacity_ml: full, remaining_ml: amount, status: state.value};
+    form.dataset.draftState = 'dirty';
     review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
@@ -94,38 +100,44 @@ function correct(button) {
     title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
+    if (!editorIsLive() || edit.disabled || review.hidden) return;
     review.hidden = true;
     fields.disabled = fields.hidden = false;
     size.focus();
   });
   save.addEventListener('click', async () => {
-    if (save.disabled || review.hidden) return;
+    if (!editorIsLive() || save.disabled || review.hidden) return;
+    form.dataset.draftState = 'saving';
     edit.disabled = save.disabled = true;
     result.textContent = 'Saving…';
     result.focus();
-    const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
+    let response;
     try {
-      const response = await fetch(form.action, {
+      response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', redirect: 'manual',
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...draft, confirm: true}),
       });
-      if (response.type === 'opaqueredirect') {
-        result.textContent = 'Changes saved. Return to the collection and clear filters if needed.';
-      } else if ([404, 409].includes(response.status)) {
+    } catch {
+      // A lost reply does not establish whether the correction committed.
+    }
+    if (!editorIsLive()) return;
+    if (response?.type === 'opaqueredirect') {
+      delete form.dataset.draftState;
+      result.textContent = 'Changes saved. Return to the collection and clear filters if needed.';
+    } else {
+      form.dataset.draftState = 'uncertain';
+      if ([404, 409].includes(response?.status)) {
         result.textContent = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
-      } else if (response.status === 401) {
+      } else if (response?.status === 401) {
         result.textContent = 'Session expired. Restart Caskhead to sign in.';
       } else {
-        result.textContent = uncertain;
+        result.textContent = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
       }
-    } catch {
-      result.textContent = uncertain;
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
-    if (result.isConnected && document.hasFocus() && active &&
-        (active === result || active === result.nextElementSibling)) {
+    if (document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   });
