@@ -141,6 +141,53 @@ CHBootstrapAction ch_bootstrap_action(bool already_allowed, bool main_frame, boo
     return !already_allowed && exact_collection && get && !download ? CHBootstrapAllow : CHBootstrapFail;
 }
 
+static void skip_ows(const char **value) {
+    while (**value == ' ' || **value == '\t')
+        ++*value;
+}
+
+static bool ascii_word(const char **value, const char *expected) {
+    while (*expected) {
+        char c = **value;
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c + ('a' - 'A'));
+        if (c != *expected++)
+            return false;
+        ++*value;
+    }
+    return true;
+}
+
+bool ch_bootstrap_response(long status, const char *content_type) {
+    if ((status != 200 && status != 408 && status != 409 && status != 500) || !content_type)
+        return false;
+    const char *value = content_type;
+    skip_ows(&value);
+    if (!ascii_word(&value, "text/html"))
+        return false;
+    skip_ows(&value);
+    if (!*value)
+        return true;
+    if (*value++ != ';')
+        return false;
+    skip_ows(&value);
+    if (!ascii_word(&value, "charset"))
+        return false;
+    skip_ows(&value);
+    if (*value++ != '=')
+        return false;
+    skip_ows(&value);
+    bool quoted = *value == '"';
+    if (quoted)
+        ++value;
+    if (!ascii_word(&value, "utf-8"))
+        return false;
+    if (quoted && *value++ != '"')
+        return false;
+    skip_ows(&value);
+    return *value == '\0';
+}
+
 bool ch_flight_return(const char *origin, const char *current, const char *previous) {
     if (!previous || !ch_app_url(origin, current))
         return false;

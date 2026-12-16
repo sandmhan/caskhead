@@ -142,6 +142,27 @@ static void test_bootstrap_action(void) {
     assert(ch_bootstrap_action(true, false, true, true, false) == CHBootstrapCancel);
 }
 
+static void test_bootstrap_response(void) {
+    const long allowed[] = {200, 408, 409, 500};
+    const char *html[] = {"text/html", " TEXT/HTML\t", "text/html; charset=utf-8",
+                          "\tText/Html ;\tCHARSET = \"UTF-8\" \t"};
+    for (size_t i = 0; i < sizeof allowed / sizeof *allowed; ++i)
+        for (size_t j = 0; j < sizeof html / sizeof *html; ++j)
+            assert(ch_bootstrap_response(allowed[i], html[j]));
+    const long denied[] = {0, 199, 201, 204, 301, 302, 400, 401, 403, 404, 410, 499, 501};
+    for (size_t i = 0; i < sizeof denied / sizeof *denied; ++i)
+        assert(!ch_bootstrap_response(denied[i], "text/html"));
+    const char *invalid[] = {NULL, "", " ", "text/plain", "application/xhtml+xml", "text/htmlx",
+                             "text /html", "text/html, text/html", "text/html\r\nX: y",
+                             "text/html;", "text/html; charset=latin1", "text/html; charset=",
+                             "text/html; charset=utf-8; charset=utf-8", "text/html; foo=bar",
+                             "text/html; charset=utf-8, text/plain", "text/html; charset=\"utf-8",
+                             "text/html; charset=utf-8 extra", "text/html; charset=utf-8\n"};
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i)
+        for (size_t j = 0; j < sizeof allowed / sizeof *allowed; ++j)
+            assert(!ch_bootstrap_response(allowed[j], invalid[i]));
+}
+
 static void test_proxy_destination(void) {
     uint8_t address[] = {127, 0, 0, 1};
     assert(ch_proxy_destination(4567, address, 4, 1, 4567));
@@ -219,9 +240,10 @@ int main(void) {
     test_listener();
     test_navigation();
     test_bootstrap_action();
+    test_bootstrap_response();
     test_proxy_destination();
     test_proxy_request_line();
     test_proxy_startup();
     test_page_zoom();
-    puts("macOS helper policy: nine groups passed");
+    puts("macOS helper policy: ten groups passed");
 }
