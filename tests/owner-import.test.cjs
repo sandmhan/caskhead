@@ -18,7 +18,7 @@ const maxSize = 64 * 1024 * 1024;
 const settle = () => new Promise(setImmediate);
 const template = () => readFileSync(join(root, 'src/web/owner/import.html'), 'utf8');
 
-function setup(nativeRecovery) {
+function setup(nativeRecovery, nativeFilesUnavailable = false) {
   const html = template();
   const script = readFileSync(join(root, 'src/web/owner/import.js'), 'utf8');
   let focused, pageFocused = true;
@@ -54,7 +54,10 @@ function setup(nativeRecovery) {
   const requests = [];
   runInNewContext(script, {
     document: {
-      documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
+      documentElement: {
+        dataset: nativeRecovery ? {nativeRecovery} : {},
+        hasAttribute: name => name === 'data-native-files-unavailable' && nativeFilesUnavailable,
+      },
       get activeElement() { return focused; },
       hasFocus: () => pageFocused,
       getElementById: (id) => assertElement(elements, id),
@@ -141,6 +144,24 @@ test('the import page exposes labeled, initially locked controls and keyboard fe
   assert.match(html, /id="import-review-title" tabindex="-1"/);
   assert.match(html, /id="import-status" role="status" tabindex="-1"/);
   assert.match(html, /id="import-error" role="alert" tabindex="-1"/);
+});
+
+test('macOS desktop preview explains unavailable CSV import without requests or a draft', () => {
+  const ui = setup(undefined, true);
+  assertLocked(ui);
+  assert.match(ui.get('status').textContent, /macOS.*preview/i);
+  assert.match(ui.get('status').textContent, /CSV.*(?:unavailable|not available)/i);
+  assert.equal(ui.get('error').textContent, '');
+  ui.select(csv); // Synthetic events cannot bypass disabled controls.
+  ui.click('preview');
+  ui.choose('skip');
+  ui.click('confirm');
+  assertLocked(ui);
+  assert.match(ui.get('status').textContent, /macOS.*preview/i);
+  assert.equal(ui.dataset.draftState, undefined);
+  assert.equal(ui.requests.length, 0);
+  ui.returnLink.focus();
+  assert.equal(ui.activeElement(), ui.returnLink);
 });
 
 test('only the draft state is exposed on the import landmark; clearing an unsubmitted selection removes it', () => {
