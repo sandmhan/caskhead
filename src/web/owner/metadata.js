@@ -30,13 +30,16 @@ function describe(list, {tags, fields}) {
 
 async function openEditor(button) {
   const {metadata: bottle, revision} = button.dataset;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const release = card.querySelector('[id^="release-"] .bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== release).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#metadata-editor').content);
   document.title = 'Edit tags and fields · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
+  get('release-reference').textContent = release?.textContent || '';
   const heading = main.querySelector('h1');
   heading.focus();
   // If the owner left the heading, even returning via Skip is deliberate navigation.

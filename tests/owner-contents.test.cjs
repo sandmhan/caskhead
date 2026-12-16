@@ -8,6 +8,7 @@ const {runInNewContext} = require('node:vm');
 const script = readFileSync(resolve(__dirname, '../src/web/owner/contents.js'), 'utf8');
 const template = readFileSync(resolve(__dirname, '../src/web/owner/contents.html'), 'utf8');
 const settle = () => new Promise(setImmediate);
+const releaseReference = template.match(/<details\b([^>]*)>\s*<summary>([^<]+)<\/summary>\s*<p\b([^>]*)><\/p>\s*<\/details>/);
 
 test('contents review has a focusable live status followed by Return to collection', () => {
   const status = template.match(/<\/section>\s*(<p\b(?=[^>]*\sid="result")[^>]*>)\s*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/)?.[1] ?? '';
@@ -21,11 +22,29 @@ test('contents editor has a pre-existing live error alert', () => {
   assert.match(alert, /\srole="alert"/);
 });
 
-const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle', 'Location: Rack  B'];
+test('only the release reference has a native, initially closed disclosure outside the form and review', () => {
+  assert.ok(releaseReference, 'the editor has a details element with a summary and a text slot');
+  const [markup, attributes, summary] = releaseReference;
+  assert.match(attributes, /\sclass="release-reference"/);
+  assert.doesNotMatch(attributes, /\s(?:open|hidden)(?:[\s=]|$)/);
+  assert.equal(summary, 'Release ID');
+  assert.ok(template.indexOf('</header>') < releaseReference.index);
+  assert.ok(releaseReference.index + markup.length <= template.indexOf('<form'));
+  assert.ok(template.indexOf('id="current-bottle"') < releaseReference.index);
+});
+
+const bottleIds = ['aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2'];
+const releaseText = 'Release ID: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+const name = 'Sample <Rye>\nBatch  A & B';
+// A legal brand can look like an ID; only the structurally marked reference belongs in details.
+const brand = 'Release ID: cccccccccccccccccccccccccccccccc';
+const volume = 'Opened · 300 of 700 mL remaining';
+const shelf = 'Location: Rack  B\n<Shelf> & Bin';
+const identityFor = bottle => [name, brand, volume, `Bottle ID: ${bottle}`, shelf].join(' · ');
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 
-function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}) {
+function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selectedBottle = 0) {
   let active, pageFocused = true;
   const navigation = [];
   class Element extends EventTarget {
@@ -62,16 +81,26 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}) {
       this.scrolls.push({...options});
       navigation.push(['scroll', this.id, {...options}]);
     }
-    querySelector(selector) {
-      const matches = el => selector.startsWith('#') ? el.id === selector.slice(1) :
-        selector === '[aria-invalid]' ? el.hasAttribute('aria-invalid') : el.tag === selector;
-      for (const child of this.children) { if (matches(child)) return child; const found = child.querySelector(selector); if (found) return found; }
-      return null;
+    matches(selector) {
+      if (selector.startsWith('#')) return this.id === selector.slice(1);
+      if (selector.startsWith('.')) return this.className === selector.slice(1);
+      if (selector === '[aria-invalid]') return this.hasAttribute('aria-invalid');
+      const idPrefix = selector.match(/^\[id\^="([^"]+)"\]$/);
+      return idPrefix ? this.id?.startsWith(idPrefix[1]) : this.tag === selector;
     }
+    closest(selector) { return this.matches(selector) ? this : this.parent?.closest(selector) ?? null; }
+    querySelectorAll(selector) {
+      const selectors = selector.split(/,\s*/);
+      const find = node => node.children.flatMap(child => [
+        ...(selectors.some(part => child.matches(part)) ? [child] : []), ...find(child),
+      ]);
+      return find(this);
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     fire(type) {
       const event = new Event(type, {cancelable: true});
       this.dispatchEvent(event);
-      if (type === 'input' || type === 'change') {
+      if (type === 'input' || type === 'change' || type === 'click') {
         Object.defineProperty(event, 'target', {value: this});
         for (let p = this.parent; p; p = p.parent) p.dispatchEvent(event);
       }
@@ -97,22 +126,49 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}) {
     nav.append(Object.assign(el('a'), {href, textContent}));
   }
   const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
-  content.append(nav, heading, el('strong', 'current-bottle'), form, review, result, returnLink);
-  const button = el('button');
-  button.dataset = {contents: 'bottle', revision: '1', status: 'opened', capacity: '700', remaining: '300'};
-  button.closest = () => ({querySelectorAll: () => identity.map(textContent => ({textContent}))});
+  content.append(nav, heading, el('strong', 'current-bottle'));
+  const textEl = (tag, textContent) => Object.assign(el(tag), {textContent});
+  if (releaseReference) {
+    const [, attributes, label, valueAttributes] = releaseReference;
+    const details = Object.assign(el('details'), {
+      className: attributes.match(/\sclass="([^"]+)"/)?.[1],
+      open: /\sopen(?:[\s=]|$)/.test(attributes),
+    });
+    details.append(textEl('summary', label), el('p', valueAttributes.match(/\sid="([^"]+)"/)?.[1]));
+    content.append(details);
+  }
+  content.append(form, review, result, returnLink);
+  const cards = el('ul');
+  main.append(cards);
+  const buttons = bottleIds.map((bottle, index) => {
+    const card = Object.assign(el('li'), {className: 'bottle-card'});
+    const release = el('div', `release-${index}`), details = el('div', `details-${index}`);
+    const reference = Object.assign(textEl('p', releaseText), {className: 'bottle-id'});
+    const bottleId = Object.assign(textEl('p', `Bottle ID: ${bottle}`), {className: 'bottle-id'});
+    const brandNode = textEl('p', brand);
+    // Vary the source order to rule out a positional lookup for the reference.
+    release.append(textEl('h2', name), ...(index === 0 ? [brandNode, reference] : [reference, brandNode]));
+    details.append(textEl('p', volume), bottleId, textEl('p', shelf));
+    const button = el('button');
+    button.dataset = {contents: bottle, revision: '1', status: 'opened', capacity: '700', remaining: '300'};
+    const moreActions = el('details');
+    moreActions.append(button);
+    card.append(release, details, moreActions);
+    cards.append(card);
+    return button;
+  });
   const document = {
     documentElement: {dataset},
     get activeElement() { return active; },
     hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'token'}, main, '#contents': {content}})[selector],
-    querySelectorAll: () => [button], createElement: tag => el(tag),
+    querySelectorAll: () => buttons, createElement: tag => el(tag),
   };
   const window = new EventTarget();
   const requests = [], requestStates = [];
   const fetch = (...args) => { requests.push(args); requestStates.push(form.dataset.draftState); return respond(); };
   runInNewContext(script, {document, window, location: {origin: 'http://localhost'}, fetch});
-  button.fire('click');
+  buttons[selectedBottle].fire('click');
   return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, requestStates,
     navigation, active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
     blurPage: () => { pageFocused = false; }, leavePage: () => window.dispatchEvent(new Event('pagehide'))};
@@ -131,6 +187,66 @@ function quiet(ui, focused) {
   assert.equal(ui.fields.disabled, undefined);
   assert.equal(ui.requests.length, 0);
 }
+
+test('each same-name purchase keeps its full, distinct Bottle ID in edit and review', () => {
+  for (const [index, bottle] of bottleIds.entries()) {
+    const ui = setup(undefined, undefined, index);
+    const current = ui.main.querySelector('#current-bottle');
+    assert.equal(current.textContent, identityFor(bottle));
+    const disclosure = ui.main.querySelector('.release-reference');
+    assert.ok(disclosure, 'the full Release ID is in a separate disclosure');
+    assert.equal(disclosure.open, false);
+    assert.equal(disclosure.querySelector('p').textContent, releaseText);
+    assert.equal(disclosure.querySelector('p').children.length, 0);
+    assert.equal(current.closest('form'), null);
+    assert.equal(current.closest('#review'), null);
+
+    ui.form.fire('submit');
+    assert.equal(ui.fields.hidden, true);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(current.textContent, identityFor(bottle));
+    assert.equal(disclosure.open, false);
+    assert.equal(ui.requests.length, 0);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(JSON.parse(ui.requests[0][1].body).bottle, bottle);
+  }
+});
+
+test('toggling the release reference does not change a clean, edited or reviewed draft', () => {
+  const ui = setup();
+  const disclosure = ui.main.querySelector('.release-reference');
+  assert.ok(disclosure, 'the reference is available to toggle');
+  assert.equal(disclosure.closest('form'), null);
+  assert.equal(disclosure.closest('#review'), null);
+  const summary = disclosure.firstElementChild;
+  assert.equal(summary.tag, 'summary');
+  function toggleBoth(draftState, remaining, reviewing) {
+    summary.focus();
+    for (const open of [true, false]) {
+      assert.equal(summary.fire('click').defaultPrevented, false);
+      // Model the native disclosure's state change, not the browser's keyboard default action.
+      disclosure.open = open;
+      disclosure.fire('toggle');
+      assert.equal(ui.active(), summary);
+      assert.equal(ui.form.dataset.draftState, draftState);
+      assert.deepEqual([ui.size.value, ui.state.value, ui.left.value], ['700', 'opened', remaining]);
+      assert.equal(ui.review.hidden, !reviewing);
+      assert.equal(ui.main.querySelector('#current-bottle').textContent, identityFor(bottleIds[0]));
+      assert.equal(disclosure.querySelector('p').textContent, releaseText);
+      assert.equal(ui.requests.length, 0);
+    }
+  }
+  toggleBoth(undefined, '300', false);
+  ui.left.value = '225'; ui.left.fire('input');
+  toggleBoth('dirty', '225', false);
+  ui.form.fire('submit');
+  toggleBoth('dirty', '225', true);
+  assert.equal(ui.review.querySelector('#proposed').textContent, 'Change to: Opened · 225 of 700 mL remaining');
+  ui.edit.fire('click');
+  assert.equal(ui.left.value, '225');
+  assert.equal(ui.requests.length, 0);
+});
 
 test('the live contents form starts clean; input and change mark it dirty without writing', () => {
   for (const [event, field, value] of [['input', 'left', '00'], ['change', 'state', 'sealed']]) {
@@ -184,7 +300,7 @@ test('capacity warning survives invalid and unrelated edits until valid, without
   assert.equal(request.referrerPolicy, 'same-origin');
   assert.equal(request.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(request.body), {
-    csrf: 'token', bottle: 'bottle', revision: '1', capacity_ml: 700, remaining_ml: 250,
+    csrf: 'token', bottle: bottleIds[0], revision: '1', capacity_ml: 700, remaining_ml: 250,
     status: 'opened', confirm: true,
   });
 });
@@ -368,7 +484,7 @@ test('contents review retains identity and navigation; an uncertain reply leaves
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.review.querySelector('h2'));
   assert.deepEqual(ui.active().scrolls, [{block: 'nearest'}]);
-  assert.equal(ui.main.querySelector('#current-bottle').textContent, identity.join(' · '));
+  assert.equal(ui.main.querySelector('#current-bottle').textContent, identityFor(bottleIds[0]));
   assert.equal(ui.navLink('/owner/collection'), collection);
   assert.equal(ui.requests.length, 0, 'review does not write');
   ui.save.fire('click');

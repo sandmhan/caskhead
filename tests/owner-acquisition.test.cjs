@@ -11,12 +11,20 @@ const template = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.h
 const settle = () => new Promise(setImmediate);
 const unknownPurchase = {purchase_date: '', cost_minor: '', currency: '', location: ''};
 const loaded = original => ({status: 200, json: async () => original});
-const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle-id', 'Location: Rack  B'];
+const firstPurchase = {
+  name: 'Sample <Rye>\nReserve', brand: 'Brand  & Co.', status: 'Sealed · 700 of 700 mL remaining',
+  bottle: '000000000000000000000000000000a1', release: 'Release ID: 11111111111111111111111111111111',
+  location: 'Rack  B', revision: '9007199254740993',
+};
+const secondPurchase = {...firstPurchase, bottle: '000000000000000000000000000000a2'};
+const identity = ({name, brand, status, bottle, location} = firstPurchase) =>
+  [name, brand, status, `Bottle ID: ${bottle}`, `Location: ${location}`].join(' · ');
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
-function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {}) {
+function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {},
+               {purchases = [firstPurchase], index = 0} = {}) {
   let active, pageFocused = true, inDocument = true;
   let focusCount = 0;
   class Element extends EventTarget {
@@ -45,15 +53,23 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {}) {
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
-    querySelector(selector) {
-      for (const child of this.children) {
-        if (selector === child.tag || selector === '#' + child.id ||
-            (selector === '[aria-invalid]' && child.hasAttribute('aria-invalid'))) return child;
-        const nested = child.querySelector(selector);
-        if (nested) return nested;
-      }
-      return null;
+    matches(selector) {
+      const prefix = selector.match(/^\[id\^="([^"]+)"\]$/)?.[1];
+      return selector === this.tag || selector === '#' + this.id ||
+        (selector.startsWith('.') && this.className?.split(/\s+/).includes(selector.slice(1))) ||
+        (prefix && this.id?.startsWith(prefix)) ||
+        (selector === '[aria-invalid]' && this.hasAttribute('aria-invalid'));
     }
+    closest(selector) { return this.matches(selector) ? this : this.parent?.closest(selector); }
+    querySelectorAll(selectors) {
+      const patterns = selectors.split(',').map(selector => selector.trim().split(/\s+/));
+      const matches = child => patterns.some(([outer, inner]) => inner
+        ? child.matches(inner) && child.parent?.closest(outer)
+        : child.matches(outer));
+      const find = node => node.children.flatMap(child => [...(matches(child) ? [child] : []), ...find(child)]);
+      return find(this);
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     focus() {
       if (active !== this) active?.dispatchEvent(new Event('blur'));
       active = this;
@@ -100,15 +116,33 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {}) {
   for (const [, href, textContent] of headerHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)) {
     nav.append(Object.assign(el('a'), {href, textContent}));
   }
-  content.append(nav, heading, el('strong', 'selected'), form, review, result, returnLink);
-  const button = Object.assign(el('button'), {
-    dataset: {purchase: 'bottle-id', revision: '9007199254740993'},
-    closest: () => ({querySelectorAll: () => identity.map(textContent => ({textContent}))}),
+  content.append(nav, heading, el('strong', 'selected'));
+  const disclosure = template.match(/<details\b([^>]*)>([\s\S]*?)<\/details>/);
+  if (disclosure) {
+    const [, attrs, body] = disclosure;
+    const reference = Object.assign(el('details'), {open: /(?:^|\s)open(?:[\s=]|$)/.test(attrs)});
+    reference.append(Object.assign(el('summary'), {textContent: body.match(/<summary>([^<]*)<\/summary>/)?.[1]}),
+      el('p', body.match(/<p id="([^"]+)"/i)?.[1]));
+    content.append(reference);
+  }
+  content.append(form, review, result, returnLink);
+  const text = (tag, textContent, className) => Object.assign(el(tag), {textContent, className});
+  const buttons = purchases.map((purchase, n) => {
+    const card = el('li'), release = el('div', `release-${n}`), details = el('div', `details-${n}`);
+    const name = text('h2', purchase.name), brand = text('p', purchase.brand);
+    const reference = text('p', purchase.release, 'bottle-id');
+    release.append(name, ...(purchase.referenceBeforeBrand ? [reference, brand] : [brand, reference]));
+    details.append(text('p', purchase.status), text('p', `Bottle ID: ${purchase.bottle}`, 'bottle-id'),
+      text('p', `Location: ${purchase.location}`));
+    const button = Object.assign(el('button'), {dataset: {purchase: purchase.bottle, revision: purchase.revision}});
+    card.append(release, details, button);
+    main.append(card);
+    return button;
   });
   const document = {
     documentElement: {dataset},
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#purchase-editor': {content}})[selector],
-    querySelectorAll: selector => selector === 'button[data-purchase]' ? [button] : [],
+    querySelectorAll: selector => selector === 'button[data-purchase]' ? buttons : [],
     createElement: el,
     get activeElement() { return active; },
     hasFocus: () => pageFocused,
@@ -123,19 +157,88 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {}) {
     return options.method === 'POST' ? save() : load();
   };
   runInNewContext(script, {document, window, fetch, TextEncoder, location: {origin: 'http://localhost'}});
-  button.fire('click');
+  buttons[index].fire('click');
   return {form, fields, error, date, amount, currency, shelf, review, requests, heading, result, returnLink, window,
-    get: id => main.querySelector('#' + id), active: () => active, focusCount: () => focusCount,
+    get: id => main.querySelector('#' + id), reference: main.querySelector('details'),
+    active: () => active, focusCount: () => focusCount,
     navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
     blurPage: () => { pageFocused = false; }};
 }
 
-async function open(original = unknownPurchase, save, dataset) {
-  const ui = start(() => loaded(original), save, dataset);
+async function open(original = unknownPurchase, save, dataset, collection) {
+  const ui = start(() => loaded(original), save, dataset, collection);
   await settle();
   assert.equal(ui.fields.disabled, false, 'the editor loaded');
   return ui;
 }
+
+test('purchase identity and a closed native Release ID disclosure precede the form and review', () => {
+  assert.match(template, /<p>Selected bottle: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference"><summary>Release ID<\/summary>\s*<p id="purchase-release-id" class="bottle-id"><\/p>\s*<\/details>\s*<form\b/);
+});
+
+for (const [index, purchase] of [firstPurchase, secondPurchase].entries()) {
+  test(`same-name purchase ${index + 1} keeps its full distinct Bottle ID and context during edit and review`, async () => {
+    const ui = await open({...unknownPurchase, location: purchase.location}, undefined, undefined,
+      {purchases: [firstPurchase, secondPurchase], index});
+    assert.equal(ui.get('selected').textContent, identity(purchase));
+    assert.equal(ui.reference?.open, false);
+    assert.equal(ui.reference.querySelector('p').textContent, purchase.release);
+    assert.equal(ui.requests[0].options.headers['X-Caskhead-Bottle'], purchase.bottle);
+    update(ui.shelf, 'Draft shelf');
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.get('selected').textContent, identity(purchase));
+    assert.equal(ui.reference.open, false);
+    assert.equal(ui.get('after').children.at(-1).textContent, 'Draft shelf');
+    assert.equal(ui.requests.length, 1, 'review does not send a request');
+  });
+}
+
+test('purchase selects the release reference by card structure and copies literal text intact', async () => {
+  const purchase = {...firstPurchase, brand: 'Release ID: <Brand  & Co.>',
+    release: 'Reference: <synthetic>&\n  11111111111111111111111111111111', referenceBeforeBrand: true};
+  const ui = await open(unknownPurchase, undefined, undefined, {purchases: [purchase]});
+  assert.equal(ui.get('selected').textContent, identity(purchase));
+  const reference = ui.reference.querySelector('p');
+  assert.equal(reference.textContent, purchase.release);
+  assert.equal(reference.innerHTML, undefined, 'the simulator did not receive an HTML assignment');
+});
+
+test('toggling Release ID leaves the pristine form, edited inputs and reviewed draft unchanged', async () => {
+  const original = {...unknownPurchase, location: firstPurchase.location};
+  const ui = await open(original);
+  const toggle = () => {
+    // Model the native disclosure change without claiming browser keyboard coverage.
+    for (const open of [true, false]) {
+      ui.reference.open = open;
+      ui.reference.fire('toggle');
+      assert.equal(ui.reference.open, open);
+      assert.equal(ui.requests.length, 1, 'toggle sends no request');
+    }
+  };
+  assert.ok(ui.reference);
+  toggle();
+  stillEditing(ui);
+  assert.equal(ui.form.dataset.draftState, undefined);
+  assert.equal(ui.shelf.value, original.location);
+  update(ui.shelf, 'Draft  shelf');
+  toggle();
+  stillEditing(ui);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.shelf.value, 'Draft  shelf');
+  ui.form.fire('submit');
+  toggle();
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.get('after').children.at(-1).textContent, 'Draft  shelf');
+  ui.get('save').fire('click');
+  await settle();
+  assert.equal(ui.requests.length, 2);
+  assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+    ...original, location: 'Draft  shelf', csrf: 'csrf-token', bottle: firstPurchase.bottle,
+    revision: firstPurchase.revision, confirm: true,
+  });
+});
 
 function assertReadOnly(ui) {
   assert.equal(ui.fields.hidden, true);
@@ -161,7 +264,7 @@ for (const [reason, load, message, dataset] of [
     await settle();
     if (typeof message === 'string') assert.equal(ui.result.textContent, message);
     else assert.match(ui.result.textContent, message);
-    assert.equal(ui.get('selected').textContent, identity.join(' · '));
+    assert.equal(ui.get('selected').textContent, identity());
     assert.equal(ui.form.dataset.draftState, undefined);
     assertReadOnly(ui);
     assert.ok(ui.active() === ui.result, 'the load error receives focus');
@@ -188,7 +291,7 @@ for (const [href, response] of [['/owner/collection', loaded(unknownPurchase)], 
     link.focus();
     const focusCount = ui.focusCount();
     assert.deepEqual({...ui.requests[0].options.headers}, {
-      'X-Caskhead-Csrf': 'csrf-token', 'X-Caskhead-Bottle': 'bottle-id', 'X-Caskhead-Revision': '9007199254740993',
+      'X-Caskhead-Csrf': 'csrf-token', 'X-Caskhead-Bottle': firstPurchase.bottle, 'X-Caskhead-Revision': firstPurchase.revision,
     });
     reply.resolve(response);
     await settle();
@@ -341,8 +444,8 @@ for (const [name, response, message, dataset] of [
       assert.equal(ui.requests.length, 2, 'no retry after settlement');
       assert.equal(ui.requests[1].options.method, 'POST');
       assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
-        ...unknownPurchase, csrf: 'csrf-token', bottle: 'bottle-id',
-        revision: '9007199254740993', confirm: true,
+        ...unknownPurchase, csrf: 'csrf-token', bottle: firstPurchase.bottle,
+        revision: firstPurchase.revision, confirm: true,
       });
     });
   }
@@ -351,13 +454,13 @@ for (const [name, response, message, dataset] of [
 test('purchase review retains identity and navigation; a lost save reply does not move Owner session focus', async () => {
   const reply = Promise.withResolvers();
   const ui = await open(unknownPurchase, () => reply.promise);
-  assert.equal(ui.get('selected').textContent, identity.join(' · '));
+  assert.equal(ui.get('selected').textContent, identity());
   const owner = ui.navLink('/owner');
   assert.ok(owner, 'Owner session is available before review');
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.review.querySelector('h2'));
   assert.deepEqual(ui.active().scrolls, [['nearest', true]]);
-  assert.equal(ui.get('selected').textContent, identity.join(' · '));
+  assert.equal(ui.get('selected').textContent, identity());
   assert.equal(ui.navLink('/owner'), owner);
   assert.equal(ui.requests.length, 1, 'review does not write');
   ui.get('save').fire('click');
@@ -640,8 +743,8 @@ for (const [name, location] of [
     assert.equal(url, '/owner/acquisition');
     assert.equal(options.method, 'POST');
     assert.deepEqual(JSON.parse(options.body), {
-      ...original, location, csrf: 'csrf-token', bottle: 'bottle-id',
-      revision: '9007199254740993', confirm: true,
+      ...original, location, csrf: 'csrf-token', bottle: firstPurchase.bottle,
+      revision: firstPurchase.revision, confirm: true,
     });
   });
 }
@@ -718,7 +821,7 @@ test('review and explicit save preserve exact minor units and untouched location
   assert.equal(url, '/owner/acquisition');
   assert.equal(options.method, 'POST');
   assert.deepEqual(JSON.parse(options.body), {
-    ...original, cost_minor: '9223372036854775807', csrf: 'csrf-token', bottle: 'bottle-id',
-    revision: '9007199254740993', confirm: true,
+    ...original, cost_minor: '9223372036854775807', csrf: 'csrf-token', bottle: firstPurchase.bottle,
+    revision: firstPurchase.revision, confirm: true,
   });
 });
