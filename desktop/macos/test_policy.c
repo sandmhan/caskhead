@@ -1,4 +1,4 @@
-/* Synthetic protocol fixtures; runs without Foundation or a graphical session. */
+/* Synthetic viewer policy tests; run without Foundation or a graphical session. */
 #include "policy.h"
 
 #include <arpa/inet.h>
@@ -155,6 +155,27 @@ static void test_proxy_request_line(void) {
     assert(!ch_proxy_request_line(nul, sizeof nul - 1));
 }
 
+static void test_page_zoom(void) {
+    int percent = CH_PAGE_ZOOM_DEFAULT_PERCENT;
+    assert(percent == 100);
+    const int larger[] = {125, 150, 175, 200, 200};
+    for (size_t i = 0; i < sizeof larger / sizeof *larger; ++i) {
+        percent = ch_page_zoom_percent(percent, CHPageZoomIn);
+        assert(percent == larger[i]);
+    }
+    assert(ch_page_zoom_percent(percent, CHPageZoomReset) == 100);
+
+    const int smaller[] = {175, 150, 125, 100, 75, 50, 50};
+    for (size_t i = 0; i < sizeof smaller / sizeof *smaller; ++i) {
+        percent = ch_page_zoom_percent(percent, CHPageZoomOut);
+        assert(percent == smaller[i]);
+    }
+    assert(ch_page_zoom_percent(percent, CHPageZoomReset) == 100);
+    assert(ch_page_zoom_percent(100, CHPageZoomReset) == 100);
+    assert(ch_page_zoom_percent(190, CHPageZoomIn) == 200);
+    assert(ch_page_zoom_percent(60, CHPageZoomOut) == 50);
+}
+
 int main(void) {
     test_record();
     test_lease();
@@ -162,5 +183,6 @@ int main(void) {
     test_navigation();
     test_proxy_destination();
     test_proxy_request_line();
-    puts("macOS helper policy: six groups passed");
+    test_page_zoom();
+    puts("macOS helper policy: seven groups passed");
 }

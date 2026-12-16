@@ -179,3 +179,20 @@ bool ch_proxy_request_line(const uint8_t *line, size_t length) {
     target[target_length] = '\0';
     return ch_app_url("", target);
 }
+
+int ch_page_zoom_percent(int current_percent, CHPageZoomAction action) {
+    enum { minimum = 50, maximum = 200, step = 25 };
+    if (current_percent < minimum)
+        current_percent = minimum;
+    if (current_percent > maximum)
+        current_percent = maximum;
+    switch (action) {
+    case CHPageZoomIn:
+        return current_percent < maximum - step ? current_percent + step : maximum;
+    case CHPageZoomOut:
+        return current_percent > minimum + step ? current_percent - step : minimum;
+    case CHPageZoomReset:
+        return CH_PAGE_ZOOM_DEFAULT_PERCENT;
+    }
+    return current_percent;
+}

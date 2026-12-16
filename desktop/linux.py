@@ -72,12 +72,37 @@ def save_export(download, destination, notice):
     download.set_destination(staged.as_uri())
 
 
+def connect_page_zoom(window, view, Gdk, Gtk):
+    """Bind in-place page zoom from 50% to 250% in 25-point steps."""
+    steps = {'plus': 0.25, 'equal': 0.25, 'KP_Add': 0.25, 'KP_Equal': 0.25,
+             'minus': -0.25, 'KP_Subtract': -0.25, '0': 0, 'KP_0': 0}
+    # Ignore lock keys and allow Shift to produce the desired symbol on the user's layout.
+    modifiers = Gtk.accelerator_get_default_mod_mask() & ~int(Gdk.ModifierType.SHIFT_MASK)
+
+    def on_key(_window, event):
+        if event.state & modifiers != Gdk.ModifierType.CONTROL_MASK:
+            return False
+        step = steps.get(Gdk.keyval_name(event.keyval))
+        if step is None:
+            return False
+        # Native page zoom changes the existing view in place, without touching its draft or focus.
+        current = view.get_zoom_level()
+        level = min(2.5, max(0.5, current + step)) if step else 1.0
+        if level != current:
+            view.set_zoom_level(level)
+        return True
+
+    # Handle zoom before GtkWindow dispatches the key to the focused widget.
+    window.connect('key-press-event', on_key)
+
+
 def run(origin, credential):
     import gi
+    gi.require_version('Gdk', '3.0')
     gi.require_version('Gtk', '3.0')
     gi.require_version('WebKit2', '4.1')
     gi.require_version('Soup', '3.0')
-    from gi.repository import GLib, GLibUnix, Gtk, Soup, WebKit2
+    from gi.repository import Gdk, GLib, GLibUnix, Gtk, Soup, WebKit2
 
     GLib.set_prgname('caskhead')
     GLib.set_application_name('Caskhead')
@@ -235,6 +260,7 @@ def run(origin, credential):
     view.connect('web-process-terminated', web_process_terminated)
     back.connect('clicked', return_to_flight)
     context.connect('download-started', download_started)
+    connect_page_zoom(window, view, Gdk, Gtk)
     window.connect('delete-event', on_close)
     window.connect('destroy', destroyed)
     GLibUnix.fd_add_full(GLib.PRIORITY_HIGH, 0, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, parent_gone)

@@ -6,6 +6,7 @@ import queue
 import subprocess
 import threading
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
@@ -83,6 +84,74 @@ class Policy(unittest.TestCase):
                        b'G' * 64 + b'\n', b'a' * 64 + b'\nextra'):
             with self.assertRaises(ValueError):
                 launch_record(record)
+
+
+class PageZoom(unittest.TestCase):
+    SHIFT, CAPS_LOCK, CTRL, ALT, NUM_LOCK, SUPER = (1 << bit for bit in range(6))
+
+    def setUp(self):
+        from linux import connect_page_zoom
+
+        gdk = SimpleNamespace(ModifierType=SimpleNamespace(SHIFT_MASK=self.SHIFT, CONTROL_MASK=self.CTRL),
+                              keyval_name=lambda keyval: keyval)
+        gtk = SimpleNamespace(accelerator_get_default_mod_mask=lambda: self.SHIFT | self.CTRL | self.ALT | self.SUPER)
+        window = Mock(spec_set=['connect'])
+        # Only the zoom property is available: no navigation, reload or focus change.
+        self.view = Mock(spec_set=['get_zoom_level', 'set_zoom_level'])
+        self.level = 1.0
+        self.view.get_zoom_level.side_effect = lambda: self.level
+        self.view.set_zoom_level.side_effect = lambda level: setattr(self, 'level', level)
+        connect_page_zoom(window, self.view, gdk, gtk)
+        window.connect.assert_called_once()
+        signal, self.on_key = window.connect.call_args.args
+        self.assertEqual(signal, 'key-press-event')
+        self.window = window
+
+    def press(self, keyval, state=CTRL):
+        return self.on_key(self.window, SimpleNamespace(keyval=keyval, state=state))
+
+    def test_zoom_in_out_and_reset_accept_main_and_keypad_keys(self):
+        for key, state, target in (
+            ('equal', self.CTRL, 1.25),
+            ('plus', self.CTRL | self.SHIFT, 1.5),
+            ('minus', self.CTRL, 1.25),
+            ('0', self.CTRL | self.SHIFT, 1.0),  # Some layouts need Shift for digit 0.
+            ('KP_Add', self.CTRL | self.NUM_LOCK, 1.25),
+            ('KP_Equal', self.CTRL, 1.5),
+            ('KP_Subtract', self.CTRL | self.CAPS_LOCK, 1.25),
+            ('KP_0', self.CTRL | self.NUM_LOCK, 1.0),
+        ):
+            with self.subTest(key=key):
+                self.assertTrue(self.press(key, state))
+                self.assertEqual(self.level, target)
+
+    def test_page_zoom_reaches_200_percent_and_clamps_in_both_directions(self):
+        for expected in (1.25, 1.5, 1.75, 2.0, 2.25, 2.5):
+            self.assertTrue(self.press('equal'))
+            self.assertEqual(self.level, expected)
+        self.view.set_zoom_level.reset_mock()
+        self.assertTrue(self.press('plus'))
+        self.view.set_zoom_level.assert_not_called()
+        for expected in (2.25, 2.0, 1.75, 1.5, 1.25, 1.0, 0.75, 0.5):
+            self.assertTrue(self.press('minus'))
+            self.assertEqual(self.level, expected)
+        self.view.set_zoom_level.reset_mock()
+        self.assertTrue(self.press('KP_Subtract'))
+        self.view.set_zoom_level.assert_not_called()
+        self.assertTrue(self.press('0'))
+        self.assertEqual(self.level, 1.0)
+
+    def test_other_keys_and_shortcuts_propagate_unchanged(self):
+        for key, state in (
+            ('plus', self.SHIFT), ('minus', 0), ('0', 0),
+            ('equal', self.CTRL | self.ALT), ('minus', self.CTRL | self.SUPER),
+            ('Tab', self.CTRL), ('c', self.CTRL), ('r', self.CTRL),
+            ('KP_Insert', self.CTRL),  # Preserve Ctrl+Insert (copy).
+        ):
+            with self.subTest(key=key, state=state):
+                self.assertFalse(self.press(key, state))
+        self.view.get_zoom_level.assert_not_called()
+        self.view.set_zoom_level.assert_not_called()
 
 
 @unittest.skipUnless(os.environ.get('CASKHEAD_TEST_LINUX_HELPER'), 'requires real WebKit helper and display')

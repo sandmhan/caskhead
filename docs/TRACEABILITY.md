@@ -1321,6 +1321,14 @@ After review, the viewer checks for one proxy with failover disabled rather than
 
 Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
 
+### Native window page zoom
+
+N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#203](https://github.com/sandmhan/caskhead/issues/203). Linux input `2bb5e40` binds Ctrl zoom shortcuts on the existing WebKitGTK view. The synthetic [PageZoom cases](../desktop/test_linux.py) check the GTK handler’s modifiers, keypad and main keys, steps, reset, bounds and propagation of unrelated shortcuts. macOS input `7d825c3` routes **View** menu actions and Command shortcuts to the existing WKWebView; the portable [C test](../desktop/macos/test_policy.c) checks zoom steps, reset and bounds, not AppKit routing. Neither viewer adds a preference, page script or server request for zoom.
+
+At `6d1cdad` on `618dabf`, Linux x86-64 `nix build --offline .#checks.x86_64-linux.offline .#desktop` passed (965 Rust tests, seven Linux policy cases, health, restart, owner opt-in and default OCR exclusion). The portable macOS C tests passed seven groups with warnings as errors on Linux. Flake evaluation included both Darwin desktop derivations, not an SDK build.
+
+With a synthetic collection in loopback-only Xvfb, the packaged Linux app denied unrelated HTTP clients. AT-SPI sent Ctrl+= while **Release name** held an unsaved character. The baseline stayed at 47 px. On this build the focused field grew from 47 to 93 px after four steps, to 116 after six, then back to 104 with Ctrl+- and 47 with Ctrl+0. The character and focus survived. In a 640 × 720 window at 200%, Tab reached **Brand** and Shift+Tab returned with the draft intact, but Brand extended to y=747, below the viewport. Full keyboard visibility needs a follow-up. The remaining [native regression procedure](../desktop/README.md#native-page-zoom-regression), macOS build and menu checks, and Orca/VoiceOver qualification remain pending. No platform or N04 sign-off is claimed.
+
 ### Desktop sign-in file and collection landing
 
 N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On `391a385`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 812 tests on Node.js 24.20.0, including 13 [sign-in regressions](../tests/owner-signin-ux.test.cjs). They check markup, local asset wiring, bounded file parsing, explicit code-only submission, single navigation, paste and error recovery, sign-out and clearing the code on page exit.

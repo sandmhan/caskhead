@@ -10,6 +10,13 @@ You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. 
 
 After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
 
+## Zoom the native window
+
+- **Linux:** press **Ctrl+=** or **Ctrl++** to zoom in, **Ctrl+−** to zoom out, or **Ctrl+0** to return to 100%. The range is 50%–250%.
+- **[macOS 14 preview](INSTALLATION.md#macos-desktop-preview) (synthetic data only):** choose **View** → **Zoom In**, **Zoom Out** or **Reset Zoom (100%)**. The shortcuts are **Command+=** or **Command++**, **Command+−** and **Command+0**. The range is 50%–200%.
+
+Zoom changes the size of the current page in 25-point steps without reloading or submitting a draft. It applies only to the current window. In the separate browser preview, use your browser’s zoom controls.
+
 ## Desktop sign-in (native only)
 
 The `serve --owner` browser preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
