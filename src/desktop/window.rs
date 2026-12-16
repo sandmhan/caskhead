@@ -85,10 +85,18 @@ fn spawn(helper: &Path, socket: TcpListener) -> io::Result<Child> {
         process::{Command, Stdio},
     };
 
+    // Do not propagate loader overrides or network tracing into a viewer
+    // that will receive the session cookie. Keep the graphical environment.
+    let mut child = Command::new(helper);
+    for (key, _) in std::env::vars_os() {
+        if key.as_encoded_bytes().starts_with(b"DYLD_") {
+            child.env_remove(key);
+        }
+    }
     // The helper never writes to stdout. It verifies this FD is the actual
     // listening socket and holds it open, preventing same-port replacement
     // while its view exists, including if the server process exits first.
-    Command::new(helper)
+    child
         .stdin(Stdio::piped())
         .stdout(Stdio::from(OwnedFd::from(socket)))
         .stderr(Stdio::null())
@@ -96,11 +104,7 @@ fn spawn(helper: &Path, socket: TcpListener) -> io::Result<Child> {
         .env_remove("WEBKIT_INSPECTOR_HTTP_SERVER")
         .env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS")
         .env_remove("LD_PRELOAD")
-        .env_remove("DYLD_INSERT_LIBRARIES")
-        .env_remove("DYLD_LIBRARY_PATH")
-        .env_remove("DYLD_FRAMEWORK_PATH")
-        .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
-        .env_remove("DYLD_FALLBACK_FRAMEWORK_PATH")
+        .env_remove("CFNETWORK_DIAGNOSTICS")
         .spawn()
         .map_err(|_| launch_error())
 }
@@ -133,6 +137,7 @@ mod tests {
             r#"#!/bin/sh
 [ "$#" = 0 ] || exit 1
 [ -z "${DYLD_INSERT_LIBRARIES}${DYLD_LIBRARY_PATH}${DYLD_FRAMEWORK_PATH}" ] || exit 5
+[ -z "${CFNETWORK_DIAGNOSTICS}${DYLD_PRINT_TO_FILE}" ] || exit 6
 IFS= read -r record || exit 2
 [ "${#record}" = 64 ] || exit 3
 IFS= read -r extra && exit 4
