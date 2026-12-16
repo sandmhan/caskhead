@@ -38,6 +38,16 @@ test('cellar editor skip and review headings leave room for keyboard focus', () 
   assert.match(declarations('.session .cellar-skip:focus'), /position:\s*absolute;/);
 });
 
+test('purchase editor Release ID disclosures use the native summary with outline clearance', () => {
+  for (const file of ['acquisition', 'contents', 'metadata']) {
+    assert.match(read(`${file}.html`), /<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p id="[\w-]+" class="bottle-id"><\/p>\s*<\/details>\s*<form\b/, file);
+  }
+  const summary = declarations('.release-reference > summary');
+  assert.match(summary, /min-block-size:\s*44px;/);
+  assert.match(summary, /scroll-margin-block:\s*8px;/);
+  assert.match(declarations('.bottle-id'), /overflow-wrap:\s*anywhere;/);
+});
+
 for (const file of ['barcode', 'archive', 'retirement']) {
   test(`${file}: the cellar heading leaves room for the skip target outline`, () => {
     const id = `${file}-title`;

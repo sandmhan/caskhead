@@ -235,6 +235,8 @@ If the separate `serve --owner` browser preview reports an expired session, rest
 
 In the shared release, tags and fields, purchase, contents and barcode editors, the top navigation stays available during editing and review. It’s also available when reviewing bottle archive or restore and release retirement or restore. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead.
 
+In **Edit purchase**, **Edit contents** and **Edit tags and fields**, compare the full **Bottle ID** in the selected bottle summary with the card before saving. It stays visible during review. Open **Release ID** separately if you need the shared catalog reference. Opening or closing it does not change the draft or save anything.
+
 In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft warning](#leaving-a-desktop-draft) also covers **Return to collection**. Adding or removing a tag or field counts as an edit. Leaving discards unsaved changes. A save you already confirmed may still finish; check the saved state before trying again.
 
 ## If an editor cannot open

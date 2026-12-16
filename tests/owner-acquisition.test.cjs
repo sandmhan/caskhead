@@ -173,7 +173,7 @@ async function open(original = unknownPurchase, save, dataset, collection) {
 }
 
 test('purchase identity and a closed native Release ID disclosure precede the form and review', () => {
-  assert.match(template, /<p>Selected bottle: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference"><summary>Release ID<\/summary>\s*<p id="purchase-release-id"><\/p>\s*<\/details>\s*<form\b/);
+  assert.match(template, /<p>Selected bottle: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference"><summary>Release ID<\/summary>\s*<p id="purchase-release-id" class="bottle-id"><\/p>\s*<\/details>\s*<form\b/);
 });
 
 for (const [index, purchase] of [firstPurchase, secondPurchase].entries()) {
