@@ -138,10 +138,14 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   const pair = new Element('pairing-form');
   const pairButton = new Element('pair');
   const pairStatus = new Element('pairing-status');
+  const pairTitle = new Element('pairing-title');
+  const pairHint = new Element('pairing-hint');
+  pairTitle.textContent = 'Pair this phone with Caskhead';
   const pairing = {content: {querySelector: () => pair}, replaceWith() {}};
   pair.querySelector = selector => ({'#pairing-pin': pin, button: pairButton})[selector];
-  pin.setAttribute('aria-describedby', 'pairing-hint');
-  const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus};
+  pin.setAttribute('aria-describedby', pairHint.id);
+  const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus,
+    [pairTitle.id]: pairTitle, [pairHint.id]: pairHint};
   const scripts = ['price.js', ...(jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [])];
   scripts.push('mobile-entry.js');
   if (fetch) scripts.push('mobile-pair.js');
@@ -176,7 +180,8 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
       },
     },
   });
-  return {mount, state, view, pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
+  return {mount, state, view, pairing: {form: pair, title: pairTitle, hint: pairHint},
+    pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
 function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = '', age = '', abv = '', purchased = ''} = {}) {
@@ -689,6 +694,61 @@ test('Jump to bottle details follows the visible barcode decision without choosi
   assert.deepEqual(saves, []);
   assert.equal(state.randomCalls, 0);
   cleanup();
+});
+
+test('paired heading and bottle details jump stay in sync through save and page exit', async () => {
+  const requests = [];
+  const redeem = Promise.withResolvers();
+  const save = Promise.withResolvers();
+  const {state, view, pairing, pairPhone} = setup({fetch(path) {
+    requests.push(path);
+    if (path === '/pair/redeem') return redeem.promise;
+    if (path === '/scan/choices') return Response.json({gtin14: GTIN, choices: [single]});
+    if (path === '/bottles/mapped') return save.promise;
+    assert.fail(`Unexpected request: ${path}`);
+  }});
+  const unpairedTitle = pairing.title.textContent;
+  pairPhone();
+  assert.equal(state.mounted, null, 'entry is not mounted while pairing is pending');
+  assert.equal(pairing.title.textContent, unpairedTitle);
+  assert.equal(pairing.hint.hidden, false);
+  redeem.resolve(new Response('ca'.repeat(32)));
+  await turn();
+
+  const {nodes} = state.mounted;
+  assert.equal(pairing.title.textContent, 'Phone paired');
+  assert.equal(pairing.hint.hidden, true);
+  assert.equal(pairing.form.hidden, true);
+  await lookup(nodes);
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes.purchased);
+  review(nodes);
+  assert.equal(nodes.jump.hidden, true);
+  assert.deepEqual(requests, ['/pair/redeem', '/scan/choices']);
+
+  nodes.save.fire('click');
+  assert.equal(nodes.jump.hidden, true, 'no jump while a confirmed save is pending');
+  assert.equal(state.focused, nodes.result);
+  assert.equal(nodes.result.textContent, 'Saving…');
+  save.resolve(new Response(null, {status: 201}));
+  await turn();
+  assert.match(nodes.result.textContent, /Bottle saved/);
+  assert.equal(pairing.title.textContent, 'Phone paired');
+  assert.equal(nodes.jump.hidden, false);
+  assert.equal(nodes.matches.hidden, true);
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes.name);
+  assert.equal(nodes.name.value, '');
+
+  view.dispatchEvent(new Event('pagehide'));
+  assert.equal(state.mounted, null);
+  assert.equal(pairing.title.textContent, unpairedTitle);
+  assert.equal(pairing.hint.hidden, false);
+  assert.equal(pairing.form.hidden, false);
+  const actions = state.actions.length;
+  nodes.jump.fire('click');
+  assert.equal(state.actions.length, actions, 'the removed shortcut cannot focus a stale draft');
+  assert.deepEqual(requests, ['/pair/redeem', '/scan/choices', '/bottles/mapped']);
 });
 
 test('unknown leaves the manual draft editable and sends only the manual JSON on Save', async () => {
