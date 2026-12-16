@@ -40,6 +40,7 @@ Run the [router tests](../src/desktop/owner_tests.rs) and [listener test](../src
 
 1. With the collection or an editor focused, press **Ctrl+P**; no dialog should open. Open the catalog and wait for the complete page. Check that **Ctrl+P** opens only one native dialog, then cancel and verify that you can reopen it. A stale or failed catalog must not open a dialog.
 2. If the system offers print-to-file, explicitly choose PDF output to a new private file. Check that all matching bottles appear and the excluded bottle, costs, notes, navigation and instructions do not. If a print failure is observed, check that the app reports a generic notice and does not retry. Record the exact candidate and WebKitGTK version separately from physical printer and human accessibility checks.
+3. In the synthetic helper fixture, leave the dialog open without submitting, then close the launcher pipe. Confirm the dialog disappears and the helper exits without another keystroke or a new file.
 
 ### Native page zoom regression
 
