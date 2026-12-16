@@ -4,8 +4,11 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const script = readFileSync(require.resolve('../src/web/owner/flights.js'), 'utf8');
 
-function setup(status) {
+function setup(status, deferred = false) {
   const calls = [];
+  let resolveFetch, rejectFetch;
+  const waiting = new Promise((resolve, reject) => { resolveFetch = resolve; rejectFetch = reject; });
+  let pagehide, focused = true;
   const host = '/owner/flights/00112233445546778899aabbccddeeff';
   const fields = { count: {valueAsNumber: 2}, search: {value: ''}, location: {value: '<Top>'}, kind: {value: ''}, tag: {value: ''} };
   const nodes = {};
@@ -42,14 +45,18 @@ function setup(status) {
   select('#check').hidden = true;
   const location = {origin: 'http://127.0.0.1:1234', replace(url) { this.next = url; }};
   vm.runInNewContext(script, {
-    document: {querySelector: select}, TextEncoder, location,
+    document: {querySelector: select, get activeElement() { return nodes[focus]; }, hasFocus: () => focused},
+    window: {addEventListener(type, fn) { if (type === 'pagehide') pagehide = fn; }}, TextEncoder, location,
     async fetch(path, options) {
       calls.push({path, options});
+      if (deferred) return waiting;
       if (!status) throw Error('connection lost');
       return {status};
     },
   });
   return {calls, fields, nodes, host, location, reveals, focus: () => focus,
+    moveFocus: key => select(key).focus(), background: () => { focused = false; },
+    leave: () => pagehide(), resolve: status => resolveFetch({status}), reject: () => rejectFetch(Error('connection lost')),
     review() {
       if (!form.hidden) select('submit').focus();
       form.submit({preventDefault() {}});
@@ -103,6 +110,75 @@ test('edit and filter validation return to the form; rejected draws remain edita
   assert.equal(app.focus(), 'count');
   assert.equal(app.nodes['#flight'].hidden, false);
   assert.equal(app.nodes['#confirm'].disabled, false);
+});
+
+test('delayed rejection and uncertain replies update the page without stealing navigation focus', async () => {
+  for (const status of [422, 409, 0]) {
+    const app = setup(status, true);
+    app.review();
+    const result = app.confirm();
+    assert.match(app.nodes['#progress'].textContent, /Saving/);
+    app.moveFocus('navigation');
+    if (status) app.resolve(status); else app.reject();
+    await result;
+    assert.equal(app.focus(), 'navigation');
+    assert.equal(app.nodes['#progress'].textContent, '');
+    assert.match(app.nodes['#problem'].textContent, status === 422 ? /filters/ : /not confirmed/);
+    assert.equal(app.nodes[status === 422 ? '#flight' : '#check'].hidden, false);
+    if (status !== 422) { app.review(); await app.confirm(); }
+    assert.equal(app.calls.length, 1);
+  }
+});
+
+test('a delayed 422 keeps the draft editable and needs a new explicit review and confirmation', async () => {
+  const app = setup(422, true);
+  app.review();
+  const result = app.confirm();
+  app.moveFocus('navigation');
+  app.resolve(422);
+  await result;
+  assert.equal(app.fields.location.value, '<Top>');
+  assert.equal(app.nodes['#flight'].hidden, false);
+  assert.equal(app.calls.length, 1);
+  app.fields.location.value = 'Shelf';
+  app.review();
+  assert.equal(app.calls.length, 1);
+  await app.confirm();
+  assert.equal(app.calls.length, 2);
+  assert.equal(JSON.parse(app.calls[1].options.body).location, 'Shelf');
+});
+
+test('waiting user receives corrective focus, but a background tab does not', async () => {
+  for (const status of [422, 409, 0]) {
+    for (const background of [false, true]) {
+      const app = setup(status, true);
+      app.review();
+      const result = app.confirm();
+      if (background) app.background();
+      if (status) app.resolve(status); else app.reject();
+      await result;
+      assert.equal(app.focus(), background ? '#flight-review-title' : status === 422 ? 'count' : '#problem');
+      assert.notEqual(app.nodes['#problem'].textContent, '');
+    }
+  }
+});
+
+test('pagehide discards late replies, including confirmed success', async () => {
+  for (const status of [201, 422, 409, 0]) {
+    const app = setup(status, true);
+    app.review();
+    const result = app.confirm();
+    app.leave();
+    if (status) app.resolve(status); else app.reject();
+    await result;
+    assert.equal(app.location.next, undefined);
+    assert.equal(app.nodes['#progress'].textContent, 'Saving flight…');
+    assert.equal(app.nodes['#review'].hidden, false);
+    assert.equal(app.nodes['#check'].hidden, true);
+    assert.equal(app.focus(), '#flight-review-title');
+    await app.confirm();
+    assert.equal(app.calls.length, 1);
+  }
 });
 
 test('lost response or conflict never redraws and offers the original private flight', async () => {

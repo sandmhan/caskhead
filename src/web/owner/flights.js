@@ -9,18 +9,20 @@ const check = document.querySelector('#check');
 const filters = { search: 'Name or brand contains', kind: 'Type', location: 'Location', tag: 'Tag' };
 let pending = null;
 let locked = false;
+let pageLeft = false;
+window.addEventListener('pagehide', () => { pageLeft = true; });
 
-function editing(message, field = 'count') {
+function editing(message, field = 'count', focus = true) {
   pending = null;
   review.hidden = true;
   form.hidden = false;
   problem.textContent = message;
-  form.elements.namedItem(field).focus();
+  if (focus) form.elements.namedItem(field).focus();
 }
 
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (locked || pending) return;
+  if (pageLeft || locked || pending) return;
   const count = form.elements.namedItem('count').valueAsNumber;
   const draft = { count, ...form.dataset };
   const lines = [`Glasses: ${count}`];
@@ -44,11 +46,13 @@ form.addEventListener('submit', event => {
   reviewTitle.scrollIntoView({block: 'start'});
 });
 
-edit.addEventListener('click', () => { if (!locked) editing(''); });
+edit.addEventListener('click', () => { if (!pageLeft && !locked) editing(''); });
 save.addEventListener('click', async () => {
-  if (locked || !pending) return;
+  if (pageLeft || locked || !pending) return;
   locked = save.disabled = edit.disabled = true;
   progress.textContent = 'Saving flight…';
+  // The disabled button cannot retain focus; keep waiting users on the review.
+  reviewTitle.focus();
   let status;
   try {
     const response = await fetch('/owner/flights', {
@@ -62,6 +66,8 @@ save.addEventListener('click', async () => {
   } catch {
     // Never retry a write or issue another draft after an uncertain result.
   }
+  if (pageLeft) return;
+  const waiting = document.hasFocus() && document.activeElement === reviewTitle;
   progress.textContent = '';
   if (status === 201) {
     location.replace(check.querySelector('a').href);
@@ -69,7 +75,7 @@ save.addEventListener('click', async () => {
   }
   if (status === 422) {
     locked = save.disabled = edit.disabled = false;
-    editing('Check your filters and glass count. Match at least as many opened bottles as glasses and no more than 10,000 bottles.');
+    editing('Check your filters and glass count. Match at least as many opened bottles as glasses and no more than 10,000 bottles.', 'count', waiting);
     return;
   }
   review.hidden = true;
@@ -77,6 +83,6 @@ save.addEventListener('click', async () => {
   problem.textContent = status === 401 || status === 403
     ? 'Session no longer valid. Sign in again before checking this flight.'
     : 'Save not confirmed. Check for this flight before starting another draw.';
-  problem.focus();
+  if (waiting) problem.focus();
 });
 form.hidden = false;
