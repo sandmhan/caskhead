@@ -74,14 +74,19 @@ async function openRelease(button) {
     }
   }
   function invalid(input, message) {
+    const focusAndReveal = () => {
+      input.focus();
+      error.scrollIntoView({block: 'nearest'});
+    };
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = input.labels[0].textContent + ': ' + message;
-    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    link.addEventListener('click', event => { event.preventDefault(); focusAndReveal(); });
+    input.after(error);
     error.replaceChildren(link);
     input.setAttribute('aria-invalid', 'true');
     input.setAttribute('aria-describedby', error.id);
-    input.focus();
+    focusAndReveal();
   }
   function clearError() {
     const field = fields.querySelector('[aria-invalid]');
