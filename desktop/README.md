@@ -31,6 +31,8 @@ For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executab
 
 `WebKitSmoke.test_early_navigation_while_collection_image_is_pending` serves an HTTP 408 collection recovery document and holds an image request open. It requires a script from the next same-origin owner document to report rendering before the image is released.
 
+`WebKitSmoke.test_lease_eof_does_not_replay_interrupted_save_on_relaunch` holds the response to one authenticated synthetic POST until both viewers have exited. Relaunch on the same origin with a fresh proof must render the new collection without another POST; the fixture checks for extra requests through listener shutdown. This checks transport, not whether the write committed.
+
 These tests do not open an export chooser. Follow the [Linux private window regression](../docs/development/TESTING_STRATEGY.md#linux-private-window-regression) to exercise that case. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:
@@ -43,6 +45,8 @@ CASKHEAD_TEST_MACOS_HELPER="$viewer/bin/caskhead-window" python3 -B desktop/maco
 Do not count skipped cases. Check invalid descriptors, lease termination, an unrelated browser, cookie visibility, POST, direct navigation and redirects. Confirm an actual Finder launch, idle return, draft protection, disconnect and relaunch with synthetic data. Verify that unavailable file actions report failure rather than claiming a save. A failed proxy probe is a launch failure, not permission to disable isolation.
 
 Run the [router tests](../src/desktop/owner_tests.rs) and [launcher tests](../src/desktop/window.rs) with `cargo test --locked --lib desktop`. The launcher fixtures check that a failing synthetic helper reports a generic error, releases its listener and is not relaunched. `cargo test --locked --lib close_reaps_stalled_startup_and_releases_listener_before_drop` exercises the close deadline with a synthetic helper that stays alive after EOF. `Window::close` must return a generic error and the port must be reusable while the `Window` is still alive. A signal-zero probe must see the helper before close and find no process afterward, before the test checks the cached exit status. This uses no graphical helper or running app server.
+
+`cargo test --locked --lib native_photo_lost_reply_requires_fresh_session_and_read_after_restart` exercises the native owner router without a viewer. It discards the response to a committed photo upload, revokes the old session, reopens the store and reads back the processed photo using fresh credentials. See [interrupted save traceability](../docs/TRACEABILITY.md#interrupted-native-save-across-leases) for the distinction between this and the graphical checks.
 
 Test the packaged entry on a fresh private synthetic directory: confirm a write, disconnect, close and relaunch. Check that a separate HTTP client receives no session. Exercise draft cancellation, **Back to private flight** and, on Linux, private exports. Record [observations and outstanding qualification](../docs/TRACEABILITY.md#private-linux-desktop-adapter) separately from physical device and human accessibility evidence.
 

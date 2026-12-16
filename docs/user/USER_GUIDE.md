@@ -408,7 +408,7 @@ With a file selected but not saved, **Close** or Escape asks before discarding t
 
 If a save is still pending or its result is unknown, **Close** or Escape offers **Close anyway** instead. Closing stops the dialog from checking the photo, but does not undo a save already sent. If the result arrives while the warning is open, the warning closes without closing **Bottle photo**. After a confirmed save, the follow-up photo check does not require a warning to close.
 
-If the save was not confirmed, **do not resend**. Reopen **Bottle photo** to check what is saved; a request may still finish after a check. If the bottle changed, choose **Reload collection** in the app or reload the browser tab, then review the purchase again. Reloading does not resend the photo.
+If the save was not confirmed, **do not resend**. If the desktop window closed or disconnected, reopen Caskhead first. Find the same Bottle ID and open **Bottle photo** to check what is saved; a request may still finish after a check. If the bottle changed, choose **Reload collection** in the app or reload the browser tab, then review the purchase again. Reloading does not resend the photo.
 
 [PhotoProcessor](../../src/media.rs) accepts still, non-interlaced PNG files up to 10 MiB, 20 million pixels and 131,072 pixels wide. It returns a new PNG without embedded metadata. The result must also fit in 10 MiB. Keep your original: colors can change when profiles and 16-bit precision are removed. This step alone does not save a photo.
 
