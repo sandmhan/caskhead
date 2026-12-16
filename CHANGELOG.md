@@ -121,6 +121,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- The native app distinguishes a rejected [bottle archive or restore](docs/user/USER_GUIDE.md#archive-and-restore-bottles) or [release retirement or restore](docs/user/USER_GUIDE.md#retire-or-restore-a-release) from an unconfirmed save. It keeps the earlier details for comparison and tells you how to check the same record in a fresh window without retrying the save.
 - When the native app cannot confirm [a new bottle save](docs/user/USER_GUIDE.md#add-a-sealed-bottle), the review shows the proposed Bottle ID so you can check for that exact purchase in a fresh window. Nothing is retried automatically.
 - When a changed or unavailable release causes the native app to reject [a barcode mapping](docs/user/USER_GUIDE.md#save-a-barcode-for-a-release), the review stays open and labels the proposal as not saved.
 - If a [contents correction](docs/user/USER_GUIDE.md#bottle-contents) or [shared release edit](docs/user/USER_GUIDE.md#edit-a-shared-release) conflicts with another change, the app keeps your unsaved review open and flags earlier values and purchase counts as potentially out of date. It does not retry the edit.

@@ -22,6 +22,7 @@ const changed = 'Release or purchase count changed. Return to the collection and
 const rejected = 'Save rejected. Return to the collection before trying again.';
 const unavailable = 'Cannot check purchases. Return to the collection to try again.';
 const uncertain = 'Save not confirmed. Return to the collection and check the release before trying again.';
+const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 
 test('the focusable retirement status immediately precedes Return to the collection', () => {
   assert.match(template, /<p\b[^>]*id="result"[^>]*role="status"[^>]*tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to the collection<\/a>/);
@@ -34,6 +35,7 @@ test('only the source purchase summary is in a closed native disclosure', () => 
   assert.equal(disclosureMarkup[1], ' class="release-reference"');
   const [before, after] = template.split(disclosureMarkup[0]);
   assert.match(before, /<p id="selected"><\/p>\s*$/);
+  assert.match(before, /<p id="retirement-earlier-details" hidden>Earlier details may be out of date\.<\/p>\s*<p id="selected">/);
   assert.match(after, /^\s*<p id="effect"><\/p>\s*<p id="impact"><\/p>\s*<button\b[^>]*id="confirm-retirement"[^>]*aria-describedby="effect impact"[^>]*disabled/);
 });
 
@@ -79,6 +81,7 @@ function setup(action, nativeRecovery, cardIndex = 0) {
   });
   const trigger = triggers[cardIndex];
   const heading = new Element(), selected = new Element(), effect = new Element(), impact = new Element();
+  const earlier = Object.assign(new Element(), {hidden: /id="retirement-earlier-details" hidden/.test(template)});
   const source = new Element();
   const disclosure = Object.assign(new Element(), {open: disclosureMarkup?.[1].includes(' open') ?? false});
   const summary = Object.assign(new Element(), {
@@ -95,7 +98,8 @@ function setup(action, nativeRecovery, cardIndex = 0) {
   result.nextElementSibling = returnLink;
   disclosure.querySelector = selector => ({summary, p: source})[selector] ?? null;
   const review = {h1: heading, '#selected': selected, '.release-reference': disclosure, summary,
-    '#retirement-source': source, '#effect': effect, '#impact': impact, '#confirm-retirement': confirm, '#result': result};
+    '#retirement-earlier-details': earlier, '#retirement-source': source, '#effect': effect, '#impact': impact,
+    '#confirm-retirement': confirm, '#result': result};
   const content = {};
   let children = {};
   const main = {
@@ -105,7 +109,10 @@ function setup(action, nativeRecovery, cardIndex = 0) {
   };
   const page = {'[name=csrf]': {value: csrf}, main, '#retirement-review': {content}};
   const document = {
-    documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
+    documentElement: {
+      dataset: nativeRecovery ? {nativeRecovery} : {},
+      hasAttribute: name => name === 'data-native-desktop' && Boolean(nativeRecovery),
+    },
     activeElement: trigger, hasFocus: () => document.foreground, foreground: true,
     querySelector: selector => page[selector] ?? null,
     querySelectorAll(selector) { assert.equal(selector, 'button[data-retirement]'); return triggers; },
@@ -124,7 +131,7 @@ function setup(action, nativeRecovery, cardIndex = 0) {
   assert.deepEqual({...requests[0].options.headers}, {
     'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': cards[cardIndex].id, 'X-Caskhead-Revision': revision,
   });
-  return {document, window, main, heading, selected, source, disclosure, summary, effect, impact, confirm,
+  return {document, window, main, heading, earlier, selected, source, disclosure, summary, effect, impact, confirm,
     result, returnLink, nav, requests, scrolls, disconnect() {
     main.isConnected = false;
     for (const element of [...Object.values(review), returnLink]) element.isConnected = false;
@@ -365,10 +372,82 @@ for (const action of ['retire', 'restore']) {
     });
   }
 
+  for (const [outcome, respond, lead, state, focusTarget] of [
+    ['peer count conflict', request => request.resolve({status: 409}),
+      retired ? 'Restoration rejected.' : 'Retirement rejected.', undefined, 'result'],
+    ['lost reply', request => request.reject(new Error('response lost')), 'Save not confirmed.', 'uncertain', 'returnLink'],
+    ['timeout', request => request.resolve({status: 408}), 'Save not confirmed.', 'uncertain', 'result'],
+    ['timeout in an inactive window', request => request.resolve({status: 408}), 'Save not confirmed.', 'uncertain', 'background'],
+  ]) {
+    test(`${action}: native ${outcome} calls for readback of the same release without replay`, async () => {
+      const ui = setup(action, desktopRecovery, 1);
+      ui.requests[0].resolve(reply('1'));
+      await settle();
+      assert.match(ui.impact.textContent, /^Linked purchases: 1,/);
+      ui.confirm.click();
+      assert.equal(ui.main.dataset.draftState, 'saving');
+      assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+        csrf, release: cards[1].id, revision, purchases: '1', action, confirm: true,
+      });
+      const focused = focusTarget === 'returnLink' ? ui.returnLink : ui.result;
+      if (focusTarget === 'returnLink') focused.focus();
+      if (focusTarget === 'background') ui.document.foreground = false;
+      const focusCount = focused.focusCount;
+      respond(ui.requests[1]);
+      await settle();
+
+      const message = ui.result.textContent;
+      assert.ok(message.startsWith(lead), message);
+      assert.match(message, /same Release ID/);
+      assert.match(message, /status and (?:purchase )?count/);
+      assert.match(message, /fresh Caskhead window on the same collection/);
+      assert.match(message, /include archived bottles/i);
+      assert.equal(message.includes('may have succeeded'), state === 'uncertain');
+      for (const value of [...labels, cards[1].id, csrf]) assert.equal(message.includes(value), false);
+      assert.equal(ui.earlier.hidden, false);
+      assert.match(ui.impact.textContent, /^Linked purchases when reviewed: 1 \(may be out of date\)\./);
+      assert.equal(ui.selected.textContent, cards[1].identity.join(' · '));
+      assert.equal(ui.main.dataset.draftState, state);
+      assert.equal(ui.document.activeElement, focused);
+      assert.equal(focused.focusCount, focusCount);
+      assert.deepEqual(ui.scrolls, focusTarget === 'background' ? [] : [{element: focused, block: 'nearest'}]);
+      assert.equal(ui.confirm.disabled, true);
+      ui.confirm.click();
+      assert.equal(ui.requests.length, 2);
+    });
+  }
+
+  test(`${action}: native impact conflicts and non-conflict definite saves keep their existing status`, async () => {
+    const impact = setup(action, desktopRecovery);
+    impact.requests[0].resolve({status: 409});
+    await settle();
+    assert.equal(impact.result.textContent, changed);
+    assert.equal(impact.earlier.hidden, true);
+    assert.equal(impact.main.dataset.draftState, undefined);
+    remainsReadOnly(impact);
+    for (const [response, message] of [
+      [{type: 'opaqueredirect'}, retired ? 'Release restored.' : 'Release retired.'],
+      [{status: 404}, changed], [{status: 422}, rejected],
+    ]) {
+      const ui = setup(action, desktopRecovery);
+      ui.requests[0].resolve(reply('1'));
+      await settle();
+      ui.confirm.click();
+      ui.requests[1].resolve(response);
+      await settle();
+      assert.equal(ui.result.textContent, message);
+      assert.equal(ui.main.dataset.draftState, undefined);
+      assert.equal(ui.earlier.hidden, true);
+      assert.match(ui.impact.textContent, /^Linked purchases: 1,/);
+      assert.equal(ui.confirm.disabled, true);
+      ui.confirm.click();
+      assert.equal(ui.requests.length, 2);
+    }
+  });
+
   test(`${action}: a native 401 explains reopening after either request`, async () => {
-    const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
     for (const save of [false, true]) {
-      const ui = setup(action, recovery);
+      const ui = setup(action, desktopRecovery);
       if (save) {
         ui.requests[0].resolve(reply('3'));
         await settle();
@@ -376,27 +455,34 @@ for (const action of ['retire', 'restore']) {
       }
       ui.requests.at(-1).resolve({status: 401});
       await settle();
-      assert.equal(ui.result.textContent, recovery);
+      assert.equal(ui.result.textContent, desktopRecovery);
       assert.equal(ui.requests.length, save ? 2 : 1);
       assert.equal(ui.main.dataset.draftState, undefined);
     }
   });
 
-  test(`${action}: Leave page suppresses a result delivered before pagehide`, async () => {
-    const ui = setup(action);
-    ui.requests[0].resolve(reply('3'));
-    await settle();
-    ui.confirm.click();
-    ui.returnLink.focus();
-    ui.main.dataset.leaveRequested = 'true';
-    ui.requests[1].resolve({type: 'opaqueredirect'});
-    await settle();
-    assert.equal(ui.main.dataset.draftState, 'saving');
-    assert.equal(ui.result.textContent, 'Saving…');
-    assert.equal(ui.document.activeElement, ui.returnLink);
-    assert.deepEqual(ui.scrolls, []);
-    assert.equal(ui.requests.length, 2);
-  });
+  for (const [outcome, response, nativeRecovery] of [
+    ['success', {type: 'opaqueredirect'}],
+    ['native peer conflict', {status: 409}, desktopRecovery],
+  ]) {
+    test(`${action}: Leave page suppresses ${outcome} delivered before pagehide`, async () => {
+      const ui = setup(action, nativeRecovery);
+      ui.requests[0].resolve(reply('3'));
+      await settle();
+      ui.confirm.click();
+      ui.returnLink.focus();
+      ui.main.dataset.leaveRequested = 'true';
+      ui.requests[1].resolve(response);
+      await settle();
+      assert.equal(ui.main.dataset.draftState, 'saving');
+      assert.equal(ui.result.textContent, 'Saving…');
+      assert.equal(ui.earlier.hidden, true);
+      assert.match(ui.impact.textContent, /^Linked purchases: 3,/);
+      assert.equal(ui.document.activeElement, ui.returnLink);
+      assert.deepEqual(ui.scrolls, []);
+      assert.equal(ui.requests.length, 2);
+    });
+  }
 
   for (const exit of ['pagehide', 'detachment']) {
     for (const [outcome, respond] of [
