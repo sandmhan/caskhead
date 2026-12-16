@@ -134,6 +134,7 @@ mod tests {
         // shared test environment. Require the exact lease test to run.
         let test = "desktop::window::tests::child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments";
         let empty = tempfile::tempdir().unwrap();
+        let _guard = crate::PROCESS_FIXTURE_LOCK.blocking_lock();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--format", "pretty"])
             .env("DYLD_LIBRARY_PATH", empty.path())
@@ -150,6 +151,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let helper = dir.path().join("synthetic-private-helper-path");
         let marker = dir.path().join("launches");
+        let guard = crate::PROCESS_FIXTURE_LOCK.lock().await;
         fs::write(
             &helper,
             r#"#!/bin/sh
@@ -167,6 +169,7 @@ exit 42
         let address = socket.local_addr().unwrap();
         let record = "synthetic-launch-record";
         let mut window = Window::start(&helper, socket, record).unwrap();
+        drop(guard);
         let error = tokio::time::timeout(std::time::Duration::from_secs(5), window.wait())
             .await
             .expect("failed helper did not exit")
@@ -187,6 +190,7 @@ exit 42
     async fn child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments() {
         let dir = tempfile::tempdir().unwrap();
         let helper = dir.path().join("viewer");
+        let guard = crate::PROCESS_FIXTURE_LOCK.lock().await;
         fs::write(
             &helper,
             r#"#!/bin/sh
@@ -204,6 +208,7 @@ exit 0
         let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = socket.local_addr().unwrap();
         let mut child = Window::start(&helper, socket, &"e".repeat(64)).unwrap();
+        drop(guard);
         assert_eq!(
             TcpListener::bind(address).unwrap_err().kind(),
             io::ErrorKind::AddrInUse

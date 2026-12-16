@@ -128,6 +128,20 @@ static void test_navigation(void) {
     assert(!ch_flight_return(origin, uri, host));
 }
 
+static void test_bootstrap_action(void) {
+    // Already allowed, main frame, exact collection URL, GET, download.
+    assert(ch_bootstrap_action(false, true, true, true, false) == CHBootstrapAllow);
+    // Reject a second main-frame action even if it repeats the original request.
+    assert(ch_bootstrap_action(true, true, true, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(true, true, false, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, false, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, true, false, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, true, true, true) == CHBootstrapFail);
+    // A non-main-frame action never uses the allowance or ends startup.
+    assert(ch_bootstrap_action(false, false, true, true, false) == CHBootstrapCancel);
+    assert(ch_bootstrap_action(true, false, true, true, false) == CHBootstrapCancel);
+}
+
 static void test_proxy_destination(void) {
     uint8_t address[] = {127, 0, 0, 1};
     assert(ch_proxy_destination(4567, address, 4, 1, 4567));
@@ -153,6 +167,29 @@ static void test_proxy_request_line(void) {
         assert(!ch_proxy_request_line((const uint8_t *)denied[i], strlen(denied[i])));
     const uint8_t nul[] = "GET /owner\0/outside HTTP/1.1\r\n";
     assert(!ch_proxy_request_line(nul, sizeof nul - 1));
+}
+
+static void test_proxy_startup(void) {
+    const uint8_t collection[] = "GET /owner/collection HTTP/1.1\r\n";
+    const uint8_t target[] = "GET /owner/redirect-target HTTP/1.1\r\n";
+    const uint8_t post[] = "POST /owner/collection HTTP/1.1\r\n";
+    const uint8_t outside[] = "GET /outside HTTP/1.1\r\n";
+    atomic_int access;
+    atomic_init(&access, CHProxyClosed);
+    assert(!ch_proxy_admit(&access, collection, sizeof collection - 1));
+    for (int phase = 0; phase < 2; ++phase) {
+        atomic_store(&access, CHProxyCollection);
+        assert(!ch_proxy_admit(&access, target, sizeof target - 1));
+        assert(!ch_proxy_admit(&access, post, sizeof post - 1));
+        assert(ch_proxy_admit(&access, collection, sizeof collection - 1));
+        // Neither a self-redirect nor a new owner URL gets a second request.
+        assert(!ch_proxy_admit(&access, collection, sizeof collection - 1));
+        assert(!ch_proxy_admit(&access, target, sizeof target - 1));
+    }
+    atomic_store(&access, CHProxyOwner);
+    assert(ch_proxy_admit(&access, target, sizeof target - 1));
+    assert(ch_proxy_admit(&access, post, sizeof post - 1));
+    assert(!ch_proxy_admit(&access, outside, sizeof outside - 1));
 }
 
 static void test_page_zoom(void) {
@@ -181,8 +218,10 @@ int main(void) {
     test_lease();
     test_listener();
     test_navigation();
+    test_bootstrap_action();
     test_proxy_destination();
     test_proxy_request_line();
+    test_proxy_startup();
     test_page_zoom();
-    puts("macOS helper policy: seven groups passed");
+    puts("macOS helper policy: nine groups passed");
 }

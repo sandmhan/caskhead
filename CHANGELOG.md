@@ -122,7 +122,7 @@
 
 ### Fixed
 - The Linux desktop app exits without retrying if the initial collection response is invalid or stalls. Existing collection recovery pages remain available.
-- If the macOS desktop preview rejects the initial authenticated collection response, it now exits promptly without retrying or opening a browser.
+- The macOS desktop preview exits without retrying or opening a browser if the collection redirects during startup or the initial authenticated response is rejected.
 - Leave space between **Edit** and confirmation on private flight, infinity bottle and collectible set reviews, including when the buttons wrap at high zoom.
 - The phone page shows **Phone paired** instead of PIN instructions after confirmation, keeps the private Wi-Fi warning visible, and uses less space for empty feedback on narrow screens.
 - On **Owner session**, keep the focused pairing result and separate PIN in view when both fit. On the phone, link fresh-PIN advice to the cleared PIN field until you start typing again.
@@ -181,7 +181,7 @@
 - Keep all collection sort choices readable on narrow screens with enlarged text. Use the arrow keys to change the selected order.
 - Show sign-in instructions instead of a blank page when returning to the account or collection without a valid session. Offer a way back to the first page or owner session if a collection read fails or times out.
 - Allow browsers to check `/healthz` on port 80 when they omit the default port from the Host header.
-- Prevent intermittent “Text file busy” failures when running the OCR transport tests in parallel.
+- Prevent intermittent “Text file busy” failures when the native launcher and OCR transport tests create and run temporary helpers in parallel.
 
 ### Security
 - Added regression checks for private Linux window relaunch, exclusion of session credentials from CSV and ZIP downloads, and confirmed phone entry after re-pairing. Session rules are unchanged.

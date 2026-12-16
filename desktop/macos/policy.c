@@ -134,6 +134,13 @@ bool ch_app_url(const char *origin, const char *url) {
     return *path == '\0' || (*path == '#' && strpbrk(path, "\r\n\t") == NULL);
 }
 
+CHBootstrapAction ch_bootstrap_action(bool already_allowed, bool main_frame, bool exact_collection,
+                                      bool get, bool download) {
+    if (!main_frame)
+        return CHBootstrapCancel;
+    return !already_allowed && exact_collection && get && !download ? CHBootstrapAllow : CHBootstrapFail;
+}
+
 bool ch_flight_return(const char *origin, const char *current, const char *previous) {
     if (!previous || !ch_app_url(origin, current))
         return false;
@@ -178,6 +185,17 @@ bool ch_proxy_request_line(const uint8_t *line, size_t length) {
     memcpy(target, line + method, target_length);
     target[target_length] = '\0';
     return ch_app_url("", target);
+}
+
+bool ch_proxy_admit(atomic_int *access, const uint8_t *line, size_t length) {
+    if (atomic_load(access) == CHProxyOwner)
+        return ch_proxy_request_line(line, length);
+    // The WK redirect notification is not a veto. Consume the allowance before
+    // forwarding any bytes, even when WebKit repeats the identical URL.
+    const char collection[] = "GET /owner/collection HTTP/1.1\r\n";
+    int expected = CHProxyCollection;
+    return length == sizeof collection - 1 && memcmp(line, collection, length) == 0 &&
+           atomic_compare_exchange_strong(access, &expected, CHProxyClosed);
 }
 
 int ch_page_zoom_percent(int current_percent, CHPageZoomAction action) {

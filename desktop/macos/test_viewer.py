@@ -106,26 +106,7 @@ class Viewer(unittest.TestCase):
                 replacement.bind(address)
 
     def test_unexpected_probe_status_exits_without_sending_cookie(self):
-        requests = queue.Queue()
-
-        class App(QuietHandler):
-            def do_GET(self):
-                requests.put((self.path, self.headers.get('Cookie') is not None))
-                self.reply(body=b'<title>Unexpected probe response</title>', headers=[('Content-Type', 'text/html')])
-
-        with listener(App) as app:
-            with subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket) as child:
-                try:
-                    child.stdin.write(RECORD)
-                    child.stdin.flush()
-                    self.assertEqual(requests.get(timeout=20), ('/owner/collection', False))
-                    # Leave the lease open: only the bad probe should end the viewer.
-                    self.assertNotEqual(child.wait(timeout=5), 0)
-                    self.assertTrue(requests.empty(), 'unexpected request after a rejected probe')
-                finally:
-                    if child.poll() is None:
-                        child.kill()
-                        child.wait()
+        self.exercise_rejected_startup_response('probe', 200, [('Content-Type', 'text/html')])
 
     def test_unexpected_authenticated_collection_response_exits_without_retry(self):
         cases = {
@@ -134,12 +115,24 @@ class Viewer(unittest.TestCase):
         }
         for defect, headers in cases.items():
             with self.subTest(defect=defect):
-                self.exercise_unexpected_authenticated_response(headers)
+                self.exercise_rejected_startup_response('authenticated collection', 200, headers)
 
-    def exercise_unexpected_authenticated_response(self, headers):
+    def test_startup_redirect_exits_without_follow_or_retry(self):
+        # Both targets pass ordinary owner-path checks. Neither may be followed during startup.
+        for phase in ('probe', 'authenticated collection'):
+            for location in ('/owner/redirect-target', '/owner/collection'):
+                with self.subTest(phase=phase, location=location):
+                    self.exercise_rejected_startup_response(
+                        phase, 302, [('Content-Type', 'text/html'), ('Location', location)])
+
+    def exercise_rejected_startup_response(self, phase, http_status, headers):
         requests, response_sent = queue.Queue(), queue.Queue()
+        expected = ('probe',) if phase == 'probe' else ('probe', 'authenticated collection')
 
         class App(QuietHandler):
+            # Flush these small responses together; the viewer may close after reading headers.
+            wbufsize = 4096
+
             def parse_request(self):
                 if not super().parse_request():
                     return False
@@ -154,12 +147,13 @@ class Viewer(unittest.TestCase):
                 return True
 
             def do_GET(self):
-                if self.kind == 'probe':
-                    self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
-                elif self.kind == 'authenticated collection':
-                    self.reply(body=b'<title>Rejected collection</title><script src="/owner/unexpected.js"></script>',
-                               headers=headers)
+                if self.kind == phase:
+                    self.reply(http_status, body=b'<title>Rejected startup response</title>'
+                               b'<script src="/owner/unexpected.js"></script>', headers=headers)
+                    self.wfile.flush()
                     response_sent.put(time.monotonic())
+                elif self.kind == 'probe':
+                    self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
                 else:
                     self.reply(403)
 
@@ -173,19 +167,19 @@ class Viewer(unittest.TestCase):
                     try:
                         deadline = response_sent.get(timeout=20) + 5
                     except queue.Empty:
-                        self.fail('authenticated collection response was not sent')
-                    self.assertEqual(requests.get_nowait(), 'probe')
-                    self.assertEqual(requests.get_nowait(), 'authenticated collection')
+                        self.fail(f'rejected {phase} response was not sent')
+                    for event in expected:
+                        self.assertEqual(requests.get_nowait(), event)
                     # Don't mistake the 15s startup watchdog for rejection by response policy.
                     self.assertLess(deadline, launched_at + 15,
                                     'startup was too slow to distinguish rejection from the watchdog')
-                    # Keep the lease open across both the exit check and the no-retry check.
+                    # Keep the lease open across exit and observation of any follow-up requests.
                     try:
                         status = child.wait(timeout=max(0, deadline - time.monotonic()))
                     except subprocess.TimeoutExpired:
                         self.fail('viewer did not exit within 5s of the rejected response')
                     self.assertEqual(status, 1, 'expected a startup failure, not a normal close or crash')
-                    with self.assertRaises(queue.Empty, msg='unexpected request after the authenticated load'):
+                    with self.assertRaises(queue.Empty, msg=f'unexpected request after the rejected {phase}'):
                         requests.get(timeout=1)
                 finally:
                     if child.poll() is None:
@@ -193,7 +187,7 @@ class Viewer(unittest.TestCase):
                         child.wait()
 
     def test_isolated_window_cookie_post_redirect_and_eof(self):
-        for navigation in ('direct', 'redirect'):
+        for navigation in ('direct', 'redirect', 'owner redirect'):
             with self.subTest(navigation=navigation):
                 self.exercise_window(navigation)
 
@@ -231,9 +225,10 @@ class Viewer(unittest.TestCase):
                     self.reply(body=b'<title>Synthetic collection</title><script src="/owner/test.js"></script>',
                                headers=[('Content-Type', 'text/html')])
                 elif self.path == '/owner/test.js':
-                    # Deliberately no fixture CSP, to check the helper itself. The redirect
-                    # target uses the same cookie domain but a different port.
-                    target = outside if navigation == 'direct' else '/owner/go'
+                    # Deliberately no fixture CSP, to check the helper itself. The blocked
+                    # origin uses the same cookie domain but a different port.
+                    target = {'direct': outside, 'redirect': '/owner/go',
+                              'owner redirect': '/owner/continue'}[navigation]
                     js = f'''
                     (async () => {{
                         await fetch('/owner/cookie', {{headers: {{'X-Visible': document.cookie ? 'visible' : 'empty'}}}});
@@ -253,6 +248,16 @@ class Viewer(unittest.TestCase):
                     self.reply(303, headers=[('Location', outside)])
                 elif self.path == '/owner/resource-outside':
                     self.reply(303, headers=[('Location', '/outside')])
+                elif self.path == '/owner/continue':
+                    self.reply(303, headers=[('Location', '/owner/collection/2')])
+                elif self.path == '/owner/collection/2':
+                    # A document script, not just a request for the redirect target,
+                    # confirms the ready viewer displayed the next owner page.
+                    self.reply(body=b'<script>fetch("/owner/arrived")</script>',
+                               headers=[('Content-Type', 'text/html')])
+                elif self.path == '/owner/arrived':
+                    expected.put('redirected owner page rendered')
+                    self.reply(204)
                 elif self.path == '/owner/cookie':
                     expected.put('empty' if self.headers.get_all('X-Visible') == ['empty'] else 'cookie check failed')
                     self.reply()
@@ -276,6 +281,8 @@ class Viewer(unittest.TestCase):
                         self.assertTrue(expected.get(timeout=20) == event, 'unexpected synthetic browser event')
                     if navigation == 'redirect':
                         self.assertEqual(expected.get(timeout=8), 'navigation redirect')
+                    elif navigation == 'owner redirect':
+                        self.assertEqual(expected.get(timeout=8), 'redirected owner page rendered')
                     with self.assertRaises(queue.Empty):
                         escaped.get(timeout=1)
                     # A different client, even locally, gets no launcher cookie or grant.
