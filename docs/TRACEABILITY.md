@@ -98,7 +98,12 @@ Inspected synthetic WebKitGTK captures before and after the change in both theme
 - [Tasting save](../tests/owner-tasting.test.cjs) simulations check that delayed feedback preserves the tasting ID after an uncertain save and never retries the POST. A focused status or adjacent return link is revealed only in the active, visible view, without refocusing. Late replies after page exit are ignored. The [markup check](../tests/owner-tasting-markup.test.cjs) verifies that the return link directly follows the status.
 - With Node 24.20.0 and `TZ=Pacific/Honolulu`, `node --test tests/owner-{tasting*,wishlist*}.test.cjs` passed 89 checks and `node --test tests/*.test.cjs` passed 977. With the three base scripts in a temporary copy, 14 of the 74 client simulations failed as expected (five history, five wishlist, four tasting save). The hidden-history case also failed on the joined candidate before adding the visibility check.
 
-These are source checks and simulations, not browser evidence. [Delayed-reply browser and human checks](design/ACCESSIBILITY.md#delayed-tasting-and-wishlist-replies) remain pending.
+The [outline check](../tests/owner-tasting-ledger.test.cjs) failed before adding scroll margins to both read statuses. On `c300b82` the focused Node command passed 90 checks. In isolated WebKitGTK with the debug service and synthetic data at 200% (320 × 360 CSS px), in light and dark:
+
+- Hold real history and wishlist 200 replies and the tasting redirect, then reject each fetch to simulate a lost response. Previously the inactive window scrolled in all three cases and the read errors took focus. Now the messages update without scripted scrolling when inactive or when focus moves to Collection. While waiting in the foreground, all three focused messages fit (bottom about 344 px). Each explicit save made one POST; reopening history showed the note saved during the inactive case.
+- With 11 notes and 11 wishes, delay and then deliver the successful final page. Each list showed one item and hid its paging button. WebKit dropped inactive focus to the document body, with no scripted scroll or retry on return. In the foreground the status received focus at about 16 px from the top. Inspected all four final-page captures; the outlines fit. Axe-core 4.10.3 reported no violations on the five foreground result views per theme.
+
+These automated checks are not [hidden-tab or human qualification](design/ACCESSIBILITY.md#delayed-tasting-and-wishlist-replies).
 
 ### Shared release, metadata, purchase and contents editor navigation
 
