@@ -112,6 +112,44 @@ class Policy(unittest.TestCase):
                         self.assertFalse(backup.exists())
                     self.assertEqual(list(Path(folder).iterdir()), [backup] if backup.exists() else [])
 
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux anonymous pipe descriptors')
+    def test_launch_requires_one_record_on_a_live_anonymous_pipe(self):
+        from linux import read_launch
+
+        record = b'a' * 64 + b'\n'
+        for data, closed in ((b'', False), (record[:4], False), (record + b'x', False),
+                             (record, True), (record, False)):
+            reader, writer = os.pipe()
+            with os.fdopen(reader, 'rb') as source, os.fdopen(writer, 'wb', buffering=0) as sink:
+                sink.write(data)
+                if closed:
+                    sink.close()
+                if data == record and not closed:
+                    self.assertEqual(read_launch(source.fileno(), 0), 'a' * 64)
+                else:
+                    with self.assertRaises(ValueError):
+                        read_launch(source.fileno(), 0)
+
+        with tempfile.TemporaryDirectory() as folder:
+            fifo = Path(folder) / 'named'
+            os.mkfifo(fifo)
+            reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+            with os.fdopen(reader, 'rb') as source, fifo.open('wb', buffering=0) as sink:
+                fifo.unlink()
+                sink.write(record)
+                with self.assertRaises(ValueError):
+                    read_launch(source.fileno(), 0)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux packet-mode pipes')
+    def test_oversized_launch_packet_is_not_truncated_to_a_valid_record(self):
+        from linux import read_launch
+
+        reader, writer = os.pipe2(os.O_DIRECT)
+        with os.fdopen(reader, 'rb') as source, os.fdopen(writer, 'wb', buffering=0) as sink:
+            sink.write(b'a' * 64 + b'\nextra')
+            with self.assertRaises(ValueError):
+                read_launch(source.fileno(), 0)
+
     def test_only_fixed_width_launch_record_is_accepted(self):
         self.assertEqual(launch_record(b'a' * 64 + b'\n'), 'a' * 64)
         for record in (b'', b'a' * 64, b'a' * 63 + b'\n', b'a' * 64 + b'\r\n',
@@ -461,6 +499,18 @@ class ExportChooser(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('CASKHEAD_TEST_LINUX_HELPER'), 'requires real WebKit helper and display')
 class WebKitSmoke(unittest.TestCase):
+    def test_missing_launch_record_fails_with_writer_still_open(self):
+        helper = os.environ['CASKHEAD_TEST_LINUX_HELPER']
+        with http.server.HTTPServer(('127.0.0.1', 0), http.server.BaseHTTPRequestHandler) as app:
+            with subprocess.Popen([helper], stdin=subprocess.PIPE, stdout=app.socket,
+                                  stderr=subprocess.DEVNULL) as child:
+                try:
+                    self.assertEqual(child.wait(timeout=6), 1)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+
     def test_stray_lease_byte_exits_without_renewal_or_replay(self):
         helper = os.environ['CASKHEAD_TEST_LINUX_HELPER']
         events = queue.Queue()
@@ -853,6 +903,44 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
                     finally:
                         if process.poll() is None:
                             process.kill()
+
+    def test_lease_eof_exits_during_stalled_initial_collection(self):
+        proof = secrets.token_hex(32)
+        requests = queue.Queue()
+        release = threading.Event()
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5
+
+            def parse_request(self):
+                if not super().parse_request():
+                    return False
+                authenticated = (self.command == 'GET' and self.path == '/owner/collection'
+                                 and self.headers.get_all('Cookie') == ['caskhead_owner=' + proof])
+                requests.put(authenticated)
+                # Do not send even response headers. Keep the connection open
+                # until after the viewer exits so it cannot render the page.
+                if not release.wait(timeout=10):
+                    requests.put('fixture released the stalled request early')
+                return False
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            thread = threading.Thread(target=app.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with self.viewer(app, proof):
+                    self.assertIs(requests.get(timeout=8), True, 'expected an authenticated collection GET')
+                # viewer closes the pipe and requires status 0 within five seconds.
+                # Also catch a retry or subresource already queued at exit.
+                with self.assertRaises(queue.Empty, msg='unexpected follow-up request or early response release'):
+                    requests.get(timeout=0.2)
+            finally:
+                release.set()
+                app.shutdown()
+                thread.join(timeout=1)
 
 
 if __name__ == '__main__':

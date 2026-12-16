@@ -105,6 +105,65 @@ class Viewer(unittest.TestCase):
             with socket.socket() as replacement:
                 replacement.bind(address)
 
+    def test_lease_eof_during_authenticated_collection_exits_without_retry(self):
+        requests = queue.Queue()
+        release_stall = threading.Event()
+
+        class App(QuietHandler):
+            def parse_request(self):
+                if not super().parse_request():
+                    return False
+                self.kind = 'unexpected request'
+                if self.command == 'GET' and self.path == '/owner/collection':
+                    cookies = self.headers.get_all('Cookie', ())
+                    if not cookies:
+                        self.kind = 'probe'
+                    elif cookies == [COOKIE]:
+                        self.kind = 'authenticated collection'
+                requests.put(self.kind)
+                return True
+
+            def do_GET(self):
+                if self.kind == 'probe':
+                    self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
+                elif self.kind == 'authenticated collection':
+                    # Keep the connection open without sending even response headers.
+                    self.close_connection = True
+                    release_stall.wait(timeout=20)
+                else:
+                    self.reply(403)
+
+        with listener(App) as app:
+            launched_at = time.monotonic()
+            child = subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket,
+                                     stderr=subprocess.DEVNULL)
+            try:
+                with child.stdin as lease:
+                    lease.write(RECORD)
+                    lease.flush()
+                    for expected in ('probe', 'authenticated collection'):
+                        try:
+                            self.assertEqual(requests.get(timeout=20), expected)
+                        except queue.Empty:
+                            self.fail(f'viewer did not send the {expected} request')
+                    self.assertIsNone(child.poll(), 'viewer exited before lease EOF')
+                    deadline = time.monotonic() + 5
+                    self.assertLess(deadline, launched_at + 15,
+                                    'startup was too slow to distinguish lease EOF from the watchdog')
+                # The lease is closed, but the authenticated response is still stalled.
+                try:
+                    status = child.wait(timeout=max(0, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    self.fail('viewer did not exit within 5s of lease EOF')
+                self.assertEqual(status, 0, 'lease EOF should end startup cleanly')
+                with self.assertRaises(queue.Empty, msg='unexpected request after the authenticated load'):
+                    requests.get(timeout=1)
+            finally:
+                release_stall.set()
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
+
     def test_unexpected_probe_status_exits_without_sending_cookie(self):
         self.exercise_rejected_startup_response('probe', 200, [('Content-Type', 'text/html')])
 
