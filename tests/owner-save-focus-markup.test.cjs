@@ -38,6 +38,16 @@ test('cellar editor skip and review headings leave room for keyboard focus', () 
   assert.match(declarations('.session .cellar-skip:focus'), /position:\s*absolute;/);
 });
 
+test('review button rows wrap with space for keyboard focus at narrow widths', () => {
+  const actions = declarations('.review-actions');
+  assert.match(actions, /display:\s*flex;/);
+  assert.match(actions, /flex-wrap:\s*wrap;/);
+  assert.match(actions, /gap:\s*0\.75rem;/);
+  const buttons = declarations('.review-actions > button');
+  assert.match(buttons, /max-inline-size:\s*100%;/);
+  assert.match(buttons, /scroll-margin-block:\s*8px;/);
+});
+
 test('purchase editor Release ID disclosures use the native summary with outline clearance', () => {
   for (const file of ['acquisition', 'contents', 'metadata']) {
     assert.match(read(`${file}.html`), /<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p id="[\w-]+" class="bottle-id"><\/p>\s*<\/details>\s*<form\b/, file);

@@ -70,6 +70,13 @@ The [desktop CSV import navigation](#csv-import-cellar-navigation) extends the l
 
 The [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) and physical phone qualification remain pending. Earlier browser observations below describe their recorded revisions, not the restyled candidate.
 
+### Desktop review button wrapping
+
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F01, F03, F04, F08, F09 and N04. Inputs `29a271f0` (entry), `d2ddc197` (bottle editors) and `748c4a8e` (tasting and wishlist) on `3b3a585f`. The eight owner templates use the local [collection stylesheet](../src/web/owner/collection.css) to wrap their review buttons without changing labels, order, or the **Save and add next** description. The confirmation handlers, routes, authorization and storage are unchanged.
+
+- The [entry](../tests/owner-entry-ledger.test.cjs), [save and add next](../tests/owner-save-next-markup.test.cjs), [bottle edits](../tests/owner-purchase-ledger.test.cjs), [tasting](../tests/owner-tasting-markup.test.cjs), [wish entry](../tests/owner-wish-markup.test.cjs) and [wish conversion](../tests/owner-convert-markup.test.cjs) checks cover the shared wrapper and button order. The [style guard](../tests/owner-save-focus-markup.test.cjs) checks wrapping and focus spacing declarations. All 11 targeted cases failed when run against the base templates and stylesheet.
+- On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 1,453 checks in the joined working tree, including existing save and focus simulations. Source and simulated checks do not establish rendered layout or keyboard behavior. The [rendered and human procedure](design/ACCESSIBILITY.md#desktop-review-button-wrapping-regression) remains pending.
+
 ### Purchase identity in photo, tasting and archive views
 
 [#203](https://github.com/sandmhan/caskhead/issues/203) — partial F01, F03, F08 and N04. Inputs `f36028d4` (archive and restore), `b2371a70` (photo) and `d2392f6d` (tasting entry and history) on `424f34a7`, with shared style, test and documentation edits. The selected purchase keeps its full Bottle ID visible; a collapsed **Release ID** disclosure holds only the shared catalog ID. Authorization, requests and storage are unchanged.

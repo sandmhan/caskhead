@@ -91,6 +91,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Review buttons can move onto another line in narrow desktop windows when adding or editing a bottle, adding a tasting or wish, or converting a wish. **Edit** still comes before the save buttons.
 - The full [Bottle ID](docs/user/USER_GUIDE.md#finding-bottles) stays visible in [bottle editors](docs/user/USER_GUIDE.md#navigate-desktop-editors), photos, tasting entry and history, and archive or restore confirmation. Open **Release ID** only when you need the shared catalog reference.
 - The Linux app reports when [CSV exports](docs/user/USER_GUIDE.md#exporting-a-collection) and [full ZIP backups](docs/user/BACKUP_RESTORE.md#download-a-full-backup-native-desktop) are prepared. Check the private file you chose in the save dialog before relying on it.
 - The macOS desktop preview disables CSV and ZIP downloads and explains how to use the separate browser service after closing the app.
