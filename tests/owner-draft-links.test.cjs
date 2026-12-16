@@ -41,7 +41,9 @@ test('both guarded pages wire the native-only mode marker onto the document root
   assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links_mode\}", super::draft_links_mode\(desktop\)\)/);
   assert.ok(collection.includes(root));
   assert.match(collection, /let draft_links_mode = super::draft_links_mode\(desktop\);/);
-  assert.match(read('owner.rs'), /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*if desktop \{\s*" data-native-desktop"\s*\} else \{\s*""/);
+  assert.match(read('owner.rs'), /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*if desktop \{\s*r#" data-native-desktop data-native-recovery="Desktop disconnected\.[^"]+""#\s*\} else \{\s*""/);
+  assert.ok(read('../desktop/settings.html').includes(root));
+  assert.ok(!read('account.html').includes('data-native-recovery'));
 });
 
 test('the scrollable leave dialog reserves space for the focused button outline', () => {
