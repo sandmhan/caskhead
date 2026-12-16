@@ -21,6 +21,14 @@ function showError(message, field) {
   warning.textContent = message;
 }
 
+function revealCodeError() {
+  token.focus({preventScroll: true});
+  // At high zoom prioritize the field and its outline if both cannot fit.
+  const options = {block: 'nearest', behavior: 'instant'};
+  warning.scrollIntoView(options);
+  token.scrollIntoView(options);
+}
+
 async function readSignInFile(file) {
   // File is a local Blob. Check its byte size before allocating or decoding it.
   const name = new RegExp(`^owner-${location.port || '80'}-[A-Za-z0-9]+\\.txt$`);
@@ -101,7 +109,7 @@ form.addEventListener('submit', async (event) => {
     if (!validCode(token.value)) {
       token.value = '';
       showError('Choose your sign-in file or paste the 64-character code from it.', token);
-      token.focus();
+      revealCodeError();
       return;
     }
     body = new URLSearchParams({token: token.value});
@@ -142,7 +150,8 @@ form.addEventListener('submit', async (event) => {
       if (token) {
         token.disabled = picker.disabled = false;
         if (token.getAttribute('aria-invalid') &&
-            (document.activeElement === document.body || document.activeElement === button)) token.focus();
+            (document.activeElement === document.body || document.activeElement === button ||
+             document.activeElement === token)) revealCodeError();
       }
     }
   }

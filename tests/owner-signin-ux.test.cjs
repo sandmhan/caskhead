@@ -21,7 +21,7 @@ function file(text, metadata = {}) {
 }
 
 function setup({logout = false, port = '8080'} = {}) {
-  const requests = [], navigations = [];
+  const requests = [], navigations = [], reveals = [];
   let reloaded = 0;
   let cleared = 0;
   const doc = {body: {replaceChildren() { cleared++; }}};
@@ -32,6 +32,11 @@ function setup({logout = false, port = '8080'} = {}) {
     value = '';
     disabled = false;
     focus() { doc.activeElement = this; }
+    scrollIntoView(options) {
+      assert.equal(options.block, 'nearest');
+      assert.equal(options.behavior, 'instant');
+      reveals.push(this);
+    }
     setAttribute(key, value) { this.attrs.set(key, value); }
     getAttribute(key) { return this.attrs.get(key) ?? null; }
     removeAttribute(key) { this.attrs.delete(key); }
@@ -58,7 +63,7 @@ function setup({logout = false, port = '8080'} = {}) {
     fetch: (url, options) => new Promise((respond, reject) => requests.push({url, options, respond, reject})),
   }, {filename: 'form.js'});
   return {
-    token, picker, button, alert, status, fileOption, requests, navigations, window, doc,
+    token, picker, button, alert, status, fileOption, requests, navigations, reveals, window, doc,
     get reloaded() { return reloaded; },
     get cleared() { return cleared; },
     paste(value) { token.value = value; token.focus(); token.fire('input'); },
@@ -213,6 +218,23 @@ test('read failure is actionable and the same file can be chosen again', async (
   assert.equal(ui.picker.attrs.has('aria-invalid'), false);
   assert.equal(ui.token.value, code);
   assert.equal(ui.requests.length, 0);
+});
+
+test('keep the warning and code outline visible, without taking focus back from another control', async () => {
+  assert.match(read('owner/collection.css'), /\.signin-panel #token\s*\{[^}]*scroll-margin-block:\s*8px/);
+  for (const moved of [false, true]) {
+    const ui = setup();
+    ui.submit();
+    assert.deepEqual(ui.reveals, [ui.alert, ui.token]);
+    ui.reveals.length = 0;
+    ui.paste(code);
+    ui.submit();
+    if (moved) ui.fileOption.focus();
+    ui.requests[0].respond({status: 401});
+    await settle();
+    assert.deepEqual(ui.reveals, moved ? [] : [ui.alert, ui.token]);
+    assert.equal(ui.doc.activeElement, moved ? ui.fileOption : ui.token);
+  }
 });
 
 test('paste validation and expiry recovery are linked to the empty code field without retrying', async () => {
