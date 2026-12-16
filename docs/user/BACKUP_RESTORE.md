@@ -85,6 +85,22 @@ Keep the ZIP and the original collection. Stop the old instance before starting 
 
 If recovery fails, check the [exit code](CLI_REFERENCE.md#recover-to-a-new-directory) and the destination before retrying. A lost confirmation does not mean the copy failed. Never use an incomplete `restore-*` staging folder.
 
+### Practice: desktop ZIP recovery
+
+Use a separate, initially empty private directory for this synthetic collection, not your real cellar. Substitute your own private paths below. Keep the unencrypted CSV, ZIP and recovered data in private local folders. This is a manual comparison, not a substitute for preview or a guarantee against future data loss.
+
+1. Start the synthetic collection with `caskhead serve --data-dir "/private/practice" --owner` and [sign in](USER_GUIDE.md#desktop-sign-in-native-only). [Add two purchases of the same release](USER_GUIDE.md#add-a-sealed-bottle), with different prices and locations. Give only the first a distinctive tag, a text field such as `Mark` = `001`, and a synthetic PNG [photo](USER_GUIDE.md#bottle-photos). Note both full Bottle IDs and their details privately, then [archive the second](USER_GUIDE.md#archive-and-restore-bottles).
+2. Apply the first bottle's tag filter in **View collection**, leaving archived bottles excluded. Check **Applied filters**, then **Download CSV**. It should contain the first purchase, not its archived sibling. Use the default spreadsheet-safe mode; [CSV](USER_GUIDE.md#exporting-a-collection) omits photos, custom fields and archive state. Without editing the collection between downloads, return to **Owner session** and [download the full backup](#download-a-full-backup-native-desktop). Keep both files and identify the completed ZIP by its actual download path.
+3. Sign out, close the source tabs and stop the original server. Substitute the completed ZIP's path below. Choose a nonexistent recovery directory in an existing private parent outside the original collection. Preview first, then recover; stop and retain everything if either command fails. See [verification](#verify-a-backup) and [recovery](#recover-to-a-new-directory) for space and failure guidance.
+
+   ```sh
+   caskhead restore "/private/backups/practice.zip" --preview
+   caskhead restore "/private/backups/practice.zip" --to-new "/private/practice-recovered" --yes
+   ```
+
+4. Start `caskhead serve --data-dir "/private/practice-recovered" --owner` and sign in with the new code. Apply the same tag filter and download a second spreadsheet-safe CSV. Compare the files as text: their contents should match. Ignore hyphens when comparing CSV Bottle IDs with desktop cards. Choose **Clear filters**, then select **Include archived bottles** and apply. Both purchases should have their original IDs and locations; the second should still offer **Restore bottle**. A filtered CSV is only a subset; the ZIP is the full collection.
+5. **Only in the recovered copy**, check the first bottle's photo and open [**Edit tags and fields**](USER_GUIDE.md#tags-and-custom-fields). Check the tag and typed text value against the originals. Change only the tag, review and save once. Stop the server, restart it with the same recovered path and `--owner`, and sign in again. Check that the new tag, original text field and photo persisted, and that the second purchase is still archived when included. Keep the original collection and ZIP unchanged. To return to the original, stop the recovered server and start the matching build with the original path; changes to the copy do not transfer back.
+
 ### Recover to a new directory in the library
 
 Use [`storage::restore_new`](../../src/storage/backup/restore.rs) with a trusted ZIP and a **new** directory name in an existing private local folder outside any collection. Keep the folder stable and allow space for the entire database and photo history. The library verifies the same contents as preview, then publishes the complete folder without replacing even an empty directory. The filesystem must support exclusive rename. No running instance changes its data directory.
