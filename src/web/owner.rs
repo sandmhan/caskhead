@@ -754,6 +754,44 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn login_page_shortcut_does_not_extend_or_restore_a_session() {
+        let now = Instant::now();
+        let start = now - IDLE;
+        let last = now - Duration::from_secs(1);
+        let session = "a1".repeat(32);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{COOKIE}={session}").parse().unwrap(),
+        );
+        let state = Arc::new(Mutex::new(Access::Active(Session {
+            session,
+            csrf: "b2".repeat(32),
+            start,
+            last,
+            filters: Default::default(),
+            filter_version: 0,
+            preview: None,
+        })));
+        let current = login_page(State(state.clone()), headers.clone())
+            .await
+            .unwrap();
+        assert_eq!(current.status(), StatusCode::SEE_OTHER);
+        {
+            let mut access = state.lock().unwrap();
+            let Access::Active(owner) = &mut *access else {
+                panic!("expected current session")
+            };
+            assert_eq!(owner.last, last);
+            owner.last = start;
+        }
+        let expired = login_page(State(state.clone()), headers).await.unwrap();
+        assert_eq!(expired.status(), StatusCode::OK);
+        assert!(!expired.headers().contains_key(header::SET_COOKIE));
+        assert!(matches!(*state.lock().unwrap(), Access::Closed));
+    }
+
     #[test]
     fn sign_in_deadlines_are_exclusive() {
         let start = Instant::now();

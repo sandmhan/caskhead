@@ -87,6 +87,7 @@ test('login offers a labelled local text picker, password fallback and live feed
   assert.match(login, /class="[^"\n]*\bcellar-signin\b/);
   assert.match(login, /class="[^"\n]*\bsignin-panel\b/);
   assert.deepEqual([...login.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(match => match[1]), ['/owner/form.js']);
+  assert.match(login, /<div id="signin-file-option" hidden>/);
   assert.match(login, /<label for="signin-file">[^<]+<\/label>/);
   const picker = login.match(/<input\b(?=[^>]*\bid="signin-file")[^>]*>/)?.[0] ?? '';
   assert.match(picker, /\btype="file"/);
@@ -101,6 +102,10 @@ test('login offers a labelled local text picker, password fallback and live feed
   assert.match(denied, /\bsignin-panel\b/);
   assert.match(denied, /expired[\s\S]*restart[\s\S]*fresh code/i);
   assert.match(denied, /href="\/owner\/login"/);
+  for (const page of [login, denied]) {
+    assert.match(page, /<link rel="stylesheet" href="\/owner\/collection.css">/);
+  }
+  assert.match(read('owner/collection.css'), /\.cellar-signin \.signin-panel\s*\{/);
 });
 
 test('choosing a launch file fills the masked field locally and sends only the code on explicit sign-in', async () => {
