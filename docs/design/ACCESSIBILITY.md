@@ -78,6 +78,12 @@ Record the rendered focus and viewport separately from any screen-reader speech 
 
 Record rendered focus and actual speech separately using the [evidence record](#evidence-record). This procedure does not qualify flight, blend or set storage behavior.
 
+### Collector review button spacing
+
+See [automated browser observations](../TRACEABILITY.md#collector-review-button-spacing). Human qualification remains pending. Use the private collector setup above, with synthetic data in the native window and browser service, in both themes at 320 CSS px and at 200% zoom with that effective width. Open reviews for a flight draw, host score/clear/reveal, infinity bottle creation/addition/withdrawal, and set creation/linking/clearing.
+
+From the focused review heading, Tab to **Edit** (or **Edit choices**) and then to the action-specific confirmation; Shift+Tab should reverse that order. Check that each full outline stays in view and clear of its neighbor, including when the buttons wrap, with no horizontal scrolling. Activate **Edit** without confirming: the draft should be preserved and neither review nor editing should send a POST. On fresh fixtures, check explicit confirmation separately; flight reviews must remain absent from the anonymous score sheet and revealed results. Record rendered focus and actual speech separately using the [evidence record](#evidence-record). See the [source checks and their limits](../TRACEABILITY.md#collector-review-button-spacing).
+
 ### Delayed host, blend and set saves
 
 **Procedure only; not run.** Use the same private collector setup with synthetic data. On the host page test **Save score**, **Clear score** and **Reveal flight**; on infinity bottles test creation, addition and withdrawal; on collectible sets test creation, linking and clearing a link. Use fresh fixtures when needed for reveal and other committed changes.

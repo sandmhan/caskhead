@@ -8,6 +8,13 @@ const source = readFileSync(`${__dirname}/../src/web/owner/sets.js`, 'utf8');
 const set = 'ab'.repeat(16), bottle = 'cd'.repeat(16), csrf = 'ef'.repeat(32);
 const revision = '9007199254740993';
 
+test('set review groups Edit and confirmation in order for focus spacing', () => {
+  const markup = readFileSync(`${__dirname}/../src/web/owner/sets.rs`, 'utf8');
+  assert.match(markup, /<section id="review" hidden><h2 tabindex="-1">Review before saving<\/h2><p class="purchase-values"><\/p>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="confirm">Confirm and save<\/button>\s*<\/div>\s*<\/section>/);
+  assert.equal((markup.match(/body\.push_str\(&controls\(/g) || []).length, 2,
+    'new set and set details share the review controls');
+});
+
 function editor(action = 'link', nativeRecovery) {
   const controls = {}, focusCalls = [], scrollCalls = [];
   let activeElement, pageFocused = true;
