@@ -55,6 +55,17 @@ test('the primary add action, search and native disclosures are wired to cellar 
   }
 });
 
+test('shared and barcode reviews separate Edit from confirmation even when the actions wrap', () => {
+  for (const [page, prefix] of [['release', ''], ['barcode', 'barcode-']]) {
+    const actions = web(`owner/${page}.html`).match(/<div class="review-actions">([\s\S]*?)<\/div>/);
+    assert.ok(actions, page);
+    assert.deepEqual([...actions[1].matchAll(/<button\b[^>]*\bid="([^"]+)"/g)].map(match => match[1]),
+      [`${prefix}edit`, `${prefix}save`]);
+  }
+  assert.match(css, /\.review-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*gap:\s*0\.75rem/);
+  assert.match(css, /\.review-actions > button\s*\{[^}]*scroll-margin-block:\s*8px/);
+});
+
 test('the owner login keeps the local ledger panel around the file and paste controls', () => {
   const login = web('login.html');
   assert.match(login, /<header>\s*<strong>Caskhead<\/strong>\s*<\/header>/);
