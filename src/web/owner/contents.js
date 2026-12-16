@@ -7,12 +7,15 @@ for (const button of document.querySelectorAll('button[data-contents]')) {
 
 function correct(button) {
   const {contents: bottle, revision, status, capacity, remaining} = button.dataset;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const releaseId = card.querySelector('[id^="release-"]')?.querySelector('.bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#contents').content);
   document.title = 'Edit contents · Caskhead';
   main.querySelector('#current-bottle').textContent = details.join(' · ');
+  main.querySelector('#contents-release-id').textContent = releaseId?.textContent ?? '';
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   const size = fields.querySelector('#capacity');
