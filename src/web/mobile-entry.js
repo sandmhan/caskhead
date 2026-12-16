@@ -325,11 +325,15 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       showFields();
       result.textContent = 'Bottle saved. You can add another bottle.';
     } else if (status === 403) {
-      result.textContent = 'Phone access was denied. Pair again before adding a bottle.';
+      result.textContent = 'Phone access was denied. Reload this page and ask the owner for a fresh PIN to pair again. Reloading discards unsaved details.';
     } else if (status === 409) {
       result.textContent = 'This draft conflicts with the collection. Check the desktop before adding this bottle again.';
     } else {
       result.textContent = 'Save not confirmed. Check the desktop collection before adding this bottle again.';
+    }
+    // The final text can wrap and a confirmed save reopens the form. Don't take focus back.
+    if (document.activeElement === result && document.hasFocus() && document.visibilityState === 'visible') {
+      result.scrollIntoView({block: 'nearest'});
     }
   }, {signal});
 

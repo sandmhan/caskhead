@@ -16,6 +16,42 @@
   let active = true;
   let timer;
   let remainingTime;
+  let revealFrame;
+
+  const inForeground = () => document.visibilityState === 'visible' && document.hasFocus();
+  const canReveal = () => active && status.isConnected && document.activeElement === status && inForeground();
+
+  function cancelReveal() {
+    if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+    revealFrame = undefined;
+  }
+
+  function revealResult() {
+    cancelReveal();
+    if (!canReveal()) return;
+    // Recheck after layout settles: the result can wrap and the PIN row can appear or disappear.
+    revealFrame = requestAnimationFrame(() => {
+      revealFrame = undefined;
+      if (!canReveal()) return;
+      const {top, bottom, height} = status.getBoundingClientRect();
+      const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(status);
+      const outline = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
+      const viewportHeight = document.documentElement.clientHeight;
+      const start = top - outline;
+      let end = bottom + outline;
+      if (!height || end - start > viewportHeight) return;
+      if (!pin.hidden) {
+        const pinEnd = pin.getBoundingClientRect().bottom;
+        if (pinEnd - start <= viewportHeight) end = Math.max(end, pinEnd);
+      }
+      const delta = start < 0 ? Math.floor(start) : end > viewportHeight ? Math.ceil(end - viewportHeight) : 0;
+      if (delta) {
+        // Leave room for WebKit's fractional scroll rounding at zoom when both edges still fit.
+        const extra = end - start + 2 <= viewportHeight ? Math.sign(delta) : 0;
+        window.scrollBy({top: delta + extra, behavior: 'instant'});
+      }
+    });
+  }
 
   function clearPin() {
     clearTimeout(timer);
@@ -24,12 +60,13 @@
     pin.hidden = true;
   }
 
-  function checkExpiry() {
+  function checkExpiry(reveal = true) {
     if (!remainingTime) return;
     const remaining = remainingTime();
     if (remaining <= 0) {
       clearPin();
       status.textContent = expired;
+      if (reveal) revealResult();
     } else {
       clearTimeout(timer);
       timer = setTimeout(checkExpiry, Math.ceil(remaining));
@@ -45,6 +82,7 @@
 
   function stop(message) {
     active = false;
+    cancelReveal();
     clearPin();
     resetConfirmations();
     controls.disabled = true;
@@ -54,11 +92,12 @@
   async function submit(action) {
     if (!active || controls.disabled || !action.confirmation.checked) return;
     const issuing = action.name === 'pair';
+    cancelReveal();
     clearPin();
     resetConfirmations();
     controls.disabled = true;
     status.textContent = issuing ? 'Requesting a pairing PIN…' : 'Revoking phone access…';
-    status.focus();
+    if (inForeground()) status.focus();
     // Count time spent waiting for the response, including system sleep on
     // platforms where the monotonic clock pauses. Neither clock extends the window.
     const started = performance.now();
@@ -101,6 +140,7 @@
       if (active) {
         resetConfirmations();
         controls.disabled = false;
+        revealResult();
       }
     }
   }
@@ -113,7 +153,13 @@
   }
   logout.addEventListener('submit', () => stop('Pairing controls are unavailable after attempting to sign out. Reload to use them again.'), {capture: true});
   window.addEventListener('pagehide', () => stop(''));
-  document.addEventListener('visibilitychange', checkExpiry);
+  status.addEventListener('blur', cancelReveal);
+  window.addEventListener('blur', cancelReveal);
+  document.addEventListener('visibilitychange', () => {
+    cancelReveal();
+    // Clear any expired PIN on return without replaying a background scroll.
+    checkExpiry(false);
+  });
   resetConfirmations();
   controls.disabled = false;
 })();

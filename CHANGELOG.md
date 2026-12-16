@@ -119,6 +119,8 @@
 
 ### Fixed
 - The phone page shows **Phone paired** instead of PIN instructions after confirmation, keeps the private Wi-Fi warning visible, and uses less space for empty feedback on narrow screens.
+- On **Owner session**, keep the focused pairing result and separate PIN in view when both fit. On the phone, link fresh-PIN advice to the cleared PIN field until you start typing again.
+- Keep the final phone save result in view while you’re still focused on it in the active page. If access is denied, explain how to pair again and warn that reloading discards unsaved details.
 - When the Linux desktop launcher shuts down, an open **Save private export** dialog closes without saving a CSV or ZIP or waiting for a response.
 - When the native desktop disconnects, [reopen Caskhead](docs/user/USER_GUIDE.md#if-the-desktop-disconnects) instead of signing in. Check any unconfirmed save before trying again. The separate browser service keeps its sign-in guidance.
 - Modified clicks and middle clicks on the [native window’s collection and settings links](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) now ask before leaving a draft. The browser service keeps its usual click behavior.
