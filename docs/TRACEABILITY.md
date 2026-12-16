@@ -902,6 +902,8 @@ F16, F14, F03 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8).
 
 A new owner session on the recovered directory produced a byte-identical one-row CSV. Including archived purchases showed both original IDs with the expected archive flags. The first photo rendered at width 7 and its fields included text `001`, a multiline value, integer zero, the minimum signed 64-bit integer and a false flag. Changed only the tag on that copy, restarted and checked the new filtered CSV, both IDs, archive flags, photo and fields again. The downloaded ZIP stayed byte-identical. This automated exercise does not qualify the [manual recovery procedure](user/BACKUP_RESTORE.md#practice-desktop-zip-recovery), other platforms or power-loss behavior.
 
+After merging `e3a8aed`, `73e4aaa` passed the same exact CLI recovery test, all 119 tests across the five suites, formatting, all-target Clippy and `cargo build --locked --offline`. Repeated the sandboxed desktop drill on that debug build: the ZIP restored to a new directory and the CSV, sibling, photo and field checks passed both before the tag edit and after restart.
+
 ### Recovering a finished purchase
 
 [PR #188](https://github.com/sandmhan/caskhead/pull/188), reviewed `b041caca23ec1ab803036772f540289ad5f927ed` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49660261084)), integrated at `06aaea3`.
