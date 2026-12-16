@@ -90,6 +90,25 @@ impl Stream for Download {
     }
 }
 
+// Recheck even failed staging before exposing its outcome. Only a current,
+// successfully staged download extends the session.
+fn finish_staging<T>(
+    state: &Shared,
+    headers: &HeaderMap,
+    filter_version: Option<u64>,
+    staged: Result<T, StatusCode>,
+) -> Result<T, StatusCode> {
+    let mut access = state.lock().map_err(|_| INTERNAL)?;
+    let now = Instant::now();
+    let owner = authenticate(&mut access, headers, now)?;
+    if filter_version.is_some_and(|version| version != owner.filter_version) {
+        return Err(StatusCode::CONFLICT);
+    }
+    let download = staged?;
+    owner.last = now;
+    Ok(download)
+}
+
 pub(super) async fn backup_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
@@ -117,7 +136,7 @@ pub(super) async fn backup(
         .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
     // The request may time out or disconnect while blocking ZIP I/O runs.
     // Keep the slot in the task until all staging finishes, even in that case.
-    let (file, length, guard) = tokio::spawn(async move {
+    let staged = tokio::spawn(async move {
         let (file, length) = crate::storage::backup_download(&pool, LIMIT as u64)
             .await
             .map_err(|err| match err {
@@ -129,8 +148,8 @@ pub(super) async fn backup(
         Ok::<_, StatusCode>((file, length, guard))
     })
     .await
-    .map_err(|_| INTERNAL)??;
-    super::recheck(&state, &headers)?;
+    .unwrap_or(Err(INTERNAL));
+    let (file, length, guard) = finish_staging(&state, &headers, None, staged)?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/zip"),
@@ -153,10 +172,9 @@ pub(super) async fn download(
 ) -> Reply {
     let field =
         |name| unique(&headers, HeaderName::from_static(name)).ok_or(StatusCode::BAD_REQUEST);
-    let selection = |complete| {
+    let (query, version) = {
         let mut access = state.lock().map_err(|_| INTERNAL)?;
-        let now = Instant::now();
-        let owner = authenticate(&mut access, &headers, now)?;
+        let owner = authenticate(&mut access, &headers, Instant::now())?;
         let csrf = field("x-caskhead-csrf").map_err(|_| StatusCode::FORBIDDEN)?;
         if !constant_time_eq(csrf.as_bytes(), owner.csrf.as_bytes()) {
             return Err(StatusCode::FORBIDDEN);
@@ -164,12 +182,8 @@ pub(super) async fn download(
         if field("x-caskhead-filters")? != owner.filter_version.to_string() {
             return Err(StatusCode::CONFLICT);
         }
-        if complete {
-            owner.last = now;
-        }
-        Ok(owner.filters.clone())
+        (owner.filters.clone(), owner.filter_version)
     };
-    let query = selection(false)?;
     let (mode, attachment) = if headers.contains_key("x-caskhead-csv") {
         if field("x-caskhead-csv")? != "raw-confirmed" {
             return Err(StatusCode::BAD_REQUEST);
@@ -184,27 +198,31 @@ pub(super) async fn download(
     let guard = slot
         .try_lock_owned()
         .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    let options = pool.connect_options();
-    let dir = options.get_filename().parent().ok_or(INTERNAL)?.to_owned();
-    let file = tokio::task::spawn_blocking(move || tempfile::tempfile_in(dir))
-        .await
-        .map_err(|_| INTERNAL)?
-        .map_err(|_| INTERNAL)?;
-    let mut stage = Stage {
-        file: BufWriter::with_capacity(CHUNK, File::from_std(file)),
-        length: 0,
-    };
-    let records = export_csv_counted(&pool, &query, mode, &mut stage)
-        .await
-        .map_err(|error| match error {
-            CsvError::Output(e) if e.kind() == io::ErrorKind::FileTooLarge => {
-                StatusCode::PAYLOAD_TOO_LARGE
-            }
-            _ => INTERNAL,
-        })?;
-    let mut file = stage.file.into_inner(); // The export flushed the final record.
-    file.rewind().await.map_err(|_| INTERNAL)?;
-    selection(true)?;
+    let staged = async {
+        let options = pool.connect_options();
+        let dir = options.get_filename().parent().ok_or(INTERNAL)?.to_owned();
+        let file = tokio::task::spawn_blocking(move || tempfile::tempfile_in(dir))
+            .await
+            .map_err(|_| INTERNAL)?
+            .map_err(|_| INTERNAL)?;
+        let mut stage = Stage {
+            file: BufWriter::with_capacity(CHUNK, File::from_std(file)),
+            length: 0,
+        };
+        let records = export_csv_counted(&pool, &query, mode, &mut stage)
+            .await
+            .map_err(|error| match error {
+                CsvError::Output(e) if e.kind() == io::ErrorKind::FileTooLarge => {
+                    StatusCode::PAYLOAD_TOO_LARGE
+                }
+                _ => INTERNAL,
+            })?;
+        let mut file = stage.file.into_inner(); // The export flushed the final record.
+        file.rewind().await.map_err(|_| INTERNAL)?;
+        Ok((file, stage.length, records))
+    }
+    .await;
+    let (file, length, records) = finish_staging(&state, &headers, Some(version), staged)?;
     let body = Body::from_stream(Download { file, _slot: guard });
     Ok((
         [
@@ -212,7 +230,7 @@ pub(super) async fn download(
             (header::CONTENT_DISPOSITION, attachment),
         ],
         [
-            (header::CONTENT_LENGTH, stage.length.to_string()),
+            (header::CONTENT_LENGTH, length.to_string()),
             (
                 HeaderName::from_static("x-caskhead-csv-records"),
                 records.to_string(),
@@ -221,4 +239,77 @@ pub(super) async fn download(
         body,
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::web::owner::{Access, COOKIE, Session};
+    use std::time::Duration;
+
+    fn active_owner() -> (Shared, HeaderMap, Instant) {
+        let last = Instant::now() - Duration::from_secs(60);
+        let session = "test-session";
+        let state = Arc::new(std::sync::Mutex::new(Access::Active(Session {
+            session: session.into(),
+            csrf: "test-csrf".into(),
+            start: last,
+            last,
+            filters: Default::default(),
+            filter_version: 1,
+            preview: None,
+        })));
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{COOKIE}={session}").parse().unwrap(),
+        );
+        (state, headers, last)
+    }
+
+    #[test]
+    fn staging_error_rechecks_logout_before_csv_filter_version() {
+        let (state, headers, _) = active_owner();
+        *state.lock().unwrap() = Access::Closed;
+        for error in [INTERNAL, StatusCode::PAYLOAD_TOO_LARGE] {
+            for version in [None, Some(0)] {
+                assert_eq!(
+                    finish_staging::<()>(&state, &headers, version, Err(error)),
+                    Err(StatusCode::UNAUTHORIZED)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn staging_error_checks_filter_version_only_for_csv_and_does_not_refresh() {
+        // Reset can leave the selection equal to the original while advancing its version.
+        let (state, headers, last) = active_owner();
+        for error in [INTERNAL, StatusCode::PAYLOAD_TOO_LARGE] {
+            for (version, expected) in [
+                (Some(0), StatusCode::CONFLICT),
+                (Some(1), error),
+                (None, error),
+            ] {
+                assert_eq!(
+                    finish_staging::<()>(&state, &headers, version, Err(error)),
+                    Err(expected)
+                );
+            }
+        }
+        let mut access = state.lock().unwrap();
+        let owner = authenticate(&mut access, &headers, Instant::now()).unwrap();
+        assert_eq!(owner.last, last);
+    }
+
+    #[test]
+    fn successful_staging_still_refreshes_the_session() {
+        for version in [None, Some(1)] {
+            let (state, headers, last) = active_owner();
+            assert_eq!(finish_staging(&state, &headers, version, Ok(42)), Ok(42));
+            let mut access = state.lock().unwrap();
+            let owner = authenticate(&mut access, &headers, Instant::now()).unwrap();
+            assert!(owner.last > last);
+        }
+    }
 }

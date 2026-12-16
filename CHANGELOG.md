@@ -96,6 +96,7 @@
 
 ### Fixed
 - When reviewing desktop purchase, tags and fields, or shared release changes, the warning appears beside the field that needs correction rather than at the top of the form.
+- Desktop CSV and ZIP downloads now report an ended session before a preparation error. CSV also asks you to reload if the applied filters changed during preparation.
 - If another tab changes the desktop collection filters during a read, choose **Try the first page** to see the current matches instead of results from the old selection.
 - **Apply filters** and **Clear filters** focus a progress message while the desktop collection waits. If the request fails, your draft stays intact and the error does not take focus if you’ve already moved on.
 - CSV downloads, full backups, CSV previews and imports focus the progress message while you wait. If you move to another control, the reply no longer takes focus back.
