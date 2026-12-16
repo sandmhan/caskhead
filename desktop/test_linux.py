@@ -512,6 +512,84 @@ class WebKitSmoke(unittest.TestCase):
                     raise
             self.assertEqual(status, 0, 'viewer did not exit cleanly after lease EOF')
 
+    def test_early_navigation_while_collection_image_is_pending(self):
+        proof = secrets.token_hex(32)
+        cookie = 'caskhead_owner=' + proof
+        events = queue.Queue()
+        image_started = threading.Event()
+        release_image = threading.Event()
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5  # Do not leave a handler blocked reading a request during shutdown.
+
+            def do_GET(self):
+                if self.headers.get_all('Cookie') != [cookie]:
+                    events.put('wrong owner cookie')
+                    self.send_error(401)
+                    return
+                if self.path == '/owner/image':
+                    events.put('image pending')
+                    image_started.set()
+                    # Keep this request outstanding until the test has observed
+                    # the next document, even if WebKit cancels the connection.
+                    if not release_image.wait(timeout=20):
+                        events.put('image wait expired')
+                    return
+                if self.path == '/owner/early.js':
+                    if not image_started.wait(timeout=10):
+                        events.put('image did not start')
+                        self.send_error(500)
+                        return
+                    status, content_type = 200, 'text/javascript'
+                    body = b'location.href = "/owner/collection/2";'
+                elif self.path == '/owner/collection':
+                    status, content_type = 408, 'text/html'
+                    body = (b'<!doctype html><title>Collection recovery</title>'
+                            b'<img src="/owner/image" alt="">'
+                            b'<script src="/owner/early.js"></script>')
+                elif self.path == '/owner/collection/2':
+                    status, content_type = 200, 'text/html'
+                    body = (b'<!doctype html><title>Next collection page</title>'
+                            b'<script src="/owner/marker.js"></script>')
+                elif self.path == '/owner/marker.js':
+                    status, content_type = 200, 'text/javascript'
+                    body = b'fetch("/owner/rendered");'
+                elif self.path == '/owner/rendered':
+                    events.put('next page rendered')
+                    status, content_type, body = 204, 'text/plain', b''
+                else:
+                    events.put('unexpected request')
+                    self.send_error(404)
+                    return
+                self.send_response(status)
+                self.send_header('Content-Type', content_type)
+                self.send_header('Content-Security-Policy',
+                                 "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'")
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # Navigation may cancel an earlier response.
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            # server_close joins request threads after the pending image is released.
+            app.daemon_threads = False
+            thread = threading.Thread(target=app.serve_forever)
+            thread.start()
+            try:
+                with self.viewer(app, proof):
+                    self.assertEqual(events.get(timeout=15), 'image pending')
+                    self.assertEqual(events.get(timeout=10), 'next page rendered')
+            finally:
+                release_image.set()
+                app.shutdown()
+                thread.join()
+
     def test_relaunch_at_same_origin_isolates_storage_and_owner_cookie(self):
         events = queue.Queue()
         # The viewer disables HTML5 storage. A harmless, long-lived cookie
