@@ -305,6 +305,146 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
 }
 
 #[tokio::test]
+async fn native_exports_exclude_launcher_proof_and_csrf() {
+    use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+    use std::io::{Cursor, Read};
+
+    const CSV_LIMIT: usize = 64 * 1024;
+    const ZIP_LIMIT: usize = 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic export rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status, location)
+         VALUES (zeroblob(16), zeroblob(16), 700, 425, 'opened', 'Synthetic shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let launch = DesktopAccess::new().unwrap();
+    let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
+    let proof = launch.credential();
+    let cookie = format!("{COOKIE}={proof}");
+    let page = service.call(read(COLLECTION, Some(&cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), CSV_LIMIT).await.unwrap();
+    let html = std::str::from_utf8(&page).expect("collection page should be UTF-8");
+    let csrf = html
+        .split_once(r#"name="csrf" value=""#)
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(value, _)| value)
+        .expect("collection page should expose a CSRF value");
+    let filter_version = html
+        .split_once(r#"data-filter-version=""#)
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(value, _)| value)
+        .expect("collection page should expose a filter version");
+    assert!(!proof.is_empty() && !csrf.is_empty());
+    let assert_no_credentials = |bytes: &[u8], payload: &str| {
+        assert!(
+            !bytes
+                .windows(proof.len())
+                .any(|window| window == proof.as_bytes()),
+            "{payload} contains the launcher proof"
+        );
+        assert!(
+            !bytes
+                .windows(csrf.len())
+                .any(|window| window == csrf.as_bytes()),
+            "{payload} contains the session CSRF value"
+        );
+    };
+
+    let mut request = read("/owner/export.csv", Some(&cookie));
+    request
+        .headers_mut()
+        .insert("x-caskhead-csrf", HeaderValue::from_str(csrf).unwrap());
+    request.headers_mut().insert(
+        "x-caskhead-filters",
+        HeaderValue::from_str(filter_version).unwrap(),
+    );
+    let csv = service.call(request).await.unwrap();
+    assert_eq!(csv.status(), StatusCode::OK);
+    assert!(csv.headers()[header::CONTENT_TYPE] == "text/csv; charset=utf-8");
+    let csv = to_bytes(csv.into_body(), CSV_LIMIT).await.unwrap();
+    assert_no_credentials(&csv, "CSV payload");
+    let mut reader = csv::Reader::from_reader(csv.as_ref());
+    let mut records = reader.records();
+    let row = records
+        .next()
+        .and_then(Result::ok)
+        .expect("CSV should contain a readable bottle row");
+    assert!(
+        row.get(3) == Some("Synthetic export rye")
+            && row.get(12) == Some("425")
+            && row.get(17) == Some("Synthetic shelf"),
+        "CSV row should preserve the synthetic bottle"
+    );
+    assert!(
+        records.next().is_none(),
+        "CSV should contain one bottle row"
+    );
+
+    let zip = service
+        .call(submit(
+            "/owner/backup.zip",
+            ORIGIN,
+            Some(&cookie),
+            format!("csrf={csrf}&confirm=full"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(zip.status(), StatusCode::OK);
+    assert!(zip.headers()[header::CONTENT_TYPE] == "application/zip");
+    let zip = to_bytes(zip.into_body(), ZIP_LIMIT).await.unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(zip))
+        .unwrap_or_else(|_| panic!("backup should be a readable ZIP"));
+    let scratch = tempfile::tempdir().unwrap();
+    let database = scratch.path().join("caskhead.sqlite3");
+    let mut remaining = ZIP_LIMIT;
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .unwrap_or_else(|_| panic!("backup ZIP member should be readable"));
+        // Read decoded bytes to EOF and limit the aggregate size independently of ZIP size.
+        let mut contents = Vec::new();
+        (&mut entry)
+            .take(remaining as u64 + 1)
+            .read_to_end(&mut contents)
+            .unwrap_or_else(|_| panic!("backup ZIP member should decode cleanly"));
+        assert!(
+            contents.len() <= remaining,
+            "synthetic ZIP exceeded the read budget"
+        );
+        remaining -= contents.len();
+        assert_no_credentials(&contents, "decoded backup ZIP member");
+        if entry.name() == "caskhead.sqlite3" {
+            std::fs::write(&database, contents).unwrap();
+        }
+    }
+    let options = SqliteConnectOptions::new()
+        .filename(database)
+        .read_only(true)
+        .immutable(true);
+    let mut copy = SqliteConnection::connect_with(&options)
+        .await
+        .unwrap_or_else(|_| panic!("backup should contain a readable database"));
+    let row: (String, i64, String) = sqlx::query_as(
+        "SELECT release.name, bottle.remaining_ml, bottle.location
+         FROM bottle JOIN release ON bottle.release_id = release.id",
+    )
+    .fetch_one(&mut copy)
+    .await
+    .unwrap_or_else(|_| panic!("backup database should contain a readable bottle row"));
+    assert!(
+        row.0 == "Synthetic export rye" && row.1 == 425 && row.2 == "Synthetic shelf",
+        "backup database should preserve the synthetic bottle"
+    );
+    copy.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
     const INDEX: &str = "/owner/saved-flights";
     const OLDER: &str = "/owner/saved-flights/00112233445546778899aabbccddeeff";
