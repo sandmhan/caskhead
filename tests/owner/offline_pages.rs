@@ -8,7 +8,7 @@ async fn desktop_pages_serve_their_local_assets() {
         &server,
         "GET /owner/login",
         "",
-        "Sign in to Caskhead",
+        "Sign in",
         &["/owner/collection.css", "/owner/form.js"],
     )
     .await;
@@ -68,6 +68,10 @@ async fn assert_page_assets(
 ) {
     let page = server.send(route, headers, "", 200).await;
     assert!(page.contains(&format!("<h1>{heading}</h1>")), "{route}");
+    if route == "GET /owner/login" {
+        assert!(page.contains("<title>Sign in to Caskhead</title>"));
+        assert!(page.contains(r#"id="signin-file" type="file""#));
+    }
     let urls = offline_assets::check(server, &page).await;
     assert_eq!(urls, expected, "asset URLs for {route}");
 }
