@@ -1641,6 +1641,17 @@ Candidate preparation passed `rustfmt --edition 2024 --check src/desktop/window.
 
 The three regressions above have not been run on the assembled candidate. Run the launcher regression, the packaged Linux WebKit suite in isolated Xvfb, and the macOS SDK build and WKWebView suite in a logged-in session. No platform qualification is claimed.
 
+### Startup redirect and recovery navigation
+
+N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), inputs `ec8a4f33` (macOS bootstrap actions), `ef48a666` (macOS redirect fixture), and `addf5bb1` (Linux recovery fixture) on `7f33ccce`.
+
+- The [macOS viewer](../desktop/macos/viewer.m) allows one exact main-frame collection GET per startup phase and ends startup on a provisional redirect notification. The [proxy](../desktop/macos/proxy.m) consumes one exact collection GET allowance across all tunnels before sending request bytes. It enables ordinary owner requests only after the viewer validates the authenticated response. The [portable policy suite](../desktop/macos/test_policy.c) covers both the action and transport rules. The [WKWebView fixture](../desktop/macos/test_viewer.py) requires no follow or retry for redirects to the same URL or another owner path, before and after cookie provisioning, while the lease stays open. It also expects an ordinary same-origin redirect to render after startup.
+- The [Linux WebKitGTK fixture](../desktop/test_linux.py) requires the next same-origin document to run its marker script while the HTTP 408 recovery document's image request is still pending. Linux viewer code is unchanged.
+
+On x86_64 Linux, `b00cc277` includes `031847dd`. All 27 [Linux adapter checks](../desktop/README.md#verification) passed, none skipped, using the Nix-built WebKitGTK 2.54.3 helper in private Xvfb with loopback only. The recovery fixture observed the next page’s marker before releasing the image. All 1,467 Node tests passed (`TZ=Pacific/Honolulu`). Locked offline Rust tests passed (476 library, 116 owner), as did formatting and all-target Clippy with warnings denied. In isolated Xvfb the debug launcher opened the synthetic collection on both launches, disconnected on request, and denied unrelated HTTP clients on both runs.
+
+The nine portable C groups passed with warnings as errors under GCC and Clang on Linux. A separate concurrency check admitted exactly one of 16 simultaneous synthetic collection requests in each of 100 rounds. Synthetic helper controls accepted prompt rejection and caught a follow in all four redirect cases. This tests the fixture and policy, not the native proxy or callback order. All six [native macOS tests](../desktop/macos/README.md#build-and-focused-tests) skipped here; SDK build, logged-in WKWebView checks and platform qualification remain pending.
+
 ### Native window page zoom
 
 N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#203](https://github.com/sandmhan/caskhead/issues/203). Linux input `2bb5e40` binds Ctrl zoom shortcuts on the existing WebKitGTK view. The synthetic [PageZoom cases](../desktop/test_linux.py) check the GTK handler’s modifiers, keypad and main keys, steps, reset, bounds and propagation of unrelated shortcuts. macOS input `7d825c3` routes **View** menu actions and Command shortcuts to the existing WKWebView; the portable [C test](../desktop/macos/test_policy.c) checks zoom steps, reset and bounds, not AppKit routing. Neither viewer adds a preference, page script or server request for zoom.

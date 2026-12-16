@@ -28,6 +28,8 @@ For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executab
 
 `WebKitSmoke.test_invalid_initial_collection_exits_with_live_lease` checks for one authenticated collection GET and exit status 1 while the lease is still open, with no retry or probe request, for a wrong media type, an attachment, unauthorized HTML, a Basic challenge and a self-redirect. `WebKitSmoke.test_lease_eof_exits_during_stalled_initial_collection` closes the pipe after the authenticated GET reaches the fixture but before it sends any response headers. It requires status 0 within five seconds and checks for follow-up requests.
 
+`WebKitSmoke.test_early_navigation_while_collection_image_is_pending` serves an HTTP 408 collection recovery document and holds an image request open. It requires a script from the next same-origin owner document to report rendering before the image is released.
+
 These tests do not open an export chooser. Follow the [Linux private window regression](../docs/development/TESTING_STRATEGY.md#linux-private-window-regression) to exercise that case. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:

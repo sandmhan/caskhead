@@ -34,7 +34,7 @@ typedef NS_ENUM(NSUInteger, CHState) {
     NSURL *_collection;
     NSString *_credential;
     CHState _state;
-    BOOL _probeActionAccepted;
+    BOOL _bootstrapActionAccepted;
     dispatch_source_t _lease;
     NSURL *_rulesDirectory;
     CHProxy *_proxy;
@@ -179,6 +179,9 @@ typedef NS_ENUM(NSUInteger, CHState) {
 }
 
 - (void)loadCollection {
+    // A new allowance is issued only for each of the two explicit loads.
+    _bootstrapActionAccepted = NO;
+    [_proxy allowOneCollectionRequest];
     NSURLRequest *request = [NSURLRequest requestWithURL:_collection cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                          timeoutInterval:10];
     _bootstrap = [_view loadRequest:request];
@@ -311,21 +314,26 @@ typedef NS_ENUM(NSUInteger, CHState) {
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decision {
     const BOOL mainFrame = action.targetFrame.isMainFrame;
-    const BOOL appURL = [self appURL:action.request.URL];
-    if (_state == CHProbing && !_probeActionAccepted && mainFrame && appURL &&
-        [action.request.URL isEqual:_collection] && [action.request.HTTPMethod isEqualToString:@"GET"]) {
-        _probeActionAccepted = YES;
-        decision(WKNavigationActionPolicyAllow);
+    const BOOL get = [action.request.HTTPMethod isEqualToString:@"GET"];
+    if (_state == CHProbing || _state == CHLoading) {
+        const BOOL exactCollection = [action.request.URL.absoluteString isEqualToString:_collection.absoluteString];
+        const CHBootstrapAction policy = ch_bootstrap_action(_bootstrapActionAccepted, mainFrame,
+                                                             exactCollection, get, action.shouldPerformDownload);
+        if (policy == CHBootstrapAllow)
+            _bootstrapActionAccepted = YES;
+        decision(policy == CHBootstrapAllow ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+        if (policy == CHBootstrapFail)
+            [self finish:EXIT_FAILURE];
         return;
     }
-    const BOOL live = _state == CHLoading || _state == CHReady;
-    if (live && mainFrame && appURL && !action.shouldPerformDownload &&
-        ([action.request.HTTPMethod isEqualToString:@"GET"] || [action.request.HTTPMethod isEqualToString:@"POST"])) {
+    const BOOL ready = _state == CHReady;
+    if (ready && mainFrame && [self appURL:action.request.URL] && !action.shouldPerformDownload &&
+        (get || [action.request.HTTPMethod isEqualToString:@"POST"])) {
         decision(WKNavigationActionPolicyAllow);
         return;
     }
     decision(WKNavigationActionPolicyCancel);
-    if (live && (action.shouldPerformDownload || [action.request.URL.scheme isEqualToString:@"blob"]))
+    if (ready && (action.shouldPerformDownload || [action.request.URL.scheme isEqualToString:@"blob"]))
         [self unavailable:@"Saving private exports is not available in this macOS viewer. No file was saved."];
 }
 
@@ -353,6 +361,9 @@ typedef NS_ENUM(NSUInteger, CHState) {
                         [http.MIMEType isEqualToString:@"text/html"];
     if (_state == CHLoading && response.isForMainFrame) {
         const BOOL valid = render && http.statusCode == 200 && [http.URL isEqual:_collection];
+        // Allow the validated document's scripts and styles before WebKit parses it.
+        if (valid)
+            [_proxy allowOwnerRequests];
         decision(valid ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
         // Policy cancellation need not deliver a failure for the tracked navigation.
         if (!valid)
@@ -362,6 +373,13 @@ typedef NS_ENUM(NSUInteger, CHState) {
     decision(render ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
     if (live && appMain && attach)
         [self unavailable:@"Saving private exports is not available in this macOS viewer. No file was saved."];
+}
+
+- (void)webView:(WKWebView *)webView didReceiveServerRedirectForProvisionalNavigation:(WKNavigation *)navigation {
+    // Main-frame notification: WebKit can skip a second action decision for an
+    // identical request. Never let a same-URL redirect become a successful launch.
+    if (_state == CHProbing || _state == CHProvisioning || _state == CHLoading)
+        [self finish:EXIT_FAILURE];
 }
 
 - (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
