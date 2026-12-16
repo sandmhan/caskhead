@@ -2,6 +2,8 @@
 
 ## Download a full backup (native desktop)
 
+In the macOS desktop preview, **Desktop settings** explains why ZIP downloads are unavailable. Close the app, then start `caskhead serve --owner --data-dir PATH` with the same data directory. [Sign in to the separate browser service](USER_GUIDE.md#desktop-sign-in-native-only) and open **Owner session**, or use the [local backup command](#create-a-backup-from-the-command-line) instead.
+
 1. Choose a private folder outside the data directory, not a shared or synced folder. In the browser preview, check where your browser saves files. Allow free space in the data directory for a temporary database copy, photo history and the ZIP.
 2. From **Cellar menu**, open **Desktop settings** in the Linux app or **Owner session** in the browser preview. Read the warning under **Full backup**. Check **I will keep this backup private**, then select **Download full backup**. This includes archived bottles, private details and earlier photos regardless of collection filters. Even tags and custom fields you cleared remain in the backup’s bottle history. It is **not encrypted**.
 3. In the Linux app, **Backup prepared** does not confirm a save. If **Save private export** opens, choose a new filename in your private folder and check that the completed ZIP appears there. Canceling or seeing no dialog means no new copy was saved. In the browser preview, check your browser’s downloads instead. Keep earlier verified backups and a copy on separate protected storage. Signing out does not remove downloads or cancel transfers already sent to the browser. [Verify the completed ZIP](#verify-a-backup) before relying on it.

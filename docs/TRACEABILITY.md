@@ -578,6 +578,13 @@ F14, F16, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/2
 - Ran the [Linux save/cancel procedure](development/TESTING_STRATEGY.md#linux-private-window-regression) on isolated loopback with Xvfb, the debug app and the packaged WebKitGTK helper. The binary was identical before and after merging `b991753`. For each CSV mode and the full backup, Escape left no file. A fresh request and confirmation saved a file outside the data directory with no group or other permissions. The page reported preparation after both outcomes. The raw CSV preserved the two synthetic records’ `@`-leading notes; the safe CSV prefixed each with an apostrophe. ZIP integrity and `restore --preview` passed. An unrelated client received no owner access before or after the saves.
 - In separate WebKitGTK browser-service sessions at 200% zoom (320 CSS px), both themes retained the browser download messages for all three formats. Downloads were canceled in this check. Axe 4.10.3 reported no violations in those six states. This does not qualify a real desktop session, human accessibility or [macOS downloads](../desktop/macos/README.md), which the preview does not support.
 
+### macOS preview: unavailable downloads
+
+F14, F16, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `a3092c5` (CSV and native marker) and `1c1f424` (ZIP) on `11ed365`. The macOS native collection and Desktop settings disable CSV and ZIP download controls and explain how to switch to the separate browser service. This is presentation only: viewer policy, authorization, export bytes and storage are unchanged.
+
+- On the combined code at `f44af06`, Node 24.20.0 passed 178 focused checks (`TZ=Pacific/Honolulu node --test tests/owner-filters.test.cjs tests/owner-backup.test.cjs tests/owner-draft-links.test.cjs`) and all 1,337 checks in `TZ=Pacific/Honolulu node --test tests/*.test.cjs`. Simulated macOS checks cover guidance before an attempt without moving focus, no requests or object URLs on synthetic activation, and unchanged CSV guidance during filter edits, Apply and Clear. Existing Linux-native and browser-service download feedback checks still pass.
+- A standalone Rust 1.98.1 run of the extracted marker function and its regression passed the native macOS/native Linux/browser cases. This was not a router run or a macOS build. Actual WKWebView behavior and keyboard/screen-reader qualification remain pending; the preview does not support saving downloads.
+
 ### Failed download preparation
 
 [PR #198](https://github.com/sandmhan/caskhead/pull/198), reviewed `1ac0f8075e5546d911c2f53a4c29263c0f4f574b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49683627397)), integrated at `29128a5`.
