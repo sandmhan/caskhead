@@ -47,17 +47,24 @@ pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Re
     Ok(Html(document("Set up a blind flight", &form)).into_response())
 }
 
+// Only private collector tools use this shell; the flight displays have their own documents.
 pub(super) fn document(title: &str, body: &str) -> String {
     format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
 <script src="/owner/history.js"></script></head>
-<body><header><strong>Caskhead</strong><nav aria-label="Owner navigation">
-<a href="/owner">Owner session</a><a href="/owner/collection">View collection</a>
-</nav></header><main class="dashboard"><h1>{title}</h1>{body}</main></body></html>"#
+<body><header class="cellar-header dashboard"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#collector-content">Skip to content</a>
+<a href="/owner/collection">Collection</a>
+<a href="/owner">Owner session</a>
+</nav></header>
+<main class="dashboard" id="collector-content" tabindex="-1"><h1>{title}</h1>
+{body}
+</main></body></html>"##
     )
 }
 
