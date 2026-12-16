@@ -665,6 +665,148 @@ async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
 }
 
 #[tokio::test]
+async fn peer_stale_purchase_save_cannot_overwrite_metadata_or_acquisition() {
+    const BOTTLE: &str = "00000000000000000000000000000000";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status,
+                             purchase_date, cost_minor, currency, location)
+         VALUES (zeroblob(16), zeroblob(16), 700, 700, 'sealed',
+                 '2024-01-02', 3400, 'USD', 'Original shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = DesktopAccess::new().unwrap();
+    let peer = DesktopAccess::new().unwrap();
+    let first_cookie = format!("{COOKIE}={}", first.credential());
+    let peer_cookie = format!("{COOKIE}={}", peer.credential());
+    assert!(first_cookie != peer_cookie);
+    let first_service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let peer_service = TowerToHyperService::new(peer.router(8080, &pool).unwrap());
+    assert_eq!(
+        peer_service
+            .call(read("/owner", Some(&first_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let first_page = first_service
+        .call(read("/owner", Some(&first_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(first_page.status(), StatusCode::OK);
+    let first_page = to_bytes(first_page.into_body(), 64 * 1024).await.unwrap();
+    let first_csrf = std::str::from_utf8(&first_page)
+        .unwrap()
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let peer_page = peer_service
+        .call(read("/owner", Some(&peer_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(peer_page.status(), StatusCode::OK);
+    let peer_page = to_bytes(peer_page.into_body(), 64 * 1024).await.unwrap();
+    let peer_csrf = std::str::from_utf8(&peer_page)
+        .unwrap()
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    assert!(!first_csrf.is_empty() && !peer_csrf.is_empty() && first_csrf != peer_csrf);
+
+    let selected = |path: &str, cookie: &str, csrf: &str, revision: &str| {
+        Request::get(path)
+            .header(header::HOST, HOST)
+            .header(header::COOKIE, cookie)
+            .header("x-caskhead-csrf", csrf)
+            .header("x-caskhead-bottle", BOTTLE)
+            .header("x-caskhead-revision", revision)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let purchase = peer_service
+        .call(selected("/owner/acquisition", &peer_cookie, peer_csrf, "1"))
+        .await
+        .unwrap();
+    assert_eq!(purchase.status(), StatusCode::OK);
+    let purchase = to_bytes(purchase.into_body(), 64 * 1024).await.unwrap();
+    let original: serde_json::Value = serde_json::from_slice(&purchase).unwrap();
+    assert_eq!(
+        original,
+        serde_json::json!({
+            "purchase_date": "2024-01-02", "cost_minor": "3400",
+            "currency": "USD", "location": "Original shelf"
+        })
+    );
+
+    let metadata = serde_json::json!({
+        "csrf": first_csrf, "confirm": true, "bottle": BOTTLE, "revision": "1",
+        "tags": ["peer-check"], "fields": []
+    });
+    let saved = first_service
+        .call(
+            Request::post("/owner/metadata")
+                .header(header::HOST, HOST)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, first_cookie.as_str())
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(metadata.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+
+    let stale = serde_json::json!({
+        "csrf": peer_csrf, "confirm": true, "bottle": BOTTLE, "revision": "1",
+        "purchase_date": "2024-01-02", "cost_minor": "3400",
+        "currency": "USD", "location": "Stale shelf"
+    });
+    let rejected = peer_service
+        .call(
+            Request::post("/owner/acquisition")
+                .header(header::HOST, HOST)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, peer_cookie.as_str())
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(stale.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), StatusCode::CONFLICT);
+
+    for (path, expected) in [
+        (
+            "/owner/metadata",
+            serde_json::json!({"tags": ["peer-check"], "fields": []}),
+        ),
+        ("/owner/acquisition", original),
+    ] {
+        let response = peer_service
+            .call(selected(path, &peer_cookie, peer_csrf, "2"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let actual: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(actual, expected, "{path}");
+    }
+}
+
+#[tokio::test]
 async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart() {
     const PHOTO: &str = "/owner/photo";
     const BOTTLE: &str = "00000000000000000000000000000000";
