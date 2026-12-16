@@ -105,7 +105,7 @@ Hold a confirmed write and open the warning. A 422 or lost reply should invalida
 
 #### Desktop settings and disconnect feedback
 
-**Procedure only; not run for this candidate.** In the native window with synthetic data, repeat in light and dark at 320 CSS px and at 200% zoom with a 320 CSS px effective width:
+**Human verification pending.** See the [automated settings checks](../TRACEABILITY.md#desktop-settings-and-disconnect-feedback). In the native window with synthetic data, repeat in light and dark at 320 CSS px and at 200% zoom with a 320 CSS px effective width:
 
 1. From **Desktop settings**, press Enter on **Skip to full backup**. Check that the heading receives visible focus, the next Tab reaches the privacy checkbox, and neither disconnect nor backup submits. Confirm that a backup still needs a fresh privacy selection and that **Return to collection** still works. Check for wrapping without horizontal scrolling.
 2. Activate **Disconnect desktop** with Enter and delay the reply. Repeat with a denied reply (403) and a lost reply. In the active window, the message should receive visible focus and scroll into view only if focus stayed on the button. Repeat after tabbing elsewhere without activating a control, then with the window inactive: the warning should update without stealing focus or scrolling. Check one POST per explicit activation, no retry, and no landing navigation for these two outcomes.
