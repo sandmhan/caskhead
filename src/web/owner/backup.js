@@ -81,7 +81,10 @@ download.addEventListener('click', async () => {
         releaseFile = () => {};
       };
       link.click();
-      result.textContent = 'Check your downloads for caskhead.zip. Keep earlier backups until you verify this one.';
+      result.textContent = document.documentElement?.hasAttribute?.('data-native-desktop')
+        ? 'Backup prepared. If a save dialog opens, choose a new filename in a private folder outside the data directory. ' +
+          'No new copy is saved if you cancel or no dialog opens. Keep earlier backups. Verify the completed ZIP before relying on it.'
+        : 'Check your downloads for caskhead.zip. Keep earlier backups until you verify this one.';
     } else throw new Error();
   } catch {
     if (active) result.textContent = 'Cannot download a full backup. Keep previous copies. Check the server, free space and original photos.';

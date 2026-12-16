@@ -27,13 +27,15 @@ class Element extends EventTarget {
   textContent = '';
 }
 
-function setup() {
-  const html = readFileSync(resolve(root, 'src/web/account.html'), 'utf8');
+function setup({nativeDesktop = false} = {}) {
+  const template = nativeDesktop ? 'src/desktop/settings.html' : 'src/web/account.html';
+  const html = readFileSync(resolve(root, template), 'utf8');
   const script = readFileSync(resolve(root, 'src/web/owner/backup.js'), 'utf8');
   const requests = [], links = [], revoked = [], timers = new Map();
   let nextTimer = 0;
   let pageFocused = true;
   const document = {
+    documentElement: {hasAttribute: (name) => nativeDesktop && name === 'data-native-desktop'},
     activeElement: null,
     hasFocus: () => pageFocused,
     querySelector: (selector) => selector === '[name=csrf]' ? {value: csrf} : get(selector),
@@ -150,6 +152,38 @@ test('explicit confirmation is consumed once and pending requests cannot be dupl
   assert.equal(ui.get('#backup-download').disabled, true);
   ui.start();
   assert.equal(ui.requests.length, 2);
+});
+
+test('native ZIP preparation gives private save instructions without confirming a save', async () => {
+  const ui = setup({nativeDesktop: true});
+  const status = ui.get('#backup-result');
+  assert.match(ui.html, /<script defer src="\/owner\/backup\.js"><\/script>/);
+  assert.match(ui.html, /not encrypted/i);
+  ui.click();
+  assert.equal(ui.requests.length, 0);
+  const request = ui.start();
+  assert.equal(status.textContent, 'Preparing full backup…');
+  const {focusCalls} = status;
+
+  // The download click never reports a save outcome to the page, whether the
+  // native chooser was canceled or the viewer never offered one.
+  await reply(request, response(zip));
+
+  const message = status.textContent;
+  assert.match(message, /backup prepared/i);
+  assert.match(message, /if a save dialog opens, choose a new filename in a private folder outside the data directory/i);
+  assert.match(message, /no new copy is saved if you cancel or no dialog opens/i);
+  assert.match(message, /keep earlier backups/i);
+  assert.match(message, /verify the.*ZIP before relying on it/i);
+  assert.doesNotMatch(message, /check your downloads/i);
+  assert.deepEqual(ui.links, [{href: 'blob:backup', download: 'caskhead.zip'}]);
+  assert.equal(ui.document.activeElement, status);
+  assert.equal(status.focusCalls, focusCalls, 'completion must not focus again');
+  assert.equal(ui.get('#backup').disabled, false);
+  assert.equal(ui.get('#backup-confirm').checked, false);
+  assert.equal(ui.get('#backup-download').disabled, true);
+  ui.click();
+  assert.equal(ui.requests.length, 1, 'another attempt needs fresh confirmation');
 });
 
 async function receiveBackupError(ui, status) {
