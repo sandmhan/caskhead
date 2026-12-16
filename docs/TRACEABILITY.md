@@ -1210,9 +1210,11 @@ In WebKitGTK 2.52.6 at 320 CSS px, the old controls joined lines and returned ze
 
 ### Private Linux desktop adapter
 
-N01, N02, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). The [Linux adapter](../desktop/README.md) provisions the window over an inherited pipe, not through the legacy service login. In this candidate, `rustfmt --edition 2024 --check src/cli.rs src/desktop.rs src/lib.rs src/main.rs` passed. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 831 tests on Node 24.20.0. The [form regressions](../tests/owner-signin-ux.test.cjs) check the distinct desktop and service destinations, one CSRF-only POST, denied and uncertain replies, and discarding a reply after leaving the form. The [navigation check](../tests/owner-cellar-shell.test.cjs) keeps the settings link in the cellar menu.
+N01, N02, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). The [Linux adapter](../desktop/README.md) provisions the window over an inherited pipe, not through the legacy service login. On `19a7526`, `cargo fmt --all -- --check` passed and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 834 tests on Node 24.20.0. The [form regressions](../tests/owner-signin-ux.test.cjs) check the distinct desktop and service destinations, one CSRF-only POST, denied and uncertain replies, and discarding a reply after leaving the form. The [navigation check](../tests/owner-cellar-shell.test.cjs) keeps the settings link in the cellar menu.
 
-The [Rust router and lifetime tests](../src/desktop/owner_tests.rs), [listener lease test](../src/desktop/window.rs), and [GTK/WebKit helper tests](../desktop/test_linux.py) were not run on this candidate. Package registration and a graphical launch with synthetic data are pending, along with offline request, close/reopen, flight navigation, export and accessibility checks. Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed.
+With a loopback-only network namespace, Xvfb and `CASKHEAD_TEST_LINUX_HELPER` set to the Nix-built viewer, `python3 -B desktop/test_linux.py -v` passed all four [GTK/WebKit helper tests](../desktop/test_linux.py). Synthetic pages verified the cookie was sent to the app but not exposed to page scripts, a same-origin POST succeeded, direct and redirected navigations did not reach the second port, and closing the launch pipe ended the viewer.
+
+Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
 ### Desktop sign-in file and collection landing
 

@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- The [private Linux desktop adapter](docs/user/CLI_REFERENCE.md#open-the-private-linux-desktop-window-adapter-preview) opens the collection without a browser sign-in file when the bundled helper is available. Use **Desktop settings** to disconnect. Package registration and qualification are pending.
+- Open the [Linux desktop app](docs/user/INSTALLATION.md#linux-desktop) directly into your collection without a browser sign-in file. Close the private window or choose **Desktop settings** → **Disconnect desktop** to end access. Phone pairing still requires the separate opt-in service.
 - [Practice recovering a desktop ZIP](docs/user/BACKUP_RESTORE.md#practice-desktop-zip-recovery) to a separate directory, compare filtered CSV downloads, and check that a tag edit keeps the recovered custom field and photo.
 - Check how [archiving a finished bottle](docs/user/USER_GUIDE.md#archive-and-restore-bottles) affects filtered CSV downloads and what a full backup preserves.
 - See how many bottles a desktop CSV download contains and get a warning if it exceeds the 10,000-record import limit. The download still includes every match.

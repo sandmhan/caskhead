@@ -17,6 +17,12 @@ let
       webkitgtk_4_1
     ]
   );
+  # File chooser settings are shipped by GTK, not gsettings-desktop-schemas.
+  # A minimal graphical session may supply neither schema in XDG_DATA_DIRS.
+  schemas = lib.concatMapStringsSep ":" (pkg: "${pkg}/share/gsettings-schemas/${pkg.name}") [
+    gsettings-desktop-schemas
+    pkgs.gtk3
+  ];
   bootstrap = pkgs.writeText "caskhead-window.py" ''
     import runpy, sys
     sys.path.insert(0, "${pkgs.python3Packages.pygobject3}/${python3.sitePackages}")
@@ -24,7 +30,8 @@ let
   '';
 in
 pkgs.writeShellScript "caskhead-window" ''
+  umask 077
   export GI_TYPELIB_PATH=${typelibs}
-  export XDG_DATA_DIRS=${gsettings-desktop-schemas}/share/gsettings-schemas/${gsettings-desktop-schemas.name}:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+  export XDG_DATA_DIRS=${schemas}:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
   exec ${lib.getExe python3} -I -B ${bootstrap}
 ''
