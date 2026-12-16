@@ -48,13 +48,16 @@ function focusVisible(element) {
 
 function openHistory(button) {
   const {tastingHistory: bottle, revision} = button.dataset;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(template.content.cloneNode(true));
   document.title = 'Tasting history · Caskhead';
   // The card details already include the full bottle ID before Location.
   main.querySelector('#selected').textContent = details.join(' · ');
+  main.querySelector('#release-id').textContent = releaseId?.textContent ?? '';
   const heading = main.querySelector('h1');
   const status = main.querySelector('#history-status');
   const notes = main.querySelector('#history-notes');
