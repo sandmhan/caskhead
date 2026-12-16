@@ -17,7 +17,7 @@ const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. 
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
-function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}) {
+function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, selectedRelease = release) {
   let active, pageFocused = true;
   const actions = [], navigation = [];
   class Element extends EventTarget {
@@ -78,7 +78,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}) {
   const bottleSize = el('p'); bottleSize.textContent = 'Sealed · 700 of 700 mL remaining';
   bottleDetails.replaceChildren(bottleSize);
   const button = el('button');
-  button.dataset = {barcode: release, revision};
+  button.dataset = {barcode: selectedRelease, revision};
   button.closest = selector => selector === 'li' ? card : null;
   card.replaceChildren(info, bottleDetails, button);
 
@@ -195,6 +195,37 @@ test('template has explicit formats, editable text inputs, and separate review a
   assert.match(html, /choice/i);
   assert.match(html, /does not overwrite/i);
   assert.match(html, /cannot.*remove/i);
+});
+
+test('same-name releases retain their labelled full ID through edit, review and explicit confirmation', async () => {
+  const ids = [release, '00000000000040008000000000000022'];
+  for (const id of ids) {
+    const ui = setup(undefined, {}, id);
+    const identity = `${name} · ${brand} · Release ID: ${id}`;
+    assert.equal(ui.target.textContent, identity);
+    assert.doesNotMatch(ui.target.textContent, /Sealed|700 of 700/);
+    fill(ui);
+    ui.form.fire('submit');
+    assert.equal(ui.target.textContent, identity, 'identity stays visible above review');
+    assert.equal(ui.proposed.textContent, `${identity} · EAN-8 00000116 · 750 mL`);
+    assert.doesNotMatch(ui.proposed.textContent, /Sealed|700 of 700/);
+    assert.equal(ui.requests.length, 0);
+    ui.edit.fire('click');
+    assert.equal(ui.target.textContent, identity);
+    assert.equal(ui.requests.length, 0);
+    ui.form.fire('submit');
+    assert.equal(ui.proposed.textContent, `${identity} · EAN-8 00000116 · 750 mL`);
+    assert.equal(ui.requests.length, 0);
+    ui.save.fire('click');
+    await settled();
+    assert.equal(ui.requests.length, 1);
+    const [[url, options]] = ui.requests;
+    assert.equal(url, `${origin}/owner/barcode`);
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      csrf: 'test-csrf', confirm: true, release: id, revision, format: 'EAN_8', digits: '00000116', package_ml: 750,
+    });
+  }
 });
 
 test('Collection asks before losing unsaved digits, but leaves an untouched barcode editor alone', () => {
@@ -334,7 +365,7 @@ test('only separate confirmation sends the exact reviewed release, format, origi
   assert.equal(ui.review.hidden, false);
   assert.equal(ui.fields.hidden, true);
   assert.equal(ui.fields.disabled, true);
-  assert.equal(ui.proposed.textContent, `${name} · ${brand} · ${release} · EAN-8 00000116 · 750 mL`);
+  assert.equal(ui.proposed.textContent, `${name} · ${brand} · Release ID: ${release} · EAN-8 00000116 · 750 mL`);
   assert.equal(ui.activate(ui.skip), false, 'skip remains native');
   for (const link of [ui.collectionLink, ui.returnLink, ui.ownerLink]) {
     assert.equal(ui.activate(link), true);
@@ -591,7 +622,7 @@ for (const [outcome, reply, message, dataset] of [
     if (typeof message === 'string') assert.equal(ui.result.textContent, message);
     else assert.match(ui.result.textContent, message);
     assert.equal(ui.active(), ui.result);
-    assert.equal(ui.target.textContent, `${name} · ${brand} · ${release}`);
+    assert.equal(ui.target.textContent, `${name} · ${brand} · Release ID: ${release}`);
     assert.equal(ui.activate(ui.returnLink), true);
     assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Leave page');
     ui.dialog().querySelector('#draft-links-keep').fire('click');

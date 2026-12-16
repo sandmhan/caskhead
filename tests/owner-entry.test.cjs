@@ -13,6 +13,9 @@ const original = {
 const revision = '9007199254740993';
 const releaseId = 'a'.repeat(32);
 const matchingReleaseId = '0123456789abcdef'.repeat(2);
+const sourceBottleIds = ['1'.repeat(32), '2'.repeat(32)];
+const sourcePurchase = bottle => ['Opened · 500 of 700 mL remaining', `Bottle ID: ${bottle}`, 'Location:  Rack <A>\nShelf  B '];
+const releaseIdentity = (identity, id) => [identity.name, identity.brand, `Release ID: ${id}`];
 const saved = {type: 'opaqueredirect', status: 0};
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
@@ -143,6 +146,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     error, review, edit, save, ...inputs,
     ...(mode === 'shared' ? [] : [new Element('save-next')]),
     ...(mode === 'another' ? [new Element('selected-release-id')] : []),
+    ...(mode === 'shared' ? [new Element('release-reference')] : []),
     ...['result', 'selected', 'selected-name', 'selected-brand', 'impact', 'confirm-impact', 'before', 'after'].map(id => new Element(id)),
   ].map(node => [node.id, node]));
   const content = {
@@ -154,13 +158,22 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     form.isConnected = fields.isConnected = true;
   };
   main.querySelector = selector => main.children[0]?.querySelector(selector) ?? null;
-  const cardName = {textContent: cardIdentity.name}, cardBrand = {textContent: cardIdentity.brand};
-  const buttons = (mode === 'another' ? [releaseId, matchingReleaseId] : [releaseId]).map(id =>
-    Object.assign(new Element(), {
-      dataset: {release: id, shared: id, revision},
-      closest: () => ({querySelector: selector => selector === 'h2' ? cardName : cardBrand,
-        querySelectorAll: () => [cardName, cardBrand]}),
-    }));
+  const disclosure = Object.assign(new Element(), {open: false});
+  const summary = Object.assign(new Element(), {textContent: 'Source purchase'});
+  if (mode === 'shared') disclosure.append(summary, nodes['release-reference']);
+  const buttons = [releaseId, matchingReleaseId].map((id, index) => {
+    const identity = releaseIdentity(cardIdentity, id).map(textContent => ({textContent}));
+    const source = sourcePurchase(sourceBottleIds[index]).map(textContent => ({textContent}));
+    const card = {
+      querySelector: selector => selector === 'h2' ? identity[0] : identity[1],
+      querySelectorAll: selector => ({
+        '[id^="release-"] > h2, [id^="release-"] > p': identity,
+        '[id^="details-"] > p': source,
+        'h2, p': [...identity, ...source, {textContent: 'Other card text'}],
+      })[selector] ?? [],
+    };
+    return Object.assign(new Element(), {dataset: {release: id, shared: id, revision}, closest: () => card});
+  });
   const csrf = 'b'.repeat(64), draft = 'c'.repeat(mode === 'another' ? 32 : 64);
   const script = mode === 'shared' ? 'release.js' : 'entry.js';
   const window = new Element();
@@ -224,7 +237,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   if (mode !== 'new') buttons[cardIndex].fire('click');
   return {
     state, nodes, form, fields, purchase, review, heading, title, error, values, csrf, draft, window, returnLink,
-    document, tabScrolls,
+    document, tabScrolls, disclosure, summary,
     tab(target, options) {
       const event = Object.assign(new Event('keydown', {cancelable: true}), {key: 'Tab'}, options);
       document.dispatchEvent(event);
@@ -1160,6 +1173,105 @@ for (const [mode, ids] of [['new', ['release-name', 'brand', 'location']], ['ano
   }
 }
 
+test('Edit shared release: markup keeps release identity and a closed Source purchase outside both edit and review', () => {
+  const html = readFileSync(join(__dirname, '../src/web/owner/release.html'), 'utf8');
+  assert.match(html, /<\/h1>\s*<p>Selected release: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference"><summary>Source purchase<\/summary>\s*<p id="release-reference" class="purchase-values"><\/p>\s*<\/details>\s*<p id="impact" role="status"><\/p>\s*<form\b/);
+});
+
+test('Edit shared release: same-name, same-brand releases keep the correct full ID visible through review and save', async () => {
+  const identity = {...original, name: '  Twin <Rye>\nSecond line  ', brand: '  Bottle ID: literal & brand  '};
+  for (const [index, id] of [releaseId, matchingReleaseId].entries()) {
+    const {state, nodes, form, fields, review, csrf, disclosure} = setup('shared', undefined, identity, index,
+      () => ({status: 200, json: async () => identity}));
+    const checkIdentity = () => {
+      assert.equal(nodes.selected.textContent, releaseIdentity(identity, id).join(' · '));
+      assert.equal(nodes['release-reference'].textContent, sourcePurchase(sourceBottleIds[index]).join(' · '));
+      assert.equal(disclosure.open, false);
+    };
+    checkIdentity();
+    assert.equal(fields.disabled, true);
+    assert.equal(nodes.result.textContent, 'Loading release…');
+    assert.equal(state.requests[0].options.headers['X-Caskhead-Release'], id);
+    await settle();
+    assert.equal(fields.disabled, false);
+    assert.match(nodes.impact.textContent, /^Purchases affected: 2\..*including archived and filtered-out bottles\.$/);
+    nodes.name.value = 'Renamed Rye';
+    form.fire('submit');
+    assert.equal(review.hidden, false);
+    assert.equal(nodes['confirm-impact'].textContent, nodes.impact.textContent);
+    checkIdentity();
+    assert.equal(state.requests.length, 1, 'only the opening read before confirmation');
+    nodes.save.fire('click');
+    await settle();
+    assert.equal(state.requests.length, 2);
+    const {url, options} = state.requests[1];
+    assert.equal(url, '/owner/release');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {...identity, name: 'Renamed Rye', csrf, release: id, revision, confirm: true});
+    assert.match(nodes.result.textContent, /^Release saved\./);
+  }
+});
+
+function toggleSourcePurchase({state, disclosure, summary}) {
+  assert.equal(disclosure.open, false);
+  const paragraph = disclosure.children[1], source = paragraph.textContent;
+  assert.notEqual(source, '', 'toggling reveals populated source details');
+  summary.nativeFocus();
+  const {focusCalls} = state, scrolls = state.scrolls.length;
+  for (const open of [true, false]) {
+    assert.equal(summary.fire('click'), false);
+    // Model the native default action; keyboard and layout are browser checks.
+    disclosure.open = open;
+    disclosure.fire('toggle');
+    assert.equal(paragraph.textContent, source);
+    assert.equal(state.focused, summary);
+    assert.equal(state.focusCalls, focusCalls);
+    assert.equal(state.scrolls.length, scrolls);
+  }
+}
+
+test('Edit shared release: toggling Source purchase leaves loading, validation, draft and review alone', async () => {
+  const ui = setup('shared');
+  const {state, form, fields, review, nodes, error} = ui;
+  toggleSourcePurchase(ui);
+  assert.equal(fields.disabled, true);
+  assert.equal(form.dataset.draftState, undefined);
+  assert.equal(state.requests.length, 1);
+  await settle();
+  assert.equal(state.focused, ui.summary, 'loading must not take focus from the disclosure');
+  assert.equal(fields.disabled, false);
+  assert.equal(nodes.result.textContent, '');
+
+  nodes.notes.value = '  Unsaved <notes>\nSecond line  ';
+  form.fire('input', nodes.notes);
+  nodes.name.value = '';
+  form.fire('submit');
+  const warning = error.children[0];
+  assert.equal(warning.href, '#name');
+  toggleSourcePurchase(ui);
+  assert.equal(error.children[0], warning);
+  assert.equal(nodes.name.getAttribute('aria-describedby'), 'release-error');
+  assert.equal(form.dataset.draftState, 'dirty');
+  assert.equal(review.hidden, true);
+  assert.equal(state.requests.length, 1);
+
+  nodes.name.value = 'New Rye';
+  form.fire('input', nodes.name);
+  form.fire('submit');
+  const proposed = nodes.after.children.map(node => node.textContent);
+  assert.ok(proposed.includes(nodes.notes.value));
+  toggleSourcePurchase(ui);
+  assert.equal(review.hidden, false);
+  assert.equal(fields.disabled, true);
+  assert.deepEqual(nodes.after.children.map(node => node.textContent), proposed);
+  assert.equal(form.dataset.draftState, 'dirty');
+  assert.equal(state.requests.length, 1);
+  nodes.edit.fire('click');
+  assert.equal(nodes.name.value, 'New Rye');
+  assert.equal(nodes.notes.value, '  Unsaved <notes>\nSecond line  ');
+  assert.equal(state.requests.length, 1);
+});
+
 for (const [failure, response, message, dataset] of [
   ['browser 401', {status: 401}, browserRecovery],
   ['native 401', {status: 401}, nativeRecovery, nativeDataset],
@@ -1187,7 +1299,7 @@ for (const [failure, response, message, dataset] of [
       if (destination === 'pagehide') assert.equal(nodes.result.textContent, loading);
       else if (typeof message === 'string') assert.equal(nodes.result.textContent, message);
       else assert.match(nodes.result.textContent, message);
-      assert.equal(nodes.selected.textContent, `${original.name} · ${original.brand}`);
+      assert.equal(nodes.selected.textContent, releaseIdentity(original, releaseId).join(' · '));
       assert.equal(form.dataset.draftState, undefined);
       assert.deepEqual(state.scrolls, destination === 'heading' ? [[nodes.result, {block: 'nearest'}]] : []);
       assert.equal(state.focused, destination === 'heading' ? nodes.result : focused);
@@ -1201,8 +1313,9 @@ for (const [failure, response, message, dataset] of [
   }
 }
 
-test('Edit shared release: Collection warns before discarding an edited release name', async () => {
-  const {state, document, window, form, fields, nodes, returnLink} = setup('shared');
+test('Edit shared release: Collection warns for edits, not toggling Source purchase', async () => {
+  const ui = setup('shared');
+  const {state, document, window, form, fields, nodes, returnLink} = ui;
   const origin = 'http://localhost:8080', path = '/owner/collection';
   const keep = new EventTarget(), leave = new EventTarget(), title = {}, message = {};
   const dialog = Object.assign(new EventTarget(), {
@@ -1238,7 +1351,10 @@ test('Edit shared release: Collection warns before discarding an edited release 
   form.fire('change', nodes.name);
   assert.equal(followCollection(), false, 'disabled loading fields do not guard departure');
   await settle();
-  assert.equal(followCollection(), false, 'a loaded release is not a draft');
+  toggleSourcePurchase(ui);
+  assert.equal(followCollection(), false, 'toggling on an untouched release does not prompt');
+  assert.ok(!dialog.open);
+  assert.equal(state.requests.length, 1);
   nodes.name.disabled = true;
   form.fire('input', nodes.name);
   form.fire('change', nodes.name);
