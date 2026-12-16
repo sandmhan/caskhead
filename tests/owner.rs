@@ -10,6 +10,8 @@ use tokio::{
 mod convert;
 #[path = "owner/csv_busy.rs"]
 mod csv_busy;
+#[path = "owner/csv_failed_staging.rs"]
+mod csv_failed_staging;
 #[path = "owner/dashboard.rs"]
 mod dashboard;
 #[path = "owner/drill_edits.rs"]
@@ -95,6 +97,8 @@ mod wish;
 #[cfg(unix)]
 #[path = "owner/zip_cli.rs"]
 mod zip_cli;
+#[path = "owner/zip_failed_staging.rs"]
+mod zip_failed_staging;
 #[cfg(unix)]
 #[path = "owner/zip_reopen.rs"]
 mod zip_reopen;
