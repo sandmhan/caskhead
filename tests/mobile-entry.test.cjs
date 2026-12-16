@@ -23,7 +23,7 @@ const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
 
 function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
-  const state = {mounted: null, focused: null, randomCalls: 0};
+  const state = {mounted: null, focused: null, documentFocused: true, actions: [], randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
     disabled = false;
@@ -48,8 +48,14 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
-    focus() { state.focused = this; }
-    scrollIntoView({block}) { assert.equal(block, 'nearest'); }
+    focus({preventScroll} = {}) {
+      state.focused = this;
+      state.actions.push(['focus', this.id, preventScroll]);
+    }
+    scrollIntoView({block}) {
+      assert.equal(block, 'nearest');
+      state.actions.push(['scroll', this.id, block]);
+    }
     set innerHTML(_) { assert.fail('Use textContent for catalog and review labels'); }
     fire(type, target = this) {
       const event = new Event(type, {cancelable: true});
@@ -142,6 +148,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
     document: {
       get activeElement() { return state.focused; },
+      hasFocus() { return state.documentFocused; },
       createElement(tag) {
         if (tag === 'canvas' && jpegBrowser) return jpegBrowser.canvas;
         assert.ok(['option', 'li', 'button'].includes(tag), `Unexpected element: ${tag}`);
@@ -191,7 +198,11 @@ test('HTML contains only an inert template with named controls and live feedback
   for (const id of fieldIds) assert.ok(html.includes(`for="${prefix}${id}"`), id);
   assert.match(html, /<input\b[^>]*id="phone-entry-name"[^>]*\brequired\b/);
   assert.match(html, /<input\b[^>]*id="phone-entry-capacity"[^>]*inputmode="numeric"[^>]*\brequired\b/);
-  assert.match(html, /<section\b[^>]*id="phone-entry-review"[^>]*\bhidden\b/);
+  const review = html.match(/<section\b[^>]*id="phone-entry-review"[^>]*>[\s\S]*?<\/section>/)?.[0];
+  assert.ok(review);
+  assert.match(review, /^<section\b[^>]*\bhidden\b/);
+  assert.match(review, /^<section\b[^>]*aria-labelledby="phone-entry-review-title"/);
+  assert.match(review, /<h3\b[^>]*id="phone-entry-review-title"[^>]*tabindex="-1"/);
   assert.match(html, /id="phone-entry-error"[^>]*role="alert"/);
   assert.match(html, /id="phone-entry-result"[^>]*role="status"/);
 });
@@ -744,6 +755,36 @@ test('single match fills locked fields, edits location, and saves only the exact
   cleanup();
 });
 
+for (const matched of [false, true]) {
+  test(`${matched ? 'matched' : 'manual'} review focuses and reveals the heading after hiding entry`, async () => {
+    const {mount, state} = setup();
+    const saves = [];
+    const save = draft => { saves.push(draft); return 201; };
+    const cleanup = mount(save, async () => matches(single), save);
+    const {nodes} = state.mounted;
+    fill(nodes);
+    if (matched) await lookup(nodes);
+    const heading = nodes['review-title'];
+    const scroll = heading.scrollIntoView.bind(heading);
+    const layoutAtScroll = [];
+    heading.scrollIntoView = options => {
+      layoutAtScroll.push([nodes.fields.hidden, nodes.barcode.hidden, nodes.review.hidden]);
+      scroll(options);
+    };
+    const before = state.actions.length;
+
+    review(nodes);
+
+    assert.deepEqual(layoutAtScroll, [[true, true, false]], 'reveal only after the layout changes');
+    assert.equal(state.focused, heading);
+    assert.deepEqual(state.actions.slice(before), [
+      ['focus', heading.id, true], ['scroll', heading.id, 'nearest'],
+    ]);
+    assert.deepEqual(saves, [], 'review never sends a write');
+    cleanup();
+  });
+}
+
 test('a late single match moves focus only if it hides the focused manual release input', async () => {
   for (const [active, expected] of [
     ['name', 'choice'], ['brand', 'choice'], ['age', 'choice'], ['abv', 'choice'],
@@ -767,6 +808,41 @@ test('a late single match moves focus only if it hides the focused manual releas
     cleanup();
   }
 });
+
+for (const [active, choices] of [
+  ['name', [single]], ['location', [single]], ['label-read', [single]],
+  ['label-read', [single, {...single, package_ml: 700}]],
+]) {
+  test(`an unfocused document does not move focus or scroll from ${active} on ${choices.length === 1 ? 'a single match' : 'multiple choices'}`, async () => {
+    let finish;
+    const {mount, state} = setup({labelMarkup: true});
+    const cleanup = mount(noAction, () => new Promise(resolve => { finish = resolve; }), noAction,
+      undefined, noAction);
+    const {nodes} = state.mounted;
+    const code = await lookup(nodes);
+    assert.match(code.result.textContent, /checking barcode/i);
+    nodes[active].focus();
+    // The document can retain an activeElement after its tab or window loses focus.
+    state.documentFocused = false;
+    const before = state.actions.length;
+
+    finish(matches(...choices));
+    await turn();
+
+    assert.equal(nodes.matches.hidden, false);
+    assert.equal(nodes['label-panel'].hidden, true);
+    if (choices.length === 1) {
+      assert.equal(nodes['matched-identity'].hidden, false);
+      assert.equal(nodes['name-field'].hidden, true);
+      assert.match(code.result.textContent, /one local match/i);
+    } else {
+      assert.equal(nodes.choice.selectedIndex, -1);
+      assert.match(code.result.textContent, /multiple local matches/i);
+    }
+    assert.deepEqual(state.actions.slice(before), []);
+    cleanup();
+  });
+}
 
 test('matched identity preserves multiline literal catalog text through review, edit and confirmed reset', async () => {
   const multiline = {...single, name: 'First\n<em>Second</em>', brand: 'Brand &\n<b>Co</b>'};

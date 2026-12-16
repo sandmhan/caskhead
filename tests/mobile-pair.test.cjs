@@ -9,9 +9,11 @@
   function fixture(fetch, mountPhoneEntry, labelEnabled = false) {
     const events = {};
     const attributes = new Map([['aria-describedby', 'pairing-hint']]);
+    let documentFocused = true;
+    let pinFocusCalls = 0;
     const pin = {
       value: '',
-      focus() {},
+      focus() { pinFocusCalls++; },
       getAttribute: (name) => attributes.get(name) ?? null,
       hasAttribute: (name) => attributes.has(name),
       setAttribute: (name, value) => attributes.set(name, value),
@@ -35,7 +37,7 @@
     };
     runInNewContext(script, {
       AbortController, TextEncoder, mountPhoneEntry,
-      document: { getElementById: (id) => elements[id] },
+      document: { getElementById: (id) => elements[id], hasFocus: () => documentFocused },
       window: {
         location: { origin: 'http://192.168.1.10:8080' },
         fetch,
@@ -44,6 +46,8 @@
     });
     return {
       pin, button, status, form,
+      get pinFocusCalls() { return pinFocusCalls; },
+      setDocumentFocus(focused) { documentFocused = focused; },
       input(value) {
         pin.value = value;
         events.input?.({ target: pin });
@@ -711,10 +715,13 @@
     const page = fixture(async () => replies[requests++]());
     for (const outcome of [/declined/, /could not be confirmed/, /could not be confirmed/]) {
       const previous = requests;
+      const focusBefore = page.pinFocusCalls;
       await page.submit('01234567');
       assert.equal(requests, previous + 1);
       assert.equal(page.pin.value, '');
+      assert.equal(page.pin.readOnly, false);
       assert.equal(page.button.disabled, false);
+      assert.equal(page.pinFocusCalls, focusBefore + 1, 'an active page focuses the PIN for retry');
       assert.equal(page.form.hidden, false);
       const feedback = page.status.textContent;
       assert.match(feedback, outcome);
@@ -728,6 +735,33 @@
     }
   });
 
+  for (const [outcome, finish, feedback] of [
+    ['declined PIN', reply => reply.resolve({ status: 401 }), /declined.*fresh PIN/],
+    ['lost response', reply => reply.reject(new Error('not for display')), /could not be confirmed.*fresh PIN/],
+  ]) {
+    test(`late ${outcome} leaves the PIN ready without focusing an inactive page`, async () => {
+      const reply = Promise.withResolvers();
+      let requests = 0;
+      const page = fixture(() => { requests++; return reply.promise; });
+      const done = page.submit('01234567');
+      assert.equal(page.pin.value, '');
+      assert.equal(page.button.disabled, true);
+      assert.equal(page.pin.readOnly, true);
+
+      page.setDocumentFocus(false);
+      finish(reply);
+      await done;
+      assert.match(page.status.textContent, feedback);
+      assert.doesNotMatch(page.status.textContent, /not for display|01234567/);
+      assert.equal(page.form.hidden, false);
+      assert.equal(page.pin.value, '');
+      assert.equal(page.pin.readOnly, false);
+      assert.equal(page.button.disabled, false);
+      assert.equal(requests, 1);
+      assert.equal(page.pinFocusCalls, 0, 'no focus call that could scroll the inactive page');
+    });
+  }
+
   test('pagehide clears PIN and ignores a late pairing response', async () => {
     let finish;
     let signal;
@@ -738,6 +772,7 @@
     await page.submit('123');
     assert.equal(page.pin.getAttribute('aria-invalid'), 'true');
     assert.equal(page.pin.getAttribute('aria-describedby'), 'pairing-hint pairing-status');
+    assert.equal(page.pinFocusCalls, 1, 'a format error still focuses the PIN immediately');
     page.input('0123');
     page.pagehide();
     assert.equal(signal, undefined);
@@ -753,6 +788,8 @@
     await done;
     assert.equal(page.form.hidden, false);
     assert.equal(page.button.disabled, false);
+    assert.equal(page.pinFocusCalls, 1, 'a stale response never returns focus');
+    assert.match(page.status.textContent, /fresh PIN/);
     assert.doesNotMatch(page.status.textContent, /Phone paired/);
   });
 })();

@@ -217,7 +217,7 @@
           if (!csrf) {
             pin.readOnly = false;
             button.disabled = false;
-            pin.focus();
+            if (doc.hasFocus()) pin.focus();
           }
         }
       }
