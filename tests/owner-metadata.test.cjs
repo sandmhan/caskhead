@@ -87,7 +87,9 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   editor.append(tags, addTag, fields, addField);
   form.append(error, editor);
   const review = Object.assign(el('section', 'review'), {hidden: true});
-  review.append(el('h2'), el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
+  const beforeTitle = Object.assign(el('h3', 'metadata-before-title'), {textContent: 'Current'});
+  const afterTitle = Object.assign(el('h3', 'metadata-after-title'), {textContent: 'Proposed'});
+  review.append(el('h2'), beforeTitle, el('dl', 'before'), afterTitle, el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
   const content = el('fragment');
   const result = Object.assign(el('p', 'result'), {textContent: 'Loading tags and fields…'});
   const back = Object.assign(el('a'), {href: '/owner/collection', textContent: 'Return to collection'});
@@ -124,9 +126,10 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
     return options.method === 'POST' ? post() : load();
   };
   const window = new EventTarget();
+  const location = {origin: 'http://localhost', href: 'http://localhost/owner/collection'};
   runInNewContext(history, {window, document});
-  runInNewContext(script, {document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location: {origin: 'http://localhost'}});
-  return {button, buttons, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => document.activeElement,
+  runInNewContext(script, {window, document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location});
+  return {button, buttons, main, form, editor, review, tags, fields, error, requests, location, get: id => main.querySelector('#' + id), active: () => document.activeElement,
     focusCount: () => focusCount, blurPage: () => { pageFocused = false; },
     leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
@@ -184,6 +187,7 @@ for (const [reason, load, message, dataset] of [
   ['native 401', () => ({status: 401}), nativeRecovery, nativeDataset],
   ['missing bottle', () => ({status: 404}), /Bottle changed or unavailable/],
   ['stale selection', () => ({status: 409}), /Bottle changed or unavailable/],
+  ['native stale selection', () => ({status: 409}), /Bottle changed or unavailable\. Return to the collection/, nativeDataset],
   ['server error', () => ({status: 500}), /Cannot load tags and fields/],
   ['network rejection', async () => { throw new Error('network'); }, /Cannot load tags and fields/],
   ['invalid JSON', () => ({status: 200, json: async () => { throw new SyntaxError(); }}), /Cannot load tags and fields/],
@@ -323,12 +327,15 @@ test('the focusable metadata status immediately precedes Return to collection', 
   assert.match(html, /<p id="result" role="status" tabindex="-1">[^<]*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
 });
 
-for (const [outcome, complete, message, dataset] of [
+for (const [outcome, complete, message, dataset, state] of [
   ['success', ({finish}) => finish({type: 'opaqueredirect'}), /Tags and fields saved/],
-  ['stale revision', ({finish}) => finish({status: 409}), /Bottle changed or unavailable/],
+  ['browser stale revision', ({finish}) => finish({status: 409}), /Bottle changed or unavailable/],
+  ['native stale revision', ({finish}) => finish({status: 409}), /Your changes were not saved/, nativeDataset, 'dirty'],
+  ['native missing bottle', ({finish}) => finish({status: 404}), /Bottle changed or unavailable/, nativeDataset],
   ['browser 401', ({finish}) => finish({status: 401}), browserRecovery],
   ['native 401', ({finish}) => finish({status: 401}), nativeRecovery, nativeDataset],
   ['server error', ({finish}) => finish({status: 500}), /Save not confirmed/],
+  ['native timeout', ({finish}) => finish({status: 408}), /Save not confirmed/, nativeDataset],
   ['network failure', ({fail}) => fail(new Error('network')), /Save not confirmed.*check the bottle before editing again/],
 ]) {
   for (const moveToReturn of [false, true]) {
@@ -346,7 +353,11 @@ for (const [outcome, complete, message, dataset] of [
       await settle();
       if (typeof message === 'string') assert.equal(result.textContent, message);
       else assert.match(result.textContent, message);
-      assert.equal(ui.form.dataset.draftState, outcome === 'success' ? undefined : 'uncertain');
+      assert.equal(ui.form.dataset.draftState, outcome === 'success' ? undefined : state ?? 'uncertain');
+      if (state !== 'dirty') {
+        assert.equal(ui.get('metadata-before-title').textContent, 'Current');
+        assert.equal(ui.get('metadata-after-title').textContent, 'Proposed');
+      }
       assert.ok(ui.active() === target, 'the reply must not move focus');
       assert.equal(target.scrollBlock, 'nearest');
       assert.equal(other.scrollBlock, undefined);
@@ -358,6 +369,62 @@ for (const [outcome, complete, message, dataset] of [
     });
   }
 }
+
+test('metadata review headings label the loaded and proposed values', () => {
+  assert.match(html, /<h3 id="metadata-before-title">Current<\/h3>\s*<dl\b[^>]*\bid="before"[^>]*>/);
+  assert.match(html, /<h3 id="metadata-after-title">Proposed<\/h3>\s*<dl\b[^>]*\bid="after"[^>]*>/);
+});
+
+test('native metadata conflict retains a rejected draft and guides checking the same Bottle ID', async () => {
+  const bottle = '00000000000000000000000000000002';
+  const release = '00000000000000000000000000000003';
+  const cards = [{bottle, parts: ['Synthetic bottle', `Bottle ID: ${bottle}`], release: `Release ID: ${release}`}];
+  const original = {tags: ['oak'], fields: [['Batch', 'text', '001'], ['Gift', 'flag', 'false']]};
+  const ui = setup(original, undefined, () => ({status: 409}), nativeDataset, cards);
+  const url = ui.location.href;
+  ui.button.fire('click');
+  await settle();
+  const editValue = (control, value) => { control.value = value; control.fire('input'); };
+  editValue(inputs(ui.tags.children[0])[0], ' RYE ');
+  editValue(inputs(ui.fields.children[0])[2], '002');
+  editValue(inputs(ui.fields.children[1])[2], 'true');
+  ui.form.fire('submit');
+  assertOnlyLoad(ui);
+  ui.get('save').fire('click');
+  await settle();
+
+  assert.equal(ui.review.hidden, false);
+  assert.match(ui.get('metadata-before-title').textContent, /when opened.*may be out of date/i);
+  assert.match(ui.get('metadata-after-title').textContent, /proposed.*not saved/i);
+  const summary = id => ui.get(id).children.map(el => el.textContent);
+  assert.deepEqual(summary('before'), ['Tag', 'oak', 'Batch (text)', '001', 'Gift (flag)', 'false']);
+  assert.deepEqual(summary('after'), ['Tag', 'rye', 'Batch (text)', '002', 'Gift (flag)', 'true']);
+  assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
+  const message = ui.get('result').textContent;
+  assert.match(message, /Your changes were not saved/);
+  assert.match(message, /keep this review open.*same Bottle ID.*fresh Caskhead window.*same collection/i);
+  for (const value of [bottle, release, 'oak', 'rye', '001', '002', 'csrf-token', '9007199254740993']) {
+    assert.ok(!message.includes(value), 'the status does not repeat private values');
+  }
+
+  assert.equal(ui.form.dataset.draftState, 'dirty', 'the departure guard must treat a rejection as an unsaved draft');
+  assert.equal(ui.editor.hidden, true);
+  assert.equal(ui.editor.disabled, true);
+  for (const id of ['edit', 'save']) {
+    const button = ui.get(id);
+    assert.equal(button.disabled, true);
+    button.fire('click');
+  }
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.location.href, url);
+  assert.deepEqual(ui.requests.map(({url, options}) => [url, options.method ?? 'GET']),
+    [['/owner/metadata', 'GET'], ['/owner/metadata', 'POST']]);
+  assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+    tags: ['rye'], fields: [['Batch', 'text', '002'], ['Gift', 'flag', 'true']],
+    csrf: 'csrf-token', bottle, revision: '9007199254740993', confirm: true,
+  });
+});
 
 for (const destination of ['unrelated controls', 'a background tab', 'a discarded editor']) {
   test(`a delayed metadata reply does not scroll or focus ${destination}`, async () => {
@@ -380,14 +447,25 @@ for (const destination of ['unrelated controls', 'a background tab', 'a discarde
   });
 }
 
-test('a rejected save after exit does not update the discarded editor', async () => {
-  const {ui, result, fail} = await startDelayedSave();
-  ui.leave();
-  fail(new Error('network'));
-  await settle();
-  assert.equal(result.textContent, 'Saving…');
-  assert.equal(ui.form.dataset.draftState, 'saving');
-});
+for (const [outcome, settleReply, dataset] of [
+  ['lost reply', ({fail}) => fail(new Error('network'))],
+  ['native conflict', ({finish}) => finish({status: 409}), nativeDataset],
+]) {
+  test(`a metadata ${outcome} after exit does not update the discarded editor`, async () => {
+    const pending = await startDelayedSave(dataset);
+    const {ui, result} = pending;
+    const titles = ['metadata-before-title', 'metadata-after-title'].map(ui.get);
+    const focusCount = ui.focusCount();
+    ui.leave();
+    settleReply(pending);
+    await settle();
+    assert.equal(result.textContent, 'Saving…');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.deepEqual(titles.map(title => title.textContent), ['Current', 'Proposed']);
+    assert.equal(ui.focusCount(), focusCount);
+    assert.deepEqual(ui.requests.map(({options}) => options.method ?? 'GET'), ['GET', 'POST']);
+  });
+}
 
 for (const type of ['tag', 'field']) {
   test(`${type} rows keep stable numbered labels and restore focus on removal`, async () => {

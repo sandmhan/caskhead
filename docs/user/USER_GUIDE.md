@@ -247,6 +247,14 @@ In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft
 
 **Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus only if the tab is active and you haven't moved focus from the opening heading. If access ended, follow the [recovery steps for your mode](#if-the-desktop-disconnects). Otherwise, choose **Collection** or **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
+## If the app rejects a purchase or metadata save
+
+If the Caskhead app says your changes were not saved because the bottle changed or is no longer editable, keep the review open. It shows what was loaded when you opened the editor, which may now be out of date, and what you proposed. The app does not retry the save.
+
+Open a fresh Caskhead window with the same collection and find the same **Bottle ID**, not just the same release name. Clear filters or include archived bottles if needed. If the bottle is active, open **Edit purchase** or **Edit tags and fields** to check the saved values before making a fresh review.
+
+Note your proposal before leaving. **Keep editing** keeps the old review open; **Discard draft** removes it. The draft does not carry over to the new window. If the save result is unconfirmed instead, check the saved state before trying again; the write may have finished.
+
 ## While a desktop catalog save is pending
 
 When you confirm tags and fields, shared release changes, retirement or restoration, keyboard focus moves to **Saving…**. Press Tab to reach the return link while you wait. When the result arrives, it does not move your focus. A save already sent may still finish after you return to the collection. If you don’t see confirmation, check the current bottle or release before trying again.
