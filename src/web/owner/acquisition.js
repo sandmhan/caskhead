@@ -17,13 +17,16 @@ function describe(list, details) {
 
 async function purchase(button) {
   const {purchase: bottle, revision} = button.dataset;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#purchase-editor').content);
   document.title = 'Edit purchase · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
+  get('purchase-release-id').textContent = releaseId?.textContent ?? '';
   const heading = get('purchase-title');
   heading.focus();
   // If the owner left the heading, even returning via Skip is deliberate navigation.

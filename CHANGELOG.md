@@ -91,6 +91,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- [Purchase, contents, and tags and fields editors](docs/user/USER_GUIDE.md#navigate-desktop-editors) keep the full Bottle ID visible during editing and review. Open **Release ID** only when you need the shared catalog reference.
 - The Linux app reports when [CSV exports](docs/user/USER_GUIDE.md#exporting-a-collection) and [full ZIP backups](docs/user/BACKUP_RESTORE.md#download-a-full-backup-native-desktop) are prepared. Check the private file you chose in the save dialog before relying on it.
 - The macOS desktop preview disables CSV and ZIP downloads and explains how to use the separate browser service after closing the app.
 - The macOS desktop preview no longer offers [CSV import](docs/user/USER_GUIDE.md#desktop-csv-import) from the collection. The import page explains the limitation, and [saved bottle photos](docs/user/USER_GUIDE.md#bottle-photos) remain viewable without offering photo uploads.

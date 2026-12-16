@@ -34,7 +34,9 @@ for (const [name, title, selector] of [
     assert.doesNotMatch(surface, /<main\b/);
   });
 
-  for (const destination of ['skip', 'collection', 'session', 'skip-activated', 'returned to heading', 'background tab']) {
+  const destinations = ['skip', 'collection', 'session', 'skip-activated', 'returned to heading', 'background tab'];
+  if (name === 'metadata') destinations.push('Release ID');
+  for (const destination of destinations) {
     test(`${name}: delayed load failure preserves focus (${destination})`, async () => {
       let active, resolveLoad, calls = 0;
       const scrolls = [];
@@ -47,16 +49,21 @@ for (const [name, title, selector] of [
         scrollIntoView() { scrolls.push(this); }
       }
       const heading = new Element(), result = Object.assign(new Element(), {isConnected: true});
-      const nav = {skip: new Element(), collection: new Element(), session: new Element()};
+      const nav = {skip: new Element(), collection: new Element(), session: new Element(), 'Release ID': new Element()};
       const returnLink = new Element();
       const form = {action: '/owner/' + name, isConnected: false, querySelector: () => ({querySelectorAll: () => []})};
-      const nodes = Object.fromEntries(['selected', 'review', 'save', 'edit', name + '-error'].map(id => [id, new Element()]));
+      const nodes = Object.fromEntries(['selected', 'review', 'save', 'edit', name + '-error', 'release-reference'].map(id => [id, new Element()]));
       nodes.result = result;
       const main = {
         replaceChildren() { form.isConnected = true; },
         querySelector: query => ({h1: heading, form})[query] || nodes[query.slice(1)],
       };
-      const button = Object.assign(new Element(), {dataset: {[selector]: 'id', revision: '1'}, closest: () => ({querySelectorAll: () => []})});
+      const reference = {textContent: 'Release ID: 11111111111111111111111111111111'};
+      const card = {
+        querySelector: query => query === '[id^="release-"] .bottle-id' ? reference : null,
+        querySelectorAll: () => [reference],
+      };
+      const button = Object.assign(new Element(), {dataset: {[selector]: 'id', revision: '1'}, closest: () => card});
       const document = {
         get activeElement() { return active; },
         hasFocus: () => destination !== 'background tab',
@@ -68,6 +75,7 @@ for (const [name, title, selector] of [
       });
       button.dispatchEvent(new Event('click'));
       assert.equal(active, heading);
+      if (name === 'metadata') assert.equal(nodes['release-reference'].textContent, reference.textContent);
       if (destination in nav || destination === 'skip-activated') {
         const link = destination === 'skip-activated' ? nav.skip : nav[destination];
         link.focus();

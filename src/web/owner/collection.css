@@ -109,7 +109,7 @@ form[action="/owner/barcode"] #barcode-error a,
 .cellar-title h1 { margin: 0; }
 .cellar-add { padding: 0.5rem 1rem; font-weight: 700; color: var(--button-text); background: var(--accent); border-radius: 8px; text-decoration: none; }
 .cellar-add:hover { text-decoration: underline; }
-#backup-help > summary,
+#backup-help > summary, .release-reference > summary,
 .cellar-links > summary, .cellar-advanced > summary, .cellar-output > summary, .bottle-more > summary {
   cursor: pointer;
   min-block-size: 44px;
@@ -177,6 +177,10 @@ form[action="/owner/barcode"] #barcode-error a,
 .signin-panel #signin-error { font-weight: 600; }
 .signin-panel #token { scroll-margin-block: 8px; }
 .session form { display: grid; gap: 0.75rem; margin-top: 1rem; }
+/* Keep the live alert available without reserving a blank row above the fields. */
+.session .release-reference + form { margin-top: 0.5rem; row-gap: 0; }
+.release-reference + form > [role="alert"]:empty { margin: 0; }
+.session > p:has(+ .release-reference) strong { font-weight: 500; }
 input, select, textarea, button { font: inherit; box-sizing: border-box; min-height: 44px; }
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea {
   min-width: 0; padding: 0.5rem; color: var(--text); background: var(--surface);
