@@ -28,16 +28,23 @@ body {
   background: var(--background);
   overflow-wrap: anywhere;
 }
-header { padding-block-end: 1rem; margin-block-end: 2rem; border-block-end: 1px solid var(--border); }
+header { padding-block-end: 1rem; margin-block-end: 1rem; border-block-end: 1px solid var(--border); }
 header > strong { display: inline-flex; align-items: center; gap: .65rem; font: 600 1.35rem/1.2 Georgia, 'Times New Roman', serif; letter-spacing: .02em; }
 /* Decorative barrel head; no image or additional spoken content. */
 header > strong::before { content: ''; display: inline-block; flex: none; width: 1.6rem; height: 1.6rem; border: 2px solid var(--accent); border-radius: 50%; background: repeating-linear-gradient(90deg, transparent 0 .36rem, var(--accent) .36rem .42rem, transparent .42rem .6rem); }
 h1, h2 { font-family: Georgia, 'Times New Roman', serif; line-height: 1.2; font-weight: 600; }
-h1 { font-size: clamp(2rem, 4vw, 3rem); }
+h1 { font-size: clamp(1.75rem, 4vw, 3rem); }
 h2 { font-size: 1.4rem; }
 fieldset { min-inline-size: 0; margin: 1rem 0; padding: 1rem; border: 1px solid var(--accent); }
-legend { font-weight: bold; }
+legend { max-inline-size: 100%; font-weight: bold; }
 label { display: block; }
+/* The pairing template already places its label on a separate line. */
+label + br { display: none; }
+/* Keep live regions present while avoiding empty paragraphs between controls. */
+p[role="status"]:empty { margin: 0; }
+p[role="alert"] { margin: 0; }
+p[role="alert"] > a { display: block; }
+p[role="alert"] > a:not(:empty) { margin-block: 1rem; }
 input, select, button {
   box-sizing: border-box;
   max-width: 100%;
@@ -46,6 +53,7 @@ input, select, button {
   font: inherit;
 }
 input, select { min-width: 0; width: 100%; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+input[type="file"] { min-inline-size: 0; max-inline-size: 100%; }
 button { margin-bottom: .5rem; padding: .5rem 1rem; color: var(--button-text); background: var(--accent); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
 button:not(:disabled):hover { text-decoration: underline; text-underline-offset: .2em; }
 button:disabled { cursor: default; opacity: .6; }

@@ -49,6 +49,23 @@ test('phone review reserves space for its focus outline before the form collapse
   assert.match(css, /#phone-entry-review-title\s*\{[^}]*scroll-margin-block:\s*1rem;/);
 });
 
+test('phone layout avoids empty feedback gaps without hiding live regions', () => {
+  assert.match(pair, /<label for="pairing-pin">Pairing PIN<\/label><br>/);
+  assert.match(css, /label\s*\+\s*br\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /p\[role="status"\]:empty\s*\{[^}]*margin:\s*0/s);
+  assert.match(css, /p\[role="alert"\]\s*\{[^}]*margin:\s*0/s);
+  assert.match(css, /p\[role="alert"\]\s*>\s*a\s*\{[^}]*display:\s*block/s);
+  assert.match(css, /p\[role="alert"\]\s*>\s*a:not\(:empty\)\s*\{[^}]*margin-block:\s*1rem/s);
+  assert.doesNotMatch(css, /(?:role="(?:status|alert)"[^{}]*|:empty)\s*\{[^}]*(?:display:\s*none|visibility:\s*hidden)/s);
+});
+
+test('phone headings, legends and file pickers have narrow layout constraints', () => {
+  assert.match(css, /header\s*\{[^}]*margin-block-end:\s*1rem/s);
+  assert.match(css, /h1\s*\{[^}]*font-size:\s*clamp\(1\.75rem,/s);
+  assert.match(css, /legend\s*\{[^}]*max-inline-size:\s*100%/s);
+  assert.match(css, /input\[type="file"\]\s*\{[^}]*min-inline-size:\s*0[^}]*max-inline-size:\s*100%/s);
+});
+
 test('phone styles preserve narrow, zoomed layouts and keyboard focus', () => {
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /fieldset\s*\{[^}]*min-inline-size:\s*0/s);
