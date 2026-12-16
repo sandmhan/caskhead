@@ -168,6 +168,12 @@ legend { font-weight: bold; }
 .cellar-entry-purchase { margin-block: 1rem 0.5rem; padding: 0.75rem; border-color: var(--border); }
 .cellar-entry-review { margin-block: 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .cellar-entry-review dd { margin-inline-start: 1rem; }
+@media (max-width: 40rem) {
+  /* Leave the first field in view below the navigation at 200% zoom. */
+  .session:has(> #entry-title) { margin-block-start: 0; }
+  #entry-title { font-size: 1.5rem; margin-block: 0.5rem; }
+  .session form[action="/owner/new"] { margin-block-start: 0.5rem; }
+}
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
 .fields input, .fields textarea, select { display: block; width: 100%; padding: 0.25rem; }
 .fields textarea { min-width: 0; resize: vertical; }
