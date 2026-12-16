@@ -90,7 +90,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
-- [Confirm before leaving](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) an edited or reviewed bottle entry, tasting, wish, wish conversion, shared release or barcode mapping using the desktop collection or settings links. If a save is unconfirmed, leaving does not cancel it.
+- [Confirm before leaving](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) a draft via desktop collection or settings links. This covers new bottles, tastings, wishes, wish conversions, shared releases, barcode mappings and edits to a bottle’s purchase, contents, tags or custom fields. Leaving does not cancel a pending save.
 - The [print catalog](docs/user/USER_GUIDE.md#print-a-catalog) uses the cellar’s light and dark themes on screen. The wordmark and return link stay off the black-and-white printout.
 - Skip to the main content on private flight, infinity bottle and collectible set pages. **Review draw** brings the focused heading into view without saving; the score sheet and revealed results stay separate from the private navigation. These tools, the dashboard and CSV import now link to **Desktop settings** in the native window.
 - Use **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service) when reviewing a barcode mapping, bottle archive or restore, or release retirement or restore.

@@ -79,6 +79,7 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   const el = (tag, id) => new Element(tag, id);
   const main = el('main'), content = el('fragment'), form = el('form'), fields = el('fieldset');
   form.action = '/owner/contents';
+  form.dataset = {};
   const size = el('input', 'capacity'), left = el('input', 'remaining'), state = el('select', 'state');
   state.selectedOptions = [{textContent: 'Opened'}];
   fields.append(size, state, left, el('p'), el('button'));
@@ -104,13 +105,14 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
     querySelector: selector => ({'[name=csrf]': {value: 'token'}, main, '#contents': {content}})[selector],
     querySelectorAll: () => [button], createElement: tag => el(tag),
   };
-  const requests = [];
-  const fetch = (...args) => { requests.push(args); return respond(); };
-  runInNewContext(script, {document, location: {origin: 'http://localhost'}, fetch});
+  const window = new EventTarget();
+  const requests = [], requestStates = [];
+  const fetch = (...args) => { requests.push(args); requestStates.push(form.dataset.draftState); return respond(); };
+  runInNewContext(script, {document, window, location: {origin: 'http://localhost'}, fetch});
   button.fire('click');
-  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, navigation,
-    active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
-    blurPage: () => { pageFocused = false; }};
+  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, requestStates,
+    navigation, active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
+    blurPage: () => { pageFocused = false; }, leavePage: () => window.dispatchEvent(new Event('pagehide'))};
 }
 
 function linked(ui, field, message) {
@@ -126,6 +128,34 @@ function quiet(ui, focused) {
   assert.equal(ui.fields.disabled, undefined);
   assert.equal(ui.requests.length, 0);
 }
+
+test('the live contents form starts clean; input and change mark it dirty without writing', () => {
+  for (const [event, field, value] of [['input', 'left', '00'], ['change', 'state', 'sealed']]) {
+    const ui = setup();
+    assert.equal(ui.main.querySelector('form'), ui.form);
+    assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
+    ui[field].value = value;
+    ui[field].fire(event);
+    assert.equal(ui.form.dataset.draftState, 'dirty', event);
+    assert.equal(ui.review.hidden, true);
+    assert.equal(ui.requests.length, 0);
+  }
+});
+
+test('only valid review marks an untouched contents form dirty, and Edit preserves the draft', () => {
+  const ui = setup();
+  ui.size.value = '0'; ui.form.fire('submit');
+  assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
+  assert.equal(ui.review.hidden, true);
+  ui.size.value = '700'; ui.form.fire('submit');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.review.hidden, false);
+  ui.edit.fire('click');
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.active(), ui.size);
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.requests.length, 0);
+});
 
 test('capacity warning survives invalid and unrelated edits until valid, without implicit review', () => {
   const ui = setup();
@@ -275,8 +305,19 @@ function beginSave() {
   return {ui, reply};
 }
 
-for (const [outcome, respond, message] of [
-  ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved],
+test('contents marks the form saving before sending and does not treat review as editable', async () => {
+  const {ui, reply} = beginSave();
+  assert.deepEqual(ui.requestStates, ['saving']);
+  ui.left.fire('change');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  reply.resolve({type: 'opaqueredirect'});
+  await settle();
+  ui.left.fire('input');
+  assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
+});
+
+for (const [outcome, respond, message, draftState = 'uncertain'] of [
+  ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved, null],
   ['stale revision', reply => reply.resolve({status: 409}), changed],
   ['missing bottle', reply => reply.resolve({status: 404}), changed],
   ['network failure', reply => reply.reject(new Error('lost reply')), uncertain],
@@ -290,6 +331,8 @@ for (const [outcome, respond, message] of [
     respond(reply);
     await settle();
     assert.equal(ui.result.textContent, message);
+    if (draftState) assert.equal(ui.form.dataset.draftState, draftState);
+    else assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
     assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');
     assert.equal(ui.result.focusCount, focusCount);
     assert.deepEqual(ui.result.scrolls, []);
@@ -359,16 +402,41 @@ test('settlement leaves unrelated focus and scroll position alone', async () => 
   for (const element of [heading, ui.result, ui.returnLink]) assert.deepEqual(element.scrolls, []);
 });
 
-test('a detached status is not focused or scrolled when the save settles', async () => {
+test('a detached editor ignores a delayed reply without changing status or scrolling', async () => {
   const {ui, reply} = beginSave();
   // Keep the simulated active element stale to exercise the connectivity guard independently.
   ui.result.focus();
   const focusCount = ui.result.focusCount;
   ui.main.replaceChildren();
   assert.equal(ui.result.isConnected, false);
+  assert.equal(ui.form.isConnected, false);
+  ui.navigation.length = 0;
   reply.resolve({type: 'opaqueredirect'});
   await settle();
+  assert.equal(ui.result.textContent, 'Saving…');
+  assert.equal(ui.form.dataset.draftState, 'saving');
   assert.equal(ui.result.focusCount, focusCount);
   assert.deepEqual(ui.result.scrolls, []);
+  assert.deepEqual(ui.navigation, []);
   assert.equal(ui.requests.length, 1);
 });
+
+for (const [outcome, respond] of [
+  ['success', reply => reply.resolve({type: 'opaqueredirect'})],
+  ['failure', reply => reply.reject(new Error('lost reply'))],
+]) {
+  test(`pagehide suppresses delayed ${outcome} even if the editor is still connected`, async () => {
+    const {ui, reply} = beginSave();
+    ui.returnLink.focus();
+    ui.leavePage();
+    assert.equal(ui.form.isConnected, true);
+    ui.navigation.length = 0;
+    respond(reply);
+    await settle();
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.active(), ui.returnLink);
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}

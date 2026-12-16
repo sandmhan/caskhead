@@ -213,7 +213,7 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 ## Leaving a desktop draft
 
-When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving edited or reviewed drafts for bottle entry, tastings, wishes, wish conversion, shared release details and barcode mappings. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
+When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving an edited or reviewed draft. This applies when adding a bottle, recording a tasting, adding or converting a wish, editing a shared release, saving a barcode mapping or editing a bottle’s purchase, contents, tags or custom fields. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
 
 In the native window, modifier-clicking or middle-clicking these links also asks before leaving. The browser service leaves those clicks to your browser.
 
@@ -221,7 +221,9 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 ## Navigate desktop editors
 
-In the shared release, tags and fields, purchase, contents and barcode editors, the top navigation stays available during editing and review. It’s also available when reviewing bottle archive or restore and release retirement or restore. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead. Leaving before confirming discards the unsaved draft. A save you already confirmed may still finish; check the saved state before trying again.
+In the shared release, tags and fields, purchase, contents and barcode editors, the top navigation stays available during editing and review. It’s also available when reviewing bottle archive or restore and release retirement or restore. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead.
+
+In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft warning](#leaving-a-desktop-draft) also covers **Return to collection**. Adding or removing a tag or field counts as an edit. Leaving discards unsaved changes. A save you already confirmed may still finish; check the saved state before trying again.
 
 ## If an editor cannot open
 
