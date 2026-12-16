@@ -29,25 +29,33 @@ started=1
 # Use the same local BuildKit cache for Compose and the decoder's shared build stage.
 # Retry only a transient base-image lookup, never a compiler or test failure.
 # Keep BuildKit output in the ordinary job log, not in public annotations.
+transient='failed to (resolve source metadata|fetch (anonymous |oauth )?token).*( 50[0234]([[:space:]]|$)|timeout|connection reset)'
 for attempt in 1 2; do
     if "${compose[@]}" build --builder default 2>&1 | tee "$tmp/build.log"; then
         break
     else
         status=$?
     fi
+    # Earlier diagnostics can veto a retry but must never enable one.
+    last=$(tail -n 1 "$tmp/build.log")
     reason='build failed'
     if grep -Eiq '429 Too Many Requests|toomanyrequests|pull rate limit' "$tmp/build.log"; then
         reason='registry rate limit'
-    elif grep -Eiq 'failed to (resolve source metadata|fetch (anonymous |oauth )?token).*( 50[0234]([[:space:]]|$)|timeout|connection reset)' "$tmp/build.log"; then
+    elif grep -Eiq 'failed to authorize|unauthorized|denied|forbidden| (401|403)([[:space:]]|$)' "$tmp/build.log"; then
+        reason='registry access'
+    elif grep -Eiq 'cargo (build|test)|could not compile|manifest unknown|not found|invalid checksum' "$tmp/build.log"; then
+        reason='build failed'
+    elif grep -Eiq 'warning:' <<< "$last" ||
+         grep -Ei 'error:|failed to |fatal:' "$tmp/build.log" | grep -Eiv "$transient" >/dev/null; then
+        reason='build failed'
+    elif grep -Eiq "$transient" <<< "$last"; then
         reason='registry unavailable'
         if [[ $attempt == 1 ]]; then
             echo '::warning::Compose registry unavailable; retrying build once in 30 seconds' >&2
             sleep 30
             continue
         fi
-    elif grep -Eiq 'failed to authorize|unauthorized|access denied' "$tmp/build.log"; then
-        reason='registry access'
-    elif grep -Eiq 'failed to (resolve source metadata|load metadata for)' "$tmp/build.log"; then
+    elif grep -Eiq 'failed to (resolve source metadata|load metadata for)' <<< "$last"; then
         reason='image metadata lookup failed'
     elif grep -Eiq 'cannot connect to the docker daemon|failed to dial|no builder' "$tmp/build.log"; then
         reason='builder unavailable'
