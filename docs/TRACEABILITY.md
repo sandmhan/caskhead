@@ -786,7 +786,7 @@ N04, F01 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), 
 
 On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-entry*.test.cjs` passed 131 tests and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 944. The [entry simulations](../tests/owner-entry.test.cjs) cover forward and reverse tabbing, rapid tabbing, warning links, cancellation, and unchanged draft values at review. Four targeted visibility tests failed with the base script and passed with the candidate. These are simulated controls and viewport geometry, not browser measurements.
 
-Repeat the [keyboard procedure](design/ACCESSIBILITY.md#desktop-bottle-entry-tab-focus-at-high-zoom) in the Linux package after joining the zoom shortcut change. Packaged results, macOS and human keyboard and screen-reader qualification are not established by this candidate.
+In isolated WebKitGTK at 200% zoom (320 × 360 CSS px), **Brand** previously ended at 372.09 px after Tab. With the joined debug build `ba5381d` it ended at 351.09 px, including room below for the 7 px outline. In both themes, Tab from the first input to **Review bottle** and Shift+Tab back kept every destination and outline within the viewport on **Add bottle** and **Add another of this release**. Review retained the entered capacity and the new name or selected release ID, without a POST. Four axe scans of the reviews found no violations. These are automated browser-service checks, not the full [keyboard procedure](design/ACCESSIBILITY.md#desktop-bottle-entry-tab-focus-at-high-zoom), macOS or human screen-reader qualification.
 
 ### Desktop save and add next
 
