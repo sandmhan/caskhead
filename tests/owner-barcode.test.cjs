@@ -20,13 +20,13 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
-      Object.assign(this, {tag, id, children: [], attributes: {}, value: '', textContent: ''});
+      Object.assign(this, {tag, id, children: [], attributes: {}, dataset: {}, value: '', textContent: ''});
     }
-    get isConnected() { return this.tag === 'main' || !!this.parent?.isConnected; }
+    get isConnected() { return this.tag === 'body' || !!this.parent?.isConnected; }
     replaceChildren(...children) {
       for (const child of this.children) child.parent = null;
-      this.children = children;
-      for (const child of children) child.parent = this;
+      this.children = children.flatMap(child => child.tag === 'fragment' ? child.children.splice(0) : [child]);
+      for (const child of this.children) child.parent = this;
     }
     after(element) {
       if (element.parent) element.parent.children.splice(element.parent.children.indexOf(element), 1);
@@ -40,6 +40,8 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     get firstElementChild() { return this.children[0] ?? null; }
     setAttribute(key, value) { this.attributes[key] = value; }
     removeAttribute(key) { delete this.attributes[key]; }
+    hasAttribute(key) { return Object.hasOwn(this.attributes, key); }
+    getAttribute(key) { return this.attributes[key] ?? null; }
     focus(options) { active = this; actions.push(['focus', this.id, {...options}]); }
     scrollIntoView(options) { actions.push(['scroll', this.id, options.block]); }
     querySelector(selector) {
@@ -57,6 +59,13 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     }
   }
   const el = (tag, id) => new Element(tag, id);
+  function anchor(id, href) {
+    const link = el('a', id);
+    link.setAttribute('href', href);
+    link.href = new URL(href, origin + '/owner/collection').href;
+    link.closest = selector => selector === 'a[href]' ? link : null;
+    return link;
+  }
   const card = el('li');
   const info = el('div');
   const title = el('h2'); title.textContent = name;
@@ -71,17 +80,20 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   card.replaceChildren(info, bottleDetails, button);
 
   const main = el('main');
+  const body = el('body');
+  body.replaceChildren(main);
+  body.append = dialog => body.replaceChildren(main, dialog);
   const content = el('fragment');
   content.cloneNode = () => content; // Each setup opens this fixture exactly once.
   const header = el('header');
-  const skip = el('a', 'skip');
-  const collectionLink = el('a', 'collection');
-  const ownerLink = el('a', 'owner');
+  const skip = anchor('skip', '#barcode-title');
+  const collectionLink = anchor('collection', '/owner/collection');
+  const ownerLink = anchor('owner', '/owner');
   header.replaceChildren(skip, collectionLink, ownerLink);
   const heading = el('h1', 'barcode-title');
   const target = el('bdi', 'barcode-release');
   const form = el('form'); form.action = origin + '/owner/barcode';
-  const fields = el('fieldset');
+  const fields = Object.assign(el('fieldset'), {disabled: false});
   const format = el('select', 'barcode-format');
   const digits = el('input', 'barcode-digits');
   const size = el('input', 'barcode-size');
@@ -95,15 +107,40 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
   const save = el('button', 'barcode-save');
   review.replaceChildren(reviewHeading, proposed, edit, save);
   const result = el('p', 'barcode-result');
-  const returnLink = el('a', 'return');
+  const returnLink = anchor('return', '/owner/collection');
   content.replaceChildren(header, heading, target, form, review, result, returnLink);
-  const document = {
-    get activeElement() { return active; },
-    hasFocus: () => pageFocused,
-    querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content}})[selector],
-    querySelectorAll: selector => selector === 'button[data-barcode]' ? [button] : [],
-    createElement: tag => el(tag),
+  const dialogContent = el('fragment');
+  const dialogTemplate = el('dialog');
+  dialogContent.replaceChildren(dialogTemplate);
+  dialogTemplate.cloneNode = () => {
+    const dialog = el('dialog');
+    const keep = el('button', 'draft-links-keep');
+    dialog.replaceChildren(el('h2', 'draft-links-title'), el('p', 'draft-links-message'),
+      keep, el('button', 'draft-links-leave'));
+    dialog.showModal = () => { dialog.open = true; keep.focus(); };
+    dialog.close = () => { dialog.open = false; };
+    dialog.remove = () => body.replaceChildren(main);
+    return dialog;
   };
+  const document = Object.assign(new EventTarget(), {
+    documentElement: {hasAttribute: () => false},
+    body,
+    hasFocus: () => pageFocused,
+    querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content},
+      '#draft-links-template': {content: dialogContent}})[selector],
+    querySelectorAll: selector => {
+      if (selector === 'form[data-draft-state]') return form.isConnected && 'draftState' in form.dataset ? [form] : [];
+      return selector === 'button[data-barcode]' ? [button] : [];
+    },
+    createElement: tag => el(tag),
+  });
+  Object.defineProperty(document, 'activeElement', {get: () => active});
+  function activate(link) {
+    const event = Object.assign(new Event('click', {cancelable: true}), {button: 0});
+    Object.defineProperty(event, 'target', {value: link});
+    document.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
   const requests = [];
   const fetch = async (...args) => { requests.push(args); return reply(); };
   const location = {
@@ -112,10 +149,17 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     reload: () => navigation.push('reload'),
   };
   runInNewContext(read('barcode.js'), {document, location, fetch});
+  runInNewContext(read('draft-links.js'), {
+    document, window: new EventTarget(), location,
+    // The guard's own tests cover its mutation observer; these clicks inspect the live form.
+    MutationObserver: class { observe() {} disconnect() {} },
+  });
   button.fire('click');
   return {skip, collectionLink, ownerLink, heading, target, form, fields, format, digits, size, error, review,
-    reviewHeading, proposed, edit, save, result, returnLink, requests, actions, navigation,
-    active: () => active, background: () => { pageFocused = false; }, discard: () => main.replaceChildren()};
+    reviewHeading, proposed, edit, save, result, returnLink, requests, actions, navigation, activate,
+    dialog: () => body.querySelector('dialog'),
+    active: () => active, background: () => { pageFocused = false; }, discard: () => main.replaceChildren(),
+    detach: node => main.replaceChildren(...main.children.filter(child => child !== node))};
 }
 
 function linked(ui, field, message) {
@@ -150,6 +194,39 @@ test('template has explicit formats, editable text inputs, and separate review a
   assert.match(html, /cannot.*remove/i);
 });
 
+test('Collection asks before losing unsaved digits, but leaves an untouched barcode editor alone', () => {
+  const ui = setup();
+  assert.equal(ui.activate(ui.collectionLink), false);
+  assert.equal(ui.dialog(), null);
+  ui.digits.value = '000001';
+  ui.form.fire('input');
+  assert.equal(ui.activate(ui.collectionLink), true);
+  const keep = ui.dialog().querySelector('#draft-links-keep');
+  assert.equal(ui.active(), keep);
+  keep.fire('click');
+  assert.equal(ui.active(), ui.collectionLink);
+  assert.equal(ui.digits.value, '000001');
+  assert.equal(ui.fields.disabled, false);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.activate(ui.skip), false);
+  assert.equal(ui.activate(ui.collectionLink), true);
+  const leave = ui.dialog().querySelector('#draft-links-leave');
+  assert.equal(leave.textContent, 'Discard draft');
+  leave.fire('click');
+  leave.fire('click');
+  assert.deepEqual(ui.navigation, [origin + '/owner/collection']);
+  assert.equal(ui.requests.length, 0);
+});
+
+test('a change event alone protects the edited draft', () => {
+  const ui = setup();
+  ui.format.value = 'UPC_E';
+  ui.form.fire('change');
+  assert.equal(ui.activate(ui.ownerLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+  assert.equal(ui.requests.length, 0);
+});
+
 test('validation links and focuses invalid fields without sending or inferring the format', () => {
   const ui = setup();
   assert.equal(ui.active(), ui.heading);
@@ -162,6 +239,7 @@ test('validation links and focuses invalid fields without sending or inferring t
   assert.equal(ui.form.fire('submit').defaultPrevented, true);
   const link = linked(ui, ui.format, /format/i);
   assert.equal(ui.active(), ui.format);
+  assert.equal(ui.activate(ui.collectionLink), false, 'invalid review alone is not an edit');
   ui.digits.focus();
   assert.equal(link.fire('click').defaultPrevented, true);
   assert.equal(ui.active(), ui.format);
@@ -238,9 +316,12 @@ test('server rejection reveals the linked alert at digits, and editing does not 
 });
 
 test('only separate confirmation sends the exact reviewed release, format, original digits and size', async () => {
-  const ui = setup();
-  fill(ui);
-  ui.form.fire('input');
+  let stateAtPost;
+  const ui = setup(() => {
+    stateAtPost = ui.form.dataset.draftState;
+    return {type: 'opaqueredirect'};
+  });
+  fill(ui); // No input or change event before this review.
   ui.actions.length = 0;
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.reviewHeading);
@@ -251,15 +332,17 @@ test('only separate confirmation sends the exact reviewed release, format, origi
   assert.equal(ui.fields.hidden, true);
   assert.equal(ui.fields.disabled, true);
   assert.equal(ui.proposed.textContent, `${name} · ${brand} · ${release} · EAN-8 00000116 · 750 mL`);
-  for (const link of [ui.skip, ui.collectionLink, ui.ownerLink]) {
-    const action = link.fire('click');
-    assert.equal(action.defaultPrevented, false, 'navigation remains native');
+  assert.equal(ui.activate(ui.skip), false, 'skip remains native');
+  for (const link of [ui.collectionLink, ui.returnLink, ui.ownerLink]) {
+    assert.equal(ui.activate(link), true);
+    ui.dialog().querySelector('#draft-links-keep').fire('click');
     assert.equal(ui.review.hidden, false);
     assert.equal(ui.requests.length, 0);
   }
   ui.edit.fire('click');
   assert.equal(ui.active(), ui.format);
   assert.equal(ui.fields.disabled, false);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
   fill(ui, {format: 'UPC_E', size: '4294967295'});
   ui.form.fire('submit');
   assert.match(ui.proposed.textContent, /UPC-E.*00000116.*4294967295 mL/);
@@ -269,6 +352,14 @@ test('only separate confirmation sends the exact reviewed release, format, origi
   assert.equal(ui.requests.length, 0);
   ui.save.fire('click');
   ui.save.fire('click');
+  assert.equal(stateAtPost, 'saving', 'the guard sees saving before POST');
+  assert.equal(ui.active(), ui.result);
+  ui.form.fire('input');
+  ui.form.fire('change');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Leave page');
+  ui.dialog().querySelector('#draft-links-keep').fire('click');
   await settled();
   assert.equal(ui.requests.length, 1);
   const [[url, request]] = ui.requests;
@@ -284,11 +375,15 @@ test('only separate confirmation sends the exact reviewed release, format, origi
     format: 'UPC_E', digits: '00000116', package_ml: 4294967295,
   });
   assert.match(ui.result.textContent, /mapping saved/i);
-  assert.equal(ui.active(), ui.result);
+  assert.equal(ui.active(), ui.returnLink);
+  ui.form.fire('input');
+  ui.form.fire('change');
+  assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
+  assert.equal(ui.activate(ui.returnLink), false);
 });
 
-test('server validation returns to the draft with a linked, focused error and requires a new review', async () => {
-  const ui = setup(async () => ({status: 422}));
+test('server validation returns to a guarded draft and correction requires review and confirmation again', async () => {
+  const ui = setup(async () => ui.requests.length === 1 ? {status: 422} : {type: 'opaqueredirect'});
   fill(ui, {digits: '00000117'});
   ui.form.fire('submit');
   ui.save.fire('click');
@@ -298,6 +393,11 @@ test('server validation returns to the draft with a linked, focused error and re
   assert.equal(ui.review.hidden, true);
   assert.equal(ui.fields.disabled, false);
   assert.equal(ui.digits.value, '00000117');
+  assert.equal(ui.format.value, 'EAN_8');
+  assert.equal(ui.size.value, '750');
+  assert.equal(ui.activate(ui.collectionLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+  ui.dialog().querySelector('#draft-links-keep').fire('click');
   ui.save.fire('click');
   ui.size.value = '700';
   ui.form.fire('input');
@@ -310,6 +410,36 @@ test('server validation returns to the draft with a linked, focused error and re
   ui.form.fire('submit');
   assert.equal(ui.review.hidden, false);
   assert.equal(ui.requests.length, 1);
+  ui.save.fire('click');
+  ui.save.fire('click');
+  await settled();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(JSON.parse(ui.requests[1][1].body).digits, '00000116');
+  assert.equal(ui.activate(ui.collectionLink), false, 'the confirmed correction no longer needs a prompt');
+});
+
+test('a barcode rejection invalidates consent to leave a pending save', async () => {
+  const pending = Promise.withResolvers();
+  const ui = setup(() => pending.promise);
+  fill(ui, {digits: '00000117'});
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  assert.equal(ui.activate(ui.returnLink), true);
+  const staleLeave = ui.dialog().querySelector('#draft-links-leave');
+  assert.equal(staleLeave.textContent, 'Leave page');
+
+  pending.resolve({status: 422});
+  await settled();
+  linked(ui, ui.digits, /check digit/i);
+  // If the observer has not run yet, the button must still recheck consent.
+  staleLeave.fire('click');
+  assert.equal(ui.dialog(), null);
+  assert.equal(ui.active(), ui.returnLink);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.digits.value, '00000117');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
 });
 
 test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
@@ -317,6 +447,7 @@ test('delayed save updates status without stealing focus and keeps the focused s
     [{type: 'opaqueredirect'}, /mapping saved/i],
     [{status: 409}, /release changed/i],
     [{status: 401}, /session expired/i],
+    [{status: 200, ok: true}, /save not confirmed/i],
     [{status: 500}, /save not confirmed/i],
     [new Error('offline'), /save not confirmed/i],
   ]) {
@@ -339,6 +470,9 @@ test('delayed save updates status without stealing focus and keeps the focused s
       assert.deepEqual(ui.actions, keepVisible ? [['scroll', ui[target].id, 'nearest']] : []);
       assert.deepEqual(ui.navigation, []);
       assert.equal(ui.requests.length, 1);
+      ui.form.fire('input');
+      ui.form.fire('change');
+      assert.equal(ui.form.dataset.draftState, reply.type === 'opaqueredirect' ? undefined : 'uncertain');
     }
   }
 });
@@ -412,10 +546,28 @@ for (const reply of [{type: 'opaqueredirect'}, {status: 422}, new Error('offline
     if (reply instanceof Error) pending.reject(reply); else pending.resolve(reply);
     await settled();
     assert.match(ui.result.textContent, /saving/i);
+    assert.equal(ui.form.dataset.draftState, 'saving');
     assert.equal(ui.error.firstElementChild, null);
     assert.deepEqual(ui.actions, []);
     assert.deepEqual(ui.navigation, []);
     assert.equal(ui.requests.length, 1);
+  });
+}
+
+for (const detached of ['review', 'form']) {
+  test(`a barcode confirmation cannot send after its ${detached} is detached`, async () => {
+    const ui = setup();
+    fill(ui);
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    ui.detach(ui[detached]);
+    assert.equal(ui[detached].isConnected, false);
+    assert.equal(ui.result.isConnected, true, 'a live status alone is not a live review');
+    ui.actions.length = 0;
+    ui.save.fire('click');
+    await settled();
+    assert.equal(ui.requests.length, 0);
+    assert.deepEqual(ui.actions, []);
   });
 }
 
@@ -432,6 +584,9 @@ test('stale and uncertain replies focus recovery text without retrying', async (
     await settled();
     assert.match(ui.result.textContent, message);
     assert.equal(ui.active(), ui.result);
+    assert.equal(ui.activate(ui.returnLink), true);
+    assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Leave page');
+    ui.dialog().querySelector('#draft-links-keep').fire('click');
     ui.save.fire('click');
     assert.equal(ui.requests.length, 1);
   }

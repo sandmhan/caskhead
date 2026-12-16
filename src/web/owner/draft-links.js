@@ -22,8 +22,12 @@
   }
 
   function guardClick(event) {
-    if (event.defaultPrevented || event.button !== 0 ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.defaultPrevented) return;
+    // The single-window desktop can redirect new-window gestures back into this view.
+    const primary = event.type === 'click' && event.button === 0;
+    if (document.documentElement.hasAttribute('data-native-desktop')) {
+      if (!primary && event.button !== 1) return;
+    } else if (!primary || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const link = event.target?.closest?.('a[href]');
     const url = destination(link);
     if (!url) return;
@@ -46,9 +50,15 @@
 
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
     title.textContent = saveUnconfirmed ? 'Save not confirmed' : 'Unsaved draft';
-    message.textContent = saveUnconfirmed
-      ? 'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.'
-      : 'Your changes have not been saved. Leaving this page will discard the draft.';
+    if (saveUnconfirmed) {
+      // Collection cards do not list the saved barcode mappings.
+      const check = drafts.some(([form]) => form.action === location.origin + '/owner/barcode')
+        ? 'Check the code on a paired phone.'
+        : 'Check the collection before trying again.';
+      message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
+    } else {
+      message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
+    }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
 
     function stillCurrent() {
@@ -101,8 +111,10 @@
   }
 
   document.addEventListener('click', guardClick);
+  document.addEventListener('auxclick', guardClick);
   window.addEventListener('pagehide', () => {
     document.removeEventListener('click', guardClick);
+    document.removeEventListener('auxclick', guardClick);
     active?.dismiss(false);
   }, {once: true});
 })();

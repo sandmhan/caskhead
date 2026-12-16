@@ -28,8 +28,9 @@ async function openRelease(button) {
   const inputs = [...fields.querySelectorAll('textarea, input')];
   const review = get('review'), save = get('save'), edit = get('edit');
   const result = get('result'), error = get('release-error');
+  const live = () => form.isConnected;
   function loadFailed(message) {
-    if (!result.isConnected) return;
+    if (!live()) return;
     result.textContent = message;
     if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus();
@@ -45,6 +46,7 @@ async function openRelease(button) {
     const response = await fetch(form.action, {...options, redirect: 'error', headers: {
       'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
     }});
+    if (!live()) return;
     if (response.status !== 200) {
       if (response.status === 401) loadFailed(expired);
       else if ([404, 409].includes(response.status)) loadFailed(changed);
@@ -52,6 +54,7 @@ async function openRelease(button) {
       return;
     }
     original = await response.json();
+    if (!live()) return;
     if (typeof original.purchases !== 'string' || !/^[1-9]\d*$/.test(original.purchases)) throw new Error();
     for (const input of inputs) {
       const value = original[input.id];
@@ -125,12 +128,17 @@ async function openRelease(button) {
     return {value: text};
   }
   let draft;
-  form.addEventListener('input', ({target}) => {
+  function draftChanged({target}) {
+    if (!live() || fields.disabled || !inputs.includes(target) || target.disabled) return;
+    // The Collection page's delegated guard reads the mounted form's state.
+    form.dataset.draftState = 'dirty';
     if (target.hasAttribute('aria-invalid') && !readInput(target).message) clearError();
-  });
+  }
+  form.addEventListener('input', draftChanged);
+  form.addEventListener('change', draftChanged);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (fields.disabled) return;
+    if (!live() || fields.disabled) return;
     clearError();
     const values = {};
     for (const input of inputs) {
@@ -141,6 +149,7 @@ async function openRelease(button) {
     draft = values;
     describe(get('before'), original);
     describe(get('after'), draft);
+    form.dataset.draftState = 'dirty';
     fields.disabled = fields.hidden = true;
     review.hidden = false;
     const title = review.querySelector('h2');
@@ -148,29 +157,37 @@ async function openRelease(button) {
     title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
+    if (!live() || edit.disabled || review.hidden) return;
     review.hidden = true;
     fields.disabled = fields.hidden = false;
     get('name').focus();
   });
   save.addEventListener('click', async () => {
-    if (save.disabled || review.hidden) return;
+    if (!live() || save.disabled || review.hidden) return;
     edit.disabled = save.disabled = true;
+    form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
-    const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
+    let confirmed = false;
+    let message = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
     try {
       const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({...draft, csrf, release, revision, purchases, confirm: true}),
       });
-      if (response.type === 'opaqueredirect') result.textContent = 'Release saved. Return to the collection and clear filters if needed.';
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
-      else if (response.status === 401) result.textContent = expired;
-      else result.textContent = uncertain;
+      // The owner route redirects only after the release change commits.
+      confirmed = response.type === 'opaqueredirect';
+      if (confirmed) message = 'Release saved. Return to the collection and clear filters if needed.';
+      else if ([404, 409].includes(response.status)) message = changed;
+      else if (response.status === 401) message = expired;
     } catch {
-      result.textContent = uncertain;
+      // A missing response does not prove the write failed.
     }
+    if (!live()) return;
+    if (confirmed) delete form.dataset.draftState;
+    else form.dataset.draftState = 'uncertain';
+    result.textContent = message;
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
     if (result.isConnected && document.hasFocus() && active &&

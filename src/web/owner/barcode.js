@@ -28,6 +28,7 @@ function editBarcode(button) {
   const result = main.querySelector('#barcode-result');
   main.querySelector('h1').focus();
   let draft, invalidField, rejectedCode;
+  const live = () => form.isConnected && review.isConnected && result.isConnected;
 
   function clearError() {
     if (!invalidField) return;
@@ -72,17 +73,19 @@ function editBarcode(button) {
     }
     return '';
   }
-  function refreshError() {
+  function onEdit() {
+    if (!live() || fields.disabled) return;
+    form.dataset.draftState = 'dirty';
     if (!invalidField) return;
     const message = validationError(invalidField);
     if (!message) clearError();
     else if (error.firstElementChild.textContent !== message) error.firstElementChild.textContent = message;
   }
-  form.addEventListener('input', refreshError);
-  form.addEventListener('change', refreshError);
+  form.addEventListener('input', onEdit);
+  form.addEventListener('change', onEdit);
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (fields.disabled) return;
+    if (!live() || fields.disabled) return;
     clearError();
     for (const field of [format, digits, size]) {
       const message = validationError(field);
@@ -90,6 +93,8 @@ function editBarcode(button) {
     }
     draft = {csrf, confirm: true, release, revision, format: format.value,
       digits: digits.value, package_ml: Number(size.value)};
+    // The shared link guard tracks the mounted form even during review.
+    form.dataset.draftState = 'dirty';
     const [label] = formats.get(draft.format);
     review.querySelector('#barcode-proposed').textContent =
       `${selected} · ${label} ${draft.digits} · ${draft.package_ml} mL`;
@@ -105,15 +110,17 @@ function editBarcode(button) {
     fields.disabled = fields.hidden = false;
     edit.disabled = save.disabled = false;
     draft = null;
+    form.dataset.draftState = 'dirty';
   }
   edit.addEventListener('click', () => {
-    if (edit.disabled || review.hidden) return;
+    if (!live() || edit.disabled || review.hidden) return;
     returnToEdit();
     format.focus();
   });
   save.addEventListener('click', async () => {
-    if (save.disabled || review.hidden || !draft) return;
+    if (!live() || save.disabled || review.hidden || !draft) return;
     edit.disabled = save.disabled = true;
+    form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
     const uncertain = 'Save not confirmed. Return to the collection before deciding whether to try again.';
@@ -123,13 +130,10 @@ function editBarcode(button) {
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'}, body: JSON.stringify(draft),
       });
-      if (!result.isConnected) return;
+      if (!live()) return;
       if (response.type === 'opaqueredirect') {
+        delete form.dataset.draftState;
         result.textContent = 'Barcode mapping saved.';
-      } else if (response.status === 409) {
-        result.textContent = 'Release changed or is unavailable. Return to the collection to check the current release.';
-      } else if (response.status === 401) {
-        result.textContent = 'Session expired. Restart Caskhead to sign in.';
       } else if (response.status === 422) {
         // Reopen the draft, but reveal the field only if the owner is still waiting here.
         const reveal = document.hasFocus() && document.activeElement === result;
@@ -139,10 +143,19 @@ function editBarcode(button) {
         showError(digits, validationError(digits), reveal);
         if (reveal) return;
       } else {
-        result.textContent = uncertain;
+        // Only the manual redirect confirms a save; keep the guard for every other outcome.
+        form.dataset.draftState = 'uncertain';
+        if (response.status === 409) {
+          result.textContent = 'Release changed or is unavailable. Return to the collection to check the current release.';
+        } else if (response.status === 401) {
+          result.textContent = 'Session expired. Restart Caskhead to sign in.';
+        } else {
+          result.textContent = uncertain;
+        }
       }
     } catch {
-      if (!result.isConnected) return;
+      if (!live()) return;
+      form.dataset.draftState = 'uncertain';
       result.textContent = uncertain;
     }
     // Keep the focused status or adjacent return link visible in the active window.
