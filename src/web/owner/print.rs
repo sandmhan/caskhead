@@ -1,6 +1,6 @@
 //! Read-only, release-only catalog for the checked version of the owner's filters.
 
-use super::{Reply, Shared, authenticate, print_layout};
+use super::{Access, Reply, Shared, authenticate, print_layout};
 use crate::storage::print_selection;
 use axum::{
     Extension,
@@ -26,8 +26,9 @@ pub(super) async fn page(
     headers: HeaderMap,
     uri: Uri,
 ) -> Reply {
-    let (query, version) = {
+    let (query, version, desktop) = {
         let mut access = state.lock().map_err(|_| INTERNAL)?;
+        let desktop = matches!(*access, Access::Desktop { .. });
         let owner = authenticate(&mut access, &headers, Instant::now())?;
         let Some(version) = uri
             .path()
@@ -43,7 +44,7 @@ pub(super) async fn page(
         if owner.filter_version != version {
             return Ok(stale());
         }
-        (owner.filters.clone(), version)
+        (owner.filters.clone(), version, desktop)
     };
 
     let labels = match pool.acquire().await {
@@ -51,7 +52,7 @@ pub(super) async fn page(
         Err(error) => Err(error),
     };
     let response = match labels {
-        Ok(Some(labels)) => Html(print_layout::render(&labels)).into_response(),
+        Ok(Some(labels)) => Html(print_layout::render(&labels, desktop)).into_response(),
         Ok(None) => problem(
             StatusCode::PAYLOAD_TOO_LARGE,
             "Too many matching bottles",

@@ -5,8 +5,15 @@ use crate::storage::print_selection::Label;
 use std::fmt::Write as _;
 
 /// Render the release-only projection, keeping one entry per matching bottle.
-pub(super) fn render(labels: &[Label]) -> String {
-    let mut html = String::from(
+pub(super) fn render(labels: &[Label], desktop: bool) -> String {
+    let instructions = if !desktop {
+        "Use your browser’s Print command and check the preview. You can turn off browser headers and footers in the print settings."
+    } else if cfg!(target_os = "linux") {
+        "Press Ctrl+P to open the print dialog. Check the destination before printing or saving a PDF."
+    } else {
+        "This window shows a preview only. Use the separate browser service to print."
+    };
+    let mut html = format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,7 +25,7 @@ pub(super) fn render(labels: &[Label]) -> String {
 <h1>Printable catalog</h1>
 <div class="screen-only">
 <p><a href="/owner/collection">Back to collection</a></p>
-<p>Use your browser’s Print command and check the preview. You can turn off browser headers and footers in the print settings.</p>
+<p>{instructions}</p>
 </div>
 "#,
     );
@@ -65,7 +72,7 @@ mod tests {
             abv_bp: Some(0),
         };
         assert_eq!(
-            render(&[label]),
+            render(&[label], false),
             r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -96,11 +103,14 @@ mod tests {
             kind: None,
             abv_bp,
         };
-        let html = render(&[
-            label("Repeat Rye", None),
-            label("Other Malt", Some(4507)),
-            label("Repeat Rye", None),
-        ]);
+        let html = render(
+            &[
+                label("Repeat Rye", None),
+                label("Other Malt", Some(4507)),
+                label("Repeat Rye", None),
+            ],
+            false,
+        );
         assert!(html.contains("<p>3 matching bottles.</p>"));
         let (_, list) = html.split_once("<ul class=\"catalog\">\n").unwrap();
         let (list, _) = list.split_once("</ul>").unwrap();
@@ -120,7 +130,7 @@ mod tests {
 
     #[test]
     fn printable_catalog_shows_empty_count_without_an_empty_list() {
-        let html = render(&[]);
+        let html = render(&[], false);
         assert!(html.contains("<p>0 matching bottles.</p>"));
         assert!(html.contains("<p>No bottles match the current collection filters.</p>"));
         assert!(!html.contains("<ul"));

@@ -167,6 +167,17 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             "{path}"
         );
     }
+    let catalog = service
+        .call(read("/owner/print/0", Some(&cookie)))
+        .await
+        .unwrap();
+    assert_eq!(catalog.status(), StatusCode::OK);
+    let body = to_bytes(catalog.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(!html.contains("browser’s Print command"));
+    assert_eq!(html.contains("Ctrl+P"), cfg!(target_os = "linux"));
+    assert!(!html.contains(csrf));
+
     let active = service
         .call(read(DISCONNECTED_PATH, Some(&cookie)))
         .await
