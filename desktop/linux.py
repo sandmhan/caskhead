@@ -96,6 +96,84 @@ def connect_page_zoom(window, view, Gdk, Gtk):
     window.connect('key-press-event', on_key)
 
 
+def deny_page_print(_view, _operation):
+    # Only the native keyboard action may open a print dialog, never page script.
+    return True
+
+
+class CatalogPrint:
+    """Allow only a completed, successful catalog load to open a native print dialog."""
+
+    def __init__(self, origin, window, view, Gdk, Gtk, WebKit2, notice):
+        self.origin, self.window, self.view = origin, window, view
+        self.Gdk, self.WebKit2, self.notice = Gdk, WebKit2, notice
+        self.modifiers = Gtk.accelerator_get_default_mod_mask()
+        self.candidate = self.ready = None
+        self.operation = None
+        self.closing = False
+
+    def navigation(self):
+        # Invalidate before the load starts, including while a policy decision is pending.
+        self.candidate = self.ready = None
+
+    def started(self):
+        self.navigation()
+
+    def response(self, uri, status, mime):
+        self.candidate = None
+        if not isinstance(uri, str) or not uri.startswith(self.origin + '/owner/print/'):
+            return
+        version = uri[len(self.origin + '/owner/print/'):]
+        if (re.fullmatch(r'(?:0|[1-9][0-9]{0,19})', version) is not None
+                and int(version) <= 18446744073709551615 and status == 200 and mime == 'text/html'):
+            self.candidate = uri
+
+    def failed(self):
+        self.navigation()
+
+    def finished(self):
+        self.ready = self.candidate if self.candidate == self.view.get_uri() else None
+        self.candidate = None
+
+    def close(self):
+        self.closing = True
+        self.navigation()
+
+    def on_key(self, _window, event):
+        if (event.state & self.modifiers != self.Gdk.ModifierType.CONTROL_MASK
+                or self.Gdk.keyval_name(event.keyval) not in ('p', 'P')):
+            return False
+        # Consume Ctrl+P even when ineligible: never pass it to a web page.
+        if self.closing or self.operation is not None or not self.ready or self.view.get_uri() != self.ready:
+            return True
+        operation = None
+        try:
+            operation = self.WebKit2.PrintOperation.new(self.view)
+            self.operation = operation
+            error = [False]
+
+            def failed(_operation, _error):
+                error[0] = True
+
+            def finished(_operation):
+                if self.operation is operation:
+                    self.operation = None
+                if error[0] and not self.closing:
+                    self.notice()
+
+            operation.connect('failed', failed)
+            operation.connect('finished', finished)
+            result = operation.run_dialog(self.window)
+            if result != self.WebKit2.PrintOperationResponse.PRINT and self.operation is operation:
+                self.operation = None
+        except Exception:
+            if self.operation is operation:
+                self.operation = None
+            if not self.closing:
+                self.notice()
+        return True
+
+
 def run(origin, credential):
     import gi
     gi.require_version('Gdk', '3.0')
@@ -158,6 +236,7 @@ def run(origin, credential):
     def destroyed(*_):
         nonlocal closing
         closing = True
+        catalog_print.close()
         for download in tuple(active_downloads):
             download.cancel()
         Gtk.main_quit()
@@ -170,12 +249,16 @@ def run(origin, credential):
 
     def decide(_view, decision, kind):
         if kind == WebKit2.PolicyDecisionType.RESPONSE:
-            uri = decision.get_response().get_uri()
-            if decision.is_main_frame_main_resource() and (not app_uri(origin, uri)
-                                                            or not decision.is_mime_type_supported()):
-                decision.ignore()
-                return True
+            response = decision.get_response()
+            uri = response.get_uri()
+            if decision.is_main_frame_main_resource():
+                catalog_print.response(uri, response.get_status_code(), response.get_mime_type())
+                if not app_uri(origin, uri) or not decision.is_mime_type_supported():
+                    catalog_print.failed()
+                    decision.ignore()
+                    return True
             return False
+        catalog_print.navigation()
         action = decision.get_navigation_action()
         request = action.get_request()
         uri = request.get_uri()
@@ -201,9 +284,15 @@ def run(origin, credential):
 
     def load_changed(_view, event):
         if event == WebKit2.LoadEvent.STARTED:
+            catalog_print.started()
             back.hide()
         elif event == WebKit2.LoadEvent.FINISHED:
+            catalog_print.finished()
             back.set_visible(can_return_to_flight())
+
+    def load_failed(*_):
+        catalog_print.failed()
+        return False
 
     def return_to_flight(_button):
         if can_return_to_flight():
@@ -253,10 +342,20 @@ def run(origin, credential):
         permission.deny()
         return True
 
+    def print_notice():
+        if not closing:
+            dialog = alert('Catalog not printed', 'Check your printer and try again from the catalog.')
+            dialog.connect('response', lambda dialog, _response: dialog.destroy())
+            dialog.show_all()
+
+    catalog_print = CatalogPrint(origin, window, view, Gdk, Gtk, WebKit2, print_notice)
+    window.connect('key-press-event', catalog_print.on_key)
     view.connect('permission-request', deny_permission)
     view.connect('context-menu', lambda *_: True)
+    view.connect('print', deny_page_print)
     view.connect('decide-policy', decide)
     view.connect('load-changed', load_changed)
+    view.connect('load-failed', load_failed)
     view.connect('web-process-terminated', web_process_terminated)
     back.connect('clicked', return_to_flight)
     context.connect('download-started', download_started)
