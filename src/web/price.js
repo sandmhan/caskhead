@@ -23,9 +23,20 @@ function priceAmountValid(value, currency) {
 // and before review. Changing back or clearing the price resolves the mismatch.
 function priceCurrencyGuard(amount, currency) {
   let bound = amount.value ? currency.value : '';
-  return () => {
+  let choosing = false;
+  function commitChoice() {
+    choosing = false;
     if (!amount.value) bound = '';
     else if (!bound) bound = currency.value;
+  }
+  // Keyboard search in a native select can emit changes for intermediate
+  // options (U → UAH, US → USD). Never rebind an already priced draft.
+  currency.addEventListener('keydown', () => { choosing = true; });
+  currency.addEventListener('blur', commitChoice);
+  currency.addEventListener('pointerdown', commitChoice);
+  currency.form?.addEventListener('submit', commitChoice, true);
+  return () => {
+    if (!choosing || !amount.value) commitChoice();
     return !!bound && bound !== currency.value;
   };
 }

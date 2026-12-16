@@ -30,7 +30,7 @@ test('unknown is not zero and invalid amounts are never silently rounded', () =>
 
 test('a loaded or typed price cannot silently change currency or scale', () => {
   const makeGuard = runInNewContext(`${source}\npriceCurrencyGuard`);
-  const amount = {value: '49.00'}, currency = {value: 'USD'};
+  const amount = {value: '49.00'}, currency = Object.assign(new EventTarget(), {value: 'USD'});
   const changed = makeGuard(amount, currency);
   currency.value = 'JPY';
   assert.equal(changed(), true);
@@ -49,7 +49,7 @@ test('a loaded or typed price cannot silently change currency or scale', () => {
 });
 
 test('amount-first input accepts the first currency but not a second without clearing', () => {
-  const amount = {value: ''}, currency = {value: ''};
+  const amount = {value: ''}, currency = Object.assign(new EventTarget(), {value: ''});
   const changed = runInNewContext(`${source}\npriceCurrencyGuard`)(amount, currency);
   amount.value = '49';
   assert.equal(changed(), false);
@@ -64,6 +64,27 @@ test('amount-first input accepts the first currency but not a second without cle
   currency.value = 'JPY';
   assert.equal(changed(), true);
 });
+
+for (const commit of ['blur', 'submit']) {
+  test(`amount-first keyboard search binds the final currency on ${commit}, not intermediate options`, () => {
+    const amount = {value: '49.00'};
+    const currency = Object.assign(new EventTarget(), {value: '', form: new EventTarget()});
+    const changed = runInNewContext(`${source}\npriceCurrencyGuard`)(amount, currency);
+    currency.dispatchEvent(new Event('focus'));
+    for (const code of ['UAH', 'USD']) {
+      currency.dispatchEvent(new Event('keydown'));
+      currency.value = code;
+      assert.equal(changed(), false);
+    }
+    if (commit === 'submit') currency.form.dispatchEvent(new Event('submit'));
+    else currency.dispatchEvent(new Event('blur'));
+    currency.dispatchEvent(new Event('focus'));
+    currency.value = 'JPY';
+    assert.equal(changed(), true);
+    currency.value = 'USD';
+    assert.equal(changed(), false);
+  });
+}
 
 test('other currencies retain their existing integer input and display convention', () => {
   assert.equal(priceMinor('125', 'JPY'), '125');
