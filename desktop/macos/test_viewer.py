@@ -174,6 +174,8 @@ class Viewer(unittest.TestCase):
             ('wrong MIME', 200, [('Content-Type', 'text/plain')]),
             ('attachment', 200, attachment),
             ('attachment', 409, attachment),
+            ('combined types', 409, [('Content-Type', 'text/html, text/plain')]),
+            ('wrong charset', 500, [('Content-Type', 'text/html; charset=iso-8859-1')]),
         )
         for defect, status, headers in cases:
             with self.subTest(defect=defect, status=status):
