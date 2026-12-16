@@ -227,6 +227,16 @@ F09, N03, N04 (partial) — [#11](https://github.com/sandmhan/caskhead/issues/11
 
 F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https://github.com/sandmhan/caskhead/pull/32), `35dff38fd4125ebb8eac9885730d3baa3f940ce4`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49222550983) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke: [PNG tests](../tests/photos.rs) `reencodes_only_pixels`, `roundtrips_multiple_chunks_and_rejects_animation`, `rejects_malformed_or_disguised_files`, `rejects_size_before_decoding_pixels`; [worker limits](../src/media.rs) `busy_worker_does_not_queue_more_input`, `enforces_deadline_and_output_cap`. [ADR 0007](architecture/decisions/0007-photo-validation.md) describes remaining upload and storage controls.
 
+## Photo session expiration
+
+F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [loopback regression](../tests/owner/photo_logout.rs) sends a truncated PNG twice. The first request uses a current session. For the second, it waits for HTTP 100 Continue, signs out and only then delivers the body. On `3367e49` with the test registered, `cargo test --locked --offline --test owner photo_logout::` returned 422 for both requests instead of 401 after sign-out.
+
+On that Linux build, isolated WebKitGTK at 200% zoom (320 × 360 CSS px) saved a synthetic 7 × 3 photo and selected an 11 × 3 replacement. Signing out before the replacement POST or between its successful redirect and the follow-up GET left the selected file and the previous canvas pixels in the hidden controls. In the latter case the dialog also lost the save confirmation. When the session had already ended at dialog opening, the file control stayed enabled in a hidden fieldset.
+
+On `93bb0eb`, `cargo test --locked --offline --lib web::owner::photo::tests` passed three [handler checks](../src/web/owner/photo.rs). Revocation while receiving the body skips preparation. Revocation while the decoder is queued takes precedence over a preparation error. A current session gets the validation error without extending idle time. `cargo test --locked --offline --test owner photo_ -- --test-threads=2` passed 11 tests on isolated Linux loopback, including the 422/401 sequence with no change to the bottle revision, history, photo rows or files. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 773 tests on Node 24.20.0, including [dialog expiration and delayed responses](../tests/owner-photo.test.cjs).
+
+The full owner, photos and inventory suites passed 119 tests (`cargo test --locked --offline --test owner --test photos --test inventory -- --test-threads=2`); `cargo clippy --locked --offline --all-targets -- -D warnings` also passed. In three separate 200% WebKitGTK runs with the same debug executable from `93bb0eb`, sign-out used the real logout endpoint before the first photo GET, before the replacement POST, or after the successful POST but before the confirmation GET. Each expired dialog had a disabled, empty file picker, a hidden zero-width canvas and no retry. The first two runs kept only the original photo. The last stored the replacement too and retained **Photo saved** before the expiry message. Focus stayed on the visible Close button at opening or the visible status after submission. These checks used scripted file selection, not a human keyboard or screen reader.
+
 ## Native photo upload
 
 Upload endpoint: [PR #45](https://github.com/sandmhan/caskhead/pull/45), `a37597f6bc014d6bda8310e9afde74f4187d5a91` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49269366577)).
@@ -258,12 +268,6 @@ F03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). Befo
 On isolated Linux with the native debug executable, WebKitGTK 2.52.6 at 200% page zoom (320 CSS px) displayed 25 of 26 synthetic purchases sharing the same release, status, contents and location. Axe-core 4.10.3 computed 25 distinct **Bottle photo** names, each including the matching full ID. Opening and closing the first two dialogs showed the respective ID and returned focus to each opener. The second purchase’s tasting history showed its ID once, without the first purchase’s ID. No horizontal page overflow was measured. This automated check does not establish actual speech or [human qualification](design/ACCESSIBILITY.md#desktop-bottle-identity-regression).
 
 ### Bottle photo dialog
-
-#### Session loss during photo transfers
-
-F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). On Node 24.20.0, `node --test tests/owner-photo.test.cjs` passed all 34 [dialog tests](../tests/owner-photo.test.cjs). The six expiry regressions failed against the script from `c35ceb8` and passed on the candidate. Simulated 401 responses at open, upload and confirmation clear the selected file and preview without retrying or moving focus. Only a denied confirmation GET preserves **Photo saved**. Three additional cases check that a late 401 cannot change a new dialog. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed all 773 tests. These tests do not exercise a native browser or assistive technology.
-
-Rust verification is pending on the candidate. `cargo test --locked --lib web::owner::photo::tests` exercises [handler checks](../src/web/owner/photo.rs) before PNG preparation, after a preparation error and on the idle timestamp. `cargo test --locked --test owner photo_logout::photo_upload_logout_takes_precedence_over_invalid_png -- --exact` exercises [the loopback route](../tests/owner/photo_logout.rs): an admitted malformed PNG should return 422 with a current session and 401 after sign-out, without changing the bottle revision or creating history, photo rows or files.
 
 #### Rejected photo replacements
 
