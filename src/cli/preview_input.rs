@@ -127,6 +127,7 @@ mod tests {
         let dir = private_dir();
         let fifo = dir.path().join("fifo.csv");
         // The locked rustix version does not expose mkfifoat on macOS.
+        let guard = crate::PROCESS_FIXTURE_LOCK.blocking_lock();
         assert!(
             Command::new("mkfifo")
                 .args(["-m", "600"])
@@ -135,6 +136,7 @@ mod tests {
                 .unwrap()
                 .success()
         );
+        drop(guard);
         let (send, receive) = mpsc::channel();
         let reader = thread::spawn(move || send.send(read(&fifo)).unwrap());
         let result = receive
