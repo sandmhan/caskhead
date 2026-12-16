@@ -30,19 +30,25 @@ The `serve --owner` browser preview lets you sign in, browse bottles, add sealed
 
 1. In **Collection**, open **Cellar menu** → **Blind flights**, or choose **Set up a blind flight** on **Desktop settings** (native window) or **Owner session** (browser preview). Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
 2. Select **Review draw** to move focus to **Review before saving** without drawing or saving. Select **Edit choices** to return to the form or **Draw and save flight** to confirm. If there are too few matches, reduce the count or broaden the filters. Narrow the filters if more than 10,000 bottles qualify. If the save is uncertain, use **Check for this private flight** before starting another draw. Do not resubmit blindly.
-3. Keep the private page to yourself. In the browser preview you can bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
+3. Keep the private page to yourself. Use [Saved flights](#reopen-a-saved-flight) to find the same order later. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
 4. Choose **Show anonymous score sheet**. In the native window, it replaces the private page; use **Back to private flight** when ready. In the browser preview, it opens a new tab. Share only the sheet, not your whole desktop. Keep control of the device and do not send the link or share backups, which contain the private order.
 
 5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Reopen the sheet in the native window or refresh its browser tab to show saved changes.
 6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores** to show the current release names in slot order. The original sheet stays anonymous.
 
-On flight setup and the private host page, use Tab then Enter on **Skip to content** to move to the main content. **Collection** and **Desktop settings** (**Owner session** in the browser preview) remain available during review. The same navigation is available on the infinity bottle and collectible set lists and details, but not on the anonymous sheet or the revealed results.
+On flight setup, the saved-flight list and the private host page, use Tab then Enter on **Skip to content** to move to the main content. **Collection** and **Desktop settings** (**Owner session** in the browser preview) remain available during review. The same navigation is available on the infinity bottle and collectible set lists and details, but not on the anonymous sheet or the revealed results.
 
 After **Draw and save flight**, focus moves to **Review before saving** while Caskhead waits. A confirmed save opens the private flight. If the draw is rejected or the save is unconfirmed, the page shows what to do next without pulling focus back from a navigation link or moving focus in an inactive window.
 
 The same applies to warnings after confirming a score, clearing a score or revealing a flight, and when saving infinity bottles or collectible sets. If you're still on the review heading in the active window, the warning receives focus. A confirmed success still reloads the host or opens the saved blend or set if you haven't left the page.
 
 If a score or reveal change conflicts or you lose its response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
+
+## Reopen a saved flight
+
+After reopening Caskhead with the same collection, or signing in to the separate `serve --owner` browser preview, go to **Cellar menu** → **Blind flights** → **Saved flights**. Use the same steps after opening a collection recovered from a full ZIP; it lists the flights saved at backup time.
+
+The list shows up to ten flights at a time, newest first, with the saved time (UTC), number of glasses and reveal status. Use **Older flights** and **Newest flights** to navigate. Choose **Open private flight** for the matching entry. This opens the original pouring order and saved scores; it does not draw again. Keep the list and private page away from participants. Paired phones cannot open either page.
 
 ## Manage collectible sets
 

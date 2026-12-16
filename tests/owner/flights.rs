@@ -323,8 +323,8 @@ async fn saved_flights_are_private_paged_and_survive_restart_without_redrawing()
          INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
            SELECT id,id,700,50,'opened','Hidden shelf' FROM release;
          WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<13)
-         INSERT INTO flight(id,slot_count,created_at)
-           SELECT unhex(printf('%032x',n+100)),2,printf('2024-01-%02d 00:00:00', 5-(n-1)/4) FROM ids;
+         INSERT INTO flight(id,slot_count,revealed,created_at)
+           SELECT unhex(printf('%032x',n+100)),2,n=9,printf('2024-01-%02d 00:00:00', 5-(n-1)/4) FROM ids;
          INSERT INTO flight_item(flight_id,slot,bottle_id,rating)
            SELECT id,1,zeroblob(16),95 FROM flight;
          INSERT INTO flight_item(flight_id,slot,bottle_id)
@@ -352,6 +352,15 @@ async fn saved_flights_are_private_paged_and_survive_restart_without_redrawing()
     assert!(first.contains(&format!("href=\"{next}\"")));
     let older = server.send(&format!("GET {next}"), &cookie, "", 200).await;
     assert_eq!(listed_ids(&older), expected[10..]);
+    assert!(first.contains("2 glasses · Not revealed"));
+    assert!(older.contains("2 glasses · Revealed"));
+    assert!(older.contains(r#"href="/owner/saved-flights">Newest flights"#));
+    assert!(!older.contains("Older flights"));
+    let unknown = server
+        .send(&format!("GET /owner/saved-flights/{A}"), &cookie, "", 200)
+        .await;
+    assert!(listed_ids(&unknown).is_empty());
+    assert!(unknown.contains(r#"href="/owner/saved-flights">Newest flights"#));
     for page in [&first, &older] {
         for forbidden in [
             "Secret rye",
@@ -388,6 +397,9 @@ async fn saved_flights_are_private_paged_and_survive_restart_without_redrawing()
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;
     server.send(&host, &cookie, "", 401).await;
+    server
+        .send("GET /owner/saved-flights", &cookie, "", 401)
+        .await;
     let cookie = server.login().await;
     let restored_list = server
         .send("GET /owner/saved-flights", &cookie, "", 200)
