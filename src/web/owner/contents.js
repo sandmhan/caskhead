@@ -24,7 +24,7 @@ function correct(button) {
   const edit = review.querySelector('#edit');
   const save = review.querySelector('#save');
   const result = main.querySelector('#result');
-  main.querySelector('h1').focus();
+  main.querySelector('#contents-title').focus();
   let draft;
 
   function revealError(input) {
@@ -89,7 +89,7 @@ function correct(button) {
     review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    review.querySelector('#contents-review-title').focus();
   });
   edit.addEventListener('click', () => {
     review.hidden = true;
@@ -122,7 +122,8 @@ function correct(button) {
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
-    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+    if (result.isConnected && document.hasFocus() && active &&
+        (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   });

@@ -6,12 +6,14 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 const script = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.js'), 'utf8');
+const template = readFileSync(resolve(__dirname, '../src/web/owner/acquisition.html'), 'utf8');
 const settle = () => new Promise(setImmediate);
 const unknownPurchase = {purchase_date: '', cost_minor: '', currency: '', location: ''};
 const loaded = original => ({status: 200, json: async () => original});
+const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle-id', 'Location: Rack  B'];
 
 function start(load, save = () => ({type: 'opaqueredirect'})) {
-  let active;
+  let active, pageFocused = true;
   let focusCount = 0;
   class Element extends EventTarget {
     constructor(tag, id) {
@@ -47,7 +49,11 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
       }
       return null;
     }
-    focus() { active = this; focusCount++; }
+    focus() {
+      if (active !== this) active?.dispatchEvent(new Event('blur'));
+      active = this;
+      focusCount++;
+    }
     scrollIntoView({block}) { error.scrolls.push({block, focused: active, field: this}); }
     fire(type) {
       const event = new Event(type, {cancelable: true});
@@ -72,24 +78,32 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
   fields.append(date, amount, el('p', 'price-help'), currency, shelf);
   form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
-  review.append(el('h2'), el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
-  const heading = el('h1'), result = el('p', 'result'), returnLink = el('a');
+  const reviewHeading = el('h2', template.match(/<h2 id="([^"]+)"/)?.[1]);
+  review.append(reviewHeading, el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
+  const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
+  const result = el('p', 'result'), returnLink = el('a');
   result.textContent = 'Loading purchase…';
   returnLink.href = '/owner/collection';
   returnLink.textContent = 'Return to collection';
   result.nextElementSibling = returnLink;
   returnLink.scrolls = [];
   returnLink.scrollIntoView = ({block}) => returnLink.scrolls.push(block);
-  content.append(heading, el('strong', 'selected'), form, review, result, returnLink);
+  const nav = el('nav');
+  const headerHtml = template.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? '';
+  for (const [, href, textContent] of headerHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)) {
+    nav.append(Object.assign(el('a'), {href, textContent}));
+  }
+  content.append(nav, heading, el('strong', 'selected'), form, review, result, returnLink);
   const button = Object.assign(el('button'), {
     dataset: {purchase: 'bottle-id', revision: '9007199254740993'},
-    closest: () => ({querySelectorAll: () => [{textContent: 'Synthetic bottle'}]}),
+    closest: () => ({querySelectorAll: () => identity.map(textContent => ({textContent}))}),
   });
   const document = {
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#purchase-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-purchase]' ? [button] : [],
     createElement: el,
     get activeElement() { return active; },
+    hasFocus: () => pageFocused,
   };
   const window = new EventTarget();
   result.isConnected = true;
@@ -104,7 +118,9 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
   runInNewContext(script, {document, window, fetch, TextEncoder, location: {origin: 'http://localhost'}});
   button.fire('click');
   return {form, fields, error, date, amount, currency, shelf, review, requests, heading, result, returnLink, window,
-    get: id => main.querySelector('#' + id), active: () => active, focusCount: () => focusCount};
+    get: id => main.querySelector('#' + id), active: () => active, focusCount: () => focusCount,
+    navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
+    blurPage: () => { pageFocused = false; }};
 }
 
 async function open(original = unknownPurchase, save) {
@@ -151,6 +167,56 @@ test('purchase load failure preserves focus on Return to collection', async () =
   assert.equal(ui.result.scrollBlock, undefined);
   assertReadOnly(ui);
 });
+
+for (const [href, response] of [['/owner/collection', loaded(unknownPurchase)], ['/owner', {status: 409}]]) {
+  test(`delayed purchase load leaves focus and scroll on the header link to ${href}`, async () => {
+    const reply = Promise.withResolvers();
+    const ui = start(() => reply.promise);
+    const link = ui.navLink(href);
+    assert.ok(link, 'header link is available during loading');
+    link.focus();
+    const focusCount = ui.focusCount();
+    assert.deepEqual({...ui.requests[0].options.headers}, {
+      'X-Caskhead-Csrf': 'csrf-token', 'X-Caskhead-Bottle': 'bottle-id', 'X-Caskhead-Revision': '9007199254740993',
+    });
+    reply.resolve(response);
+    await settle();
+    assert.equal(ui.active(), link);
+    assert.equal(ui.focusCount(), focusCount);
+    assert.equal(ui.result.scrollCount, undefined);
+    assert.deepEqual(ui.error.scrolls, []);
+    if (response.status === 200) assert.equal(ui.fields.disabled, false);
+    else {
+      assertReadOnly(ui);
+      assert.match(ui.result.textContent, /Bottle changed or unavailable/);
+    }
+  });
+}
+
+for (const [action, move] of [
+  ['leaving the document active in the background', ui => ui.blurPage()],
+  ['returning to the heading via Skip to content', ui => {
+    const skip = ui.navLink('#' + ui.heading.id);
+    assert.ok(skip, 'skip link points at the focused editor heading');
+    skip.focus();
+    // Model the fragment navigation's native transfer to its heading target.
+    ui.heading.focus();
+  }],
+]) {
+  test(`delayed purchase load failure honors ${action}`, async () => {
+    const reply = Promise.withResolvers();
+    const ui = start(() => reply.promise);
+    move(ui);
+    const focusCount = ui.focusCount();
+    reply.resolve({status: 409});
+    await settle();
+    assert.ok(ui.active() === ui.heading, 'settlement does not take focus from the heading');
+    assert.equal(ui.focusCount(), focusCount);
+    assert.equal(ui.result.scrollCount, undefined);
+    assert.match(ui.result.textContent, /Bottle changed or unavailable/);
+    assertReadOnly(ui);
+  });
+}
 
 test('purchase load failure does not move focus after page exit', async () => {
   const ui = start(() => Promise.reject(new TypeError('offline')));
@@ -211,6 +277,47 @@ for (const [name, response, message] of [
     });
   }
 }
+
+test('purchase review retains identity and navigation; a lost save reply does not move Owner session focus', async () => {
+  const reply = Promise.withResolvers();
+  const ui = await open(unknownPurchase, () => reply.promise);
+  assert.equal(ui.get('selected').textContent, identity.join(' · '));
+  const owner = ui.navLink('/owner');
+  assert.ok(owner, 'Owner session is available before review');
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.equal(ui.get('selected').textContent, identity.join(' · '));
+  assert.equal(ui.navLink('/owner'), owner);
+  assert.equal(ui.requests.length, 1, 'review does not write');
+  ui.get('save').fire('click');
+  owner.focus();
+  const focusCount = ui.focusCount();
+  reply.reject(new TypeError('offline'));
+  await settle();
+  assert.match(ui.result.textContent, /Save not confirmed/);
+  assert.equal(ui.active(), owner);
+  assert.equal(ui.focusCount(), focusCount);
+  assert.equal(ui.result.scrollCount, undefined);
+  assert.deepEqual(ui.error.scrolls, []);
+  ui.get('save').fire('click');
+  assert.equal(ui.requests.length, 2, 'lost reply does not enable another POST');
+});
+
+test('delayed purchase save does not scroll an unfocused document', async () => {
+  const reply = Promise.withResolvers();
+  const ui = await open(unknownPurchase, () => reply.promise);
+  ui.form.fire('submit');
+  ui.get('save').fire('click');
+  assert.equal(ui.active(), ui.result);
+  ui.blurPage();
+  const focusCount = ui.focusCount();
+  reply.resolve({type: 'opaqueredirect'});
+  await settle();
+  assert.match(ui.result.textContent, /Purchase saved/);
+  assert.equal(ui.active(), ui.result);
+  assert.equal(ui.focusCount(), focusCount);
+  assert.equal(ui.result.scrollCount, undefined);
+});
 
 test('delayed save does not scroll a disconnected status', async () => {
   let resolveSave;
