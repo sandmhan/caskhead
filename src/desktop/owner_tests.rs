@@ -961,6 +961,172 @@ async fn peer_stale_purchase_save_cannot_overwrite_metadata_or_acquisition() {
 }
 
 #[tokio::test]
+async fn native_wish_conversion_lost_reply_peer_conflict_and_restart_readback() {
+    const WISH: &str = "00000000000000000000000000000001";
+    const WISHLIST: &str = "/owner/wishlist";
+    const CONVERT: &str = "/owner/wishlist/convert";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO wishlist(id, draft_name, priority) VALUES
+         (x'00000000000000000000000000000001', 'Synthetic wish', 'normal');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = DesktopAccess::new().unwrap();
+    let peer = DesktopAccess::new().unwrap();
+    let first_cookie = format!("{COOKIE}={}", first.credential());
+    let peer_cookie = format!("{COOKIE}={}", peer.credential());
+    let first_service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let peer_service = TowerToHyperService::new(peer.router(8080, &pool).unwrap());
+    let mut sessions = Vec::new();
+    for (service, cookie) in [
+        (&first_service, &first_cookie),
+        (&peer_service, &peer_cookie),
+    ] {
+        let page = service.call(read(COLLECTION, Some(cookie))).await.unwrap();
+        assert_eq!(page.status(), StatusCode::OK);
+        let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        let csrf = html
+            .split_once("name=\"csrf\" value=\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned();
+        let draft = html
+            .split_once(r#"<template id="convert-editor" data-draft=""#)
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned();
+        assert_eq!(draft.len(), 64);
+        sessions.push((csrf, draft));
+    }
+    let (first_csrf, first_draft) = &sessions[0];
+    let (peer_csrf, peer_draft) = &sessions[1];
+    assert_ne!(&first_draft[32..], &peer_draft[32..]);
+    let wishlist = |cookie: &str, csrf: &str| {
+        Request::get(WISHLIST)
+            .header(header::HOST, HOST)
+            .header(header::COOKIE, cookie)
+            .header("x-caskhead-csrf", csrf)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let convert = |cookie: &str, csrf: &str, draft: &str| {
+        let body = serde_json::json!({
+            "csrf": csrf, "confirm": true, "wish": WISH, "draft": draft,
+            "release": null, "revision": null, "capacity_ml": 700,
+            "location": "", "purchase_date": null, "cost_minor": null, "currency": null
+        });
+        Request::post(CONVERT)
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    for (service, cookie, csrf) in [
+        (&first_service, &first_cookie, first_csrf),
+        (&peer_service, &peer_cookie, peer_csrf),
+    ] {
+        let response = service.call(wishlist(cookie, csrf)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(page["more"], false);
+        let wishes = page["wishes"].as_array().unwrap();
+        assert_eq!(wishes.len(), 1);
+        assert_eq!(wishes[0]["id"], WISH);
+        assert_eq!(wishes[0]["name"], "Synthetic wish");
+        assert!(wishes[0]["bottle"].is_null());
+    }
+    let saved = first_service
+        .call(convert(&first_cookie, first_csrf, first_draft))
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    // The write completed, but its reply was not delivered to the native client.
+    drop(saved);
+    let rejected = peer_service
+        .call(convert(&peer_cookie, peer_csrf, peer_draft))
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), StatusCode::CONFLICT);
+    drop(first);
+    drop(peer);
+    drop(first_service);
+    drop(peer_service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let fresh = DesktopAccess::new().unwrap();
+    let fresh_cookie = format!("{COOKIE}={}", fresh.credential());
+    let service = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
+    for (cookie, csrf) in [(&first_cookie, first_csrf), (&peer_cookie, peer_csrf)] {
+        assert_eq!(
+            service.call(wishlist(cookie, csrf)).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let page = service
+        .call(read(COLLECTION, Some(&fresh_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    let fresh_csrf = html
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    assert_eq!(
+        service
+            .call(wishlist(&fresh_cookie, first_csrf))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let response = service
+        .call(wishlist(&fresh_cookie, fresh_csrf))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let page: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(page["more"], false);
+    let wishes = page["wishes"].as_array().unwrap();
+    assert_eq!(wishes.len(), 1);
+    assert_eq!(wishes[0]["id"], WISH);
+    assert_eq!(wishes[0]["bottle"], &first_draft[32..]);
+    let bottles: Vec<(String,)> = sqlx::query_as("SELECT lower(hex(id)) FROM bottle")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(bottles.len(), 1);
+    assert_eq!(bottles[0].0, first_draft[32..]);
+    let links: (i64,) = sqlx::query_as("SELECT count(*) FROM wishlist_conversion")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(links.0, 1);
+}
+
+#[tokio::test]
 async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart() {
     const PHOTO: &str = "/owner/photo";
     const BOTTLE: &str = "00000000000000000000000000000000";

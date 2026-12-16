@@ -277,6 +277,14 @@ In each editor, delay a single explicitly confirmed save. Check that **Saving…
 
 For delayed reads and pagination in **View wishlist**, follow the [shared delayed-reply procedure](#delayed-tasting-and-wishlist-replies).
 
+### Native wishlist save recovery
+
+**Procedure only; not run.** Use the same private setup, themes and widths. Confirm both wish types and both conversion types with synthetic data. While waiting on **Saving…**, verify that the review holds the full proposed ID and that the live status does not contain the ID. After success, verify the saved label, with no change to the digits and no departure warning. Check position, wrapping and actual speech separately.
+
+Delay or suppress a reply after commit, and separately return a 409 for a changed release or a second conversion of the same wish. The prior review stays locked and shows its proposed ID(s). Navigate to **Return to collection**: an unconfirmed save offers **Leave page** and reminds you to note the ID(s); a rejected submission offers **Discard draft**. If a rejection arrives while the pending dialog is open, it invalidates the old prompt. **Stay here** and Escape preserve the review; choosing **Leave page** while the reply is pending prevents a late update before page exit. Neither action retries the save.
+
+After reopening on the same collection, check the exact Wish ID, then compare the proposed and linked Bottle IDs for conversion. A committed write with a lost reply should match; the rejected peer should see the winning, different Bottle ID. Also check the wording when there is no link yet. Record focus, speech, layout and number of POSTs using the [evidence record](#evidence-record). See [candidate traceability](../TRACEABILITY.md#native-wishlist-save-recovery).
+
 ## Rejected photo regression
 
 Using the [private setup](#setup) at 200% zoom and 320 CSS px wide, save a small synthetic PNG. Reload the collection and reopen **Bottle photo**. Try **Replace photo** with a truncated copy, then with a valid, non-interlaced 5,000 × 4,001 PNG under 10 MiB. Expect re-export guidance for the first and resize guidance for the second. After each rejection, check that the previous photo is visible, the file picker has focus and its error is announced. Tab to the correction link, check that its entire outline fits inside the dialog, then press Enter to return to the picker. Select a valid alternative and check that nothing uploads until you activate **Replace photo**. Record actual focus, speech and results [separately](#evidence-record).

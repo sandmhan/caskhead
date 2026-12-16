@@ -77,6 +77,23 @@ test('conversion review groups only Edit and Save bottle in their original order
   assert.match(body, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save bottle<\/button>\s*<\/div>\s*$/);
 });
 
+test('native readback details stay in the review, outside the live status and form', () => {
+  const [, template] = element(markup(), 'template', 'convert-editor');
+  const [, review] = element(template, 'section', 'review');
+  for (const id of ['convert-bottle-id', 'convert-stale']) {
+    const [node] = element(review, 'p', id);
+    assert.match(node, /\shidden(?:\s|>)/);
+    assert.doesNotMatch(node, /\s(?:aria-live|role)=/);
+  }
+  const [, note] = element(review, 'p', 'convert-stale');
+  assert.match(note, /reviewed details may be out of date/i);
+  assert.match(note, /note both IDs before leaving/i);
+  assert.match(note, /fresh Caskhead window on the same collection.*View wishlist.*compare.*Wish ID and Bottle ID/i);
+  assert.match(note, /different Bottle ID.*another purchase/i);
+  assert.match(note, /no Bottle ID.*does not prove/i);
+  assert.match(template, /<p id="result" role="status" tabindex="-1"><\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
+});
+
 test('explains conversion and provides accessible confirmation and return', () => {
   const [, body] = element(markup(), 'template', 'convert-editor');
   assert.match(body, /draft.name[\s\S]*new release/i);

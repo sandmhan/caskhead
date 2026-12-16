@@ -175,7 +175,7 @@ If no ID is shown (for example, in the browser preview), check the release and p
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
 4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** and **Discard draft** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
 
-Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A sent request may still finish after you leave the page. Choose **Return to collection**, then [View wishlist](#view-wishlist) to check the ID. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
+In the native window, the locked review shows the **Proposed Wish ID** when you choose **Save wish**, and **Saved Wish ID** only after confirmation. If this submission was rejected or the result is unconfirmed, **do not resubmit**. Note the proposed ID before leaving. Open a fresh Caskhead window on the same collection and choose **Cellar menu** → [**View wishlist**](#view-wishlist). Match the exact Wish ID, not just the name. If an unconfirmed wish is absent on the first check, the request may still finish. For a rejected catalog wish, check the current release details before starting a new draft. In the browser service, note the wish ID from the status and follow **Return to collection** to open the wishlist. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
 
 ## Add a tasting
 
@@ -213,7 +213,13 @@ If you switch tabs or windows during a read, the notes or error still update wit
 2. Check the name. A draft name creates a new release with that exact name. A catalog wish adds the bottle to the existing release. Enter the capacity in whole mL and any known purchase details. Enter the actual price in dollars and cents for USD or in whole minor units for other currencies, as in [Add a sealed bottle](#add-a-sealed-bottle). Leave unknown values blank. The target price and wish date are not used as the actual purchase price and date.
 3. Choose **Review bottle**. Use **Edit** to correct the details or **Return to collection** and **Discard draft** to cancel. **Save bottle** creates one full, sealed bottle and keeps the wish linked to it, even if you later archive the bottle.
 
-If confirmation fails or the response is lost, **do not resubmit**. Keep the wish ID. Choose **Return to collection**, then **Cellar menu** → **View wishlist** and look for the linked bottle ID. A request can still finish after you leave the page. If the catalog changed, check the current release before reviewing a new purchase.
+In the native window, the review shows the **Wish ID** and the **Proposed Bottle ID**. Only a confirmed save changes the label to **Saved Bottle ID**. If this submission was rejected or the result is unconfirmed, **do not resubmit**. Note both IDs before leaving. Open a fresh Caskhead window on the same collection, choose **Cellar menu** → [**View wishlist**](#view-wishlist), then find the exact Wish ID:
+
+- A matching **Bottle ID** identifies this purchase, even if the bottle was archived.
+- A different **Bottle ID** means another purchase is linked to the same wish.
+- **Not converted** on the first check does not prove an unconfirmed save failed. A sent request can still finish after you leave.
+
+If the catalog changed, check the current release before reviewing a new purchase. In the browser service, keep the Wish ID from the status and use **Return to collection** to check its conversion link in the wishlist.
 
 ## View wishlist
 
@@ -229,7 +235,7 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 ## Leaving a desktop draft
 
-When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving an edited or reviewed draft. This applies when adding a bottle, recording a tasting, adding or converting a wish, editing a shared release, saving a barcode mapping or editing a bottle’s purchase, contents, tags or custom fields. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
+When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving an edited or reviewed draft. This applies when adding a bottle, recording a tasting, adding or converting a wish, editing a shared release, saving a barcode mapping or editing a bottle’s purchase, contents, tags or custom fields. Choose **Keep editing** (**Stay here** for native wish and conversion drafts or a pending or unconfirmed native tasting) or press Escape to keep the draft and return focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
 
 The same warning covers **Collection** and **Desktop settings** (**Owner session**) when setting up or scoring a private flight, creating or changing an infinity bottle, or creating a set or changing a slot link. It also covers paging and opening another record or flight view in the same window. A score sheet that opens in a new tab leaves your draft in place. After an unconfirmed save, the recovery link takes you directly to the saved record so you can check it before trying again.
 
@@ -241,7 +247,7 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 ### If the desktop disconnects
 
-If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed) or the wish ID in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 

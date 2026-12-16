@@ -214,38 +214,56 @@ function openEditor(button) {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     edit.disabled = save.disabled = true;
     form.dataset.draftState = 'saving';
-    result.textContent = `Saving… Wish ID: ${draft}`;
+    const page = document.documentElement?.dataset;
+    const native = page?.nativeDesktop !== undefined;
+    if (native) {
+      get('wish-id-label').textContent = 'Proposed Wish ID:';
+      get('wish-id').textContent = draft;
+      get('wish-identity').hidden = false;
+    }
+    result.textContent = native ? 'Saving…' : `Saving… Wish ID: ${draft}`;
     focusVisible(result);
-    const checkWish = `to check this wish ID: ${draft}`;
-    const keepId = `Do not resubmit. Use Return to collection, then View wishlist ${checkWish}`;
-    let message = `Save not confirmed. ${keepId}`;
-    let saved = false;
+    let response;
     try {
-      const response = await fetch(form.action, {
+      response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
         // As in tasting entry, use the public root for WebKit's Origin header.
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({csrf, confirm: true, draft, ...reviewed}),
       });
-      // The owner endpoint redirects to the collection only after saving.
-      if (response.type === 'opaqueredirect') {
-        saved = true;
-        message = `Wish saved. Wish ID: ${draft}`;
-      } else if ([404, 409].includes(response.status)) {
-        message = `The release changed, is unavailable, or this wish was already saved. ${keepId}`;
-      } else if (response.status === 401) {
-        const recovery = document.documentElement?.dataset?.nativeRecovery;
-        const advice = recovery == null ? keepId : `Do not resubmit. After reopening, use View wishlist ${checkWish}`;
-        message = `${recovery ?? 'Session expired. Restart Caskhead to sign in.'} ${advice}`;
-      }
     } catch {
       // A missing response does not prove a failed write.
     }
-    if (pageLeft || !result.isConnected) return;
+    // The native departure guard can accept Leave page before pagehide.
+    if (pageLeft || !result.isConnected || (native && form.dataset.leaveRequested === 'true')) return;
+    // The owner endpoint redirects to the collection only after saving.
+    const saved = response?.type === 'opaqueredirect';
+    const status = response?.status;
+    const conflict = status === 404 || status === 409;
+    // A rejected proposal can be discarded; only an uncertain write needs Leave page.
     if (saved) delete form.dataset.draftState;
-    else form.dataset.draftState = 'uncertain';
-    result.textContent = message;
+    else form.dataset.draftState = native && (conflict || status === 403) ? 'dirty' : 'uncertain';
+    if (native) {
+      if (saved) {
+        get('wish-id-label').textContent = 'Saved Wish ID:';
+        result.textContent = 'Wish saved.';
+      } else {
+        if (catalog && conflict) get('wish-release-warning').hidden = false;
+        get('wish-readback').hidden = false;
+        let outcome = 'Save not confirmed.';
+        if (status === 401) outcome = page.nativeRecovery ?? 'Desktop disconnected. Close this window and reopen Caskhead.';
+        else if (status === 403) outcome = 'Save not authorized.';
+        else if (conflict) outcome = 'This submission was rejected.';
+        result.textContent = `${outcome} Do not resubmit. See the review.`;
+      }
+    } else {
+      const keepId = `Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${draft}`;
+      if (saved) result.textContent = `Wish saved. Wish ID: ${draft}`;
+      else if (conflict) result.textContent = `The release changed, is unavailable, or this wish was already saved. ${keepId}`;
+      else if (status === 401) result.textContent = `Session expired. Restart Caskhead to sign in. ${keepId}`;
+      else result.textContent = `Save not confirmed. ${keepId}`;
+    }
     // Update the status even in the background, but only reveal it or its return link in the focused document.
     const active = document.activeElement;
     if (document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
