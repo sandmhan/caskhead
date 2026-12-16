@@ -76,8 +76,11 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
   review.append(reviewHeading, after, edit, save);
   const result = new Element('p', 'result');
+  const nav = new Element('nav');
+  const collectionLink = new Element('a', 'collection-link');
+  nav.append(collectionLink);
   const content = new Element('fragment');
-  content.append(heading, selected, form, review, result);
+  content.append(nav, heading, selected, form, review, result);
   const title = 'Sample <Rye> A & B';
   const buttons = ['1', '2'].map((digit, i) => {
     const card = new Element('li'), button = new Element('button');
@@ -95,6 +98,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
     querySelector: selector => ({main, '[name=csrf]': {value: 'synthetic-csrf'}, '#tasting-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-tasting]' ? buttons : [],
     createElement: tag => new Element(tag),
+    get activeElement() { return focused; },
   };
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
@@ -105,7 +109,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   buttons[selectedIndex].fire('click');
   const get = id => main.querySelector('#' + id);
   return {buttons, heading, selected, form, date, rating, error, tags, add, review, reviewHeading, after,
-    edit, save, result, requests, window, get, focus: () => focused};
+    edit, save, result, collectionLink, requests, window, get, focus: () => focused};
 }
 const settle = () => new Promise(setImmediate);
 const input = row => row.querySelector('textarea');
@@ -341,6 +345,23 @@ for (const [description, response, message] of [
   });
 }
 
+test('a delayed tasting save does not take focus from cellar navigation', async () => {
+  let complete;
+  const ui = setup(() => new Promise(resolve => { complete = resolve; }));
+  enter(ui.date, '2026-03-18');
+  submit(ui);
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.result.textContent, 'Saving…');
+  assert.ok(ui.focus() === ui.result, 'announce the pending save');
+  ui.collectionLink.focus();
+  complete({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.result.textContent, 'Tasting saved.');
+  assert.ok(ui.focus() === ui.collectionLink, 'leave focus on the collection link');
+  assert.equal(ui.collectionLink.scrolled, false);
+});
+
 test('leaving during a save suppresses late updates and focus', async () => {
   let complete;
   const ui = setup(() => new Promise(resolve => { complete = resolve; }));
@@ -349,9 +370,10 @@ test('leaving during a save suppresses late updates and focus', async () => {
   ui.save.fire('click');
   assert.equal(ui.requests.length, 1);
   const pending = ui.result.textContent;
+  ui.collectionLink.focus();
   ui.window.dispatchEvent(new Event('pagehide'));
   complete({type: 'opaqueredirect'});
   await settle();
   assert.equal(ui.result.textContent, pending);
-  assert.equal(ui.focus(), ui.reviewHeading);
+  assert.ok(ui.focus() === ui.collectionLink, 'no late focus change');
 });

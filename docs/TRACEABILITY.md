@@ -62,6 +62,13 @@ The browser run used `bcf7f38`, with the same source and tests as `63f291d`. Wit
 
 At zoom in each theme, Enter on the skip link focused the heading and Tab reached the first field for both new and repeat purchases. Review focused its heading, preserved the new location or existing release identity, and made no write. Editing the new entry returned to its first field with the location intact. Default axe-core 4.10.3 scans of owner session, both entries and both reviews reported no violations. A separate opt-in run using an isolated loopback alias issued and revoked a PIN, downloaded a ZIP that passed a CRC check, signed out and checked Back did not restore pairing, backup or CSRF controls. This is not a restore test, physical LAN qualification or human keyboard and screen-reader evidence.
 
+### Dashboard and tasting navigation follow-up
+
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F08, F10, N01 and N04. This slice joins `0c30a27` and `30fa5c8` on `414491f`, with integration edits. The dashboard report and its unavailable page share a local navigation shell. Tasting entry, review and history keep the collection and owner-session links available. No changes to authorization, save requests, report values or journal data.
+
+- On Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 824 tests. The two [tasting navigation source checks](../tests/owner-tasting-ledger.test.cjs) failed against the base templates because neither had a cellar header. A [delayed-save simulation](../tests/owner-tasting.test.cjs) reproduced focus moving from the collection link to a late save result before the focus fix and passed afterward.
+- With Rust 1.98.1, two standalone tests used the extracted dashboard document renderer and shell assertions for the report and retry markup, including local asset declarations. Both passed on the candidate and failed on the base shell. This did not exercise HTTP or storage. The [owner HTTP dashboard tests](../tests/owner/dashboard.rs) cover empty and populated reports and storage failure; their execution, CI, and the [browser keyboard regression](design/ACCESSIBILITY.md#dashboard-and-tasting-navigation-regression) are pending on this candidate. No human accessibility qualification is claimed.
+
 ## Offline owner assets
 
 [PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.

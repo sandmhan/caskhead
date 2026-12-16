@@ -39,6 +39,7 @@ nav, .cellar-nav { justify-content: flex-start; }
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-underline-offset: 0.18em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages, #entry-title, #entry-review-title,
+#dashboard-content, #tasting-title, #tasting-history-title,
 .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
 /* Leave room for the 3px outline and its 4px offset when revealing focus. */
 form[action="/owner/new"] #error,
