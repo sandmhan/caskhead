@@ -8,7 +8,7 @@ You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. 
 
 ## Open the Linux app
 
-After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. This command does not enable [phone pairing](#pair-a-phone-native-preview).
+After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
 
 ## Desktop sign-in (native only)
 
@@ -33,7 +33,7 @@ If a change conflicts or you lose the response, use **Reload flight** and check 
 
 ## Manage collectible sets
 
-Sign in on native desktop and choose **Collectible sets** from **Owner session** or from **Cellar menu** in **Collection**. Use JavaScript to review and save changes.
+In **Collection**, open **Cellar menu** → **Collectible sets**. Use JavaScript to review and save changes.
 
 1. Enter a set name and one slot label per line, in order. Use 1–128 lines without blank lines. Names and individual labels can each use up to 512 UTF-8 bytes. Labels can repeat. Select **Review new set**, check the numbered list and choose **Confirm and save** or **Edit**.
 2. Open a saved set to check its completion count. Choose a slot and a bottle, then **Review link or replacement**. Check the location and bottle ID to distinguish purchases of the same release. Confirming replaces any previous link in that slot. Choose the bottle page first; switching pages clears the selection.
@@ -43,7 +43,7 @@ Each purchase can fill one slot per set, including finished bottles and bottles 
 
 ## Manage infinity bottles
 
-After signing in on native desktop, choose **Infinity bottles** from **Owner session** or from **Cellar menu** in **Collection**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
+In **Collection**, open **Cellar menu** → **Infinity bottles**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
 
 Open a saved blend to see its remaining volume, capacity, weighted ABV and revision. Composition shows what remains from each addition, in addition order. The ledger shows the newest additions and withdrawals first. Their page links work independently.
 
@@ -58,7 +58,7 @@ The blend and ledger are private and not available on the paired phone. Do not s
 
 ## View the collection dashboard
 
-After [signing in on native desktop](#desktop-sign-in-native-only), choose **View dashboard** on **Owner session** or **Cellar menu** → **Dashboard** in **Collection**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
+In **Collection**, open **Cellar menu** → **Dashboard**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
 
 - **Inventory:** Counts each physical bottle once. Acquisition costs are totals in each currency’s own minor units, with no conversion. A free bottle counts as a known zero; missing costs are counted separately. Mean US proof uses only bottles with a known strength, using the current shared release, and is rounded to two decimal places. With no known strengths, the mean is unavailable.
 - **Recent bottles:** Up to five entries, newest added first, not by purchase date. Bottle IDs distinguish purchases of the same release. Editing a bottle does not make it a new entry.
@@ -278,7 +278,7 @@ The download result reports a count of data records across all matching pages. T
 
 If the download reports a busy transfer, wait for the other CSV preview, import, download or backup to finish. Check the applied filters and request the download again. It defaults to spreadsheet-safe CSV, even after a blocked raw request.
 
-Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
+In the Linux app, use **Save private export** to choose a private folder outside the data directory and a new filename. Check for `caskhead.csv` there or in your browser’s downloads. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
 
 If export timed out, preparation took longer than five seconds. If the file was too large, it exceeded the 64 MiB limit. In either case, narrow the filters, choose **Apply filters**, then review **Applied filters** and the results before downloading again. The new file covers only that subset. A retry defaults to spreadsheet-safe CSV.
 
