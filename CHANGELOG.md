@@ -106,6 +106,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- At high zoom, desktop bottle entry brings the focused draft control and its outline into view when you press Tab or Shift+Tab, without changing the draft.
 - **Review bottle** brings the confirmation heading into view on a paired phone. Delayed PIN retries, barcode matches and photo save feedback no longer move focus or scroll an inactive tab or window.
 - Delayed barcode rejections show the correction without taking focus from navigation. Barcode, archive, retirement, wish and conversion results no longer scroll an inactive tab or window.
 - Put linked warnings beside the invalid field when adding a sealed bottle, editing contents or saving a barcode on desktop. Review brings the field and warning into view when both fit; correcting a field does not save the draft.

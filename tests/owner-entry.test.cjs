@@ -373,6 +373,9 @@ test('Add bottle: only the live draft Tab destination may get a corrective scrol
     ['focus moves away and back', (ui, target) => { ui.returnLink.focus(); target.focus(); }],
     ['owner uses pointer', ui => ui.document.fire('pointerdown')],
     ['owner scrolls manually', ui => ui.document.fire('wheel')],
+    ['owner presses PageDown', ui => {
+      ui.document.dispatchEvent(Object.assign(new Event('keydown'), {key: 'PageDown'}));
+    }],
     ['window blur then refocus', ui => ui.window.fire('blur')],
     ['visibility changes before painting', ui => ui.document.fire('visibilitychange')],
   ]) {
@@ -417,6 +420,20 @@ test('Add bottle: ordinary focus, modified or canceled Tab, and visible or overs
   ui.tab(brand);
   ui.paint();
   assert.deepEqual(ui.tabScrolls, []);
+});
+
+test('Add bottle: rapid Tab navigation only reveals the final draft control', () => {
+  const ui = setup('new');
+  const {brand, capacity} = ui.nodes;
+  brand.top = 327;
+  capacity.top = 410;
+  ui.nodes['release-name'].nativeFocus();
+  ui.tab(brand);
+  ui.tab(capacity);
+  ui.paint();
+  assert.equal(ui.state.focused, capacity);
+  assert.ok(capacity.getBoundingClientRect().bottom + 7 <= 360);
+  assert.equal(ui.tabScrolls.length, 1);
 });
 
 test('Add bottle: Tab reveals the warning link without changing its correction behavior', () => {

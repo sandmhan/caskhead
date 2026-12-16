@@ -102,6 +102,14 @@ Record browser focus and visibility separately from actual screen-reader announc
 
 Record viewport, focus and scrolling separately from actual screen-reader speech using the [evidence record](#evidence-record). These checks do not replace [physical Android and iOS capture qualification](../development/PHONE_CAPTURE.md).
 
+## Desktop bottle entry Tab focus at high zoom
+
+**Procedure only; packaged verification pending.** Use the [Linux desktop app](../user/INSTALLATION.md#linux-desktop) with a disposable collection and one synthetic release. Test at normal size and at 200% page zoom with a 320 × 360 CSS px viewport, in both themes.
+
+1. Open **Add bottle** and Tab from **Release name** to **Brand**. Continue through **Review bottle**, then Shift+Tab back through the draft. Repeat from **Add another of this release**, starting with **Capacity** and **Purchase date**. At each stop, check that focus follows the normal order and that the control and its full outline are visible when they fit.
+2. Enter `0` for capacity and activate **Review bottle**. Tab to the linked warning and use Enter to return to the invalid field. Correct it to `700`, review, then choose **Edit**. Check that the draft values and, for a repeat purchase, the selected Release ID survive. Review again and return to the collection without saving. No button should activate from Tab, and there should be no POST.
+3. Check that using the pointer or wheel does not trigger an extra corrective scroll. Record the package revision, WebKit version, effective viewport, zoom, theme and observed focus. Record any human screen-reader results separately using the [evidence record](#evidence-record).
+
 ## Desktop field warning visibility regression
 
 **Procedure only; not run.** Use the private desktop [setup](#setup) with synthetic data, at 320 CSS px wide and again at 200% page zoom with an effective width of 320 CSS px. Use a long release name so it wraps above the forms. In each case, activate Review with Enter. Check that the invalid field has focus and the linked warning is immediately below it, outside any wrapping label. When both fit, check that both are visible with the field’s full outline; otherwise the field takes priority. Tab to the link, check its full outline, then activate it with Enter. Focus should return to the field without changing the URL fragment. Record the field’s name and actual warning announcement separately.
