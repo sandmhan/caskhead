@@ -173,7 +173,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   Object.assign(document, {
     hasFocus: () => state.pageFocused,
     visibilityState: 'visible',
-    documentElement: {clientHeight: 360},
+    documentElement: {clientHeight: 360, hasAttribute: () => false},
     querySelector: selector => ({
       '#another': mode === 'another' ? {content} : null,
       '#release-editor': {content}, main, '[name=csrf]': {value: csrf},

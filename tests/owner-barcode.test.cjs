@@ -123,6 +123,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     return dialog;
   };
   const document = Object.assign(new EventTarget(), {
+    documentElement: {hasAttribute: () => false},
     body,
     hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content},
