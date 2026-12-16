@@ -23,7 +23,8 @@ typedef NS_ENUM(NSUInteger, CHState) {
     CHStarting, CHProbing, CHProvisioning, CHLoading, CHReady, CHClosing
 };
 
-@interface CHViewer : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate>
+@interface CHViewer : NSObject <NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation,
+                                WKNavigationDelegate, WKUIDelegate>
 - (instancetype)initWithPort:(uint16_t)port credential:(NSString *)credential;
 @end
 
@@ -43,11 +44,13 @@ typedef NS_ENUM(NSUInteger, CHState) {
     NSButton *_back;
     CHWebView *_view;
     WKNavigation *_bootstrap;
+    int _zoomPercent;
 }
 
 - (instancetype)initWithPort:(uint16_t)port credential:(NSString *)credential {
     if ((self = [super init])) {
         _port = port;
+        _zoomPercent = CH_PAGE_ZOOM_DEFAULT_PERCENT;
         _origin = port == 80 ? @"http://127.0.0.1" : [NSString stringWithFormat:@"http://127.0.0.1:%u", (unsigned)port];
         _collection = [NSURL URLWithString:[_origin stringByAppendingString:@"/owner/collection"]];
         _credential = credential;
@@ -257,7 +260,48 @@ typedef NS_ENUM(NSUInteger, CHState) {
     [app.submenu addItemWithTitle:@"Close window" action:@selector(performClose:) keyEquivalent:@"w"];
     [app.submenu addItemWithTitle:@"Quit Caskhead" action:@selector(terminate:) keyEquivalent:@"q"];
     [bar addItem:app];
+
+    NSMenuItem *view = [[NSMenuItem alloc] initWithTitle:@"View" action:NULL keyEquivalent:@""];
+    view.submenu = [[NSMenu alloc] initWithTitle:@"View"];
+    [self addZoomItem:@"Zoom In" key:@"+" action:CHPageZoomIn toMenu:view.submenu];
+    // Match unshifted Command-= too, without a duplicate item in the View menu.
+    NSMenuItem *equal = [self addZoomItem:@"Zoom In" key:@"=" action:CHPageZoomIn toMenu:view.submenu];
+    equal.hidden = YES;
+    equal.allowsKeyEquivalentWhenHidden = YES;
+    [self addZoomItem:@"Zoom Out" key:@"-" action:CHPageZoomOut toMenu:view.submenu];
+    [self addZoomItem:@"Reset Zoom (100%)" key:@"0" action:CHPageZoomReset toMenu:view.submenu];
+    [bar addItem:view];
     NSApp.mainMenu = bar;
+}
+
+- (NSMenuItem *)addZoomItem:(NSString *)title key:(NSString *)key action:(CHPageZoomAction)action
+                    toMenu:(NSMenu *)menu {
+    NSMenuItem *item = [menu addItemWithTitle:title action:@selector(changePageZoom:) keyEquivalent:key];
+    item.target = self;
+    item.tag = action;
+    item.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+    return item;
+}
+
+- (BOOL)canZoomPage {
+    return _state == CHReady && _view && _window.isKeyWindow && !_window.attachedSheet;
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(changePageZoom:))
+        return [self canZoomPage] && ch_page_zoom_percent(_zoomPercent, (CHPageZoomAction)item.tag) != _zoomPercent;
+    return YES;
+}
+
+- (void)changePageZoom:(NSMenuItem *)item {
+    if (![self canZoomPage])
+        return;
+    const int percent = ch_page_zoom_percent(_zoomPercent, (CHPageZoomAction)item.tag);
+    if (percent != _zoomPercent) {
+        _zoomPercent = percent;
+        // Reflow the existing document; do not navigate or touch the edit's focus.
+        _view.pageZoom = percent / 100.0;
+    }
 }
 
 - (BOOL)appURL:(NSURL *)url {
