@@ -193,6 +193,7 @@ exit 42
         let dir = tempfile::tempdir().unwrap();
         let helper = dir.path().join("synthetic-private-helper-path");
         let marker = dir.path().join("state");
+        let guard = crate::PROCESS_FIXTURE_LOCK.lock().await;
         fs::write(
             &helper,
             r#"#!/bin/sh
@@ -209,6 +210,7 @@ exec sleep 30
         let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = socket.local_addr().unwrap();
         let mut window = Window::start(&helper, socket, "synthetic-launch-record").unwrap();
+        drop(guard);
         tokio::time::timeout(Duration::from_secs(5), async {
             while !matches!(fs::read_to_string(&marker).as_deref(), Ok("ready\n")) {
                 tokio::time::sleep(Duration::from_millis(10)).await;

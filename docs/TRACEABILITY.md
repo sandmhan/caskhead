@@ -1631,15 +1631,15 @@ All seven portable macOS C policy groups passed on Linux with warnings treated a
 
 ### Lease shutdown during native startup
 
-N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `cb20de9f` (Linux), `78bdcaf8` (macOS) and `7322fae3` (Rust launcher) on `031847dd`. This is test coverage only. Viewer, launcher, authorization and session policy are unchanged.
+N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `cb20de9f` (Linux), `78bdcaf8` (macOS) and `7322fae3` (Rust launcher) on `031847dd`. The [Linux helper](../desktop/linux.py) now requires a live read-only anonymous pipe and bounds the initial record wait to three seconds. Neither the active window lifetime nor the Rust launcher’s production behavior changes.
 
 - [Linux WebKitGTK fixture](../desktop/README.md#verification): require one authenticated collection GET, withhold its response headers, then close the launch pipe. Expect status 0 within five seconds and no follow-up request.
 - [macOS WKWebView fixture](../desktop/macos/README.md#build-and-focused-tests): require the cookieless 401 probe before the authenticated GET. Withhold the authenticated response headers and close the pipe. Expect status 0 within five seconds, before the startup watchdog, and no follow-up request.
 - [Rust launcher fixture](../src/desktop/window.rs): a synthetic child reads the launch record and stays alive after EOF. After the close deadline the launcher must report a generic error, the child must have been killed and the port must be reusable before `Window` is dropped. This does not exercise the live Rust server or a native viewer.
 
-Candidate preparation passed `rustfmt --edition 2024 --check src/desktop/window.rs`, `git diff --check` against the base, and documentation link and test-name checks with Node. A standalone `rustc` smoke test confirmed that the extracted synthetic shell helper observes EOF, stays alive holding the port, and releases it after kill and wait. It did not call `Window::close` or use Tokio.
+On x86_64 Linux, the previous helper was still waiting after six seconds with an empty launch pipe and the writer open. On `3342a94`, all 30 Linux checks passed with the Nix-built viewer in isolated Xvfb, loopback only, including the missing record and stalled first response. The offline cases also reject an unlinked named FIFO, short or extra input and an already closed lease. The four Tokio launcher tests passed on `b68d93f4` before the test synchronization follow-up.
 
-The three regressions above have not been run on the assembled candidate. Run the launcher regression, the packaged Linux WebKit suite in isolated Xvfb, and the macOS SDK build and WKWebView suite in a logged-in session. No platform qualification is claimed.
+The macOS fixture accepted a synthetic helper that exited on EOF and detected both a retry and a stalled exit. All seven native tests skipped on Linux. These controls do not establish WKWebView behavior; the SDK build, logged-in native tests and platform qualification remain pending.
 
 ### Startup redirect and recovery navigation
 
