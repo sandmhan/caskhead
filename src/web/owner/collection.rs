@@ -74,6 +74,7 @@ pub(super) async fn page(
             items,
             &entry::draft::<16>()?,
             desktop,
+            desktop && cfg!(target_os = "macos"),
         )?)
         .into_response()),
         Err(_) => Ok(problem(
@@ -127,8 +128,15 @@ fn render(
     results: CollectionPage,
     draft: &str,
     desktop: bool,
+    native_files_unavailable: bool,
 ) -> Result<String, StatusCode> {
     let owner_label = settings_label(desktop);
+    // The macOS preview has no file picker. Keep this a presentation choice.
+    let import_link = if native_files_unavailable {
+        ""
+    } else {
+        r#"<a href="/owner/import">Import CSV</a>"#
+    };
     let page = query.page;
     let controls = filters::controls(query, csrf);
     let paged = page > 1 || results.has_more;
@@ -187,7 +195,7 @@ fn render(
 <a href="/owner/flights">Blind flights</a>
 <a href="/owner/infinity">Infinity bottles</a>
 <a href="/owner/sets">Collectible sets</a>
-<a href="/owner/import">Import CSV</a>
+{import_link}
 <button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button>
 <a href="/owner">{owner_label}</a>
 </div></details></nav></header>
@@ -211,7 +219,7 @@ fn render(
         html.push_str(
             r#"<section class="cellar-empty"><p role="status">No bottles on this page.</p>"#,
         );
-        html.push_str(empty_guidance(query));
+        html.push_str(empty_guidance(query, native_files_unavailable));
         html.push_str("</section>");
     } else {
         html.push_str(r#"<ul class="cellar-grid" role="list">"#);
@@ -350,7 +358,7 @@ fn render(
     Ok(entry::editor_links(html, desktop))
 }
 
-fn empty_guidance(query: &CollectionQuery) -> &'static str {
+fn empty_guidance(query: &CollectionQuery, native_files_unavailable: bool) -> &'static str {
     if query.page > 1 {
         r#"<p>Return to the first page to see the current results. <a href="/owner/collection">First page</a></p>"#
     } else if !query.search.is_empty()
@@ -360,10 +368,21 @@ fn empty_guidance(query: &CollectionQuery) -> &'static str {
         || query.tag.is_some()
     {
         "<p>No bottles match these filters. Broaden your search or choose Clear filters above.</p>"
-    } else if query.include_archived {
-        r#"<p>Your shelf is empty. <a href="/owner/new">Add a sealed bottle</a> or <a href="/owner/import">import a CSV</a> to get started.</p>"#
     } else {
-        r#"<p>Your active shelf is empty. <a href="/owner/new">Add a sealed bottle</a> or <a href="/owner/import">import a CSV</a> to stock it. To see archived bottles, use Advanced filters.</p>"#
+        match (native_files_unavailable, query.include_archived) {
+            (true, true) => {
+                r#"<p>Your shelf is empty. <a href="/owner/new">Add a sealed bottle</a> to get started.</p>"#
+            }
+            (true, false) => {
+                r#"<p>Your active shelf is empty. <a href="/owner/new">Add a sealed bottle</a> to stock it. To see archived bottles, use Advanced filters.</p>"#
+            }
+            (false, true) => {
+                r#"<p>Your shelf is empty. <a href="/owner/new">Add a sealed bottle</a> or <a href="/owner/import">import a CSV</a> to get started.</p>"#
+            }
+            (false, false) => {
+                r#"<p>Your active shelf is empty. <a href="/owner/new">Add a sealed bottle</a> or <a href="/owner/import">import a CSV</a> to stock it. To see archived bottles, use Advanced filters.</p>"#
+            }
+        }
     }
 }
 
@@ -415,6 +434,7 @@ mod tests {
                 },
                 "test-draft",
                 false,
+                false,
             )
             .unwrap();
             assert!(html.contains(r#"<a href="/owner">Owner session</a>"#));
@@ -428,6 +448,56 @@ mod tests {
             assert!(empty.contains(guidance), "{empty}");
             assert!(empty.contains(link), "{empty}");
             assert!(!html.contains("class=\"cellar-grid\""));
+        }
+    }
+
+    #[test]
+    fn empty_shelf_offers_csv_import_only_when_file_selection_is_available() {
+        let import = r#"href="/owner/import""#;
+        for (desktop, native_files_unavailable) in [(true, true), (true, false), (false, false)] {
+            for include_archived in [false, true] {
+                let html = render(
+                    &CollectionQuery {
+                        include_archived,
+                        ..Default::default()
+                    },
+                    0,
+                    "test-csrf",
+                    CollectionPage {
+                        items: vec![],
+                        has_more: false,
+                    },
+                    "test-draft",
+                    desktop,
+                    native_files_unavailable,
+                )
+                .unwrap();
+                assert!(html.contains(r#"<a class="cellar-add" href="/owner/new">Add bottle</a>"#));
+                let menu = html
+                    .split_once("<summary>Cellar menu</summary>")
+                    .unwrap()
+                    .1
+                    .split_once("</details>")
+                    .unwrap()
+                    .0;
+                let empty = html
+                    .split_once(r#"<section class="cellar-empty""#)
+                    .unwrap()
+                    .1
+                    .split_once("</section>")
+                    .unwrap()
+                    .0;
+                assert!(empty.contains(if include_archived {
+                    "Your shelf is empty."
+                } else {
+                    "Your active shelf is empty."
+                }));
+                assert!(empty.contains(r#"href="/owner/new">Add a sealed bottle</a>"#));
+                assert_eq!(empty.contains("use Advanced filters"), !include_archived);
+                assert_eq!(menu.contains(import), !native_files_unavailable, "{menu}");
+                assert_eq!(empty.contains("import a CSV"), !native_files_unavailable);
+                assert_eq!(empty.contains(import), !native_files_unavailable);
+            }
         }
     }
 
@@ -467,6 +537,7 @@ mod tests {
                 has_more: false,
             },
             "test-draft",
+            false,
             false,
         )
         .unwrap();

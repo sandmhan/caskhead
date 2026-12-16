@@ -16,6 +16,7 @@
 </header>
 <main class="dashboard" id="csv-import" data-csrf="{{csrf}}" tabindex="-1">
 <h1>Import CSV</h1>
+<div id="import-selection">
 <p>Make a full ZIP backup before importing. CSV is not a backup.</p>
 <noscript><p>Enable JavaScript to preview and confirm a CSV import.</p></noscript>
 <fieldset><legend>Choose a file to preview</legend>
@@ -26,6 +27,7 @@
   <p>Preview does not change your collection.</p>
   <button type="button" id="import-preview" disabled>Preview</button>
 </fieldset>
+</div>
 <p id="import-status" role="status" tabindex="-1"></p>
 <p id="import-error" role="alert" tabindex="-1"></p>
 <section id="import-review" aria-labelledby="import-review-title" hidden>

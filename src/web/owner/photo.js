@@ -2,6 +2,7 @@
 // closed dialog must never supply the image or revision for another purchase.
 const template = document.querySelector('#photo-template');
 const csrf = document.querySelector('[name=csrf]').value;
+const filesUnavailable = document.documentElement.hasAttribute('data-native-files-unavailable');
 for (const button of document.querySelectorAll('button[data-bottle]')) {
   button.addEventListener('click', () => openPhoto(button));
 }
@@ -12,11 +13,14 @@ function openPhoto(button) {
   const dialog = template.content.querySelector('dialog').cloneNode(true);
   const close = dialog.querySelector('#photo-close');
   const status = dialog.querySelector('#photo-status');
+  const reload = dialog.querySelector('#photo-reload');
   const canvas = dialog.querySelector('canvas');
   const fields = dialog.querySelector('fieldset');
   const file = dialog.querySelector('input');
   const error = dialog.querySelector('#photo-error');
   const save = dialog.querySelector('#photo-save');
+  // The macOS preview can read saved photos, but its viewer does not offer a file chooser.
+  if (filesUnavailable) file.disabled = save.disabled = true;
   const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent).join(' · ');
   dialog.querySelector('#photo-details').textContent = details;
   const lifetime = new AbortController();
@@ -49,6 +53,10 @@ function openPhoto(button) {
     status.textContent = (afterSave ? 'Photo saved. ' : '') + expired;
   }
 
+  function offerReload() {
+    if (document.documentElement?.dataset?.nativeDesktop !== undefined) reload.hidden = false;
+  }
+
   function revealSaveFocus() {
     if (!isLive() || !document.hasFocus()) return;
     // Status changes and preview layout can move an already-focused control.
@@ -72,6 +80,7 @@ function openPhoto(button) {
       if (response.status === 429) {
         status.textContent = (afterSave ? 'Photo saved. ' : '') +
           'The photo check is busy. Wait a moment, then close and reopen to check again.';
+        if (afterSave) offerReload();
         return;
       }
       const version = response.headers.get('X-Caskhead-Revision');
@@ -93,18 +102,22 @@ function openPhoto(button) {
           image.close();
         }
       }
-      const summary = present ? 'Current photo.' : 'No photo saved.';
+      let message = present ? 'Current photo.' : 'No photo saved.';
       if (afterSave && present && version === String(BigInt(revision) + 1n)) {
-        status.textContent = 'Photo saved. Reload the collection before further edits.';
+        message = 'Photo saved. Reload the collection before further edits.';
+        offerReload();
       } else if (afterSave || version !== revision) {
-        status.textContent = `${summary} ${changed}`;
+        message += ` ${changed}`;
+        offerReload();
       } else if (archived === 'true') {
-        status.textContent = `${summary} Archived bottles are read-only.`;
-      } else {
-        status.textContent = summary;
+        message += ' Archived bottles are read-only.';
+      } else if (!filesUnavailable) {
         save.textContent = present ? 'Replace photo' : 'Save photo';
         fields.hidden = false;
       }
+      status.textContent = filesUnavailable
+        ? `${message} Photo selection and saving are unavailable in this macOS preview.`
+        : message;
     } catch {
       if (!isLive()) return;
       status.textContent = (afterSave ? 'Saved. ' : '') + 'Cannot check the photo. Close and reopen to check again.';
@@ -122,6 +135,7 @@ function openPhoto(button) {
     file.setAttribute('aria-describedby', error.id);
   }
   file.addEventListener('change', () => {
+    if (filesUnavailable) return;
     error.replaceChildren();
     file.removeAttribute('aria-invalid');
     file.removeAttribute('aria-describedby');
@@ -134,7 +148,7 @@ function openPhoto(button) {
   });
 
   save.addEventListener('click', async () => {
-    if (save.disabled || fields.hidden || !file.files.length) return;
+    if (filesUnavailable || save.disabled || fields.hidden || !file.files.length) return;
     save.disabled = file.disabled = true;
     canvas.hidden = true;
     status.textContent = 'Saving…';
@@ -170,8 +184,10 @@ function openPhoto(button) {
       fields.hidden = true;
       if (response.type === 'opaqueredirect') await current(true);
       else if (response.status === 401) expire(false);
-      else if (response.status === 409) status.textContent = changed;
-      else status.textContent = uncertain;
+      else if (response.status === 409) {
+        status.textContent = changed;
+        offerReload();
+      } else status.textContent = uncertain;
     } catch {
       if (!isLive()) return;
       fields.hidden = true;
