@@ -71,6 +71,12 @@ test('purchase fields are labeled, blank, and describe exact input', () => {
   assert.match(priceHelp, /clear.*restore/i);
 });
 
+test('conversion review groups only Edit and Save bottle in their original order', () => {
+  const [, template] = element(markup(), 'template', 'convert-editor');
+  const [, body] = element(template, 'section', 'review');
+  assert.match(body, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save bottle<\/button>\s*<\/div>\s*$/);
+});
+
 test('explains conversion and provides accessible confirmation and return', () => {
   const [, body] = element(markup(), 'template', 'convert-editor');
   assert.match(body, /draft.name[\s\S]*new release/i);
