@@ -305,6 +305,121 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
 }
 
 #[tokio::test]
+async fn simultaneous_desktop_sessions_disconnect_independently() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let second = DesktopAccess::new().unwrap();
+    assert!(first.credential() != second.credential());
+    let first_cookie = format!("{COOKIE}={}", first.credential());
+    let second_cookie = format!("{COOKIE}={}", second.credential());
+    let first_service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let second_service = TowerToHyperService::new(second.router(8080, &pool).unwrap());
+
+    for (service, peer_cookie) in [
+        (&first_service, &second_cookie),
+        (&second_service, &first_cookie),
+    ] {
+        assert_eq!(
+            service
+                .call(read(COLLECTION, Some(peer_cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let mut tokens = Vec::new();
+    for (service, cookie) in [
+        (&first_service, &first_cookie),
+        (&second_service, &second_cookie),
+    ] {
+        let page = service.call(read("/owner", Some(cookie))).await.unwrap();
+        assert_eq!(page.status(), StatusCode::OK);
+        let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+        let csrf = std::str::from_utf8(&body)
+            .unwrap()
+            .split_once("name=\"csrf\" value=\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap();
+        assert!(!csrf.is_empty());
+        tokens.push(csrf.to_owned());
+    }
+    assert!(tokens[0] != tokens[1]);
+    for (service, cookie, peer_csrf) in [
+        (&first_service, &first_cookie, &tokens[1]),
+        (&second_service, &second_cookie, &tokens[0]),
+    ] {
+        let response = service
+            .call(submit(
+                "/owner/logout",
+                ORIGIN,
+                Some(cookie),
+                format!("csrf={peer_csrf}"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            service
+                .call(read(COLLECTION, Some(cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+    }
+
+    let logout = first_service
+        .call(submit(
+            "/owner/logout",
+            ORIGIN,
+            Some(&first_cookie),
+            format!("csrf={}", tokens[0]),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(logout.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        first_service
+            .call(read(COLLECTION, Some(&first_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        second_service
+            .call(read(COLLECTION, Some(&second_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    let logout = second_service
+        .call(submit(
+            "/owner/logout",
+            ORIGIN,
+            Some(&second_cookie),
+            format!("csrf={}", tokens[1]),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(logout.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        second_service
+            .call(read(COLLECTION, Some(&second_cookie)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
 async fn native_exports_exclude_launcher_proof_and_csrf() {
     use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
     use std::io::{Cursor, Read};
