@@ -6,6 +6,7 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 const script = readFileSync(resolve(__dirname, '../src/web/owner/photo.js'), 'utf8');
+const markup = readFileSync(resolve(__dirname, '../src/web/owner/photo.html'), 'utf8');
 const purchases = [
   {bottle: '1'.repeat(32), revision: '9007199254740992', archived: 'false'},
   {bottle: '2'.repeat(32), revision: '9007199254740993', archived: 'false'},
@@ -57,6 +58,7 @@ function setup(dataset = {}) {
       canvas, fieldset: fields, input: file,
       '#photo-close': new Control('photo-close'),
       '#photo-status': new Control('photo-status'),
+      '#photo-reload': Object.assign(new Control('photo-reload'), {hidden: true, href: '/owner/collection', textContent: 'Reload collection'}),
       '#photo-details': new Control('photo-details'),
       '#photo-error': new Control('photo-error'),
       '#photo-save': Object.assign(new Control('photo-save'), {group: fields, disabled: true}),
@@ -125,6 +127,57 @@ function setup(dataset = {}) {
       return dialogs.at(-1);
     },
   };
+}
+
+test('photo template provides an initially hidden local reload link', () => {
+  assert.match(markup, /<a\b(?=[^>]*\bid="photo-reload")(?=[^>]*\bhref="\/owner\/collection")(?=[^>]*\bhidden\b)[^>]*>\s*Reload collection\s*<\/a>/);
+});
+
+for (const [mode, dataset] of [['native', {nativeDesktop: ''}], ['browser', {}]]) {
+  for (const outcome of ['stale read', 'stale post', 'saved', 'saved stale', 'saved busy', 'saved read failure', 'disconnected', 'disconnected readback', 'uncertain']) {
+    test(`${mode} reload link for ${outcome} is explicit and limited to resolved states`, async () => {
+      const ui = setup(dataset);
+      const dialog = ui.open(0);
+      const link = dialog.querySelector('#photo-reload');
+      const status = dialog.querySelector('#photo-status');
+      assert.equal(link.hidden, true, 'initial read is pending');
+      if (outcome === 'stale read') {
+        ui.requests[0].respond(photo(purchases[1].revision));
+      } else {
+        ui.requests[0].respond(photo(purchases[0].revision));
+        await settle();
+        assert.equal(link.hidden, true, 'editable state has no reload');
+        dialog.select({name: 'draft.png', size: 100});
+        dialog.querySelector('#photo-save').click();
+        assert.equal(link.hidden, true, 'pending write has no reload');
+        if (outcome === 'stale post') ui.requests[1].respond({status: 409});
+        else if (outcome === 'disconnected') ui.requests[1].respond({status: 401});
+        else if (outcome === 'uncertain') ui.requests[1].fail(new Error('lost'));
+        else {
+          ui.requests[1].respond({type: 'opaqueredirect'});
+          await settle();
+          assert.equal(link.hidden, true, 'pending confirmation read has no reload');
+          if (outcome === 'saved busy') ui.requests[2].respond({status: 429});
+          else if (outcome === 'saved read failure') ui.requests[2].fail(new Error('lost'));
+          else if (outcome === 'disconnected readback') ui.requests[2].respond({status: 401});
+          else if (outcome === 'saved stale') ui.requests[2].respond(photo('9007199254740994'));
+          else ui.requests[2].respond(photo(purchases[1].revision, async () => bitmap('saved')));
+        }
+      }
+      await settle();
+      const expected = mode === 'native' && !['disconnected', 'disconnected readback', 'saved read failure', 'uncertain'].includes(outcome);
+      assert.equal(link.hidden, !expected);
+      assert.equal(link.href, '/owner/collection');
+      assert.equal(link.textContent, 'Reload collection');
+      assert.equal(ui.active(), outcome === 'stale read' ? dialog.querySelector('#photo-close') : status);
+      const count = ui.requests.length;
+      await settle();
+      assert.equal(ui.requests.length, count, 'no automatic navigation or replay');
+      dialog.close();
+      await settle();
+      assert.equal(ui.active(), ui.cards[0], 'close restores opener focus');
+    });
+  }
 }
 
 function bitmap(name) {
@@ -434,6 +487,7 @@ for (const present of [false, true]) {
 
     assert.match(status.textContent, /busy/i);
     assert.match(status.textContent, /not saved/i);
+    assert.equal(dialog.querySelector('#photo-reload').hidden, true);
     assert.match(status.textContent, /wait/i);
     assert.ok(status.textContent.includes(action));
     assert.equal(ui.active(), status);
@@ -517,6 +571,7 @@ for (const [mode, dataset, message, moveFocus] of recoveryModes.flatMap(mode => 
       await settle();
 
       assert.equal(status.textContent, (stage === 'confirmation GET' ? 'Photo saved. ' : '') + message);
+      assert.equal(dialog.querySelector('#photo-reload').hidden, true);
       assert.equal(dialog.querySelector('#photo-details').textContent,
         `Same release · Bottle ID: ${purchases[0].bottle} · Location: Shelf 1`);
       assert.equal(fields.hidden, true);
