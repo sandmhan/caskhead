@@ -26,6 +26,7 @@ function correct(button) {
   state.value = status;
   const error = form.querySelector('#contents-error');
   const review = main.querySelector('#review');
+  const reviewTitle = review.querySelector('#contents-review-title');
   const edit = review.querySelector('#edit');
   const save = review.querySelector('#save');
   const result = main.querySelector('#result');
@@ -98,9 +99,8 @@ function correct(button) {
     review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    const title = review.querySelector('#contents-review-title');
-    title.focus({preventScroll: true});
-    title.scrollIntoView({block: 'nearest'});
+    reviewTitle.focus({preventScroll: true});
+    reviewTitle.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     if (!editorIsLive() || edit.disabled || review.hidden) return;
@@ -124,10 +124,17 @@ function correct(button) {
     } catch {
       // A lost reply does not establish whether the correction committed.
     }
-    if (!editorIsLive()) return;
+    // The shared link guard records an explicit departure before pagehide.
+    if (!editorIsLive() || form.dataset.leaveRequested === 'true') return;
     if (response?.type === 'opaqueredirect') {
       delete form.dataset.draftState;
       result.textContent = 'Changes saved. Return to the collection and clear filters if needed.';
+    } else if (response?.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
+      // The correction was rejected. Keep the review protected as an unsaved draft.
+      form.dataset.draftState = 'dirty';
+      main.querySelector('#contents-bottle-label').textContent = 'When opened (may be out of date):';
+      reviewTitle.textContent = 'Proposed contents (not saved)';
+      result.textContent = result.dataset.staleMessage;
     } else {
       form.dataset.draftState = 'uncertain';
       if ([404, 409].includes(response?.status)) {

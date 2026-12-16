@@ -9,12 +9,12 @@ const script = readFileSync(resolve(__dirname, '../src/web/owner/contents.js'), 
 const template = readFileSync(resolve(__dirname, '../src/web/owner/contents.html'), 'utf8');
 const settle = () => new Promise(setImmediate);
 const releaseReference = template.match(/<details\b([^>]*)>\s*<summary>([^<]+)<\/summary>\s*<p\b([^>]*)><\/p>\s*<\/details>/);
+const statusMarkup = template.match(/<\/section>\s*(<p\b(?=[^>]*\sid="result")[^>]*>)\s*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/)?.[1] ?? '';
 
 test('contents review has a focusable live status followed by Return to collection', () => {
-  const status = template.match(/<\/section>\s*(<p\b(?=[^>]*\sid="result")[^>]*>)\s*<\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/)?.[1] ?? '';
-  assert.match(status, /\srole="status"/);
-  assert.match(status, /\stabindex="-1"/);
-  assert.doesNotMatch(status, /\shidden(?:[\s=>])/);
+  assert.match(statusMarkup, /\srole="status"/);
+  assert.match(statusMarkup, /\stabindex="-1"/);
+  assert.doesNotMatch(statusMarkup, /\shidden(?:[\s=>])/);
 });
 
 test('contents editor has a pre-existing live error alert', () => {
@@ -117,8 +117,10 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
   const error = el('p', 'contents-error'); form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
   const edit = el('button', 'edit'), save = el('button', 'save'), result = el('p', 'result');
+  result.dataset = {staleMessage: statusMarkup.match(/\sdata-stale-message="([^"]+)"/)?.[1]};
   const returnLink = Object.assign(el('a'), {href: '/owner/collection'});
-  const reviewHeading = el('h2', template.match(/<h2 id="([^"]+)"/)?.[1]);
+  const [, reviewId, reviewLabel] = template.match(/<h2 id="([^"]+)"[^>]*>([^<]+)<\/h2>/) ?? [];
+  const reviewHeading = Object.assign(el('h2', reviewId), {textContent: reviewLabel});
   review.append(reviewHeading, el('p', 'proposed'), edit, save);
   const nav = el('nav');
   const headerHtml = template.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? '';
@@ -126,7 +128,9 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
     nav.append(Object.assign(el('a'), {href, textContent}));
   }
   const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
-  content.append(nav, heading, el('strong', 'current-bottle'));
+  const bottleLabel = el('span', 'contents-bottle-label');
+  bottleLabel.textContent = template.match(/<span id="contents-bottle-label">([^<]+)<\/span>/)?.[1];
+  content.append(nav, heading, bottleLabel, el('strong', 'current-bottle'));
   const textEl = (tag, textContent) => Object.assign(el(tag), {textContent});
   if (releaseReference) {
     const [, attributes, label, valueAttributes] = releaseReference;
@@ -165,12 +169,16 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
     querySelectorAll: () => buttons, createElement: tag => el(tag),
   };
   const window = new EventTarget();
+  const location = new URL('http://localhost/owner/collection');
+  for (const method of ['assign', 'replace', 'reload']) location[method] = (...args) => navigation.push([method, ...args]);
+  window.location = location;
+  window.open = (...args) => navigation.push(['open', ...args]);
   const requests = [], requestStates = [];
   const fetch = (...args) => { requests.push(args); requestStates.push(form.dataset.draftState); return respond(); };
-  runInNewContext(script, {document, window, location: {origin: 'http://localhost'}, fetch});
+  runInNewContext(script, {document, window, location, fetch});
   buttons[selectedBottle].fire('click');
   return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, requestStates,
-    navigation, active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
+    navigation, location, active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
     blurPage: () => { pageFocused = false; }, leavePage: () => window.dispatchEvent(new Event('pagehide'))};
 }
 
@@ -407,10 +415,12 @@ test('correcting Remaining via Status or Capacity never refocuses, scrolls or sa
 const saved = 'Changes saved. Return to the collection and clear filters if needed.';
 const changed = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
 const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
+const stale = 'This bottle changed or was archived. Your changes were not saved. Keep this review open. Check the same Bottle ID in a fresh Caskhead window on the same collection.';
 
-function beginSave(dataset) {
+function beginSave(dataset, prepare = () => {}) {
   const reply = Promise.withResolvers();
   const ui = setup(() => reply.promise, dataset);
+  prepare(ui);
   ui.form.fire('submit');
   assert.equal(ui.requests.length, 0);
   ui.save.focus();
@@ -435,10 +445,69 @@ test('contents marks the form saving before sending and does not treat review as
   assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
 });
 
+test('native 409 keeps a stale, unsaved contents review protected without replaying or navigating', async () => {
+  const {ui, reply} = beginSave({nativeDesktop: ''}, ui => {
+    ui.size.value = '923';
+    ui.left.value = '251';
+  });
+  const proposed = ui.review.querySelector('#proposed');
+  assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining');
+  const focusCount = ui.result.focusCount;
+  ui.navigation.length = 0;
+  reply.resolve({status: 409, text() { assert.fail('a conflict body must not be read'); }});
+  await settle();
+
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.fields.hidden, true);
+  assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.review.querySelector('h2').textContent, 'Proposed contents (not saved)');
+  assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'When opened (may be out of date):');
+  assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining');
+  assert.equal(ui.main.querySelector('#current-bottle').textContent, identityFor(bottleIds[0]));
+  assert.equal(ui.result.textContent, stale);
+  for (const value of [name, brand, volume, shelf, releaseText, bottleIds[0], '251', '923', 'Opened']) {
+    assert.ok(!ui.result.textContent.includes(value), 'recovery must not repeat private values');
+  }
+  assert.equal(ui.active(), ui.result);
+  assert.equal(ui.result.focusCount, focusCount);
+  assert.equal(ui.edit.disabled, true);
+  assert.equal(ui.save.disabled, true);
+  ui.edit.fire('click');
+  ui.save.fire('click');
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.location.href, 'http://localhost/owner/collection');
+  assert.deepEqual(ui.navigation, [['scroll', 'result', {block: 'nearest'}]]);
+});
+
+test('a native contents conflict cannot update the review after the draft guard confirms leaving', async () => {
+  const {ui, reply} = beginSave(nativeDataset);
+  ui.returnLink.focus();
+  // The shared link guard sets this before navigating, while the form is still connected.
+  ui.form.dataset.leaveRequested = 'true';
+  assert.equal(ui.form.isConnected, true);
+  ui.navigation.length = 0;
+
+  reply.resolve({status: 409});
+  await settle();
+  assert.equal(ui.result.textContent, 'Saving…');
+  assert.equal(ui.review.querySelector('h2').textContent, 'Confirm correction');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  assert.equal(ui.active(), ui.returnLink);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.requests.length, 1);
+});
+
 for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
   ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved, null],
-  ['stale revision', reply => reply.resolve({status: 409}), changed],
-  ['missing bottle', reply => reply.resolve({status: 404}), changed],
+  ['browser 409', reply => reply.resolve({status: 409}), changed],
+  ['native 409', reply => reply.resolve({status: 409}), stale, 'dirty', nativeDataset],
+  ['browser 404', reply => reply.resolve({status: 404}), changed],
+  ['native 404', reply => reply.resolve({status: 404}), changed, 'uncertain', nativeDataset],
+  ['native timeout', reply => reply.resolve({status: 408}), uncertain, 'uncertain', nativeDataset],
+  ['native network failure', reply => reply.reject(new Error('lost reply')), uncertain, 'uncertain', nativeDataset],
   ['network failure', reply => reply.reject(new Error('lost reply')), uncertain],
   ['browser 401', reply => reply.resolve({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
   ['native 401', reply => reply.resolve({status: 401}), nativeRecovery, 'uncertain', nativeDataset],
@@ -451,6 +520,8 @@ for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
     respond(reply);
     await settle();
     assert.equal(ui.result.textContent, message);
+    assert.equal(ui.review.querySelector('h2').textContent, message === stale ? 'Proposed contents (not saved)' : 'Confirm correction');
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, message === stale ? 'When opened (may be out of date):' : 'Current bottle:');
     if (draftState) assert.equal(ui.form.dataset.draftState, draftState);
     else assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
     assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');
@@ -541,12 +612,13 @@ test('a detached editor ignores a delayed reply without changing status or scrol
   assert.equal(ui.requests.length, 1);
 });
 
-for (const [outcome, respond] of [
+for (const [outcome, respond, dataset] of [
   ['success', reply => reply.resolve({type: 'opaqueredirect'})],
   ['failure', reply => reply.reject(new Error('lost reply'))],
+  ['native 409', reply => reply.resolve({status: 409}), nativeDataset],
 ]) {
   test(`pagehide suppresses delayed ${outcome} even if the editor is still connected`, async () => {
-    const {ui, reply} = beginSave();
+    const {ui, reply} = beginSave(dataset);
     ui.returnLink.focus();
     ui.leavePage();
     assert.equal(ui.form.isConnected, true);
