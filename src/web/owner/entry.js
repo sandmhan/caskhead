@@ -52,6 +52,13 @@ function clearError() {
   reported = undefined;
 }
 
+function revealError(input) {
+  input.focus({preventScroll: true});
+  // If the warning and field cannot both fit at high zoom, prioritize the field.
+  error.scrollIntoView({block: 'nearest'});
+  input.scrollIntoView({block: 'nearest'});
+}
+
 function showError(field, [input, message]) {
   const text = input.labels[0].textContent + ': ' + message;
   if (reported?.input === input) {
@@ -62,7 +69,8 @@ function showError(field, [input, message]) {
   const link = document.createElement('a');
   link.href = '#' + input.id;
   link.textContent = text;
-  link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+  link.addEventListener('click', event => { event.preventDefault(); revealError(input); });
+  if (input.nextElementSibling !== error) input.after(error);
   error.replaceChildren(link);
   const hint = input.getAttribute('aria-describedby');
   input.setAttribute('aria-invalid', 'true');
@@ -121,7 +129,7 @@ form.addEventListener('submit', event => {
     const problem = check(field);
     if (problem) {
       showError(field, problem);
-      problem[0].focus();
+      revealError(problem[0]);
       return;
     }
   }
@@ -145,7 +153,7 @@ form.addEventListener('submit', event => {
   review.querySelector('h2').focus();
 });
 // Check native constraints above so empty required fields get the same linked
-// summary as other errors instead of a transient browser tooltip.
+// warning as other errors instead of a transient browser tooltip.
 form.noValidate = true;
 
 edit.addEventListener('click', () => {
