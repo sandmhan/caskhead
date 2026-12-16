@@ -40,6 +40,14 @@ For both otherwise identical purchases, verify each card visibly shows its full,
 
 Repeat with two different active releases with the exact same name and brand. On each card, open **More actions** and verify the full **Release ID** becomes visible. Compare it with the accessible names of **Add another of this release**, **Save barcode** and **Add wish for this release**. For each release, open the bottle and wish forms in turn. Verify the same ID at selection and review, then return without saving. Two bottles of a single release should instead share a Release ID but have distinct Bottle IDs.
 
+## Dashboard and tasting navigation regression
+
+**Procedure only; not run.** Use the private [desktop setup](#setup) and synthetic data. Check the following by keyboard in both themes at 320 CSS px and at 200% zoom with an effective width of 320 CSS px:
+
+- On the dashboard, first Tab reveals **Skip to content**. Enter moves focus to the report and the next Tab stays in its content. Verify **View collection** returns with applied filters intact. Repeat on the **Dashboard unavailable** response with a controlled storage read failure: the shortcut reaches the error content, **Try the dashboard again** is reachable, and no partial report is shown.
+- On **Add tasting** and **Tasting history**, opening from a card focuses the heading and preserves the selected Bottle ID. Shift+Tab back to **Skip to content**, then activate it to focus the heading again. Check **Collection** and **Owner session** in tasting entry, review and history, including history on an archived bottle. Leaving a review without **Save tasting** sends no POST.
+- Delay a confirmed tasting save on isolated loopback. While **Saving…** has focus, move to a top navigation link without activating it, then release the response. The status updates without taking focus or scrolling back. Check the full focus outline and absence of horizontal scrolling; record actual screen-reader feedback separately from browser behavior.
+
 ## Desktop editor load regression
 
 Use a long release name that wraps onto many lines at 200% (320 CSS px wide). Open the same collection in two tabs. In the second tab, change and save the purchase location. In the first, choose **Edit purchase** on that stale card. Check the change notice receives focus with its entire outline visible, editing stays disabled, and the next Tab reaches **Return to collection**. Return and reopen the purchase: check the saved location. Repeat for **Edit tags and fields** after another location change, then **Edit shared release** after a change to release notes. Only the second tab should write. With a delayed response, move focus to **Return to collection** while loading and verify a failure does not pull it back. Record human keyboard and screen-reader results separately from automated checks.
