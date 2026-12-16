@@ -85,6 +85,8 @@ function openEditor(button) {
   fields.hidden = fields.disabled = false;
   get('name-row').hidden = catalog;
   const name = get('name'), priority = get('priority'), amount = get('amount'), currency = get('currency');
+  const priceCurrencyChanged = priceCurrencyGuard(amount, currency);
+  let currencyMismatch = false;
   name.disabled = catalog;
   const rarity = get('rarity'), date = get('date'), notes = get('notes'), links = get('links');
   const review = get('review'), edit = get('edit'), save = get('save'), error = get('wish-error');
@@ -123,8 +125,11 @@ function openEditor(button) {
   }
 
   function checkPrice() {
-    if (amount.value !== '' && !validMinor(amount.value)) {
-      return [amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
+    if (currencyMismatch) return [amount, 'Clear the amount or restore the original currency.'];
+    if (!priceAmountValid(amount.value, currency.value)) {
+      return [amount, currency.value === 'USD'
+        ? 'For USD, use dollars from 0 to 92233720368547758.07 with up to two decimal places and no leading zeros.'
+        : 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
     }
     if (amount.value !== '' && (!/^[A-Z]{3}$/.test(currency.value) ||
         !Array.from(currency.options).some(option => option.value === currency.value))) {
@@ -152,21 +157,23 @@ function openEditor(button) {
       'Start each line with http:// or https:// and a host; no credentials, backslashes in the host, spaces, or empty lines.'],
   ];
 
-  function refreshError({target}) {
-    if (!reported || editor.hidden || pageLeft) return;
+  function updateDraft({target}) {
+    if (editor.hidden || pageLeft) return;
+    form.dataset.draftState = 'dirty';
+    const priceEdited = target === amount || target === currency;
+    if (priceEdited) currencyMismatch = priceCurrencyChanged();
+    if (!reported) return;
     const {check, input} = reported;
-    if (target !== input && !(check === checkPrice && (target === amount || target === currency))) return;
+    if (target !== input && !(check === checkPrice && priceEdited)) return;
     const problem = check();
     if (problem) showError(check, ...problem);
     else clearError();
   }
-  const markDirty = () => { if (!editor.hidden && !pageLeft) form.dataset.draftState = 'dirty'; };
-  form.addEventListener('input', markDirty);
-  form.addEventListener('change', markDirty);
-  form.addEventListener('input', refreshError);
-  form.addEventListener('change', refreshError);
+  form.addEventListener('input', updateDraft);
+  form.addEventListener('change', updateDraft);
   form.addEventListener('submit', () => {
     if (editor.hidden || pageLeft) return;
+    currencyMismatch = priceCurrencyChanged();
     for (const check of checks) {
       const problem = check();
       if (problem) {
@@ -180,13 +187,14 @@ function openEditor(button) {
     // Read textarea values directly: form serialization can turn LF into CRLF.
     reviewed = {
       name: catalog ? null : name.value, release: catalog ? release : null, revision: catalog ? revision : null,
-      priority: priority.value, target_minor: amount.value || null, currency: currency.value || null,
+      priority: priority.value, target_minor: priceMinor(amount.value, currency.value) || null,
+      currency: currency.value || null,
       rarity: rarity.value || null, date: date.value || null, notes: notes.value || null, links: linkLines(links.value),
     };
     describe(get('after'), [
       [catalog ? 'Catalog release' : 'Draft name', summary ?? reviewed.name],
       ['Priority', reviewed.priority],
-      ['Target price', reviewed.target_minor === null ? 'Unknown' : `${reviewed.target_minor} ${reviewed.currency} (minor units)`],
+      ['Target price', reviewed.target_minor === null ? 'Unknown' : priceLabel(reviewed.target_minor, reviewed.currency)],
       ['Rarity', reviewed.rarity], ['Date', reviewed.date], ['Notes', reviewed.notes],
       ...(reviewed.links.length ? reviewed.links.map(link => ['Manual reference', link]) : [['Manual references', 'None']]),
     ]);

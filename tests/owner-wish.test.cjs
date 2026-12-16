@@ -12,6 +12,7 @@ const nameDraft = {wish: '', draft};
 const catalogDraft = {wish: release, draft, revision};
 const selectedText = 'Sample <Rye>\n& Malt · Brand <B>';
 const csrf = 'synthetic-csrf';
+const priceSource = readFileSync(`${__dirname}/../src/web/price.js`, 'utf8');
 const fieldsOnly = {name: null, release: null, revision: null, priority: 'normal', target_minor: null,
   currency: null, rarity: null, date: null, notes: null, links: []};
 
@@ -78,6 +79,7 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const amount = new Element('input', 'amount'), currency = new Element('select', 'currency');
   currency.options = ['', 'JPY', 'USD', 'XCG'].map(value => ({value}));
   amount.setAttribute('aria-describedby', 'amount-help');
+  currency.setAttribute('aria-describedby', 'amount-help');
   const date = Object.assign(new Element('input', 'date'), {validity: {badInput: false}});
   const [rarity, notes, links] = ['rarity', 'notes', 'links'].map(id => new Element('textarea', id));
   fields.append(nameRow, priority, amount, currency, rarity, date, notes, links);
@@ -116,7 +118,7 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const window = new EventTarget();
   const location = {origin, assign: () => assert.fail('unexpected navigation'), replace: () => assert.fail('unexpected navigation')};
   const script = readFileSync(`${__dirname}/../src/web/owner/wish.js`, 'utf8');
-  runInNewContext(script, {document, fetch, location, TextEncoder, window});
+  runInNewContext(priceSource + '\n' + script, {document, fetch, location, TextEncoder, window});
   return {button, heading, selected, form, fields, nameRow, name, priority, amount, currency, rarity, date, notes, links,
     error, review, reviewHeading, after, edit, save, result, returnLink, ownerLink, requests, window,
     focus: () => focused, blurPage: () => { pageFocused = false; }};
@@ -304,7 +306,7 @@ test('malformed or mixed target metadata and a missing token cannot start a save
 test('target price must pair a supported currency and canonical i64 minor units', async () => {
   const ui = setup({dataset: catalogDraft});
   ui.button.fire('click');
-  for (const value of ['00', '01', '+1', '-1', '1.0', '1e2', '1\n', '１２', '9223372036854775808']) {
+  for (const value of ['00', '01', '+1', '-1', '1.001', '1e2', '1\n', '１２', '9223372036854775808']) {
     enter(ui.amount, value);
     submit(ui);
     assertError(ui, ui.amount, 'amount-help ');
@@ -320,10 +322,15 @@ test('target price must pair a supported currency and canonical i64 minor units'
   assert.equal(ui.amount.getAttribute('aria-describedby'), 'amount-help');
   enter(ui.amount, '9223372036854775807');
   submit(ui);
-  assertError(ui, ui.currency);
+  assertError(ui, ui.currency, 'amount-help ');
   enter(ui.currency, 'XXX', 'change');
-  assert.ok(ui.error.querySelector('a'), 'unsupported currency does not clear the error');
+  assertError(ui, ui.currency, 'amount-help ');
+  enter(ui.amount, '');
   enter(ui.currency, 'XCG', 'change');
+  enter(ui.amount, '1.0');
+  submit(ui);
+  assertError(ui, ui.amount, 'amount-help ');
+  enter(ui.amount, '9223372036854775807');
   assert.equal(ui.error.children.length, 0);
   assert.equal(ui.review.hidden, true);
   submit(ui);
@@ -331,6 +338,84 @@ test('target price must pair a supported currency and canonical i64 minor units'
   ui.save.fire('click');
   await settle();
   assert.equal(JSON.parse(ui.requests[0].options.body).target_minor, '9223372036854775807');
+});
+
+test('USD target prices review as dollars and save as exact minor-unit strings', async () => {
+  for (const [value, minor, label] of [
+    ['49', '4900', '$49.00'], ['0', '0', '$0.00'], ['0.05', '5', '$0.05'], ['12.5', '1250', '$12.50'],
+    ['92233720368547758.07', '9223372036854775807', '$92233720368547758.07'], ['', null, 'Unknown'],
+  ]) {
+    const ui = setup({dataset: catalogDraft});
+    ui.button.fire('click');
+    const currency = minor === null ? null : 'USD';
+    enter(ui.amount, value);
+    if (value === '12.5') {
+      submit(ui);
+      assert.match(assertError(ui, ui.currency, 'amount-help ').textContent, /choose.*currency/i);
+    }
+    enter(ui.currency, currency ?? '', 'change');
+    assert.equal(ui.currency.getAttribute('aria-describedby'), 'amount-help');
+    submit(ui);
+    assert.equal(ui.review.hidden, false, value);
+    assert.ok(reviewValues(ui).includes(label), label);
+    assert.equal(ui.requests.length, 0, 'review does not submit the draft');
+    if (value === '49') ui.amount.value = '777'; // Save only the reviewed amount.
+    ui.save.fire('click');
+    await settle();
+    assert.deepEqual(JSON.parse(ui.requests[0].options.body), {
+      ...fieldsOnly, csrf, confirm: true, draft, release, revision, target_minor: minor, currency,
+    });
+  }
+});
+
+test('invalid USD target prices stay in the editor without rounding, truncation or a write', () => {
+  const ui = setup({dataset: catalogDraft});
+  ui.button.fire('click');
+  enter(ui.currency, 'USD', 'change');
+  for (const value of ['92233720368547758.08', '92233720368547759', '49.001', '49.000', '0,05', '$49', '1\n']) {
+    enter(ui.amount, value);
+    submit(ui);
+    assert.match(assertError(ui, ui.amount, 'amount-help ').textContent, /USD.*decimal/i);
+    assert.equal(ui.amount.value, value);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 0);
+  }
+});
+
+test('changing the target price currency after review cannot reinterpret the unchanged digits', () => {
+  const ui = setup({dataset: catalogDraft});
+  ui.button.fire('click');
+  enter(ui.currency, 'USD', 'input');
+  enter(ui.amount, '49', 'change');
+  submit(ui);
+  assert.ok(reviewValues(ui).includes('$49.00'));
+  ui.edit.fire('click');
+  enter(ui.currency, 'JPY', 'change');
+  submit(ui);
+  assert.match(assertError(ui, ui.amount, 'amount-help ').textContent, /clear.*restore/i);
+  assert.equal(ui.amount.value, '49');
+  ui.currency.focus();
+  enter(ui.currency, 'USD', 'input');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.focus(), ui.currency, 'restoring the currency does not steal focus');
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.requests.length, 0);
+  submit(ui);
+  assert.ok(reviewValues(ui).includes('$49.00'));
+});
+
+test('the target price binds on a change event for either field without a prior review or warning', () => {
+  for (const currencyFirst of [true, false]) {
+    const ui = setup({dataset: catalogDraft});
+    ui.button.fire('click');
+    const selectCurrency = () => enter(ui.currency, 'USD', 'change');
+    if (currencyFirst) selectCurrency();
+    enter(ui.amount, '49', 'change');
+    if (!currencyFirst) selectCurrency();
+    enter(ui.currency, 'JPY', 'input');
+    submit(ui);
+    assert.match(assertError(ui, ui.amount, 'amount-help ').textContent, /clear.*restore/i);
+  }
 });
 
 test('text limits count UTF-8 bytes; linked errors persist until corrected without focus jumps', async () => {

@@ -142,7 +142,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   pair.querySelector = selector => ({'#pairing-pin': pin, button: pairButton})[selector];
   pin.setAttribute('aria-describedby', 'pairing-hint');
   const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus};
-  const scripts = jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [];
+  const scripts = ['price.js', ...(jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [])];
   scripts.push('mobile-entry.js');
   if (fetch) scripts.push('mobile-pair.js');
   const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
@@ -928,7 +928,7 @@ test('ambiguous identity selection displays exact text and restores manual contr
   cleanup();
 });
 
-test('purchase date stays editable across barcode choices and the paired request sends the reviewed date', async () => {
+test('mapped entry keeps purchase details across barcode choices and sends only the reviewed date and price', async () => {
   const saves = [];
   const csrf = 'ca'.repeat(32);
   const {state, pairPhone} = setup({async fetch(path, options) {
@@ -945,6 +945,8 @@ test('purchase date stays editable across barcode choices and the paired request
   const date = nodes.purchased;
   const value = nodes['purchased-value'];
   fill(nodes, {purchased: '1900-02-29'});
+  editPrice(nodes, 'currency', 'USD');
+  editPrice(nodes, 'amount', '49.05');
   const code = await lookup(nodes);
   pick(nodes, '0');
   assert.equal(date.value, '1900-02-29');
@@ -968,8 +970,10 @@ test('purchase date stays editable across barcode choices and the paired request
   pick(nodes, '1');
   review(nodes);
   assert.equal(value.textContent, '2000-02-29');
+  assert.equal(nodes['price-value'].textContent, '$49.05');
   nodes.edit.fire('click');
   assert.equal(date.value, '2000-02-29');
+  assert.equal(nodes.amount.value, '49.05');
   assert.equal(value.textContent, '');
   nodes.save.fire('click');
   assert.deepEqual(saves, []);
@@ -979,15 +983,19 @@ test('purchase date stays editable across barcode choices and the paired request
   review(nodes);
   assert.equal(value.textContent, '2024-02-29');
   assert.deepEqual(saves, []);
-  date.value = '2024-03-01'; // The save sends the reviewed draft, not the live field.
+  // The save sends the reviewed draft, not the live fields.
+  date.value = '2024-03-01';
+  nodes.amount.value = '777';
   nodes.save.fire('click');
   await turn();
   const expected = {
     draft: 'c0c1c2c3c4c546c788c9cacbcccdcecf', confirm: true,
     release: single.release, revision: single.revision, ...originalCode, package_ml: 750, location: '',
   };
-  const datedSave = {path: '/bottles/mapped', csrf, body: {...expected, purchase_date: '2024-02-29'}};
-  assert.deepEqual(saves, [datedSave]);
+  const pricedSave = {path: '/bottles/mapped', csrf, body: {
+    ...expected, purchase_date: '2024-02-29', cost_minor: '4905', currency: 'USD',
+  }};
+  assert.deepEqual(saves, [pricedSave]);
   assert.match(nodes.result.textContent, /bottle saved/i);
   assert.equal(date.value, '');
   assert.equal(value.textContent, '');
@@ -999,7 +1007,7 @@ test('purchase date stays editable across barcode choices and the paired request
   assert.equal(saves.length, 1);
   nodes.save.fire('click');
   await turn();
-  assert.deepEqual(saves, [datedSave, {path: '/bottles/mapped', csrf, body: expected}]);
+  assert.deepEqual(saves, [pricedSave, {path: '/bottles/mapped', csrf, body: expected}]);
 });
 
 test('identically labelled releases can be distinguished at selection and confirmation', async () => {
@@ -2151,7 +2159,7 @@ for (const [outcome, respond, message] of [
     assert.equal(state.focused, nodes.result);
     assert.equal(nodes.review.hidden, false);
     assert.equal(nodes['reviewed-code'].hidden, false);
-    assert.equal(nodes['price-value'].textContent, '1250 USD (minor units)');
+    assert.equal(nodes['price-value'].textContent, '$1250.00');
     assert.deepEqual(priceIds.map(id => nodes[id].value), ['1250', 'USD']);
     assert.equal(nodes.save.disabled, true);
     assert.equal(nodes.edit.disabled, true);
@@ -2321,7 +2329,7 @@ function assertPriceUnmarked(nodes, id) {
 }
 
 const maxPrice = '9223372036854775807';
-const amountWarning = /whole minor units without leading zeros/i;
+const amountWarning = /USD.*decimal.*minor units/i;
 
 test('phone price rejects noncanonical amounts or i64 overflow before review', () => {
   const {mount, state} = setup();
@@ -2329,8 +2337,8 @@ test('phone price rejects noncanonical amounts or i64 overflow before review', (
   const {nodes} = state.mounted;
   fill(nodes);
   editPrice(nodes, 'currency', 'USD');
-  for (const value of ['00', '01', '-0', '-1', '+1', '1.0', '1e3', '1,000', '１', ' ', '1 ', '1\n',
-    '9223372036854775808', '10000000000000000000']) {
+  for (const value of ['00', '01', '-0', '-1', '+1', '1.001', '1e3', '1,000', '１', ' ', '1 ', '1\n',
+    '92233720368547758.08', '10000000000000000000']) {
     editPrice(nodes, 'amount', value);
     assert.equal(nodes.form.fire('submit'), true);
     assert.equal(nodes.review.hidden, true, JSON.stringify(value));
@@ -2338,6 +2346,24 @@ test('phone price rejects noncanonical amounts or i64 overflow before review', (
     assertPriceError(nodes, 'amount', amountWarning);
   }
   assert.equal(state.randomCalls, 0);
+  cleanup();
+});
+
+test('other currencies retain whole minor units and reject decimals or overflow', () => {
+  const {mount, state} = setup();
+  const cleanup = mount(noAction);
+  const {nodes} = state.mounted;
+  fill(nodes);
+  editPrice(nodes, 'currency', 'JPY');
+  for (const value of ['1.0', '9223372036854775808']) {
+    editPrice(nodes, 'amount', value);
+    nodes.form.fire('submit');
+    assert.equal(nodes.review.hidden, true);
+    assertPriceError(nodes, 'amount', amountWarning);
+  }
+  editPrice(nodes, 'amount', maxPrice);
+  review(nodes);
+  assert.equal(nodes['price-value'].textContent, `${maxPrice} JPY (minor units)`);
   cleanup();
 });
 
@@ -2358,7 +2384,7 @@ test('phone price correction retargets or clears the linked error without moving
   assertPriceError(nodes, 'amount', amountWarning);
   assert.equal(state.focused, nodes.location);
   nodes.amount.focus();
-  editPrice(nodes, 'amount', '0');
+  editPrice(nodes, 'amount', '0.05');
   assertPriceError(nodes, 'currency', /choose a currency/i);
   assertPriceUnmarked(nodes, 'amount');
   assert.equal(state.focused, nodes.amount);
@@ -2404,10 +2430,11 @@ test('manual phone price is reviewed exactly and sent as strings only on Save, o
   nodes.edit.fire('click');
   assert.deepEqual(priceIds.map(id => nodes[id].value), ['0', 'JPY']);
   assert.equal(nodes['price-value'].textContent, '');
-  editPrice(nodes, 'amount', maxPrice);
+  editPrice(nodes, 'amount', '');
   editPrice(nodes, 'currency', 'USD');
+  editPrice(nodes, 'amount', '92233720368547758.07');
   review(nodes);
-  assert.equal(nodes['price-value'].textContent, `${maxPrice} USD (minor units)`);
+  assert.equal(nodes['price-value'].textContent, '$92233720368547758.07');
   assert.deepEqual(requests, []);
   nodes.amount.value = '1';
   nodes.currency.value = 'JPY';
@@ -2429,6 +2456,47 @@ test('manual phone price is reviewed exactly and sent as strings only on Save, o
     {path: '/bottles', body: manual},
   ]);
 });
+
+for (const matched of [false, true]) {
+  test(`${matched ? 'matched' : 'manual'} USD prices convert exactly and currency changes cannot reinterpret`, async () => {
+    const saves = [];
+    const {mount, state} = setup();
+    const save = async payload => { saves.push(structuredClone(payload)); return 201; };
+    const cleanup = mount(save, async () => matches(single), save);
+    const {nodes} = state.mounted;
+    for (const [input, minor, label] of [['49', '4900', '$49.00'], ['0', '0', '$0.00'],
+      ['0.05', '5', '$0.05'], ['12.5', '1250', '$12.50'],
+      ['92233720368547758.07', maxPrice, '$92233720368547758.07']]) {
+      fill(nodes);
+      if (matched) await lookup(nodes);
+      editPrice(nodes, 'currency', 'USD');
+      editPrice(nodes, 'amount', input);
+      review(nodes);
+      assert.equal(nodes['price-value'].textContent, label);
+      assert.equal(saves.length, 0);
+      nodes.save.fire('click');
+      await turn();
+      assert.equal(saves.pop().cost_minor, minor);
+    }
+    fill(nodes);
+    editPrice(nodes, 'currency', 'USD');
+    editPrice(nodes, 'amount', '49');
+    nodes.currency.value = 'JPY'; // Review also checks changes without an event.
+    nodes.form.fire('submit');
+    assert.equal(nodes.review.hidden, true);
+    assertPriceError(nodes, 'currency', /clear.*amount|restore.*currency/i);
+    editPrice(nodes, 'amount', '50');
+    assertPriceError(nodes, 'currency', /clear.*amount|restore.*currency/i);
+    editPrice(nodes, 'currency', 'USD');
+    assertPriceUnmarked(nodes, 'currency');
+    editPrice(nodes, 'currency', 'JPY');
+    editPrice(nodes, 'amount', '');
+    editPrice(nodes, 'amount', '49');
+    review(nodes);
+    assert.equal(nodes['price-value'].textContent, '49 JPY (minor units)');
+    cleanup();
+  });
+}
 
 test('matched phone price survives barcode choices and Edit, validates the pair, and clears only on success', async () => {
   const checks = [], saves = [];
@@ -2459,7 +2527,7 @@ test('matched phone price survives barcode choices and Edit, validates the pair,
   assertPriceUnmarked(nodes, 'currency');
   assert.equal(nodes['error-link'].getAttribute('href'), null);
   review(nodes);
-  assert.equal(nodes['price-value'].textContent, '0 USD (minor units)');
+  assert.equal(nodes['price-value'].textContent, '$0.00');
   nodes.edit.fire('click');
   assert.deepEqual(priceIds.map(id => nodes[id].value), ['0', 'USD']);
   pick(nodes, '1');

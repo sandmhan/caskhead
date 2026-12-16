@@ -32,6 +32,7 @@ if (template) {
   }
 }
 
+const priceCurrencyChanged = priceCurrencyGuard(amount, currency);
 let draft, reported, pendingDraftTab;
 let pageLeft = false;
 // A save may still commit after the owner leaves. Ignore its late UI result.
@@ -128,7 +129,7 @@ function showError(field, [input, message]) {
   reported = {field, input, hint, link};
 }
 
-function check(field) {
+function check(field, currencyChanged) {
   const {value, validity} = field;
   if (field === date) {
     if (!validity.valid || (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000') ||
@@ -138,11 +139,19 @@ function check(field) {
     return;
   }
   if (field === amount) {
-    if (!validity.valid || (value && (!/^(0|[1-9][0-9]{0,18})$/.test(value) || BigInt(value) > 9223372036854775807n))) {
+    if (currencyChanged) return [amount, 'clear the price or restore its original currency.'];
+    const code = currency.value;
+    if (!validity.valid || !priceAmountValid(value, code)) {
+      if (code === 'USD') {
+        return [amount, 'enter dollars with up to two decimal places, from 0 to 92233720368547758.07, without leading zeros.'];
+      }
+      if (!code) {
+        return [amount, 'enter USD dollars (up to two decimal places) or whole minor units for other currencies, within range and without leading zeros.'];
+      }
       return [amount, 'use 0 to 9223372036854775807 whole minor units without leading zeros.'];
     }
-    if (value && !currency.value) return [currency, 'choose a currency for this price.'];
-    if (!value && currency.value) return [amount, 'enter a price or choose Unknown for currency.'];
+    if (value && !code) return [currency, 'choose a currency for this price.'];
+    if (!value && code) return [amount, 'enter a price or choose Unknown for currency.'];
     return;
   }
   if (field.name === 'capacity_ml') {
@@ -164,12 +173,13 @@ function draftChanged({target}) {
   if (fields.disabled) return;
   // The delegated navigation guard reads the state of the mounted form.
   form.dataset.draftState = 'dirty';
+  const currencyChanged = (target === amount || target === currency) && priceCurrencyChanged();
   // Recheck only the reported field. Editing either side of the price pair
   // can clear the warning or move its link, not focus.
   if (!reported) return;
   const {field} = reported;
   if (target !== field && !(field === amount && target === currency)) return;
-  const problem = check(field);
+  const problem = check(field, currencyChanged);
   if (problem) showError(field, problem);
   else clearError();
 }
@@ -178,8 +188,9 @@ form.addEventListener('change', draftChanged);
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (fields.disabled) return;
+  const currencyChanged = priceCurrencyChanged();
   for (const field of fields.querySelectorAll('input')) {
-    const problem = check(field);
+    const problem = check(field, currencyChanged);
     if (problem) {
       showError(field, problem);
       revealError(problem[0]);
@@ -189,16 +200,17 @@ form.addEventListener('submit', event => {
   clearError();
   draft = Object.fromEntries(new FormData(form));
   draft.capacity_ml = Number(draft.capacity_ml);
-  // New acquisition fields are optional; the existing entry fields keep their wire format.
+  // Only the reviewed draft uses wire units; Edit keeps the original input.
+  draft.cost_minor = priceMinor(draft.cost_minor, draft.currency);
   for (const key of ['purchase_date', 'cost_minor', 'currency']) {
     if (draft[key] === '') delete draft[key];
   }
   if (selected) Object.assign(draft, selected);
   const name = selected ? document.querySelector('#selected-name').textContent : draft.name;
   const brand = selected ? document.querySelector('#selected-brand').textContent : draft.brand;
-  const price = draft.cost_minor && `${draft.cost_minor} ${draft.currency} (minor units)`;
+  const price = draft.cost_minor === undefined ? 'Unknown' : priceLabel(draft.cost_minor, draft.currency);
   const values = [name, brand || 'Unknown', ...(selected ? [selected.release] : []),
-    `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown', price || 'Unknown', draft.location || 'Unknown'];
+    `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown', price, draft.location || 'Unknown'];
   review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
   form.dataset.draftState = 'dirty';
   fields.disabled = true;

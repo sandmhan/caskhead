@@ -3,6 +3,8 @@ Use stable UUIDs, UTC timestamps, revision integer, foreign keys and explicit co
 
 [Acquisition validation](../../src/domain/acquisition.rs) accepts nonnegative signed 64-bit minor-unit amounts and the 165 uppercase identifiers with numeric minor units in [SIX ISO 4217 List One](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml) dated 2026-09-17. Only code identifiers are embedded, not the source file. There is no runtime lookup. Test, no-currency and metal codes have no numeric minor unit and are not prices. Historical codes outside this set are not supported for new entries. On updates preserve stored amounts and codes; never silently convert. Dates are Gregorian `YYYY-MM-DD` with years 0001–9999. Unknown date, cost or location is absent.
 
+Desktop and paired-phone forms use a [local price helper](../../src/web/price.js) to display and edit USD in dollars and cents without rounding. On review, `49.05` USD becomes the exact string `"4905"` in `cost_minor` or `target_minor`; the dashboard sums stored cents before formatting the USD total. The API, CLI, SQLite and export units are unchanged. Other currencies stay in minor units, and changing the selected currency does not convert the price.
+
 | Entity | Fields / relations |
 |---|---|
 | distillery | id, name, country, region; optional on release |

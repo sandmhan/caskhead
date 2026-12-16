@@ -29,7 +29,11 @@ pub(super) fn form() -> Result<String, StatusCode> {
 pub(super) async fn script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("convert.js"),
+        concat!(
+            include_str!("../price.js"),
+            "\n",
+            include_str!("convert.js")
+        ),
     )
 }
 

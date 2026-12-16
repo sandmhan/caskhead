@@ -97,7 +97,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     : [
       ...(mode === 'new' ? [field('release-name', 'name', 'Release name', true), field('brand', 'brand', 'Brand')] : []),
       field('capacity', 'capacity_ml', 'Capacity in mL', true),
-      field('entry-date', 'purchase_date', 'Purchase date'), field('entry-amount', 'cost_minor', 'Price in minor units'),
+      field('entry-date', 'purchase_date', 'Purchase date'), field('entry-amount', 'cost_minor', 'Purchase price (optional)'),
       field('entry-currency', 'currency', 'Currency', false, 'select'), field('location', 'location', 'Location'),
     ];
   const hints = {'entry-date': 'entry-date-hint', 'entry-amount': 'entry-amount-hint'};
@@ -185,7 +185,8 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     tabScrolls.push({top, behavior});
     scrollTop += top;
   };
-  runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
+  const priceSource = mode === 'shared' ? '' : readFileSync(join(__dirname, '../src/web/price.js'), 'utf8') + '\n';
+  runInNewContext(priceSource + readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
     window, document,
     requestAnimationFrame: callback => frames.push(callback),
     getComputedStyle: target => ({outlineStyle: 'solid', outlineWidth: '3px', outlineOffset: target.outlineOffset ?? '4px'}),
@@ -892,7 +893,7 @@ for (const mode of ['new', 'another']) {
     assert.ok(!fields.children.includes(error), 'move the existing warning into the purchase group');
     const before = state.interactions.length;
     const firstLink = linked(amount, /leading zeros/i);
-    for (const invalid of ['000', '+1', '-1', '1.0', '1e3', '１', ' 1', '9223372036854775808']) {
+    for (const invalid of ['000', '+1', '-1', '1e3', '１', ' 1', '9223372036854775808']) {
       update(amount, invalid);
       assert.equal(linked(amount, /leading zeros/i), firstLink);
     }
@@ -926,6 +927,119 @@ for (const mode of ['new', 'another']) {
     assert.equal(state.requests.length, 0);
   });
 
+  for (const [typed, code, minor, label] of [
+    ['49', 'USD', '4900', '$49.00'], ['0', 'USD', '0', '$0.00'],
+    ['0.05', 'USD', '5', '$0.05'], ['12.5', 'USD', '1250', '$12.50'],
+    ['92233720368547758.07', 'USD', '9223372036854775807', '$92233720368547758.07'],
+    ['49', 'JPY', '49', '49 JPY (minor units)'], ['', '', undefined, 'Unknown'],
+  ]) {
+    test(`Add ${mode}: ${typed || 'unknown'} ${code} reviews as ${label} and saves exact minor units`, async () => {
+      const {state, nodes, form, review, values} = openEntry(mode);
+      const amount = nodes['entry-amount'], currency = nodes['entry-currency'];
+      // Enter amount first: the first currency selection determines its units.
+      amount.value = typed;
+      form.fire('input', amount);
+      currency.value = code;
+      form.fire('change', currency);
+      assert.equal(form.fire('submit'), true);
+      assert.equal(review.hidden, false);
+      assert.equal(values.at(-2).textContent, label);
+      assert.equal(amount.value, typed, 'do not replace the editable value with wire units');
+      assert.deepEqual(state.requests, [], 'review is private');
+      nodes.save.fire('click');
+      await settle();
+      assert.equal(state.requests.length, 1);
+      const [{url, options}] = state.requests;
+      assert.equal(url, '/owner/new');
+      assert.equal(options.method, 'POST');
+      const body = JSON.parse(options.body);
+      assert.equal(body.cost_minor, minor);
+      assert.equal(body.currency, code || undefined);
+      assert.equal(body.confirm, true);
+    });
+  }
+
+  test(`Add ${mode}: USD overflow and excess precision stay rejected until corrected`, () => {
+    const ui = openEntry(mode);
+    const {form, nodes, state, review, values} = ui;
+    nodes['entry-currency'].value = 'USD';
+    form.fire('change', nodes['entry-currency']);
+    assert.match(exerciseError(ui, nodes['entry-amount'], [
+      '92233720368547758.08', '12.345', '49.000', '01.05', '1.', '.05', '$49', '49,05',
+    ], '92233720368547758.07', nodes.location), /dollars.*(two|2) decimal/i);
+    form.fire('submit');
+    assert.equal(review.hidden, false);
+    assert.equal(values.at(-2).textContent, '$92233720368547758.07');
+    assert.deepEqual(state.requests, []);
+  });
+
+  test(`Add ${mode}: a non-USD currency still rejects decimal input`, () => {
+    const ui = openEntry(mode);
+    ui.nodes['entry-currency'].value = 'JPY';
+    ui.form.fire('change', ui.nodes['entry-currency']);
+    assert.match(exerciseError(ui, ui.nodes['entry-amount'], ['12.5', '12.00'], '12', ui.nodes.location), /whole minor units/i);
+  });
+
+  test(`Add ${mode}: changing a bound price's currency blocks review until restored or cleared`, () => {
+    const ui = openEntry(mode);
+    const {state, nodes, form, review, error, values} = ui;
+    const amount = nodes['entry-amount'], currency = nodes['entry-currency'];
+    const update = (input, value, event) => { input.value = value; form.fire(event, input); };
+    update(currency, 'USD', 'change');
+    update(amount, '49', 'input');
+    update(currency, 'JPY', 'change');
+    assertWarningReveal(ui, amount, () => form.fire('submit'));
+    assert.match(error.children[0].textContent, /clear.*price.*restor.*currency/i);
+    assert.equal(amount.getAttribute('aria-describedby'), 'entry-amount-hint error');
+    assert.equal(state.formDataCalls, 0);
+    assert.equal(review.hidden, true);
+    nodes.save.fire('click');
+    assert.deepEqual(state.requests, []);
+    assert.equal(form.dataset.draftState, 'dirty');
+
+    const interactions = state.interactions.length;
+    update(amount, '50', 'input');
+    assert.equal(amount.getAttribute('aria-invalid'), 'true', 'typing cannot rebind a still-populated price');
+    update(currency, 'USD', 'input');
+    assert.equal(amount.getAttribute('aria-invalid'), null);
+    assert.equal(amount.getAttribute('aria-describedby'), 'entry-amount-hint');
+    assert.equal(state.interactions.length, interactions, 'correction neither focuses nor scrolls');
+    assert.equal(review.hidden, true);
+    assert.equal(state.formDataCalls, 0);
+    form.fire('submit');
+    assert.equal(values.at(-2).textContent, '$50.00');
+    nodes.edit.fire('click');
+
+    // Bypass input/change to ensure review itself checks for reinterpretation.
+    currency.value = 'JPY';
+    assertWarningReveal(ui, amount, () => form.fire('submit'));
+    assert.equal(review.hidden, true);
+    update(amount, '', 'change');
+    update(amount, '49', 'input');
+    assert.equal(amount.getAttribute('aria-invalid'), null);
+    form.fire('submit');
+    assert.equal(review.hidden, false);
+    assert.equal(values.at(-2).textContent, '49 JPY (minor units)');
+    assert.deepEqual(state.requests, []);
+  });
+
+  test(`Add ${mode}: a decimal entered before currency stays eligible for the first currency, not a second`, () => {
+    const ui = openEntry(mode);
+    const {nodes, form, error, review} = ui;
+    const amount = nodes['entry-amount'], currency = nodes['entry-currency'];
+    amount.value = '12.5';
+    form.fire('change', amount);
+    assertWarningReveal(ui, currency, () => form.fire('submit'));
+    assert.match(error.children[0].textContent, /choose a currency/i);
+    currency.value = 'USD';
+    form.fire('input', currency);
+    assert.equal(error.children.length, 0);
+    currency.value = 'JPY';
+    assertWarningReveal(ui, amount, () => form.fire('submit'));
+    assert.match(error.children[0].textContent, /clear.*price.*restor.*currency/i);
+    assert.equal(review.hidden, true);
+  });
+
   test(`Add ${mode}: review and edit exact purchase strings; only Save sends the reviewed draft`, async () => {
     const {state, nodes, form, fields, review, heading, values, csrf, draft} = openEntry(mode);
     const date = nodes['entry-date'], amount = nodes['entry-amount'], currency = nodes['entry-currency'];
@@ -946,7 +1060,7 @@ for (const mode of ['new', 'another']) {
     assert.equal(state.focused, heading);
     assert.deepEqual(values.map(value => value.textContent), [
       original.name, original.brand, ...(mode === 'another' ? [releaseId] : []),
-      '700 mL', '0001-01-01', '0 USD (minor units)', 'Shelf B',
+      '700 mL', '0001-01-01', '$0.00', 'Shelf B',
     ]);
     nodes.edit.fire('click');
     assert.equal(review.hidden, true);
@@ -954,8 +1068,12 @@ for (const mode of ['new', 'another']) {
     assert.equal(state.focused, mode === 'new' ? nodes['release-name'] : nodes.capacity);
     assert.deepEqual([date.value, amount.value, currency.value], ['0001-01-01', '0', 'USD']);
     date.value = '2000-02-29';
-    amount.value = '9223372036854775807';
+    amount.value = '';
+    form.fire('input', amount);
     currency.value = 'JPY';
+    form.fire('change', currency);
+    amount.value = '9223372036854775807';
+    form.fire('input', amount);
     nodes.save.fire('click');
     assert.equal(state.requests.length, 0);
     form.fire('submit');
