@@ -121,6 +121,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- **Bottle photo** asks before discarding a selected file or closing during an unconfirmed save. **Keep open** leaves the selection in place, and closing never retries the upload.
 - The macOS desktop preview can open the collection recovery page after a timeout, filter conflict, or read error at startup, without retrying automatically.
 - The Linux desktop app exits without retrying if the initial collection response is invalid or stalls. Existing collection recovery pages remain available.
 - The macOS desktop preview exits without retrying or opening a browser if the collection redirects during startup or the initial authenticated response is rejected.
