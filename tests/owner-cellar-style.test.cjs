@@ -38,13 +38,20 @@ test('cellar layout covers integration classes and legacy owner pages without hi
   assert.doesNotMatch(css, /@import|url\s*\(/i);
 });
 
+test('the photo release disclosure leaves room for the focus ring next to Close', () => {
+  assert.match(css, /#photo-close\s*\+\s*\.release-reference\s*\{[^}]*margin-block-start:\s*0\.5rem/);
+  assert.match(css, /dialog \.release-reference > summary\s*\{[^}]*scroll-margin-block-end:\s*5rem/,
+    'Tab should leave space for the wrapped ID when the summary opens');
+});
+
 test('the primary add action, search and native disclosures are wired to cellar styles', () => {
   assert.match(css, /\.cellar-add\s*\{[^}]*color:\s*var\(--button-text\)[^}]*background:\s*var\(--accent\)/);
   assert.match(css, /\.cellar-search textarea\s*\{[^}]*inline-size:\s*100%/);
-  for (const disclosure of ['cellar-links', 'cellar-advanced', 'cellar-output', 'bottle-more']) {
+  for (const disclosure of ['cellar-links', 'cellar-advanced', 'cellar-output', 'bottle-more', 'release-reference']) {
     const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .find(([, selectors]) => selectors.split(',').some(selector => selector.trim() === `.${disclosure} > summary`));
     assert.match(rule?.[2] ?? '', /min-block-size:\s*44px/, disclosure);
+    assert.match(rule[2], /scroll-margin-block:\s*8px/, disclosure);
   }
 });
 

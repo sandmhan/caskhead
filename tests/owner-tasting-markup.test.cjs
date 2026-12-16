@@ -31,6 +31,7 @@ function formBody() {
 test('tasting editor establishes bottle context and an accessible review form', () => {
   assert.match(template, /<h1\b[^>]*\stabindex="-1"[^>]*>Add tasting<\/h1>/);
   assert.match(template, /Selected bottle:\s*<strong\b[^>]*\sid="selected"[^>]*>/);
+  assert.match(template, /<p>Selected bottle: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id" id="release-id"><\/p>\s*<\/details>/);
   const form = template.match(/<form\b[^>]*>/)?.[0];
   assert.ok(form);
   assert.match(form, /\smethod="post"/);

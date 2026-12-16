@@ -61,13 +61,16 @@ function focusVisible(element) {
 function openEditor(button) {
   if (pageLeft || !button.isConnected) return;
   const {tasting: bottle, revision, draft} = button.dataset;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#tasting-editor').content);
   document.title = 'Add a tasting · Caskhead';
   const get = id => main.querySelector('#' + id);
   get('selected').textContent = details.join(' · ');
+  get('release-id').textContent = releaseId?.textContent ?? '';
   focusVisible(main.querySelector('h1'));
 
   const form = main.querySelector('form');

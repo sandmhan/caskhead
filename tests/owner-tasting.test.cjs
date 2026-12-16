@@ -47,9 +47,15 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
     getAttribute(key) { return this.attributes[key] ?? null; }
     removeAttribute(key) { delete this.attributes[key]; }
     querySelectorAll(selector) {
+      if (selector === '[id^="release-"] .bottle-id') {
+        return this.children.flatMap(child => [
+          ...(child.id?.startsWith('release-') ? child.querySelectorAll('.bottle-id') : []),
+          ...child.querySelectorAll(selector),
+        ]);
+      }
       const parts = selector.split(',').map(s => s.trim());
       return this.children.flatMap(child => [
-        ...(parts.some(part => part.startsWith('#') ? child.id === part.slice(1) : child.tag === part) ? [child] : []),
+        ...(parts.some(part => part.startsWith('#') ? child.id === part.slice(1) : part.startsWith('.') ? child.className === part.slice(1) : child.tag === part) ? [child] : []),
         ...child.querySelectorAll(selector),
       ]);
     }
@@ -83,11 +89,18 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const collectionLink = new Element('a', 'collection-link');
   nav.append(collectionLink);
   const content = new Element('fragment');
-  content.append(nav, heading, selected, form, review, result, returnLink);
+  const reference = new Element('details', 'release-reference');
+  reference.append(new Element('summary'), Object.assign(new Element('p', 'release-id'), {className: 'bottle-id'}));
+  content.append(nav, heading, selected, reference, form, review, result, returnLink);
   const title = 'Sample <Rye> A & B';
   const buttons = ['1', '2'].map((digit, i) => {
     const card = new Element('li'), button = new Element('button');
-    card.append(Object.assign(new Element('h2'), {textContent: title}),
+    const release = new Element('div', `release-${i}`);
+    release.append(Object.assign(new Element('h2'), {textContent: title}),
+      Object.assign(new Element('p'), {textContent: 'Brand & Co.'}),
+      Object.assign(new Element('p'), {className: 'bottle-id', textContent: 'Release ID: <shared&literal>'}));
+    card.append(release, Object.assign(new Element('p'), {textContent: 'Open · 500 of 700 mL remaining'}),
+      Object.assign(new Element('p'), {className: 'bottle-id', textContent: `Bottle ID: ${digit.repeat(32)}`}),
       Object.assign(new Element('p'), {textContent: `Location: Shelf ${digit}`}), button);
     main.append(card);
     button.dataset = {
@@ -145,6 +158,29 @@ function assertError(ui, target, extra = '') {
   return link;
 }
 
+test('release reference is local and survives review for either same-name purchase', () => {
+  for (const index of [0, 1]) {
+    const ui = setup(undefined, index);
+    const reference = ui.get('release-reference'), id = ui.get('release-id');
+    assert.ok(!reference.open);
+    assert.equal(id.textContent, 'Release ID: <shared&literal>');
+    assert.equal(id.children.length, 0);
+    const selected = ui.selected.textContent;
+    reference.open = true;
+    reference.fire('toggle');
+    assert.equal(ui.form.dataset.draftState, undefined);
+    assert.equal(ui.requests.length, 0);
+    enter(ui.date, '2026-03-18');
+    submit(ui);
+    assert.equal(ui.selected.textContent, selected);
+    assert.equal(id.textContent, 'Release ID: <shared&literal>');
+    reference.open = false;
+    reference.fire('toggle');
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+    assert.equal(ui.requests.length, 0);
+  }
+});
+
 test('adding a flavor tag row is a draft change before typing or review', () => {
   const ui = setup();
   assert.equal(ui.form.dataset.draftState, undefined);
@@ -187,13 +223,13 @@ test('late confirmed save clears state only while the editor remains live', asyn
 
 test('opening either purchase is local; back to edit, then save sends only the reviewed draft once', async () => {
   const first = setup(undefined, 0);
-  assert.equal(first.selected.textContent, 'Sample <Rye> A & B · Location: Shelf 1');
+  assert.equal(first.selected.textContent, `Sample <Rye> A & B · Brand & Co. · Open · 500 of 700 mL remaining · Bottle ID: ${'1'.repeat(32)} · Location: Shelf 1`);
   assert.equal(first.requests.length, 0);
   const ui = setup();
   assert.equal(ui.focus(), ui.heading);
   assert.equal(ui.form.querySelector('fieldset').hidden, false);
   assert.equal(ui.form.querySelector('fieldset').disabled, false);
-  assert.equal(ui.selected.textContent, 'Sample <Rye> A & B · Location: Shelf 2');
+  assert.equal(ui.selected.textContent, `Sample <Rye> A & B · Brand & Co. · Open · 500 of 700 mL remaining · Bottle ID: ${'2'.repeat(32)} · Location: Shelf 2`);
   assert.equal(ui.requests.length, 0);
   ui.save.fire('click');
   assert.equal(ui.requests.length, 0);

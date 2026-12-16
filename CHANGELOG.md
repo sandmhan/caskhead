@@ -92,7 +92,7 @@
 
 ### Changed
 - [Shared release edits](docs/user/USER_GUIDE.md#edit-a-shared-release) and [retirement or restoration reviews](docs/user/USER_GUIDE.md#retire-or-restore-a-release) show the full Release ID and keep the originating bottle’s details under **Source purchase**. [Barcode editing and review](docs/user/USER_GUIDE.md#save-a-barcode-for-a-release) label the full Release ID too.
-- [Purchase, contents, and tags and fields editors](docs/user/USER_GUIDE.md#navigate-desktop-editors) keep the full Bottle ID visible during editing and review. Open **Release ID** only when you need the shared catalog reference.
+- The full [Bottle ID](docs/user/USER_GUIDE.md#finding-bottles) stays visible in [bottle editors](docs/user/USER_GUIDE.md#navigate-desktop-editors), photos, tasting entry and history, and archive or restore confirmation. Open **Release ID** only when you need the shared catalog reference.
 - The Linux app reports when [CSV exports](docs/user/USER_GUIDE.md#exporting-a-collection) and [full ZIP backups](docs/user/BACKUP_RESTORE.md#download-a-full-backup-native-desktop) are prepared. Check the private file you chose in the save dialog before relying on it.
 - The macOS desktop preview disables CSV and ZIP downloads and explains how to use the separate browser service after closing the app.
 - The macOS desktop preview no longer offers [CSV import](docs/user/USER_GUIDE.md#desktop-csv-import) from the collection. The import page explains the limitation, and [saved bottle photos](docs/user/USER_GUIDE.md#bottle-photos) remain viewable without offering photo uploads.

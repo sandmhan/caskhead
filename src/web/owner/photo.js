@@ -21,8 +21,12 @@ function openPhoto(button) {
   const save = dialog.querySelector('#photo-save');
   // The macOS preview can read saved photos, but its viewer does not offer a file chooser.
   if (filesUnavailable) file.disabled = save.disabled = true;
-  const details = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent).join(' · ');
+  const card = button.closest('li');
+  const releaseID = card.querySelector('[id^="release-"] .bottle-id');
+  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseID)
+    .map(el => el.textContent).join(' · ');
   dialog.querySelector('#photo-details').textContent = details;
+  dialog.querySelector('.release-reference .bottle-id').textContent = releaseID.textContent;
   const lifetime = new AbortController();
   const options = {mode: 'same-origin', cache: 'no-store', signal: lifetime.signal};
   const expired = document.documentElement?.dataset?.nativeRecovery ??
