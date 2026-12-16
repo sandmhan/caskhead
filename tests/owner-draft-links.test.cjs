@@ -46,7 +46,11 @@ test('guarded pages wire the native-only mode marker onto the document root', ()
   }
   assert.ok(collection.includes(root));
   assert.match(collection, /let draft_links_mode = super::draft_links_mode\(desktop\);/);
-  assert.match(read('owner.rs'), /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*if desktop \{\s*r#" data-native-desktop data-native-recovery="Desktop disconnected\.[^"]+""#\s*\} else \{\s*""/);
+  const owner = read('owner.rs');
+  assert.match(owner, /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*viewer_attributes\(desktop, cfg!\(target_os = "macos"\)\)/);
+  assert.match(owner, /\(false, _\) => ""/);
+  assert.match(owner, /\(true, false\) =>\s*\{?\s*r#" data-native-desktop data-native-recovery="Desktop disconnected\.[^"]+""#/);
+  assert.match(owner, /\(true, true\) =>\s*\{?\s*r#" data-native-desktop data-native-recovery="Desktop disconnected\.[^"]+" data-native-files-unavailable"#/);
   assert.ok(read('../desktop/settings.html').includes(root));
   assert.ok(!read('account.html').includes('data-native-recovery'));
 });

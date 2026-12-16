@@ -691,13 +691,21 @@ async fn history_script() -> impl IntoResponse {
     )
 }
 
-// Presentation only: single-window link gestures and recovery instructions.
-// Neither attribute grants access or causes the client to renew a session.
+// Presentation only. The viewer still enforces its own file policy; these
+// attributes neither grant access nor cause the client to renew a session.
 fn draft_links_mode(desktop: bool) -> &'static str {
-    if desktop {
-        r#" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.""#
-    } else {
-        ""
+    viewer_attributes(desktop, cfg!(target_os = "macos"))
+}
+
+fn viewer_attributes(desktop: bool, macos: bool) -> &'static str {
+    match (desktop, macos) {
+        (false, _) => "",
+        (true, false) => {
+            r#" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.""#
+        }
+        (true, true) => {
+            r#" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead." data-native-files-unavailable"#
+        }
     }
 }
 
