@@ -113,14 +113,17 @@ form.addEventListener('submit', async (event) => {
   button.disabled = true;
   try {
     // WebKit sends Origin: null for a POST with an empty referrer. Supply
-    // only the public origin root, never the page URL.
+    // only the public origin root, never the page URL. Leave the landing
+    // GET to navigation so we don't read the collection twice or treat a
+    // collection load error as a rejected one-time code.
     const response = await fetch(form.action, {
-      method: 'POST', mode: 'same-origin', referrer: location.origin + '/', referrerPolicy: 'same-origin',
+      method: 'POST', mode: 'same-origin', redirect: 'manual',
+      referrer: location.origin + '/', referrerPolicy: 'same-origin',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
     });
     if (left) return;
-    if (response.redirected && response.ok) {
-      location.replace(response.url);
+    if (response.type === 'opaqueredirect') {
+      location.replace(token ? '/owner/collection' : '/owner/login');
       return;
     }
     if (token && response.status === 401) {

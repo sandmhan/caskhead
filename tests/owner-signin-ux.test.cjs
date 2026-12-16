@@ -76,6 +76,7 @@ function assertPost({url, options}, path, body) {
   assert.equal(url, origin + path);
   assert.equal(options.method, 'POST');
   assert.equal(options.mode, 'same-origin');
+  assert.equal(options.redirect, 'manual', 'leave the landing GET to browser navigation');
   assert.equal(options.referrer, origin + '/');
   assert.equal(options.referrerPolicy, 'same-origin');
   assert.equal(options.headers['Content-Type'], 'application/x-www-form-urlencoded');
@@ -122,7 +123,7 @@ test('choosing a launch file fills the masked field locally and sends only the c
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.token.value, '', 'clear password before the reply');
   assertPost(ui.requests[0], '/owner/login', `token=${code}`);
-  ui.requests[0].respond({ok: true, redirected: true, url: origin + '/owner/collection'});
+  ui.requests[0].respond({type: 'opaqueredirect', status: 0, url: origin + '/owner/login'});
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/collection']);
   assert.equal(ui.token.value, '');
@@ -253,7 +254,7 @@ test('a delayed sign-in reply cannot navigate after leaving the page', async () 
   ui.paste(code);
   ui.submit();
   ui.window.fire('pagehide');
-  ui.requests[0].respond({ok: true, redirected: true, url: origin + '/owner/collection'});
+  ui.requests[0].respond({type: 'opaqueredirect', status: 0});
   await settle();
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.navigations.length, 0);
@@ -264,7 +265,7 @@ test('shared script preserves explicit sign-out with only the CSRF field', async
   const ui = setup({logout: true});
   ui.submit();
   assertPost(ui.requests[0], '/owner/logout', `csrf=${code}`);
-  ui.requests[0].respond({ok: true, redirected: true, url: origin + '/owner/login'});
+  ui.requests[0].respond({type: 'opaqueredirect', status: 0, url: origin + '/owner/logout'});
   await settle();
   assert.deepEqual(ui.navigations, ['/owner/login']);
 });
