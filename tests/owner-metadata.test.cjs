@@ -440,6 +440,7 @@ test('invalid rows reveal the linked error on submit and activation, clear on co
   assert.equal(link.fire('click').defaultPrevented, true, 'do not navigate to the URL fragment');
   assert.equal(ui.active(), name);
   assert.deepEqual(ui.error.scrollCalls, [reveal, reveal], 'reveal the alert again after returning focus');
+  assert.deepEqual(name.scrollCalls, [reveal, reveal], 'keep the focus outline visible on submit and link activation');
   const tag = inputs(ui.tags.children[0])[0];
   tag.focus();
   const beforeCorrection = ui.focusCount();

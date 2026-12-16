@@ -850,7 +850,7 @@ test('Edit shared release: move the linked alert to the late invalid field and r
   assert.equal(link.fire('click'), true, 'prevent fragment navigation');
   assert.equal(state.focused, notes);
   assert.deepEqual(focusedOnReveal, [year, notes, notes]);
-  assert.deepEqual(state.scrolls, Array.from({length: 3}, () => [error, {block: 'nearest'}]));
+  assert.deepEqual(state.scrolls, [error, year, error, notes, error, notes].map(el => [el, {block: 'nearest'}]));
 
   const {focusCalls} = state;
   change(notes, '\u0085');
@@ -861,7 +861,7 @@ test('Edit shared release: move the linked alert to the late invalid field and r
   assert.equal(notes.getAttribute('aria-invalid'), null);
   assert.equal(state.focused, notes);
   assert.equal(state.focusCalls, focusCalls, 'typing does not call focus');
-  assert.equal(state.scrolls.length, 3, 'typing does not scroll');
+  assert.equal(state.scrolls.length, 6, 'typing does not scroll');
   assert.equal(review.hidden, true);
   assert.equal(form.fire('submit'), true);
   assert.equal(review.hidden, false);
