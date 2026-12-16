@@ -5,7 +5,15 @@
 <script src="/owner/history.js"></script>
 <script defer src="/owner/import.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
-<body><main class="dashboard" id="csv-import" data-csrf="{{csrf}}">
+<body>
+<header class="cellar-header dashboard"><strong>Caskhead</strong>
+  <nav class="cellar-nav" aria-label="Cellar navigation">
+    <a class="cellar-skip" href="#csv-import">Skip to import</a>
+    <a href="/owner/collection">Collection</a>
+    <a href="/owner">Owner session</a>
+  </nav>
+</header>
+<main class="dashboard" id="csv-import" data-csrf="{{csrf}}" tabindex="-1">
 <h1>Import CSV</h1>
 <p>Make a full ZIP backup before importing. CSV is not a backup.</p>
 <noscript><p>Enable JavaScript to preview and confirm a CSV import.</p></noscript>
