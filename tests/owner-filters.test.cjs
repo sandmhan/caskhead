@@ -580,7 +580,7 @@ for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
     assert.equal(link.href, `#filter-${name}`);
     ui.tabTo(link);
     ui.paint();
-    ui.reveals.length = 0;
+    assert.deepEqual(ui.reveals, [], 'Tab to the link does not request a second reveal');
     assert.equal(link.fire('click').defaultPrevented, true, 'keep the fragment out of the URL');
     ui.paint();
     assert.equal(ui.document.activeElement, field);
@@ -601,6 +601,26 @@ for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
     assert.equal(ui.requests.length, 0, 'correction must not POST');
   });
 }
+
+test('a resized filter too tall for its outline is not scrolled away to show the warning', () => {
+  const ui = setup({restored: {tag: ' '.repeat(3)}});
+  ui.tag.height = ui.document.documentElement.clientHeight - 12;
+  ui.apply();
+  ui.paint();
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.ok(ui.tag.nextElementSibling === ui.alert);
+  assert.deepEqual(ui.reveals, []);
+  assert.deepEqual(ui.scrolls, []);
+});
+
+test('canceling a pending field correction also cancels the warning reveal', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.apply();
+  ui.pointerDown();
+  ui.paint();
+  assert.deepEqual(ui.reveals, []);
+  assert.deepEqual(ui.scrolls, []);
+});
 
 test('Clear filters restores the inline filter warning before a server rejection', async () => {
   const ui = setup({restored: {tag: 'x'.repeat(65)}});

@@ -94,7 +94,9 @@ Using the [private setup](#setup) at 200% zoom and 320 CSS px wide, save a small
 
 With a synthetic native collection in WebKitGTK, start at a 320 × 682 CSS px viewport and check both themes. Tab forward through the text filters and Shift+Tab back from **Status**. At each step, check that the focused textarea and its entire outline are in view when they fit, including at the top and bottom viewport edges. Repeat at 200% page zoom and record the effective viewport. Check focus and outline visibility separately; a visible caret is not enough.
 
-Enter 65 ASCII characters in **Tag**, Tab to **Apply filters** and press Enter. The results should stay unchanged, with **Tag** and its outline brought into view. Tab to the linked error and activate it with Enter; focus and visibility should return to **Tag** without adding a fragment to the URL. Check that pointer focus does not add a corrective scroll and that a textarea resized taller than the viewport does not get repositioned by the correction. Record the browser, viewport, zoom and theme separately from any [human screen-reader qualification](#human-keyboard-and-screen-reader-qualification).
+Enter 65 ASCII characters in **Tag**, Tab to **Apply filters** and press Enter. The results should stay unchanged. Check that the field, its outline and the linked warning directly below it are visible together when they fit. Press Tab once to reach the warning. Check its outline, then press Enter: focus should return to **Tag** without adding a fragment to the URL. Clear the field and check that the warning disappears without moving focus. Repeat with spaces alone in **Search name or brand**, **Type** and **Location**, one at a time, including at 320 × 360 CSS px.
+
+Check that pointer focus does not add a corrective scroll and that a textarea resized taller than the viewport does not get repositioned by the correction. Record the browser, viewport, zoom and theme separately from any [human screen-reader qualification](#human-keyboard-and-screen-reader-qualification).
 
 ### Delayed filter feedback
 

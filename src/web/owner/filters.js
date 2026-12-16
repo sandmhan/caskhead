@@ -16,13 +16,20 @@ function queueReveal(target, tabEvent) {
     if (tabEvent?.defaultPrevented || !target?.isConnected || document.activeElement !== target) return;
 
     // The collection scrolls the document, not the fieldsets.
-    const {top, bottom, height} = target.getBoundingClientRect();
+    let bounds = target.getBoundingClientRect();
+    const {height} = bounds;
     const viewportHeight = document.documentElement.clientHeight;
     const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(target);
     const outset = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
     if (!height || height + 2 * outset > viewportHeight) return;
-    const above = top - outset;
-    const below = bottom + outset - viewportHeight;
+    // Only reveal a still-adjacent warning on validation or link activation.
+    // Measure again so the field has priority if both cannot fit.
+    if (!tabEvent && target.nextElementSibling === message) {
+      message.scrollIntoView({block: 'nearest'});
+      bounds = target.getBoundingClientRect();
+    }
+    const above = bounds.top - outset;
+    const below = bounds.bottom + outset - viewportHeight;
     const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
     if (!delta) return;
     // At 200% zoom WebKit can move the wrapped CSV result half a CSS pixel
@@ -57,8 +64,6 @@ window.addEventListener('blur', cancelReveal);
 
 function focusInvalid(input) {
   input.focus();
-  message.scrollIntoView({block: 'nearest'});
-  // If both cannot fit, keep the focused field and its outline visible.
   queueReveal(input);
 }
 
@@ -68,7 +73,7 @@ function clearError() {
   invalid?.removeAttribute('aria-describedby');
   message.replaceChildren();
   // Request feedback belongs outside the fieldset that is disabled during a POST.
-  if (message.previousElementSibling !== filterProgress) filterProgress.after(message);
+  if (invalid) filterProgress.after(message);
 }
 
 function textError(input) {
