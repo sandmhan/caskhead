@@ -86,6 +86,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- In **Edit shared release**, **Edit tags and fields**, **Edit purchase** and **Edit contents**, use **Skip to content** to reach the editor heading. **Collection** and **Owner session** stay available during review.
 - Skip directly to the content on the desktop dashboard, its retry page, and tasting entry and history. Collection and owner-session links stay available during tasting review.
 - Find **View collection** and **Sign out** before the cellar tools on the desktop owner page. Both sealed-bottle forms group optional purchase details and keep collection and owner-session links available during review.
 - On the desktop CSV import page, go directly to **Collection** or **Owner session**, or use **Skip to import** to bypass navigation with the keyboard.

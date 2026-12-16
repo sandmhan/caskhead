@@ -34,23 +34,29 @@ for (const [name, title, selector] of [
     assert.doesNotMatch(surface, /<main\b/);
   });
 
-  for (const link of ['skip', 'collection', 'session', 'skip-activated']) {
-    test(`${name}: delayed load failure does not steal focus from ${link} navigation`, async () => {
+  for (const destination of ['skip', 'collection', 'session', 'skip-activated', 'returned to heading', 'background tab']) {
+    test(`${name}: delayed load failure preserves focus (${destination})`, async () => {
       let active, resolveLoad, calls = 0;
+      const scrolls = [];
       class Element extends EventTarget {
-        focus() { active = this; calls++; }
-        scrollIntoView() { throw new Error('navigation must not scroll after delayed response'); }
+        focus() {
+          if (active !== this) active?.dispatchEvent(new Event('blur'));
+          active = this;
+          calls++;
+        }
+        scrollIntoView() { scrolls.push(this); }
       }
       const heading = new Element(), result = Object.assign(new Element(), {isConnected: true});
-      const navigation = new Element();
       const nav = {skip: new Element(), collection: new Element(), session: new Element()};
+      const returnLink = new Element();
       const form = {action: '/owner/' + name, querySelector: () => ({querySelectorAll: () => []})};
       const nodes = Object.fromEntries(['selected', 'review', 'save', 'edit', name + '-error'].map(id => [id, new Element()]));
       nodes.result = result;
-      const main = {replaceChildren() {}, querySelector: query => ({h1: heading, form, '.cellar-nav': navigation})[query] || nodes[query.slice(1)]};
+      const main = {replaceChildren() {}, querySelector: query => ({h1: heading, form})[query] || nodes[query.slice(1)]};
       const button = Object.assign(new Element(), {dataset: {[selector]: 'id', revision: '1'}, closest: () => ({querySelectorAll: () => []})});
       const document = {
         get activeElement() { return active; },
+        hasFocus: () => destination !== 'background tab',
         querySelector: query => ({'[name=csrf]': {value: 'token'}, main, [`#${name}-editor`]: {content: {}}})[query],
         querySelectorAll: () => [button],
       };
@@ -59,16 +65,22 @@ for (const [name, title, selector] of [
       });
       button.dispatchEvent(new Event('click'));
       assert.equal(active, heading);
-      const target = link === 'skip-activated' ? heading : nav[link];
-      (link === 'skip-activated' ? nav.skip : target).focus();
-      navigation.dispatchEvent(new Event('focusin'));
-      if (link === 'skip-activated') heading.focus();
+      if (destination in nav || destination === 'skip-activated') {
+        const link = destination === 'skip-activated' ? nav.skip : nav[destination];
+        link.focus();
+        if (destination === 'skip-activated') heading.focus();
+      } else if (destination === 'returned to heading') {
+        returnLink.focus();
+        heading.focus();
+      }
+      const target = nav[destination] ?? heading;
       const before = calls;
       resolveLoad({status: 409});
       await new Promise(setImmediate);
       assert.match(result.textContent, /changed|unavailable/i);
-      assert.equal(active, target);
+      assert.equal(active, target, 'the delayed reply must not take focus');
       assert.equal(calls, before);
+      assert.deepEqual(scrolls, [], 'the delayed reply must not scroll');
     });
   }
 }
