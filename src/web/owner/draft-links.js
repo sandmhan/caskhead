@@ -13,6 +13,11 @@
       const url = location.origin + path;
       if ((href === path || href === url) && link.href === url) return url;
     }
+    // Paging and opening another record replace the editor too. Keep the
+    // explicit readback after an uncertain write available without a detour.
+    if (/^\/owner\/(?:saved-flights|flights|sets|infinity)(?:\/[a-z0-9]+)*$/.test(href) &&
+        link.href === location.origin + href && document.querySelector('#collector-content')?.contains(link) &&
+        !link.matches('#check a, #flight-reload')) return link.href;
   }
 
   function draftsNow() {

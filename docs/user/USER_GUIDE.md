@@ -215,7 +215,7 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving an edited or reviewed draft. This applies when adding a bottle, recording a tasting, adding or converting a wish, editing a shared release, saving a barcode mapping or editing a bottle’s purchase, contents, tags or custom fields. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
 
-The same warning covers **Collection** and **Desktop settings** (**Owner session**) when setting up or scoring a private flight, creating or changing an infinity bottle, or creating a set or changing a slot link. It does not cover tool-specific links such as paging or **Show anonymous score sheet**.
+The same warning covers **Collection** and **Desktop settings** (**Owner session**) when setting up or scoring a private flight, creating or changing an infinity bottle, or creating a set or changing a slot link. It also covers paging and opening another record or flight view in the same window. A score sheet that opens in a new tab leaves your draft in place. After an unconfirmed save, the recovery link takes you directly to the saved record so you can check it before trying again.
 
 In the native window, modifier-clicking or middle-clicking these links also asks before leaving. The browser service leaves those clicks to your browser.
 
