@@ -430,7 +430,10 @@ async fn native_exports_exclude_launcher_proof_and_csrf() {
         );
         remaining -= contents.len();
         assert_no_credentials(&contents, "decoded backup ZIP member");
-        if entry.name() == "caskhead.sqlite3" {
+        let name = entry
+            .name()
+            .unwrap_or_else(|_| panic!("backup ZIP member should have a readable name"));
+        if name == "caskhead.sqlite3" {
             std::fs::write(&database, contents).unwrap();
         }
     }
