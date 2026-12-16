@@ -90,7 +90,12 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const review = Object.assign(new Element('section', 'review'), {hidden: true});
   const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
-  review.append(reviewHeading, after, edit, save);
+  const releaseWarning = Object.assign(new Element('p', 'wish-release-warning'), {hidden: true});
+  const identity = Object.assign(new Element('p', 'wish-identity'), {hidden: true});
+  const idLabel = new Element('span', 'wish-id-label'), wishId = new Element('code', 'wish-id');
+  identity.append(idLabel, wishId);
+  const readback = Object.assign(new Element('p', 'wish-readback'), {hidden: true});
+  review.append(reviewHeading, releaseWarning, after, edit, save, identity, readback);
   const result = new Element('p', 'result');
   const returnLink = Object.assign(new Element('a'), {href: '/owner/collection', textContent: 'Return to collection'});
   const header = new Element('header');
@@ -124,7 +129,8 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const script = readFileSync(`${__dirname}/../src/web/owner/wish.js`, 'utf8');
   runInNewContext(priceSource + '\n' + script, {document, fetch, location, TextEncoder, window});
   return {button, heading, selected, form, fields, nameRow, name, priority, amount, currency, rarity, date, notes, links,
-    error, review, reviewHeading, after, edit, save, result, returnLink, ownerLink, requests, window,
+    error, review, reviewHeading, after, edit, save, releaseWarning, identity, idLabel, wishId, readback,
+    result, returnLink, ownerLink, requests, window,
     focus: () => focused, blurPage: () => { pageFocused = false; }};
 }
 
@@ -512,20 +518,22 @@ for (const [description, reply, message, pageDataset] of [
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i],
   ['conflict', async () => ({status: 409}), /changed|already saved/i],
   ['missing release', async () => ({status: 404}), /unavailable/i],
-  ['expired browser session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
-  ['disconnected desktop', async () => ({status: 401}), nativePage.nativeRecovery, nativePage],
+  ['expired session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
 ]) {
-  test(`${description} keeps the wish ID and points to the wishlist without offering a retry`, async () => {
-    const ui = setup({dataset: catalogDraft, reply, pageDataset});
+  test(`browser ${description} keeps the wish ID and points to the wishlist without offering a retry`, async () => {
+    const ui = setup({dataset: catalogDraft, reply});
     ui.button.fire('click');
     submit(ui);
     const selection = ui.selected.textContent;
     ui.save.fire('click');
+    assert.equal(ui.result.textContent, `Saving… Wish ID: ${draft}`);
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
-    const check = pageDataset ? 'After reopening, use View wishlist' : 'Use Return to collection, then View wishlist';
+    assert.equal(ui.identity.hidden, true);
+    assert.equal(ui.readback.hidden, true);
+    assert.equal(ui.releaseWarning.hidden, true);
     if (typeof message === 'string') {
-      assert.equal(ui.result.textContent, `${message} Do not resubmit. ${check} to check this wish ID: ${draft}`);
+      assert.equal(ui.result.textContent, `${message} Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${draft}`);
     } else {
       assert.match(ui.result.textContent, message);
       assert.match(ui.result.textContent, /do not resubmit/i);
@@ -544,6 +552,96 @@ for (const [description, reply, message, pageDataset] of [
     assert.equal(ui.requests.length, 1);
   });
 }
+
+for (const dataset of [nameDraft, catalogDraft]) {
+  test(`native ${dataset.wish ? 'catalog' : 'named'} wishes keep the exact pending and saved ID outside the live status`, async () => {
+    let complete;
+    const ui = setup({dataset, pageDataset: nativePage, reply: () => new Promise(resolve => { complete = resolve; })});
+    ui.button.fire('click');
+    if (!dataset.wish) enter(ui.name, 'Private draft name');
+    submit(ui);
+    assert.equal(ui.identity.hidden, true);
+    assert.equal(ui.requests.length, 0);
+    ui.save.fire('click');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.result.textContent, 'Saving…');
+    focusIs(ui, ui.result);
+    assert.equal(ui.identity.hidden, false);
+    assert.equal(ui.idLabel.textContent, 'Proposed Wish ID:');
+    assert.equal(ui.wishId.textContent, draft);
+    assert.equal(ui.readback.hidden, true);
+    ui.save.fire('click');
+    complete({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.form.dataset.draftState, undefined);
+    assert.equal(ui.result.textContent, 'Wish saved.');
+    focusIs(ui, ui.result);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.identity.hidden, false);
+    assert.equal(ui.idLabel.textContent, 'Saved Wish ID:');
+    assert.equal(ui.wishId.textContent, draft);
+    assert.equal(ui.readback.hidden, true);
+    assert.equal(ui.releaseWarning.hidden, true);
+    assert.equal(ui.save.disabled, true);
+    assert.equal(ui.edit.disabled, true);
+    assert.deepEqual(ui.requests.map(({options}) => [options.method, JSON.parse(options.body).draft]), [['POST', draft]]);
+  });
+}
+
+for (const [description, reply, dataset, stale] of [
+  ['lost reply', async () => { throw new Error('synthetic transport failure'); }, catalogDraft, false],
+  ['timeout', async () => ({status: 408}), catalogDraft, false],
+  ['unexpected reply', async () => ({status: 200}), nameDraft, false],
+  ['catalog conflict', async () => ({status: 409}), catalogDraft, true],
+  ['missing release', async () => ({status: 404}), catalogDraft, true],
+  ['named wish conflict', async () => ({status: 409}), nameDraft, false],
+  ['disconnect', async () => ({status: 401}), catalogDraft, false],
+]) {
+  test(`native ${description} retains the locked proposal and requires manual wishlist readback`, async () => {
+    const ui = setup({dataset, reply, pageDataset: nativePage});
+    ui.button.fire('click');
+    if (!dataset.wish) enter(ui.name, 'Private draft name');
+    submit(ui);
+    const values = reviewValues(ui);
+    ui.save.fire('click');
+    await settle();
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    const outcome = description === 'disconnect' ? nativePage.nativeRecovery : 'Save not confirmed.';
+    assert.equal(ui.result.textContent, `${outcome} Do not resubmit. See the review.`);
+    focusIs(ui, ui.result);
+    assert.equal(ui.review.hidden, false);
+    assert.deepEqual(reviewValues(ui), values);
+    assert.equal(ui.identity.hidden, false);
+    assert.equal(ui.idLabel.textContent, 'Proposed Wish ID:');
+    assert.equal(ui.wishId.textContent, draft);
+    assert.equal(ui.readback.hidden, false);
+    assert.equal(ui.releaseWarning.hidden, !stale);
+    assert.equal(ui.save.disabled, true);
+    assert.equal(ui.edit.disabled, true);
+    ui.edit.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    assert.deepEqual(ui.requests.map(({options}) => options.method), ['POST']);
+  });
+}
+
+test('delayed native wishlist readback guidance does not move focus from a header link', async () => {
+  let complete;
+  const ui = setup({dataset: catalogDraft, pageDataset: nativePage,
+    reply: () => new Promise(resolve => { complete = resolve; })});
+  ui.button.fire('click');
+  submit(ui);
+  ui.save.fire('click');
+  ui.ownerLink.focus();
+  ui.result.scrolled = false;
+  complete({status: 409});
+  await settle();
+  assert.equal(ui.readback.hidden, false);
+  assert.equal(ui.releaseWarning.hidden, false);
+  assert.equal(ui.focus(), ui.ownerLink);
+  assert.equal(ui.result.scrolled, false);
+  assert.equal(ui.ownerLink.scrolled, false);
+});
 
 test('a delayed wish save updates the result without taking focus from cellar navigation', async () => {
   let complete;
@@ -607,3 +705,24 @@ test('page exit prevents idle activation and suppresses late save updates and fo
   assert.equal(ui.result.textContent, pending);
   focusIs(ui, ui.result);
 });
+
+for (const departure of ['pagehide', 'Leave page before pagehide']) {
+  test(`native wish ignores a late save result after ${departure}`, async () => {
+    let complete;
+    const ui = setup({dataset: catalogDraft, pageDataset: nativePage,
+      reply: () => new Promise(resolve => { complete = resolve; })});
+    ui.button.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    if (departure === 'pagehide') ui.window.dispatchEvent(new Event('pagehide'));
+    else ui.form.dataset.leaveRequested = 'true';
+    ui.result.scrolled = false;
+    complete({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.idLabel.textContent, 'Proposed Wish ID:');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.result.scrolled, false);
+    assert.deepEqual(ui.requests.map(({options}) => options.method), ['POST']);
+  });
+}
