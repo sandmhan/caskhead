@@ -202,9 +202,15 @@ class CatalogPrint(unittest.TestCase):
             self.press()
             self.assertEqual(self.operation.run_dialog.call_count, 3)
 
+    def test_rejected_navigation_does_not_disable_the_visible_catalog(self):
+        self.ready()
+        self.assertFalse(self.printer.begin_navigation('https://example.invalid/owner/print/0'))
+        self.press()
+        self.operation.run_dialog.assert_called_once_with(self.window)
+
     def test_pending_failure_and_uri_changes_invalidate(self):
         self.ready()
-        self.printer.navigation()
+        self.assertTrue(self.printer.begin_navigation(self.ORIGIN + '/owner/collection'))
         self.press()
         self.assertFalse(self.operation.run_dialog.called)
         self.ready()

@@ -112,12 +112,15 @@ class CatalogPrint:
         self.operation = None
         self.closing = False
 
-    def navigation(self):
-        # Invalidate before the load starts, including while a policy decision is pending.
-        self.candidate = self.ready = None
+    def begin_navigation(self, uri):
+        # A blocked destination leaves the completed catalog on screen.
+        if not app_uri(self.origin, uri):
+            return False
+        self.started()
+        return True
 
     def started(self):
-        self.navigation()
+        self.candidate = self.ready = None
 
     def response(self, uri, status, mime):
         self.candidate = None
@@ -129,7 +132,7 @@ class CatalogPrint:
             self.candidate = uri
 
     def failed(self):
-        self.navigation()
+        self.candidate = self.ready = None
 
     def finished(self):
         self.ready = self.candidate if self.candidate == self.view.get_uri() else None
@@ -137,7 +140,7 @@ class CatalogPrint:
 
     def close(self):
         self.closing = True
-        self.navigation()
+        self.candidate = self.ready = None
 
     def on_key(self, _window, event):
         if (event.state & self.modifiers != self.Gdk.ModifierType.CONTROL_MASK
@@ -258,7 +261,6 @@ def run(origin, credential):
                     decision.ignore()
                     return True
             return False
-        catalog_print.navigation()
         action = decision.get_navigation_action()
         request = action.get_request()
         uri = request.get_uri()
@@ -266,10 +268,10 @@ def run(origin, credential):
             decision.ignore()
             # The app has one view. Open app-owned, user-clicked GET links in
             # that view, never a popup, external browser or helper application.
-            if app_uri(origin, uri) and action.is_user_gesture() and request.get_http_method() == 'GET':
+            if action.is_user_gesture() and request.get_http_method() == 'GET' and catalog_print.begin_navigation(uri):
                 view.load_uri(uri)
             return True
-        if app_uri(origin, uri):
+        if catalog_print.begin_navigation(uri):
             return False
         if uri and uri.startswith('blob:' + origin + '/'):
             # App-owned CSV/ZIP links use `download`. Do not render blob pages.
