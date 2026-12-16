@@ -110,13 +110,15 @@ class Viewer(unittest.TestCase):
         self.exercise_startup_response('probe', 200, [('Content-Type', 'text/html')])
 
     def test_unexpected_authenticated_collection_response_exits_without_retry(self):
-        cases = {
-            'wrong MIME': [('Content-Type', 'text/plain')],
-            'attachment': [('Content-Type', 'text/html'), ('Content-Disposition', 'attachment')],
-        }
-        for defect, headers in cases.items():
-            with self.subTest(defect=defect):
-                self.exercise_startup_response('authenticated collection', 200, headers)
+        attachment = [('Content-Type', 'text/html'), ('Content-Disposition', 'attachment')]
+        cases = (
+            ('wrong MIME', 200, [('Content-Type', 'text/plain')]),
+            ('attachment', 200, attachment),
+            ('attachment', 409, attachment),
+        )
+        for defect, status, headers in cases:
+            with self.subTest(defect=defect, status=status):
+                self.exercise_startup_response('authenticated collection', status, headers)
 
     def test_authenticated_recovery_collection_renders_and_navigates_without_retry(self):
         for status in RECOVERY_STATUSES:
