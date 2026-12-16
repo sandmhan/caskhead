@@ -125,7 +125,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     }
   }
   fields.hidden = fields.disabled = mode === 'shared';
-  fields.isConnected = mode !== 'another';
+  form.isConnected = fields.isConnected = mode === 'new';
   fields.querySelectorAll = selector => inputs.filter(input => selector.split(', ').includes(input.tag));
   fields.querySelector = selector => selector === 'input' ? inputs[0] : inputs.find(input => input.hasAttribute('aria-invalid'));
   form.querySelector = selector => selector === 'fieldset' ? fields : null;
@@ -147,7 +147,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const main = new Element();
   main.replaceChildren = fragment => {
     main.children = [fragment];
-    fields.isConnected = true;
+    form.isConnected = fields.isConnected = true;
   };
   main.querySelector = selector => main.children[0]?.querySelector(selector) ?? null;
   const cardName = {textContent: cardIdentity.name}, cardBrand = {textContent: cardIdentity.brand};
@@ -162,15 +162,18 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const window = new Element();
   const returnLink = new Element();
   nodes.result.nextElementSibling = returnLink;
+  if (mode === 'shared') nodes.result.textContent = 'Loading release…';
   nodes.result.isConnected = returnLink.isConnected = true;
   // history.js clears the document on pagehide.
-  window.addEventListener('pagehide', () => { nodes.result.isConnected = returnLink.isConnected = false; });
+  window.addEventListener('pagehide', () => {
+    form.isConnected = nodes.result.isConnected = returnLink.isConnected = false;
+  });
   const document = new Element();
   Object.defineProperty(document, 'activeElement', {get: () => state.focused});
   Object.assign(document, {
     hasFocus: () => state.pageFocused,
     visibilityState: 'visible',
-    documentElement: {clientHeight: 360},
+    documentElement: {clientHeight: 360, hasAttribute: () => false},
     querySelector: selector => ({
       '#another': mode === 'another' ? {content} : null,
       '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
@@ -1182,6 +1185,84 @@ for (const [failure, response, message] of [
   }
 }
 
+test('Edit shared release: Collection warns before discarding an edited release name', async () => {
+  const {state, document, window, form, fields, nodes, returnLink} = setup('shared');
+  const origin = 'http://localhost:8080', path = '/owner/collection';
+  const keep = new EventTarget(), leave = new EventTarget(), title = {}, message = {};
+  const dialog = Object.assign(new EventTarget(), {
+    querySelector: selector => ({
+      '#draft-links-keep': keep, '#draft-links-leave': leave,
+      '#draft-links-title': title, '#draft-links-message': message,
+    })[selector],
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    remove() { this.open = this.isConnected = false; },
+  });
+  Object.assign(document, {
+    querySelector: selector => selector === '#draft-links-template'
+      ? {content: {querySelector: () => ({cloneNode: () => dialog})}} : null,
+    querySelectorAll: selector => selector === 'form[data-draft-state]' && form.isConnected &&
+      Object.hasOwn(form.dataset, 'draftState') ? [form] : [],
+    body: {append(node) { node.isConnected = true; }},
+  });
+  Object.assign(returnLink, {href: origin + path, closest: () => returnLink});
+  returnLink.setAttribute('href', path);
+  runInNewContext(readFileSync(join(__dirname, '../src/web/owner/draft-links.js'), 'utf8'), {
+    document, window, location: {origin, assign: url => state.navigation.push(url)},
+    MutationObserver: class { observe() {} disconnect() {} },
+  });
+  const followCollection = () => {
+    const event = Object.assign(new Event('click', {cancelable: true}), {button: 0});
+    Object.defineProperty(event, 'target', {value: returnLink});
+    return !document.dispatchEvent(event);
+  };
+
+  assert.equal(fields.disabled, true);
+  form.fire('input', nodes.name);
+  form.fire('change', nodes.name);
+  assert.equal(followCollection(), false, 'disabled loading fields do not guard departure');
+  await settle();
+  assert.equal(followCollection(), false, 'a loaded release is not a draft');
+  nodes.name.disabled = true;
+  form.fire('input', nodes.name);
+  form.fire('change', nodes.name);
+  assert.equal(followCollection(), false, 'events from a disabled field are not edits');
+  nodes.name.disabled = false;
+  assert.equal(form.dataset.draftState, undefined);
+  nodes.name.value = '';
+  form.fire('submit');
+  assert.equal(followCollection(), false, 'an invalid review alone is not an edit');
+  assert.equal(nodes.name.getAttribute('aria-invalid'), 'true');
+
+  nodes.name.value = 'Draft Rye';
+  form.fire('input', nodes.name);
+  assert.equal(nodes.name.getAttribute('aria-invalid'), null);
+  assert.equal(followCollection(), true, 'guard a release draft before review');
+  assert.equal(dialog.open, true);
+  assert.equal(title.textContent, 'Unsaved draft');
+  assert.equal(leave.textContent, 'Discard draft');
+  keep.dispatchEvent(new Event('click'));
+  assert.equal(state.focused, returnLink);
+  assert.equal(nodes.name.value, 'Draft Rye');
+  assert.deepEqual(state.navigation, []);
+
+  assert.equal(followCollection(), true);
+  leave.dispatchEvent(new Event('click'));
+  assert.deepEqual(state.navigation, [origin + path]);
+  assert.equal(state.requests.length, 1, 'keeping or discarding never saves');
+});
+
+test('Edit shared release: change guards incomplete input before review', async () => {
+  const {state, form, nodes, review} = setup('shared');
+  await settle();
+  assert.equal(form.dataset.draftState, undefined);
+  nodes.name.value = '';
+  form.fire('change', nodes.name);
+  assert.equal(form.dataset.draftState, 'dirty');
+  assert.equal(review.hidden, true);
+  assert.equal(state.requests.length, 1);
+});
+
 test('Edit shared release: a successful delayed load retains heading focus', async () => {
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
@@ -1194,18 +1275,69 @@ test('Edit shared release: a successful delayed load retains heading focus', asy
   assert.equal(ui.state.requests.length, 1);
 });
 
-for (const [outcome, response, message] of [
-  ['success', saved, /^Release saved\./],
-  ['stale response', {status: 409}, /^Release or purchase count changed\./],
-  ['network failure', new Error('network'), /^Save not confirmed\./],
+test('Edit shared release: a load detached while reading its body never mounts the draft', async () => {
+  const body = Promise.withResolvers();
+  let read = false;
+  const ui = setup('shared', undefined, original, 0, () => ({status: 200, json() {
+    read = true;
+    return body.promise;
+  }}));
+  const {form, fields, nodes, review, state, window} = ui;
+  await settle();
+  assert.equal(read, true);
+  window.fire('pagehide');
+  body.resolve(original);
+  await settle();
+  assert.equal(fields.disabled, true);
+  assert.equal(fields.hidden, true);
+  assert.equal(nodes.name.value, '');
+  assert.equal(nodes.result.textContent, 'Loading release…');
+  form.fire('input', nodes.name);
+  form.fire('submit');
+  nodes.save.fire('click');
+  assert.equal(review.hidden, true);
+  assert.equal(form.dataset.draftState, undefined);
+  assert.equal(state.requests.length, 1);
+});
+
+test('Edit shared release: valid review and Edit keep the draft guarded without a write', async () => {
+  const {state, nodes, form, fields, review, heading} = setup('shared');
+  await settle();
+  assert.equal(form.dataset.draftState, undefined);
+  nodes.name.value = 'Draft Rye';
+  form.fire('submit');
+  assert.equal(state.focused, heading);
+  assert.equal(form.dataset.draftState, 'dirty', 'valid review marks the draft even without an input event');
+  nodes.edit.fire('click');
+  assert.equal(review.hidden, true);
+  assert.equal(fields.disabled, false);
+  assert.equal(nodes.name.value, 'Draft Rye');
+  assert.equal(state.focused, nodes.name);
+  assert.equal(form.dataset.draftState, 'dirty');
+  assert.equal(state.requests.length, 1);
+});
+
+for (const [outcome, response, message, draftState] of [
+  ['success', saved, /^Release saved\./, undefined],
+  ['stale response', {status: 409}, /^Release or purchase count changed\./, 'uncertain'],
+  ['network failure', new Error('network'), /^Save not confirmed\./, 'uncertain'],
+  ['nonredirect success status', {type: 'basic', status: 200}, /^Save not confirmed\./, 'uncertain'],
+  ['expired session', {status: 401}, /^Session expired\./, 'uncertain'],
+  ['rejected save', {status: 422}, /^Save not confirmed\./, 'uncertain'],
 ]) {
-  for (const destination of ['status', 'Return', 'elsewhere', 'background tab', 'pagehide']) {
-    test(`Edit shared release: delayed save ${outcome} preserves focus (${destination})`, async () => {
+  const destinations = ['success', 'stale response', 'network failure'].includes(outcome)
+    ? ['status', 'Return', 'elsewhere', 'background tab', 'pagehide'] : ['Return'];
+  for (const destination of destinations) {
+    test(`Edit shared release: delayed save ${outcome} updates a live draft without moving focus (${destination})`, async () => {
       let finish;
       const pending = new Promise((resolve, reject) => {
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
-      const {state, nodes: {save, edit, result}, form, heading, title, window, returnLink} = setup('shared', () => pending);
+      let stateAtPost;
+      const {state, nodes: {name, save, edit, result}, form, fields, review, heading, title, window, returnLink} = setup('shared', () => {
+        stateAtPost = form.dataset.draftState;
+        return pending;
+      });
       await settle();
       assert.equal(form.fire('submit'), true);
       assert.equal(state.requests.length, 1, 'review only reads');
@@ -1220,6 +1352,14 @@ for (const [outcome, response, message] of [
       assert.equal(state.focused, result, 'focus the pending status');
       assert.equal(state.focusCalls, beforeSave + 1);
       assert.equal(save.disabled && edit.disabled, true);
+      assert.equal(stateAtPost, 'saving', 'guard state is set before the POST');
+      edit.fire('click');
+      assert.equal(review.hidden, false, 'disabled Edit cannot reopen the form');
+      assert.equal(fields.disabled, true);
+      form.fire('input', name);
+      form.fire('change', name);
+      assert.equal(form.dataset.draftState, 'saving', 'disabled edits do not change the pending state');
+      assert.equal(state.focused, result);
       save.fire('click');
       assert.deepEqual(state.requests.map(({options}) => options.method), [undefined, 'POST']);
       assert.deepEqual(state.scrolls, []);
@@ -1232,7 +1372,16 @@ for (const [outcome, response, message] of [
       finish();
       await settle();
 
-      if (destination !== 'pagehide') assert.match(result.textContent, message);
+      if (destination === 'pagehide') {
+        assert.equal(result.textContent, 'Saving…', 'do not update a detached result');
+        assert.equal(form.dataset.draftState, 'saving', 'do not update a detached form');
+      } else {
+        assert.match(result.textContent, message);
+        assert.equal(form.dataset.draftState, draftState);
+        assert.equal(Object.hasOwn(form.dataset, 'draftState'), draftState !== undefined);
+        form.fire('change', name);
+        assert.equal(form.dataset.draftState, draftState, 'disabled edits cannot overwrite the settled state');
+      }
       assert.equal(state.focused, focused, 'a late reply must not move focus');
       assert.equal(state.focusCalls, focusCalls, 'do not refocus even when focus stayed on status');
       assert.deepEqual(state.scrolls, ['status', 'Return'].includes(destination) ? [[focused, {block: 'nearest'}]] : []);

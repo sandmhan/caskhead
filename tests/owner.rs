@@ -4065,7 +4065,9 @@ async fn draft_link_guard_is_served_on_bottle_entry_and_collection() {
     for route in ["GET /owner/new", "GET /owner/collection"] {
         let page = server.send(route, &cookie, "", 200).await;
         let (main_page, after_main) = page.rsplit_once("</main>").unwrap();
-        assert!(main_page.split_once("</head>").unwrap().0.contains(ASSET));
+        let (head, _) = main_page.split_once("</head>").unwrap();
+        assert!(head.contains(r#"<html lang="en">"#), "{route}");
+        assert!(head.contains(ASSET));
         assert_eq!(page.matches(ASSET).count(), 1);
         assert!(!main_page.contains(TEMPLATE));
         assert!(after_main.trim_start().starts_with(TEMPLATE));

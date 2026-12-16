@@ -147,9 +147,10 @@ fn render(
 <script type="module" src="/owner/tasting-history.js"></script>"#
     };
     let named_wish = entry::draft::<16>()?;
+    let draft_links_mode = super::draft_links_mode(desktop);
     let mut html = format!(
         r##"<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"{draft_links_mode}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>

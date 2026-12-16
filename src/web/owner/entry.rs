@@ -106,6 +106,7 @@ pub(super) fn page_session(
 pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Reply {
     let (csrf, desktop) = page_session(&state, &headers)?;
     let html = render_form(include_str!("entry.html"), &csrf, &draft::<32>()?)
+        .replace("{draft_links_mode}", super::draft_links_mode(desktop))
         .replace("{draft_links}", super::DRAFT_LINKS_TEMPLATE);
     Ok(Html(editor_links(html, desktop)).into_response())
 }
