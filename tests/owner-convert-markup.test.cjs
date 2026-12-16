@@ -54,15 +54,21 @@ test('purchase fields are labeled, blank, and describe exact input', () => {
   assert.match(control(content, 'input', 'capacity'), /\sinputmode="numeric"/);
   control(content, 'input', 'location');
   assert.match(control(content, 'input', 'date'), /\stype="date"/);
-  assert.match(control(content, 'input', 'amount'), /\sinputmode="numeric"/);
+  const amount = control(content, 'input', 'amount');
+  assert.match(amount, /\stype="text"/);
+  assert.match(amount, /\sinputmode="decimal"/);
+  assert.match(amount, /\saria-describedby="price-help"/);
+  assert.match(content, /<label for="amount">Purchase price \(optional\)<\/label>/);
   control(content, 'select', 'currency');
   assert.match(element(content, 'select', 'currency')[1], /^\s*<option value="">Unknown<\/option>\s*\{currencies\}\s*$/);
   assert.doesNotMatch(content, /<input\b[^>]*\svalue=/);
   assert.match(content, /4294967295/);
-  assert.match(content, /without leading zeros or commas.*0 to 9,223,372,036,854,775,807/);
-  assert.doesNotMatch(content, /9223372036854775807/);
   assert.match(content, /512 UTF-8 bytes/);
-  assert.match(content, /currency.*amount|amount.*currency/i);
+  const [, priceHelp] = element(content, 'p', 'price-help');
+  assert.match(priceHelp, /USD.*dollars.*12\.50.*two decimal places/i);
+  assert.match(priceHelp, /other currencies.*whole minor units/i);
+  assert.match(priceHelp, /both.*unknown/i);
+  assert.match(priceHelp, /clear.*restore/i);
 });
 
 test('explains conversion and provides accessible confirmation and return', () => {

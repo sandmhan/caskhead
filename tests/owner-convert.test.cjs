@@ -16,6 +16,7 @@ const catalogWish = {...draftWish, name: 'Release <Rye>\n& Malt', brand: 'Brand 
   release: 'abcd'.repeat(8), revision: '9007199254740993'};
 const blankActuals = {capacity_ml: 700, location: '', purchase_date: null, cost_minor: null, currency: null};
 const scriptPath = `${__dirname}/../src/web/owner/convert.js`;
+const priceSource = readFileSync(`${__dirname}/../src/web/price.js`, 'utf8');
 
 function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'opaqueredirect'})} = {}) {
   let focused, pageFocused = true;
@@ -117,7 +118,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
   const window = new EventTarget();
   const location = {origin};
-  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, fetch, location, TextEncoder, window});
+  runInNewContext(priceSource + '\n' + readFileSync(scriptPath, 'utf8'), {document, fetch, location, TextEncoder, window});
   const open = (wish = draftWish) => window.dispatchEvent(new CustomEvent('caskhead:convert-wish', {detail: wish}));
   return {open, main, window, focus: () => focused, requests, tokenField, template, heading, selected,
     form, fields, error, capacity, shelf, date, amount, currency, review, reviewHeading, after, edit, save, result, returnLink,
@@ -345,18 +346,86 @@ test('actual price is canonical i64 minor units paired with a supported currency
   submit(ui);
   assertError(ui, ui.currency);
   enter(ui.currency, 'XXX', 'change');
-  assert.ok(ui.error.querySelector('a'));
-  enter(ui.currency, 'XCG', 'change');
-  assert.equal(ui.error.children.length, 0);
+  assertError(ui, ui.currency);
   enter(ui.amount, '');
+  enter(ui.currency, 'XCG', 'change');
+  submit(ui);
+  assertError(ui, ui.amount, 'price-help ');
+  enter(ui.amount, '1.0');
   submit(ui);
   assertError(ui, ui.amount, 'price-help ');
   enter(ui.amount, '9223372036854775807');
+  assert.equal(ui.error.children.length, 0);
   submit(ui);
   assert.ok(values(ui).includes('9223372036854775807 XCG (minor units)'));
   ui.save.fire('click');
   await settle();
   assert.equal(JSON.parse(ui.requests[0].options.body).cost_minor, '9223372036854775807');
+});
+
+test('USD conversion prices review as dollars and save as exact minor-unit strings', async () => {
+  for (const [value, minor, label] of [
+    ['49', '4900', '$49.00'], ['0', '0', '$0.00'], ['0.05', '5', '$0.05'], ['12.5', '1250', '$12.50'],
+    ['92233720368547758.07', '9223372036854775807', '$92233720368547758.07'], ['', null, 'Unknown'],
+  ]) {
+    const ui = setup();
+    ui.open({...draftWish, target_minor: '1250', currency: 'USD'});
+    enter(ui.capacity, '700');
+    const currency = minor === null ? null : 'USD';
+    enter(ui.amount, value);
+    enter(ui.currency, currency ?? '', 'change');
+    submit(ui);
+    assert.equal(ui.review.hidden, false, value);
+    assert.equal(values(ui).at(-1), label);
+    assert.equal(ui.requests.length, 0, 'review does not submit the draft');
+    if (value === '49') ui.amount.value = '777'; // Save only the reviewed amount.
+    ui.save.fire('click');
+    await settle();
+    assert.deepEqual(JSON.parse(ui.requests[0].options.body), {
+      ...blankActuals, csrf, confirm: true, wish: id, draft, release: null, revision: null, cost_minor: minor, currency,
+    });
+  }
+});
+
+test('invalid USD conversion prices stay in the editor without rounding, truncation or a write', () => {
+  const ui = setup();
+  ui.open();
+  enter(ui.capacity, '700');
+  enter(ui.currency, 'USD', 'change');
+  for (const value of ['92233720368547758.08', '92233720368547759', '49.001', '49.000', '0,05', '$49', '1\n']) {
+    enter(ui.amount, value);
+    submit(ui);
+    assert.match(assertError(ui, ui.amount, 'price-help ').textContent, /USD.*decimal/i);
+    assert.equal(ui.amount.value, value);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 0);
+  }
+});
+
+test('conversion rechecks the original currency before review and requires clearing before re-entry', async () => {
+  const ui = setup();
+  ui.open();
+  enter(ui.capacity, '700');
+  enter(ui.currency, 'JPY', 'change');
+  enter(ui.amount, '49');
+  ui.currency.value = 'USD'; // Review must catch changes that did not dispatch an event.
+  submit(ui);
+  assert.match(assertError(ui, ui.amount, 'price-help ').textContent, /clear.*restore/i);
+  enter(ui.amount, '50');
+  submit(ui);
+  assert.match(assertError(ui, ui.amount, 'price-help ').textContent, /clear.*restore/i);
+  enter(ui.amount, '', 'change');
+  enter(ui.amount, '49');
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.amount.getAttribute('aria-describedby'), 'price-help');
+  assert.equal(ui.review.hidden, true);
+  assert.equal(ui.requests.length, 0);
+  submit(ui);
+  assert.equal(values(ui).at(-1), '$49.00');
+  ui.save.fire('click');
+  await settle();
+  const {cost_minor, currency} = JSON.parse(ui.requests[0].options.body);
+  assert.deepEqual({cost_minor, currency}, {cost_minor: '4900', currency: 'USD'});
 });
 
 for (const [name, reply, message] of [
