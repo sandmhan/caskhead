@@ -1,8 +1,10 @@
-"""Lightweight adapter tests. The smoke test uses real GTK/WebKit and synthetic pages."""
+"""Lightweight adapter tests. The smoke tests use real GTK/WebKit and synthetic pages."""
+from contextlib import contextmanager
 import http.server
 import os
 from pathlib import Path
 import queue
+import secrets
 import subprocess
 import sys
 import threading
@@ -491,8 +493,97 @@ class WebKitSmoke(unittest.TestCase):
             with self.subTest(destination=destination):
                 self.try_navigation(destination)
 
-    def try_navigation(self, destination):
+    @contextmanager
+    def viewer(self, app, proof):
         helper = os.environ['CASKHEAD_TEST_LINUX_HELPER']
+        with subprocess.Popen([str(Path(helper))], stdin=subprocess.PIPE, stdout=app.socket) as process:
+            try:
+                process.stdin.write((proof + '\n').encode())
+                process.stdin.flush()
+                yield
+                self.assertIsNone(process.poll(), 'viewer exited before lease EOF')
+            finally:
+                process.stdin.close()
+                try:
+                    status = process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    raise
+            self.assertEqual(status, 0, 'viewer did not exit cleanly after lease EOF')
+
+    def test_relaunch_at_same_origin_isolates_storage_and_owner_cookie(self):
+        events = queue.Queue()
+        # The viewer disables HTML5 storage. A harmless, long-lived cookie
+        # scoped to the document path tests the private jar without sending
+        # the marker to the script or result endpoints.
+        script = b'''
+const seed = document.currentScript.dataset.phase === "seed";
+
+let result = "marker-absent";
+if (document.cookie !== "") {
+    result = "unexpected-cookie";
+} else if (seed) {
+    const marker = "lease=synthetic-marker";
+    document.cookie = marker + "; Path=/owner/collection; Max-Age=3600; SameSite=Strict";
+    result = document.cookie === marker ? "marker-written" : "marker-not-written";
+}
+fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
+'''
+        results = {'unexpected-cookie', 'marker-written', 'marker-not-written', 'marker-absent'}
+
+        class App(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path not in ('/owner/collection', '/owner/storage.js', '/owner/storage-result'):
+                    self.send_error(404)
+                    return
+                phase, expected_cookie = launch
+                # Check the complete header list: a missing, old, additional,
+                # or duplicate cookie must fail without printing header values.
+                if self.headers.get_all('Cookie') != [expected_cookie]:
+                    events.put('wrong owner cookie')
+                    self.send_error(401)
+                    return
+                if self.path == '/owner/storage-result':
+                    result = self.headers.get('X-Storage-Result')
+                    events.put(result if result in results else 'invalid storage result')
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                if self.path == '/owner/collection':
+                    self.send_header('Content-Type', 'text/html')
+                    self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'")
+                    body = ('<!doctype html><title>Synthetic collection</title>'
+                            f'<script src="/owner/storage.js" data-phase="{phase}"></script>').encode()
+                    events.put('collection')
+                else:
+                    self.send_header('Content-Type', 'text/javascript')
+                    body = script
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        # Reuse the exact same app origin for both launches.
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            threading.Thread(target=app.serve_forever, daemon=True).start()
+            try:
+                first, second = secrets.token_hex(32), secrets.token_hex(32)
+                self.assertTrue(first != second, 'synthetic proofs must differ')
+                for phase, proof, result in (('seed', first, 'marker-written'),
+                                             ('probe', second, 'marker-absent')):
+                    launch = phase, 'caskhead_owner=' + proof
+                    with self.viewer(app, proof):
+                        self.assertEqual(events.get(timeout=15), 'collection', phase)
+                        self.assertEqual(events.get(timeout=8), result, phase)
+            finally:
+                app.shutdown()
+
+    def try_navigation(self, destination):
         events = queue.Queue()
         unexpected = queue.Queue()
         credential = 'e' * 64
@@ -530,14 +621,15 @@ class WebKitSmoke(unittest.TestCase):
                 if self.path == '/owner/test.js':
                     self.send_header('Content-Type', 'text/javascript')
                     target = other_url if destination == 'direct' else '/owner/next'
-                    body = ('fetch("/owner/again", {headers: { "X-Private": document.cookie || "empty" }})'
+                    body = ('fetch("/owner/again", {headers: { "X-Private": document.cookie === ""'
+                            ' ? "empty" : "visible" }})'
                             '.then(() => fetch("/owner/confirm", { method: "POST", mode: "same-origin",'
                             ' referrer: location.origin + "/", referrerPolicy: "same-origin",'
                             ' headers: {"Content-Type": "application/x-www-form-urlencoded"},'
                             ' body: "confirm=synthetic" }))'
                             f'.then(() => {{ location.href = "{target}"; }});').encode()
                 elif self.path == '/owner/again':
-                    events.put(self.headers.get('X-Private'))
+                    events.put('empty' if self.headers.get('X-Private') == 'empty' else 'cookie visibility failed')
                     body = b'ok'
                 elif self.path == '/owner/collection':
                     self.send_header('Content-Type', 'text/html')
@@ -562,25 +654,14 @@ class WebKitSmoke(unittest.TestCase):
             for server in (other, app):
                 threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                with subprocess.Popen([str(Path(helper))], stdin=subprocess.PIPE, stdout=app.socket) as process:
-                    try:
-                        process.stdin.write((credential + '\n').encode())
-                        process.stdin.flush()
-                        self.assertEqual(events.get(timeout=15), 'collection')
-                        self.assertEqual(events.get(timeout=8), 'empty')
-                        self.assertEqual(events.get(timeout=5), 'confirmed')
-                        if destination == 'redirect':
-                            self.assertEqual(events.get(timeout=5), 'redirect attempted')
-                        with self.assertRaises(queue.Empty):
-                            unexpected.get(timeout=1)
-                    finally:
-                        process.stdin.close()
-                        try:
-                            self.assertEqual(process.wait(timeout=5), 0)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait()
-                            raise
+                with self.viewer(app, credential):
+                    self.assertEqual(events.get(timeout=15), 'collection')
+                    self.assertEqual(events.get(timeout=8), 'empty')
+                    self.assertEqual(events.get(timeout=5), 'confirmed')
+                    if destination == 'redirect':
+                        self.assertEqual(events.get(timeout=5), 'redirect attempted')
+                    with self.assertRaises(queue.Empty):
+                        unexpected.get(timeout=1)
             finally:
                 for server in (other, app):
                     server.shutdown()
