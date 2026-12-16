@@ -14,10 +14,41 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import unquote, urlsplit
 
-from linux import app_uri, flight_return, launch_record
+from linux import app_uri, flight_return, launch_record, startup_page
 
 
 class Policy(unittest.TestCase):
+    def test_startup_collection_response_keeps_only_html_success_and_recovery(self):
+        uri = 'http://127.0.0.1:4567/owner/collection'
+        for status in (200, 204, 206, 302, 401, 403, 404, 408, 409, 500, 503):
+            with self.subTest(status=status):
+                self.assertEqual(startup_page(uri, uri, status, 'text/html',
+                                              'text/html; charset=utf-8', None, True),
+                                 status in (200, 408, 409, 500))
+
+    def test_startup_requires_declared_and_supported_html_without_attachment(self):
+        uri = 'http://127.0.0.1:4567/owner/collection'
+        for mime, declared, disposition, supported, accepted in (
+            ('text/html', 'Text/HTML; charset=utf-8', 'Inline; filename=collection.html', True, True),
+            ('text/plain', 'text/plain', None, True, False),
+            ('text/html', 'text/plain', None, True, False),  # Sniffing cannot replace the header.
+            ('text/html', None, None, True, False),
+            ('application/xhtml+xml', 'text/html', None, True, False),
+            ('text/html', 'text/html', None, False, False),
+            ('text/html', 'text/html', ' ATTACHMENT; filename=collection.html', True, False),
+            ('text/html', 'text/html', 'inline, attachment', True, False),
+        ):
+            with self.subTest(mime=mime, declared=declared, disposition=disposition, supported=supported):
+                self.assertEqual(startup_page(uri, uri, 200, mime, declared, disposition, supported),
+                                 accepted)
+
+    def test_startup_collection_url_is_exact(self):
+        uri = 'http://127.0.0.1:4567/owner/collection'
+        for other in (uri + '/', uri + '#fragment', uri + '?page=1', uri + '/2',
+                      uri.replace(':4567', ':4568')):
+            with self.subTest(uri=other):
+                self.assertFalse(startup_page(uri, other, 200, 'text/html', 'text/html', None, True))
+
     def test_only_exact_app_origins_and_owner_paths_can_navigate(self):
         origin = 'http://127.0.0.1:4567'
         for path in ('/owner', '/owner/collection', '/owner/collection/2#pages'):
@@ -316,7 +347,7 @@ class ExportChooser(unittest.TestCase):
     def handler(self, obj, signal):
         return next(call.args[1] for call in obj.connect.call_args_list if call.args[0] == signal)
 
-    def run_viewer(self, scenario):
+    def run_viewer(self, scenario, expected_status=0):
         from linux import run
 
         def main_loop():
@@ -325,7 +356,21 @@ class ExportChooser(unittest.TestCase):
 
         self.gtk.main.side_effect = main_loop
         with patch.dict(sys.modules, self.modules):
-            self.assertEqual(run(self.ORIGIN, 'a' * 64), 0)
+            self.assertEqual(run(self.ORIGIN, 'a' * 64), expected_status)
+
+    def test_stalled_collection_exits_without_a_chooser_or_retry(self):
+        def scenario(_parent_gone):
+            manager = self.context.get_cookie_manager()
+            manager.add_cookie.call_args.args[-1](manager, Mock())
+            glib = self.modules['gi.repository'].GLib
+            seconds, expire = glib.timeout_add_seconds.call_args.args
+            self.assertEqual(seconds, 15)
+            self.assertEqual(expire(), glib.SOURCE_REMOVE)
+            self.view.load_uri.assert_called_once_with(self.ORIGIN + '/owner/collection')
+            self.gtk.FileChooserNative.new.assert_not_called()
+            self.window.destroy.assert_called_once_with()
+
+        self.run_viewer(scenario, expected_status=1)
 
     def open_chooser(self):
         self.handler(self.context, 'download-started')(self.context, self.download)
@@ -743,6 +788,71 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
             finally:
                 for server in (other, app):
                     server.shutdown()
+
+    def test_invalid_initial_collection_exits_with_live_lease(self):
+        # If an invalid response is rendered as HTML, it tries to load this probe.
+        body = b'<!doctype html><title>Synthetic collection</title><img src="/owner/startup-probe.png">'
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5  # Bound reads after accepting a connection.
+            wbufsize = -1  # Send headers and probe body together.
+
+            def parse_request(self):
+                if not super().parse_request():
+                    return False
+                requests.append(self.command == 'GET' and self.path == '/owner/collection'
+                                and self.headers.get_all('Cookie') == ['caskhead_owner=' + proof])
+                return True
+
+            def do_GET(self):
+                nonlocal response_sent
+                if requests != [True]:
+                    self.send_error(403)
+                    return
+                self.send_response(status)
+                self.send_header('Content-Type', mime)
+                if extra_header:
+                    self.send_header(*extra_header)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                self.wfile.flush()
+                response_sent = True
+
+            def log_message(self, *_):
+                pass
+
+        for case, status, mime, extra_header in (
+            ('wrong type', 200, 'text/plain', None),
+            ('attachment', 200, 'text/html', ('Content-Disposition', 'attachment; filename="collection.html"')),
+            ('unauthorized', 401, 'text/html', None),
+            ('authentication challenge', 401, 'text/html', ('WWW-Authenticate', 'Basic realm="synthetic"')),
+            ('redirect to itself', 302, 'text/html', ('Location', '/owner/collection')),
+        ):
+            with self.subTest(case=case):
+                requests = []
+                response_sent = False
+                proof = secrets.token_hex(32)
+                with http.server.HTTPServer(('127.0.0.1', 0), App) as app, \
+                        subprocess.Popen([os.environ['CASKHEAD_TEST_LINUX_HELPER']],
+                                         stdin=subprocess.PIPE, stdout=app.socket) as process:
+                    try:
+                        process.stdin.write((proof + '\n').encode())
+                        process.stdin.flush()
+                        app.timeout = 15
+                        app.handle_request()
+                        self.assertEqual(requests, [True], 'expected an authenticated collection GET')
+                        self.assertTrue(response_sent, 'fixture did not send its invalid response')
+                        # Do not close the lease to induce exit.
+                        self.assertEqual(process.wait(timeout=5), 1, 'expected startup failure')
+                        # A retry or probe may already be queued on the listener.
+                        app.timeout = 0.2
+                        app.handle_request()
+                        self.assertEqual(requests, [True], 'unexpected retry or subresource request')
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
 
 
 if __name__ == '__main__':

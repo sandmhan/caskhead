@@ -23,6 +23,17 @@ def app_uri(origin, uri):
             and not any(part in ('.', '..') for part in tail.split('/')))
 
 
+def startup_page(collection, uri, status, mime, declared, disposition, supported):
+    """Allow only the bootstrap collection and its HTML timeout, conflict and read-error pages."""
+    # Require the HTTP type as well as WebKit's (potentially sniffed) MIME.
+    # Unknown or ambiguous dispositions must not start a download.
+    inline = (disposition is None or (',' not in disposition
+              and disposition.partition(';')[0].strip().lower() == 'inline'))
+    return (uri == collection and status in (200, 408, 409, 500) and supported
+            and mime == 'text/html' and declared is not None
+            and declared.partition(';')[0].strip().lower() == 'text/html' and inline)
+
+
 def flight_return(origin, uri, previous):
     # Only offer Back from a read-only display to its matching host page.
     # Do not add generic navigation that could abandon a different draft.
@@ -222,6 +233,9 @@ def run(origin, credential):
     window.add(layout)
     failed = False
     closing = False
+    collection = origin + '/owner/collection'
+    starting = False
+    startup_accepted = False
     active_downloads = set()
     export_choosers = {}
 
@@ -265,20 +279,60 @@ def run(origin, credential):
         window.destroy()
         return GLib.SOURCE_REMOVE
 
+    def fail_viewer():
+        nonlocal failed
+        if not closing:
+            failed = True
+            window.destroy()
+
+    def startup_timeout():
+        # Bound both cookie installation and the first document, never idle time.
+        if not startup_accepted or starting:
+            fail_viewer()
+        return GLib.SOURCE_REMOVE
+
     def decide(_view, decision, kind):
+        nonlocal startup_accepted
+        if closing:
+            decision.ignore()
+            return True
         if kind == WebKit2.PolicyDecisionType.RESPONSE:
+            if not decision.is_main_frame_main_resource():
+                return False
             response = decision.get_response()
+            if starting and not startup_accepted:
+                try:
+                    headers = response.get_http_headers()
+                    startup_accepted = headers is not None and startup_page(
+                        collection, response.get_uri(), response.get_status_code(), response.get_mime_type(),
+                        headers.get_one('Content-Type'), headers.get_list('Content-Disposition'),
+                        decision.is_mime_type_supported())
+                except UnicodeError:
+                    # An undecodable header must not fall through to WebKit's default policy.
+                    startup_accepted = False
+                if startup_accepted:
+                    return False
+                decision.ignore()
+                fail_viewer()
+                return True
             uri = response.get_uri()
-            if decision.is_main_frame_main_resource():
-                catalog_print.response(uri, response.get_status_code(), response.get_mime_type())
-                if not app_uri(origin, uri) or not decision.is_mime_type_supported():
-                    catalog_print.failed()
-                    decision.ignore()
-                    return True
+            catalog_print.response(uri, response.get_status_code(), response.get_mime_type())
+            if not app_uri(origin, uri) or not decision.is_mime_type_supported():
+                catalog_print.failed()
+                decision.ignore()
+                return True
             return False
         action = decision.get_navigation_action()
         request = action.get_request()
         uri = request.get_uri()
+        if starting and not startup_accepted:
+            # A redirect is not the launch document, even if it targets itself.
+            if (kind == WebKit2.PolicyDecisionType.NAVIGATION_ACTION and uri == collection
+                    and request.get_http_method() == 'GET' and not action.is_redirect()):
+                return False
+            decision.ignore()
+            fail_viewer()
+            return True
         if kind == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
             decision.ignore()
             # The app has one view. Open app-owned, user-clicked GET links in
@@ -300,15 +354,39 @@ def run(origin, credential):
         return flight_return(origin, view.get_uri(), previous.get_uri() if previous else None)
 
     def load_changed(_view, event):
+        nonlocal starting
+        if closing:
+            return
         if event == WebKit2.LoadEvent.STARTED:
             catalog_print.started()
             back.hide()
+        elif event == WebKit2.LoadEvent.COMMITTED and starting:
+            # The page can already be interactive while images are pending.
+            # A normal navigation then cancels this load before FINISHED.
+            if not startup_accepted or view.get_uri() != collection:
+                fail_viewer()
+                return
+            starting = False
         elif event == WebKit2.LoadEvent.FINISHED:
+            if starting:
+                fail_viewer()
+                return
             catalog_print.finished()
             back.set_visible(can_return_to_flight())
 
     def load_failed(*_):
         catalog_print.failed()
+        if starting:
+            fail_viewer()
+            return True  # Suppress WebKit's default load error page.
+        return False
+
+    def authenticate(_view, request):
+        if starting and not startup_accepted:
+            # A challenge can precede response policy; never prompt or retry.
+            request.cancel()
+            fail_viewer()
+            return True
         return False
 
     def return_to_flight(_button):
@@ -324,6 +402,10 @@ def run(origin, credential):
         dialog.show_all()
 
     def download_started(_context, download):
+        if starting:
+            download.cancel()
+            fail_viewer()
+            return
         uri = download.get_request().get_uri()
         if closing or download.get_web_view() != view or not (
             (uri and uri.startswith('blob:' + origin + '/'))
@@ -366,9 +448,7 @@ def run(origin, credential):
         download.connect('decide-destination', destination)
 
     def web_process_terminated(*_):
-        nonlocal failed
-        failed = True
-        window.destroy()
+        fail_viewer()
 
     def deny_permission(_view, permission):
         permission.deny()
@@ -386,6 +466,7 @@ def run(origin, credential):
     view.connect('context-menu', lambda *_: True)
     view.connect('print', deny_page_print)
     view.connect('decide-policy', decide)
+    view.connect('authenticate', authenticate)
     view.connect('load-changed', load_changed)
     view.connect('load-failed', load_failed)
     view.connect('web-process-terminated', web_process_terminated)
@@ -401,19 +482,20 @@ def run(origin, credential):
     cookie.set_same_site_policy(Soup.SameSitePolicy.STRICT)
 
     def provisioned(source, result):
-        nonlocal failed
+        nonlocal starting
         try:
             ready = source.add_cookie_finish(result)
         except GLib.Error:
             ready = False
         if not ready:
-            failed = True
-            window.destroy()
+            fail_viewer()
         elif not closing:
-            view.load_uri(origin + '/owner/collection')
+            starting = True
+            view.load_uri(collection)
 
     # Start only after the isolated jar contains the cookie. Neither page JS
     # nor an HTTP response ever receives or injects the launcher proof.
+    GLib.timeout_add_seconds(15, startup_timeout)
     manager.add_cookie(cookie, None, provisioned)
     window.show_all()
     Gtk.main()
