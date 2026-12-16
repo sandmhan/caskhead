@@ -73,10 +73,15 @@ async function purchase(button) {
       return;
     }
     clearError();
+    input.after(error);
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = message;
-    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      input.focus();
+      error.scrollIntoView({block: 'nearest'});
+    });
     error.replaceChildren(link);
     input.setAttribute('aria-invalid', 'true');
     input.setAttribute('aria-describedby', input === amount ? `price-help ${error.id}` : error.id);
@@ -139,6 +144,7 @@ async function purchase(button) {
         const [input, message] = problem;
         showError(check, input, message);
         input.focus();
+        error.scrollIntoView({block: 'nearest'});
         return;
       }
     }
