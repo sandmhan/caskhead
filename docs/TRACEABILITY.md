@@ -1640,7 +1640,7 @@ On `408ace6f`, the same offline Nix build passed 984 Rust tests and 31 Linux ada
 - **Filtered transfer:** Saved raw CSV from the second page of the 27 matching purchases above. In a new collection, preview left the database empty and confirmation required a policy. Choosing reject and confirming inserted all 27. A duplicate attempt with reject reported a conflict. A fresh preview followed by skip inserted zero and skipped 27. The purchase IDs, release ID, notes, location, volumes, status and revision stayed unchanged. After relaunch, the same 25 and two IDs appeared in order and a new raw export matched the original byte for byte.
 - **Window lifetime:** Two app processes opened the same collection on distinct loopback ports. Unauthenticated collection reads returned 401 without cookies on both. Disconnecting and closing the second left the first window’s release name and 700 mL capacity intact. No bottle existed before confirmation. One explicit save produced one sealed purchase, still visible after relaunch. A separate disconnect and relaunch opened the collection directly both times.
 
-These checks do not qualify other filesystems, human accessibility, installed desktops, macOS or power-loss recovery.
+On `1304be14` (including `develop` at `3b94e2fa`), Nix reused the same desktop and offline check outputs. The packaged app repeated all three drills above successfully. The loopback package scripts also passed health, shutdown, SQLite restart, owner opt-in, default OCR exclusion and path redaction. All 39 WebKitGTK/adapter checks and 1,482 Node tests passed again without skips. These checks do not qualify other filesystems, human accessibility, installed desktops, macOS or power-loss recovery.
 
 ### Linux initial collection failure
 
