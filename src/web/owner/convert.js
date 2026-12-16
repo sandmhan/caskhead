@@ -66,8 +66,17 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
   const capacity = get('capacity'), shelf = get('location'), date = get('date');
   const amount = get('amount'), currency = get('currency');
   const review = get('review'), edit = get('edit'), save = get('save');
+  const bottleId = get('convert-bottle-id'), stale = get('convert-stale');
   const error = get('error'), result = get('result');
-  const live = () => !pageLeft && result.isConnected;
+  const nativeDesktop = document.documentElement?.dataset?.nativeDesktop !== undefined;
+  // The bottle UUID is last even when the draft also contains a release UUID.
+  const bottle = draft.slice(32);
+  if (nativeDesktop) {
+    bottleId.textContent = `Proposed Bottle ID: ${bottle}`;
+    bottleId.hidden = false;
+  }
+  const live = () => !pageLeft && result.isConnected &&
+    (!nativeDesktop || form.dataset.leaveRequested !== 'true');
   form.noValidate = true;
   for (const field of [capacity, shelf, date, amount, currency]) field.value = '';
   const priceCurrencyChanged = priceCurrencyGuard(amount, currency);
@@ -182,7 +191,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     if (!live() || review.hidden || submitted || !reviewed) return;
     submitted = edit.disabled = save.disabled = true;
     form.dataset.draftState = 'saving';
-    result.textContent = `Saving… Wish ID: ${wish}`;
+    result.textContent = nativeDesktop ? 'Saving…' : `Saving… Wish ID: ${wish}`;
     focusVisible(result);
     let message = 'Save not confirmed.';
     let check = 'Use Return to collection, then View wishlist';
@@ -193,7 +202,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
         // Use the public root so WebKit supplies Origin without a private referrer.
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({csrf, confirm: true, wish, draft: catalog ? draft.slice(32) : draft,
+        body: JSON.stringify({csrf, confirm: true, wish, draft: catalog ? bottle : draft,
           release, revision, ...reviewed}),
       });
       // The owner route redirects to the collection only after the transaction commits.
@@ -204,6 +213,8 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
         if (recovery != null) check = 'After reopening, use View wishlist';
       } else if (response.status === 403) {
         message = recovery == null ? 'Save not authorized. Check your owner session.' : 'Save not authorized.';
+      } else if (nativeDesktop && response.status === 409) {
+        message = 'This submission was rejected. The wish or release may have changed, or the wish may already be converted.';
       } else if ([404, 409].includes(response.status)) {
         message = 'The wish or release changed, is unavailable, or was already converted.';
       }
@@ -211,11 +222,19 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
       // A missing response does not prove that the write failed.
     }
     if (!live()) return;
-    if (saved) delete form.dataset.draftState;
-    else form.dataset.draftState = 'uncertain';
-    if (saved) result.textContent = `Bottle saved. Wish ID: ${wish}`;
-    else {
-      result.textContent = `${message} Do not resubmit. ${check} to check this wish ID: ${wish}`;
+    if (saved) {
+      delete form.dataset.draftState;
+      if (nativeDesktop) bottleId.textContent = `Saved Bottle ID: ${bottle}`;
+      result.textContent = nativeDesktop ? 'Bottle saved.' : `Bottle saved. Wish ID: ${wish}`;
+    } else {
+      form.dataset.draftState = 'uncertain';
+      if (nativeDesktop) {
+        stale.hidden = false;
+        result.textContent = `${message} Do not resubmit. In a fresh Caskhead window on the same collection, ` +
+          'open Cellar menu, choose View wishlist, and compare the Wish ID and Bottle ID from this review.';
+      } else {
+        result.textContent = `${message} Do not resubmit. ${check} to check this wish ID: ${wish}`;
+      }
     }
     // Update the status even in the background, but only reveal it or its return link in the focused document.
     const active = document.activeElement;

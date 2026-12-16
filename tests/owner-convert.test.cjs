@@ -97,8 +97,10 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   form.append(error, fields);
   const review = Object.assign(new Element('section', 'review'), {hidden: true});
   const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
+  const bottleId = Object.assign(new Element('p', 'convert-bottle-id'), {hidden: true});
+  const stale = Object.assign(new Element('p', 'convert-stale'), {hidden: true});
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
-  review.append(reviewHeading, after, edit, save);
+  review.append(reviewHeading, stale, bottleId, after, edit, save);
   const result = new Element('p', 'result');
   const returnLink = Object.assign(new Element('a'), {href: '/owner/collection', textContent: 'Return to collection'});
   const header = new Element('header');
@@ -126,8 +128,8 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   runInNewContext(priceSource + '\n' + readFileSync(scriptPath, 'utf8'), {document, fetch, location, TextEncoder, window});
   const open = (wish = draftWish) => window.dispatchEvent(new CustomEvent('caskhead:convert-wish', {detail: wish}));
   return {open, main, window, focus: () => focused, requests, tokenField, template, heading, selected,
-    form, fields, error, capacity, shelf, date, amount, currency, review, reviewHeading, after, edit, save, result, returnLink,
-    collectionLink, blurPage: () => { pageFocused = false; }};
+    form, fields, error, capacity, shelf, date, amount, currency, review, reviewHeading, after, bottleId, stale,
+    edit, save, result, returnLink, collectionLink, blurPage: () => { pageFocused = false; }};
 }
 
 const settle = () => new Promise(setImmediate);
@@ -245,7 +247,8 @@ test('draft wish shows the exact name, starts with blank actuals and confirms on
     capacity_ml: 750, location: shelf, purchase_date: '2000-02-29', cost_minor: '0', currency: 'JPY'});
   complete({type: 'opaqueredirect'});
   await settle();
-  assert.match(ui.result.textContent, /bottle saved/i);
+  assert.equal(ui.result.textContent, `Bottle saved. Wish ID: ${id}`);
+  assert.equal(ui.bottleId.hidden, true, 'the browser-service review remains unchanged');
   assert.equal(ui.returnLink.href, '/owner/collection');
   focusIs(ui, ui.result);
 });
@@ -438,26 +441,23 @@ test('conversion rechecks the original currency before review and requires clear
   assert.deepEqual({cost_minor, currency}, {cost_minor: '4900', currency: 'USD'});
 });
 
-for (const [name, reply, message, pageDataset] of [
+for (const [name, reply, message] of [
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i],
   ['timeout', async () => ({status: 408}), /save not confirmed/i],
   ['unexpected non-redirect success', async () => ({status: 200}), /save not confirmed/i],
   ['conflict', async () => ({status: 409}), /changed|already converted/i],
   ['missing wish', async () => ({status: 404}), /unavailable/i],
   ['expired browser session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
-  ['disconnected desktop', async () => ({status: 401}), nativePage.nativeRecovery, nativePage],
   ['denied browser save', async () => ({status: 403}), 'Save not authorized. Check your owner session.'],
-  ['denied desktop save', async () => ({status: 403}), 'Save not authorized.', nativePage],
 ]) {
-  test(`${name} offers the wishlist and original wish ID without enabling a retry`, async () => {
-    const ui = setup({reply, pageDataset});
+  test(`${name} offers the wishlist and original wish ID without enabling a retry in the browser service`, async () => {
+    const ui = setup({reply});
     startSave(ui, catalogWish);
     const selection = ui.selected.textContent;
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
-    const check = message === nativePage.nativeRecovery ? 'After reopening, use View wishlist' : 'Use Return to collection, then View wishlist';
     if (typeof message === 'string') {
-      assert.equal(ui.result.textContent, `${message} Do not resubmit. ${check} to check this wish ID: ${id}`);
+      assert.equal(ui.result.textContent, `${message} Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${id}`);
     } else {
       assert.match(ui.result.textContent, message);
       assert.match(ui.result.textContent, /do not resubmit/i);
@@ -480,20 +480,111 @@ for (const [name, reply, message, pageDataset] of [
   });
 }
 
-test('a delayed conversion result does not take focus from cellar navigation', async () => {
+function assertNativeReview(ui, label) {
+  assert.equal(ui.review.hidden, false);
+  assert.ok(values(ui).includes(id), 'review retains the Wish ID');
+  assert.equal(ui.bottleId.hidden, false);
+  assert.equal(ui.bottleId.textContent, `${label}: ${bottleDraft}`);
+}
+
+for (const [target, wish] of [['draft name', draftWish], ['catalog', catalogWish]]) {
+  test(`native ${target} review keeps the proposed ID during the POST and labels it saved on confirmation`, async () => {
+    let complete;
+    const ui = setup({pageDataset: nativePage, reply: () => new Promise(resolve => { complete = resolve; })});
+    ui.open(wish);
+    enter(ui.capacity, '700');
+    submit(ui);
+    assertNativeReview(ui, 'Proposed Bottle ID');
+    assert.equal(ui.requests.length, 0);
+    ui.save.fire('click');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.result.textContent, 'Saving…');
+    assertNativeReview(ui, 'Proposed Bottle ID');
+    assert.equal(ui.stale.hidden, true);
+    const body = JSON.parse(ui.requests[0].options.body);
+    assert.equal(body.wish, id);
+    assert.equal(body.draft, wish.release === null ? draft : bottleDraft);
+    assert.equal(body.draft.slice(-32), bottleDraft);
+    complete({type: 'opaqueredirect'});
+    await settle();
+    assert.equal(ui.form.dataset.draftState, undefined);
+    assert.equal(ui.result.textContent, 'Bottle saved.');
+    assertNativeReview(ui, 'Saved Bottle ID');
+    assert.equal(ui.stale.hidden, true);
+    focusIs(ui, ui.result);
+    assert.deepEqual(ui.requests.map(({options}) => options.method), ['POST']);
+  });
+}
+
+for (const [name, reply, message, wish] of [
+  ['conflict', async () => ({status: 409}), /submission was rejected.*already.*converted/i, catalogWish],
+  ['lost response', async () => { throw new Error('synthetic transport failure'); }, /save not confirmed/i, draftWish],
+  ['timeout', async () => ({status: 408}), /save not confirmed/i, catalogWish],
+  ['disconnection', async () => ({status: 401}), nativePage.nativeRecovery, draftWish],
+  ['denial', async () => ({status: 403}), /^Save not authorized\./, catalogWish],
+]) {
+  test(`native ${name} keeps a locked review for comparing both IDs without exposing them in the status`, async () => {
+    const ui = setup({pageDataset: nativePage, reply});
+    startSave(ui, wish);
+    const proposal = values(ui);
+    await settle();
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(ui.stale.hidden, false, 'earlier details are marked as potentially stale');
+    assertNativeReview(ui, 'Proposed Bottle ID');
+    assert.deepEqual(values(ui), proposal);
+    if (typeof message === 'string') assert.ok(ui.result.textContent.startsWith(message));
+    else assert.match(ui.result.textContent, message);
+    assert.match(ui.result.textContent, /Do not resubmit\./);
+    assert.match(ui.result.textContent, /fresh Caskhead window on the same collection.*View wishlist.*compare.*Wish ID and Bottle ID/i);
+    assert.doesNotMatch(ui.result.textContent, /[0-9a-f]{32}/);
+    assert.equal(ui.returnLink.href, '/owner/collection');
+    focusIs(ui, ui.result);
+    assert.equal(ui.edit.disabled, true);
+    assert.equal(ui.save.disabled, true);
+    ui.edit.fire('click');
+    submit(ui);
+    ui.save.fire('click');
+    ui.open();
+    assert.deepEqual(ui.requests.map(({options}) => options.method), ['POST']);
+  });
+}
+
+test('native Leave page consent suppresses a completion before pagehide', async () => {
   let complete;
-  const ui = setup({reply: () => new Promise(resolve => { complete = resolve; })});
+  const ui = setup({pageDataset: nativePage, reply: () => new Promise(resolve => { complete = resolve; })});
   startSave(ui);
-  assert.equal(ui.collectionLink.isConnected, true);
-  ui.collectionLink.focus();
+  const pending = ui.result.textContent;
+  // The shared guard sets this before navigating away from a pending save.
+  ui.form.dataset.leaveRequested = 'true';
+  ui.returnLink.focus();
   complete({status: 409});
   await settle();
-  assert.match(ui.result.textContent, /do not resubmit/i);
-  assert.ok(ui.result.textContent.includes(id));
-  assert.equal(ui.focus(), ui.collectionLink);
-  assert.equal(ui.collectionLink.scrolled, false);
+  assert.equal(ui.result.textContent, pending);
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  assertNativeReview(ui, 'Proposed Bottle ID');
+  assert.equal(ui.stale.hidden, true);
+  assert.equal(ui.focus(), ui.returnLink);
+  assert.equal(ui.returnLink.scrolled, false);
   assert.equal(ui.requests.length, 1);
 });
+
+for (const pageDataset of [undefined, nativePage]) {
+  test(`a delayed ${pageDataset ? 'native' : 'browser'} conversion result does not take focus from cellar navigation`, async () => {
+    let complete;
+    const ui = setup({pageDataset, reply: () => new Promise(resolve => { complete = resolve; })});
+    startSave(ui);
+    assert.equal(ui.collectionLink.isConnected, true);
+    ui.collectionLink.focus();
+    complete({status: 409});
+    await settle();
+    assert.match(ui.result.textContent, /do not resubmit/i);
+    if (pageDataset) assertNativeReview(ui, 'Proposed Bottle ID');
+    else assert.ok(ui.result.textContent.includes(id));
+    assert.equal(ui.focus(), ui.collectionLink);
+    assert.equal(ui.collectionLink.scrolled, false);
+    assert.equal(ui.requests.length, 1);
+  });
+}
 
 for (const target of ['result', 'returnLink']) {
   for (const foreground of [true, false]) {
