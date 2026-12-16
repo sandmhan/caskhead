@@ -671,6 +671,15 @@ async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart()
         .split('"')
         .next()
         .unwrap();
+    for request in [
+        photo_read(&new_cookie, &old_csrf),
+        photo_write(&new_cookie, &old_csrf),
+    ] {
+        assert_eq!(
+            service.call(request).await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+    }
     let photo = service
         .call(photo_read(&new_cookie, new_csrf))
         .await

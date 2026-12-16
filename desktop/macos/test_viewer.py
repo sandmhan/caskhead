@@ -8,6 +8,7 @@ import http.server
 import os
 from pathlib import Path
 import queue
+from select import select
 import socket
 import subprocess
 import tempfile
@@ -43,8 +44,9 @@ class QuietHandler(http.server.BaseHTTPRequestHandler):
 
 
 @contextmanager
-def listener(handler):
+def listener(handler, *, drain_requests=False):
     with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+        server.daemon_threads = not drain_requests
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -52,6 +54,16 @@ def listener(handler):
         finally:
             server.shutdown()
             thread.join()
+            if drain_requests:
+                # The viewers are gone. Check any queued connections before
+                # server_close joins the handlers and the caller checks its log.
+                server.timeout = 0
+                for _ in range(16):
+                    if not select([server.socket], [], [], 0)[0]:
+                        break
+                    server.handle_request()
+                else:
+                    raise AssertionError('fixture listener did not drain')
 
 
 @unittest.skipUnless(HELPER, 'requires a built macOS helper and a logged-in graphical session')
@@ -201,11 +213,12 @@ class Viewer(unittest.TestCase):
                     self.reply(403)
 
             def do_POST(self):
+                requests.put('POST received')
                 valid = (self.path == '/owner/save' and self.headers.get_all('Cookie', ()) == [COOKIE]
                          and self.headers.get_all('Origin', ()) == [origin]
-                         and self.headers.get('Content-Length') == str(len(b'synthetic=save'))
+                         and self.headers.get_all('Content-Length', ()) == [str(len(b'synthetic=save'))]
                          and self.rfile.read(len(b'synthetic=save')) == b'synthetic=save')
-                requests.put('first POST' if valid else 'unexpected POST')
+                requests.put('save pending' if valid else 'unexpected POST')
                 if valid:
                     # No headers or body until both leases have ended. The save may have committed.
                     self.close_connection = True
@@ -226,7 +239,7 @@ class Viewer(unittest.TestCase):
                 self.fail(f'did not observe {event}')
             self.assertEqual(observed, event, 'unexpected synthetic request')
 
-        with listener(App) as app:
+        with listener(App, drain_requests=True) as app:
             origin = f'http://127.0.0.1:{app.server_port}'
             first = second = None
             try:
@@ -235,7 +248,7 @@ class Viewer(unittest.TestCase):
                                          stderr=subprocess.DEVNULL)
                 first.stdin.write(RECORD)
                 first.stdin.flush()
-                for event in ('probe', 'first collection', 'first POST'):
+                for event in ('probe', 'first collection', 'POST received', 'save pending'):
                     expect(event)
                 self.assertIsNone(first.poll(), 'viewer exited before interruption')
                 deadline = time.monotonic() + 5
@@ -260,9 +273,6 @@ class Viewer(unittest.TestCase):
                 second.stdin.close()
                 self.assertEqual(second.wait(timeout=5), 0, 'fresh lease did not close cleanly')
                 self.assertFalse(release_post.is_set())
-                self.assertFalse(stall_expired.is_set(), 'POST hold expired before the test completed')
-                with self.assertRaises(queue.Empty, msg='unexpected request or replayed POST'):
-                    requests.get_nowait()
             finally:
                 release_post.set()
                 for child in (first, second):
@@ -272,6 +282,9 @@ class Viewer(unittest.TestCase):
                         if child.poll() is None:
                             child.kill()
                             child.wait(timeout=5)
+        self.assertFalse(stall_expired.is_set(), 'POST hold expired before the test completed')
+        with self.assertRaises(queue.Empty, msg='unexpected request or replayed POST'):
+            requests.get_nowait()
 
     def test_unexpected_probe_status_exits_without_sending_cookie(self):
         self.exercise_startup_response('probe', 200, [('Content-Type', 'text/html')])

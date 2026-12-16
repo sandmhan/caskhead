@@ -1629,6 +1629,16 @@ On x86_64 Linux, the joined change and its retest on `f3915d8d` (including `bc16
 
 All seven portable macOS C policy groups passed on Linux with warnings treated as errors. The new Python fixture accepted a synthetic helper that rejected both responses promptly and caught controls that retried or stalled. This checks the fixture, **not** the viewer. All five native macOS tests skipped here; an SDK build, WKWebView runs and platform qualification remain pending.
 
+### Interrupted native save across leases
+
+F03, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#7](https://github.com/sandmhan/caskhead/issues/7). Regression-only candidate on `0b839752`; no change to the viewer, storage or authorization behavior.
+
+- [Linux fixture](../desktop/README.md#verification), input `e9d41c17`: wait for one authenticated POST and hold the response across lease EOF and a fresh launch on the same origin. The next collection must render with only the fresh cookie, and no POST may be replayed. The input records a focused pass with the Nix helper in private Xvfb; this is not installed desktop qualification.
+- [macOS fixture](../desktop/macos/README.md#build-and-focused-tests), input `60dbfa5f`: the same interrupted POST scenario, with a cookieless probe before each authenticated collection. The candidate counts POSTs before validating the body and checks for extra requests after listener shutdown and handler completion. The input records discovery and skips on Linux, not a WKWebView run. The macOS preview still cannot upload photos.
+- [Native router test](../src/desktop/owner_tests.rs) `native_photo_lost_reply_requires_fresh_session_and_read_after_restart`, input `6e22cc57`: discard the successful upload response, deny the old credentials on the revoked router and after reopening the store, then read back the processed PNG at revision 2 and check that only one photo row exists. The candidate also denies the old CSRF token under the fresh cookie. The input records a focused Cargo pass before that assertion was added; the final router test still needs a rerun. No browser or real socket interruption is simulated by this test.
+
+Integration checks: `rustfmt --check --edition 2024 src/desktop/owner_tests.rs` passed. The photo, disconnected landing and desktop settings Node suites passed 81 checks on Node.js 24.20.0. These are formatting and client checks, not persistence or viewer evidence. Run the targeted router test and both graphical fixtures on the exact candidate before recording a native result.
+
 ### Lease shutdown during native startup
 
 N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `cb20de9f` (Linux), `78bdcaf8` (macOS) and `7322fae3` (Rust launcher) on `031847dd`. The [Linux helper](../desktop/linux.py) now requires a live read-only anonymous pipe and bounds the initial record wait to three seconds. Neither the active window lifetime nor the Rust launcher’s production behavior changes.
