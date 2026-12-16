@@ -30,6 +30,11 @@ a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac
 #purchase-error, #release-error, #metadata-error,
 #photo-close, #photo-status, #backup-result, #csv-result,
 #import-status, #import-error, #import-review-title, #import-review + a { scroll-margin-block: 7px; }
+/* Reserve an extra pixel for rounding when zoomed. Reveal the field last
+   so its outline takes priority if the warning and field cannot both fit. */
+form[action="/owner/acquisition"] [aria-invalid="true"],
+form[action="/owner/release"] [aria-invalid="true"],
+form[action="/owner/metadata"] [aria-invalid="true"] { scroll-margin-block: 8px; }
 /* Tab can align these links flush with the viewport or dialog edge. */
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],

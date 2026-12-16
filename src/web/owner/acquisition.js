@@ -67,6 +67,11 @@ async function purchase(button) {
   // Textareas normalize line endings. Preserve the stored bytes on unrelated edits.
   const initialShelf = shelf.value;
   let draft, reported;
+  function focusInvalid(input) {
+    input.focus();
+    error.scrollIntoView({block: 'nearest'});
+    input.scrollIntoView({block: 'nearest'});
+  }
   function showError(check, input, message) {
     if (reported?.input === input) {
       if (reported.link.textContent !== message) reported.link.textContent = message;
@@ -77,11 +82,7 @@ async function purchase(button) {
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = message;
-    link.addEventListener('click', event => {
-      event.preventDefault();
-      input.focus();
-      error.scrollIntoView({block: 'nearest'});
-    });
+    link.addEventListener('click', event => { event.preventDefault(); focusInvalid(input); });
     error.replaceChildren(link);
     input.setAttribute('aria-invalid', 'true');
     input.setAttribute('aria-describedby', input === amount ? `price-help ${error.id}` : error.id);
@@ -143,8 +144,7 @@ async function purchase(button) {
       if (problem) {
         const [input, message] = problem;
         showError(check, input, message);
-        input.focus();
-        error.scrollIntoView({block: 'nearest'});
+        focusInvalid(input);
         return;
       }
     }

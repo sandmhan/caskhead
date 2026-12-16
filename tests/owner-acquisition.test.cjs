@@ -48,6 +48,7 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
       return null;
     }
     focus() { active = this; focusCount++; }
+    scrollIntoView({block}) { error.scrolls.push({block, focused: active, field: this}); }
     fire(type) {
       const event = new Event(type, {cancelable: true});
       Object.defineProperty(event, 'target', {value: this});
@@ -262,11 +263,12 @@ test('late validation and link activation reveal the adjacent alert; live correc
   ui.form.fire('submit');
   const link = linkedError(ui, ui.shelf, /512 UTF-8 bytes/);
   assert.equal(ui.active(), ui.shelf);
-  assert.deepEqual(ui.error.scrolls, [{block: 'nearest', focused: ui.shelf}]);
+  const reveal = [{block: 'nearest', focused: ui.shelf}, {block: 'nearest', focused: ui.shelf, field: ui.shelf}];
+  assert.deepEqual(ui.error.scrolls, reveal);
   ui.date.focus();
   assert.equal(link.fire('click').defaultPrevented, true);
   assert.equal(ui.active(), ui.shelf);
-  assert.deepEqual(ui.error.scrolls, [{block: 'nearest', focused: ui.shelf}, {block: 'nearest', focused: ui.shelf}]);
+  assert.deepEqual(ui.error.scrolls, [...reveal, ...reveal]);
   ui.date.focus();
   const focusCount = ui.focusCount();
   update(ui.shelf, '  ');
@@ -275,7 +277,7 @@ test('late validation and link activation reveal the adjacent alert; live correc
   assert.equal(ui.error.children.length, 0);
   assert.equal(ui.focusCount(), focusCount);
   assert.equal(ui.active(), ui.date);
-  assert.equal(ui.error.scrolls.length, 2);
+  assert.equal(ui.error.scrolls.length, 4);
   assert.deepEqual([ui.date.value, ui.amount.value, ui.currency.value, ui.shelf.value], ['2024-02-29', '0', 'JPY', 'Shelf A']);
   unmarked(ui, ui.shelf);
   stillEditing(ui);
@@ -349,7 +351,7 @@ test('editing a reported price pair updates the link and ARIA if the invalid fie
   const beforeTyping = ui.focusCount();
   update(ui.amount, '0');
   linkedError(ui, ui.currency, /Choose a currency/);
-  assert.equal(ui.error.scrolls.length, 1, 'moving feedback on live input does not scroll');
+  assert.equal(ui.error.scrolls.length, 2, 'moving feedback on live input does not scroll');
   unmarked(ui, ui.amount);
   update(ui.amount, '9223372036854775808');
   linkedError(ui, ui.amount, /without leading zeros/);

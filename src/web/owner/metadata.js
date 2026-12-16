@@ -88,6 +88,8 @@ async function openEditor(button) {
     function focusInvalid() {
       input.focus();
       error.scrollIntoView({block: 'nearest'});
+      // WebKit may leave the top of the focused textarea above the viewport.
+      input.scrollIntoView({block: 'nearest'});
     }
     const link = document.createElement('a');
     link.href = '#' + input.id;
