@@ -43,12 +43,20 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             .to_string_lossy()
             .starts_with("owner-")
     }));
-    for path in [COLLECTION, "/owner", "/owner/login", "/owner/form.js"] {
+    for path in [
+        COLLECTION,
+        "/owner",
+        "/owner/disconnected",
+        "/owner/form.js",
+    ] {
         let reply = service.call(read(path, None)).await.unwrap();
         assert_eq!(reply.status(), StatusCode::UNAUTHORIZED);
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
     }
     for cookie in [None, Some(cookie.as_str())] {
+        let login = service.call(read("/owner/login", cookie)).await.unwrap();
+        assert_eq!(login.status(), StatusCode::NOT_FOUND);
+        assert!(!login.headers().contains_key(header::SET_COOKIE));
         let reply = service
             .call(submit(
                 "/owner/login",
@@ -58,10 +66,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             ))
             .await
             .unwrap();
-        assert!(matches!(
-            reply.status(),
-            StatusCode::UNAUTHORIZED | StatusCode::METHOD_NOT_ALLOWED
-        ));
+        assert_eq!(reply.status(), StatusCode::NOT_FOUND);
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
     }
     let mut rebound = read(COLLECTION, Some(&cookie));
@@ -116,6 +121,15 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         .unwrap();
     assert_eq!(logout.status(), StatusCode::SEE_OTHER);
     assert_eq!(logout.headers()[header::LOCATION], "/owner/disconnected");
+    let closed = service
+        .call(read("/owner/disconnected", Some(&cookie)))
+        .await
+        .unwrap();
+    assert_eq!(closed.status(), StatusCode::UNAUTHORIZED);
+    let body = to_bytes(closed.into_body(), 4096).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains("Desktop disconnected"));
+    assert!(!html.contains("/owner/login") && !html.contains(csrf));
     assert_eq!(
         service
             .call(read(COLLECTION, Some(&cookie)))

@@ -2,6 +2,8 @@ const form = document.querySelector('form');
 const button = form.querySelector('button[type="submit"]');
 const warning = document.querySelector('[role=alert]');
 const token = document.querySelector('#token');
+const desktop = !token && form.getAttribute('data-desktop') !== null;
+const disconnectWarning = 'Disconnect not confirmed. Close this window to end desktop access.';
 const picker = document.querySelector('#signin-file');
 const status = document.querySelector('#signin-status');
 const launchPort = location.port || '80';
@@ -134,7 +136,8 @@ form.addEventListener('submit', async (event) => {
     });
     if (left) return;
     if (response.type === 'opaqueredirect') {
-      location.replace(token ? '/owner/collection' : '/owner/login');
+      const signedOut = desktop ? '/owner/disconnected' : '/owner/login';
+      location.replace(token ? '/owner/collection' : signedOut);
       return;
     }
     if (token && response.status === 401) {
@@ -142,10 +145,10 @@ form.addEventListener('submit', async (event) => {
     } else if (token) {
       showError('Could not open your collection. Reload this page to check if you are signed in.');
     } else {
-      warning.textContent = 'Request denied. Check the code or restart Caskhead for a new sign-in.';
+      warning.textContent = desktop ? disconnectWarning : 'Request denied. Check the code or restart Caskhead for a new sign-in.';
     }
   } catch {
-    if (!left) warning.textContent = 'Unable to confirm your session. Check that Caskhead is running, then reload.';
+    if (!left) warning.textContent = desktop ? disconnectWarning : 'Unable to confirm your session. Check that Caskhead is running, then reload.';
   } finally {
     if (!left) {
       form.reset();

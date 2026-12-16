@@ -238,14 +238,12 @@ fn owner_routes(
     let downloads = export::Slot::default();
     let pairing = sessions.is_some();
     let owner = if desktop {
-        // No HTTP grant, even from the exact Origin. The GET alias only handles
-        // the existing account form's legacy post-disconnect navigation.
-        Router::new()
-            .route("/owner/login", get(|| async { StatusCode::NOT_FOUND }))
-            .route(
-                "/owner/disconnected",
-                get(|| async { StatusCode::NOT_FOUND }),
-            )
+        // No login route, even for the exact Origin. The guard serves the
+        // disconnected notice only after the window has lost its authority.
+        Router::new().route(
+            "/owner/disconnected",
+            get(|| async { StatusCode::NOT_FOUND }),
+        )
     } else {
         Router::new().route("/owner/login", get(login_page).post(login))
     };

@@ -20,7 +20,7 @@ function file(text, metadata = {}) {
   };
 }
 
-function setup({logout = false, port = '8080'} = {}) {
+function setup({logout = false, desktop = false, port = '8080'} = {}) {
   const requests = [], navigations = [], reveals = [];
   let reloaded = 0;
   let cleared = 0;
@@ -46,6 +46,7 @@ function setup({logout = false, port = '8080'} = {}) {
   const alert = new Element(), status = new Element(), fileOption = new Element(), pattern = new Element();
   const form = new Element(), window = new Element();
   form.action = origin + (logout ? '/owner/logout' : '/owner/login');
+  if (desktop) form.setAttribute('data-desktop', '');
   form.querySelector = () => button;
   form.reset = () => { token.value = picker.value = ''; picker.files = []; };
   picker.files = [];
@@ -295,6 +296,32 @@ test('a delayed sign-in reply cannot navigate after leaving the page', async () 
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.navigations.length, 0);
   assert.equal(ui.token.value, '');
+});
+
+test('native disconnect goes to a closed window notice, never to browser login', async () => {
+  const ui = setup({logout: true, desktop: true});
+  ui.submit();
+  ui.submit();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], '/owner/logout', `csrf=${code}`);
+  ui.requests[0].respond({type: 'opaqueredirect', status: 0});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/disconnected']);
+  assert.match(read('../desktop/settings.html'), /<form\b[^>]* data-desktop[ >]/);
+});
+
+test('uncertain native disconnect advises closing without retry or a code prompt', async () => {
+  for (const denied of [true, false]) {
+    const ui = setup({logout: true, desktop: true});
+    ui.submit();
+    if (denied) ui.requests[0].respond({status: 403});
+    else ui.requests[0].reject(new Error('connection lost'));
+    await settle();
+    assert.match(ui.alert.textContent, /close this window/i);
+    assert.doesNotMatch(ui.alert.textContent, /code|sign.in/i);
+    assert.equal(ui.requests.length, 1);
+    assert.deepEqual(ui.navigations, []);
+  }
 });
 
 test('shared script preserves explicit sign-out with only the CSRF field', async () => {
