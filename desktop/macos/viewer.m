@@ -132,7 +132,10 @@ typedef NS_ENUM(NSUInteger, CHState) {
         return;
     }
     _store.proxyConfigurations = @[_proxy.configuration];
-    if (_store.proxyConfigurations.count != 1 || _store.proxyConfigurations.firstObject != _proxy.configuration) {
+    // The store can return a copy. Check policy, not object identity; the
+    // authenticated cookieless probe below verifies the actual transport.
+    NSArray<nw_proxy_config_t> *configured = _store.proxyConfigurations;
+    if (configured.count != 1 || nw_proxy_config_get_failover_allowed(configured.firstObject)) {
         [self finish:EXIT_FAILURE];
         return;
     }

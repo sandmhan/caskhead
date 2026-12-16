@@ -128,6 +128,23 @@ mod tests {
     use super::*;
     use std::{fs, net::Ipv4Addr, os::unix::fs::PermissionsExt};
 
+    #[test]
+    fn viewer_does_not_inherit_diagnostics() {
+        // Inject overrides only into a separate launcher process, never the
+        // shared test environment. Require the exact lease test to run.
+        let test = "desktop::window::tests::child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments";
+        let empty = tempfile::tempdir().unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--format", "pretty"])
+            .env("DYLD_LIBRARY_PATH", empty.path())
+            .env("CFNETWORK_DIAGNOSTICS", "synthetic")
+            .env("WEBKIT_INSPECTOR_SERVER", "synthetic")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "launcher fixture failed");
+        assert!(String::from_utf8_lossy(&output.stdout).contains(test));
+    }
+
     #[tokio::test]
     async fn child_reserves_the_listener_until_pipe_eof_and_receives_no_arguments() {
         let dir = tempfile::tempdir().unwrap();
@@ -137,7 +154,7 @@ mod tests {
             r#"#!/bin/sh
 [ "$#" = 0 ] || exit 1
 [ -z "${DYLD_INSERT_LIBRARIES}${DYLD_LIBRARY_PATH}${DYLD_FRAMEWORK_PATH}" ] || exit 5
-[ -z "${CFNETWORK_DIAGNOSTICS}${DYLD_PRINT_TO_FILE}" ] || exit 6
+[ -z "${CFNETWORK_DIAGNOSTICS}${DYLD_PRINT_TO_FILE}${WEBKIT_INSPECTOR_SERVER}" ] || exit 6
 IFS= read -r record || exit 2
 [ "${#record}" = 64 ] || exit 3
 IFS= read -r extra && exit 4

@@ -1255,6 +1255,8 @@ The [desktop derivation](../desktop/darwin.nix) registers a compile-time helper 
 
 The shared launcher passed four filtered Rust tests including pipe lifetime and rejection of inherited diagnostic overrides, plus all-target Clippy. In a network-isolated Xvfb session the Linux debug build with the pinned GTK helper opened directly, saved one synthetic 700 mL sealed bottle, disconnected and showed that one bottle after relaunch. A separate client had no session on either launch. This checks the shared Linux path, not the Mac package.
 
+After review, the viewer checks for one proxy with failover disabled rather than depending on object identity. It still requires a response through the authenticated transport before installing any cookie. A fifth filtered Rust test reruns the listener fixture with synthetic diagnostic and loader overrides in an isolated launcher process. All five passed on Linux. The six portable policy groups passed again; the four Mac cases still skipped.
+
 Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
 
 ### Desktop sign-in file and collection landing
