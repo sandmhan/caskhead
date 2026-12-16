@@ -21,8 +21,10 @@ test('contents editor has a pre-existing live error alert', () => {
   assert.match(alert, /\srole="alert"/);
 });
 
+const identity = ['Sample <Rye>', 'Brand A', 'Bottle ID: bottle', 'Location: Rack  B'];
+
 function setup(respond = () => ({type: 'opaqueredirect'})) {
-  let active;
+  let active, pageFocused = true;
   const navigation = [];
   class Element extends EventTarget {
     constructor(tag, id) {
@@ -84,13 +86,21 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   const review = Object.assign(el('section', 'review'), {hidden: true});
   const edit = el('button', 'edit'), save = el('button', 'save'), result = el('p', 'result');
   const returnLink = Object.assign(el('a'), {href: '/owner/collection'});
-  review.append(el('h2'), el('p', 'proposed'), edit, save);
-  content.append(el('h1'), el('strong', 'current-bottle'), form, review, result, returnLink);
+  const reviewHeading = el('h2', template.match(/<h2 id="([^"]+)"/)?.[1]);
+  review.append(reviewHeading, el('p', 'proposed'), edit, save);
+  const nav = el('nav');
+  const headerHtml = template.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1] ?? '';
+  for (const [, href, textContent] of headerHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)) {
+    nav.append(Object.assign(el('a'), {href, textContent}));
+  }
+  const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
+  content.append(nav, heading, el('strong', 'current-bottle'), form, review, result, returnLink);
   const button = el('button');
   button.dataset = {contents: 'bottle', revision: '1', status: 'opened', capacity: '700', remaining: '300'};
-  button.closest = () => ({querySelectorAll: () => [{textContent: 'Synthetic bottle'}]});
+  button.closest = () => ({querySelectorAll: () => identity.map(textContent => ({textContent}))});
   const document = {
     get activeElement() { return active; },
+    hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'token'}, main, '#contents': {content}})[selector],
     querySelectorAll: () => [button], createElement: tag => el(tag),
   };
@@ -98,7 +108,9 @@ function setup(respond = () => ({type: 'opaqueredirect'})) {
   const fetch = (...args) => { requests.push(args); return respond(); };
   runInNewContext(script, {document, location: {origin: 'http://localhost'}, fetch});
   button.fire('click');
-  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, navigation, active: () => active};
+  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, navigation,
+    active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
+    blurPage: () => { pageFocused = false; }};
 }
 
 function linked(ui, field, message) {
@@ -298,6 +310,42 @@ test('Saving takes focus and settlement scrolls the still-focused status without
   assert.equal(ui.result.focusCount, focusCount);
   assert.deepEqual(ui.result.scrolls, [{block: 'nearest'}]);
   assert.equal(ui.requests.length, 1);
+});
+
+test('contents review retains identity and navigation; an uncertain reply leaves header focus alone', async () => {
+  const reply = Promise.withResolvers();
+  const ui = setup(() => reply.promise);
+  const collection = ui.navLink('/owner/collection');
+  assert.ok(collection, 'Collection is available before review');
+  assert.equal(ui.active(), ui.main.querySelector('h1'));
+  ui.form.fire('submit');
+  assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.equal(ui.main.querySelector('#current-bottle').textContent, identity.join(' · '));
+  assert.equal(ui.navLink('/owner/collection'), collection);
+  assert.equal(ui.requests.length, 0, 'review does not write');
+  ui.save.fire('click');
+  assert.equal(ui.active(), ui.result);
+  collection.focus();
+  ui.navigation.length = 0;
+  reply.reject(new Error('lost reply'));
+  await settle();
+  assert.equal(ui.result.textContent, uncertain);
+  assert.equal(ui.active(), collection);
+  assert.deepEqual(ui.navigation, []);
+  ui.save.fire('click');
+  assert.equal(ui.requests.length, 1, 'lost reply does not enable another POST');
+});
+
+test('delayed contents save does not scroll an unfocused document', async () => {
+  const {ui, reply} = beginSave();
+  assert.equal(ui.active(), ui.result);
+  ui.blurPage();
+  ui.navigation.length = 0;
+  reply.resolve({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(ui.result.textContent, saved);
+  assert.equal(ui.active(), ui.result);
+  assert.deepEqual(ui.navigation, []);
 });
 
 test('settlement leaves unrelated focus and scroll position alone', async () => {
