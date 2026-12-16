@@ -16,6 +16,7 @@ const origin = 'http://127.0.0.1:9876';
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
+const browserUnconfirmed = 'Save not confirmed. Return to the collection before deciding whether to try again.';
 
 function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, selectedRelease = release) {
   let active, pageFocused = true;
@@ -107,9 +108,10 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   const reviewHeading = el('h2', 'barcode-confirm-heading');
   const conflictNote = Object.assign(el('p', 'barcode-conflict-note'), {hidden: true});
   const proposed = el('p', 'barcode-proposed');
+  const unconfirmedNote = Object.assign(el('p', 'barcode-unconfirmed-note'), {hidden: true});
   const edit = el('button', 'barcode-edit');
   const save = el('button', 'barcode-save');
-  review.replaceChildren(reviewHeading, conflictNote, proposed, edit, save);
+  review.replaceChildren(reviewHeading, conflictNote, proposed, unconfirmedNote, edit, save);
   const result = el('p', 'barcode-result');
   const returnLink = anchor('return', '/owner/collection');
   content.replaceChildren(header, heading, target, form, review, result, returnLink);
@@ -160,7 +162,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   });
   button.fire('click');
   return {skip, collectionLink, ownerLink, heading, target, form, fields, format, digits, size, error, review,
-    reviewHeading, conflictNote, proposed, edit, save, result, returnLink, requests, actions, navigation, activate,
+    reviewHeading, conflictNote, proposed, unconfirmedNote, edit, save, result, returnLink, requests, actions, navigation, activate,
     dialog: () => body.querySelector('dialog'),
     active: () => active, background: () => { pageFocused = false; }, discard: () => main.replaceChildren(),
     detach: node => main.replaceChildren(...main.children.filter(child => child !== node))};
@@ -325,13 +327,20 @@ test('invalid review and warning link place and reveal the alert beside each fie
   }
 });
 
-test('server rejection reveals the linked alert at digits, and editing does not refocus or scroll', async () => {
-  const ui = setup(async () => ({status: 422}));
+for (const dataset of [undefined, nativeDataset]) {
+  test(`${dataset ? 'native' : 'browser'} server rejection reveals the linked alert at digits, and editing does not refocus or scroll`, async () => {
+    await checkRejectedDigits(dataset);
+  });
+}
+
+async function checkRejectedDigits(dataset) {
+  const ui = setup(async () => ({status: 422}), dataset);
   fill(ui, {digits: '00000117'});
   ui.form.fire('submit');
   ui.save.fire('click');
   ui.actions.length = 0;
   await settled();
+  assert.equal(ui.unconfirmedNote.hidden, true);
   const link = linked(ui, ui.digits, /check digit/i);
   assert.equal(ui.digits.nextElementSibling, ui.error);
   const reveal = [['focus', 'barcode-digits', {preventScroll: true}], ['scroll', 'barcode-error', 'nearest'], ['scroll', 'barcode-digits', 'nearest']];
@@ -348,7 +357,7 @@ test('server rejection reveals the linked alert at digits, and editing does not 
   assert.deepEqual(ui.actions, []);
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.review.hidden, true);
-});
+}
 
 test('only separate confirmation sends the exact reviewed release, format, original digits and size', async () => {
   let stateAtPost;
@@ -426,6 +435,7 @@ test('server validation returns to a guarded draft and correction requires revie
   linked(ui, ui.digits, /format|check digit/i);
   assert.equal(ui.active(), ui.digits);
   assert.equal(ui.review.hidden, true);
+  assert.equal(ui.unconfirmedNote.hidden, true);
   assert.equal(ui.fields.disabled, false);
   assert.equal(ui.digits.value, '00000117');
   assert.equal(ui.format.value, 'EAN_8');
@@ -547,18 +557,94 @@ test('native barcode conflict invalidates consent to leave a pending save', asyn
   assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
 });
 
+test('native lost reply preserves the exact proposal for private readback without resubmitting', async () => {
+  const pending = Promise.withResolvers();
+  const ui = setup(() => pending.promise, nativeDataset);
+  fill(ui, {format: 'UPC_E', digits: '00000116', size: '750'});
+  ui.form.fire('submit');
+  const proposal = `${name} · ${brand} · Release ID: ${release} · UPC-E 00000116 · 750 mL`;
+  assert.equal(ui.proposed.textContent, proposal);
+  assert.equal(ui.unconfirmedNote.hidden, true);
+  ui.save.fire('click');
+  assert.equal(ui.unconfirmedNote.hidden, true, 'no recovery advice while still saving');
+  fill(ui, {format: 'EAN_8', digits: '00000123', size: '700'});
+  pending.reject(new Error(`lost reply for ${release} · UPC-E 00000116 · 750 mL`));
+  await settled();
+
+  assert.equal(ui.form.dataset.draftState, 'uncertain');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.proposed.textContent, proposal);
+  assert.equal(ui.conflictNote.hidden, true, 'a lost reply is not a rejection');
+  assert.equal(ui.unconfirmedNote.hidden, false);
+  assert.equal(ui.fields.hidden, true);
+  assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.edit.disabled, true);
+  assert.equal(ui.save.disabled, true);
+  assert.equal(ui.active(), ui.result);
+  assert.match(ui.result.textContent, /^Save not confirmed\. Do not resubmit\. See the review\b/i);
+  for (const value of [release, revision, name, brand, 'UPC-E', '00000116', '750', 'test-csrf']) {
+    assert.ok(!ui.result.textContent.includes(value), `status omits ${value}`);
+  }
+  assert.doesNotMatch(ui.result.textContent, /return to the collection/i);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Leave page');
+  ui.dialog().querySelector('#draft-links-keep').fire('click');
+  assert.equal(ui.active(), ui.returnLink);
+  ui.edit.fire('click');
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  assert.equal(ui.proposed.textContent, proposal);
+  assert.equal(ui.review.hidden, false);
+  assert.deepEqual(ui.requests.map(([url]) => url), [origin + '/owner/barcode']);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.activate(ui.returnLink), true);
+  ui.dialog().querySelector('#draft-links-leave').fire('click');
+  assert.deepEqual(ui.navigation, [origin + '/owner/collection']);
+  assert.equal(ui.requests.length, 1);
+});
+
+for (const reply of [{type: 'opaqueredirect'}, {status: 409}, {status: 422}, new Error('connection dropped')]) {
+  test(`native barcode departure ignores ${reply.type ?? reply.status ?? reply.message} before pagehide`, async () => {
+    const pending = Promise.withResolvers();
+    const ui = setup(() => pending.promise, nativeDataset);
+    fill(ui);
+    ui.form.fire('submit');
+    ui.save.fire('click');
+    assert.equal(ui.activate(ui.ownerLink), true);
+    ui.dialog().querySelector('#draft-links-leave').fire('click');
+    assert.equal(ui.form.dataset.leaveRequested, 'true');
+    assert.equal(ui.form.isConnected, true, 'the next page has not mounted yet');
+    ui.actions.length = 0;
+
+    if (reply instanceof Error) pending.reject(reply); else pending.resolve(reply);
+    await settled();
+
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.unconfirmedNote.hidden, true);
+    assert.equal(ui.conflictNote.hidden, true);
+    assert.deepEqual(ui.actions, []);
+    assert.deepEqual(ui.navigation, [origin + '/owner']);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
 test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
-  for (const [reply, message, dataset, state = 'uncertain'] of [
+  for (const [reply, message, dataset, state = 'uncertain', showReadback = false] of [
     [{type: 'opaqueredirect'}, /mapping saved/i],
+    [{type: 'opaqueredirect'}, /mapping saved/i, nativeDataset],
     [{status: 409}, 'Release changed or is unavailable. Return to the collection to check the current release.'],
     [{status: 409}, /mapping was not saved/i, nativeDataset, 'dirty'],
     [{status: 401}, browserRecovery],
     [{status: 401}, nativeRecovery, nativeDataset],
-    [{status: 408}, /save not confirmed/i, nativeDataset],
-    [new Error('connection dropped'), /save not confirmed/i, nativeDataset],
-    [{status: 200, ok: true}, /save not confirmed/i],
-    [{status: 500}, /save not confirmed/i],
-    [new Error('offline'), /save not confirmed/i],
+    [{status: 408}, /save not confirmed/i, nativeDataset, 'uncertain', true],
+    [{status: 500}, /save not confirmed/i, nativeDataset, 'uncertain', true],
+    [new Error('connection dropped'), /save not confirmed/i, nativeDataset, 'uncertain', true],
+    [{status: 200, ok: true}, browserUnconfirmed],
+    [{status: 500}, browserUnconfirmed],
+    [new Error('offline'), browserUnconfirmed],
   ]) {
     for (const target of ['result', 'returnLink', 'skip', 'collectionLink', 'ownerLink', 'heading']) {
       let resolveReply, rejectReply;
@@ -584,6 +670,7 @@ test('delayed save updates status without stealing focus and keeps the focused s
       ui.form.fire('change');
       assert.equal(ui.form.dataset.draftState, reply.type === 'opaqueredirect' ? undefined : state);
       assert.equal(ui.conflictNote.hidden, state !== 'dirty');
+      assert.equal(ui.unconfirmedNote.hidden, !showReadback);
     }
   }
 });
@@ -622,10 +709,11 @@ for (const target of ['returnLink', 'skip', 'collectionLink', 'ownerLink', 'head
   });
 }
 
-for (const [reply, message, dataset] of [
+for (const [reply, message, dataset, showReadback = false] of [
   [{type: 'opaqueredirect'}, /mapping saved/i],
   [{status: 409}, /mapping was not saved/i, nativeDataset],
   [new Error('offline'), /save not confirmed/i],
+  [new Error('connection dropped'), /do not resubmit/i, nativeDataset, true],
 ]) {
   test(`a background save still reports ${message} without scrolling to the retained active element`, async () => {
     for (const target of ['result', 'returnLink']) {
@@ -640,6 +728,7 @@ for (const [reply, message, dataset] of [
       if (reply instanceof Error) pending.reject(reply); else pending.resolve(reply);
       await settled();
       assert.match(ui.result.textContent, message);
+      assert.equal(ui.unconfirmedNote.hidden, !showReadback);
       assert.equal(ui.active(), ui[target]);
       assert.deepEqual(ui.actions, []);
       assert.deepEqual(ui.navigation, []);
@@ -648,10 +737,13 @@ for (const [reply, message, dataset] of [
   });
 }
 
-for (const reply of [{type: 'opaqueredirect'}, {status: 422}, {status: 409}, new Error('offline')]) {
+for (const [reply, dataset] of [
+  [{type: 'opaqueredirect'}], [{status: 422}], [{status: 409}, nativeDataset],
+  [new Error('offline')], [new Error('connection dropped'), nativeDataset],
+]) {
   test(`a discarded barcode editor ignores a late ${reply.type ?? reply.status ?? reply.message} reply`, async () => {
     const pending = Promise.withResolvers();
-    const ui = setup(() => pending.promise, reply.status === 409 ? nativeDataset : {});
+    const ui = setup(() => pending.promise, dataset);
     fill(ui);
     ui.form.fire('submit');
     ui.save.fire('click');
@@ -663,6 +755,7 @@ for (const reply of [{type: 'opaqueredirect'}, {status: 422}, {status: 409}, new
     assert.match(ui.result.textContent, /saving/i);
     assert.equal(ui.form.dataset.draftState, 'saving');
     assert.equal(ui.conflictNote.hidden, true);
+    assert.equal(ui.unconfirmedNote.hidden, true);
     assert.equal(ui.error.firstElementChild, null);
     assert.deepEqual(ui.actions, []);
     assert.deepEqual(ui.navigation, []);

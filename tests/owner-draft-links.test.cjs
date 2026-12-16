@@ -85,6 +85,7 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
   function cloneDialog() {
     // Mirror the server-rendered template's slots and autofocus on Keep editing.
     const keep = control(), leave = control(), title = {}, message = {};
+    keep.textContent = 'Keep editing';
     return Object.assign(new EventTarget(), {
       keep, leave, title, message, open: false, isConnected: false,
       querySelector: selector => ({
@@ -338,15 +339,42 @@ for (const state of ['saving', 'uncertain']) {
     assert.deepEqual(ui.visits, []);
   });
 
-  test(`${state} directs barcode verification to the paired phone, not the collection`, () => {
+  test(`${state} native barcode departure offers staying, no resubmit and optional verification`, () => {
+    const ui = setup(() => {}, true);
+    const form = ui.form(state);
+    form.action = origin + '/owner/barcode';
+    const opener = ui.link(collection);
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.title.textContent, 'Save not confirmed');
+    assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
+    assert.match(dialog.message.textContent, /Do not resubmit\./);
+    assert.match(dialog.message.textContent, /You can check the code on a paired phone\./);
+    assert.doesNotMatch(dialog.message.textContent, /check the collection|trying again/i);
+    assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
+    assert.equal(dialog.leave.textContent, 'Leave page');
+    assert.equal(ui.document.activeElement, dialog.keep);
+    dialog.keep.click();
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, state);
+    assert.equal(form.dataset.leaveRequested, undefined);
+    assert.deepEqual(ui.visits, []);
+
+    assert.equal(opener.activate(), true);
+    ui.dialogs[0].leave.click();
+    assert.deepEqual(ui.visits, [origin + collection], 'leaving does not require a paired phone');
+    assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+  });
+
+  test(`${state} keeps the browser barcode departure prompt unchanged`, () => {
     const ui = setup();
     ui.form(state).action = origin + '/owner/barcode';
     assert.equal(ui.link(collection).activate(), true);
-    const {textContent} = ui.dialogs[0].message;
-    assert.match(textContent, /leaving .*cancel/i);
-    assert.match(textContent, /may .*have succeeded/i);
-    assert.match(textContent, /check the code on a paired phone/i);
-    assert.doesNotMatch(textContent, /check the collection/i);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Keep editing');
+    assert.equal(dialog.leave.textContent, 'Leave page');
+    assert.equal(dialog.message.textContent,
+      'Leaving won’t cancel the save. It may have succeeded. Check the code on a paired phone.');
   });
 
   test(`${state} points native wish editors to exact-ID readback without changing browser prompts`, () => {
