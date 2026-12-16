@@ -1,11 +1,42 @@
+:root {
+  color-scheme: light dark;
+  --background: #f8f4ec;
+  --surface: #fffdf8;
+  --text: #28231f;
+  --accent: #783d20;
+  --button-text: #ffffff;
+  --border: #887563;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #17191c;
+    --surface: #22262b;
+    --text: #f2eee8;
+    --accent: #e6b879;
+    --button-text: #17191c;
+    --border: #8f8171;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0 auto;
   padding: 1rem;
   max-width: 32rem;
-  font: 100%/1.5 system-ui, sans-serif;
+  font: 1rem/1.55 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--background);
   overflow-wrap: anywhere;
 }
-fieldset { min-inline-size: 0; }
+header { padding-block-end: 1rem; margin-block-end: 2rem; border-block-end: 1px solid var(--border); }
+header > strong { display: inline-flex; align-items: center; gap: .65rem; font: 600 1.35rem/1.2 Georgia, 'Times New Roman', serif; letter-spacing: .02em; }
+/* Decorative barrel head; no image or additional spoken content. */
+header > strong::before { content: ''; display: inline-block; flex: none; width: 1.6rem; height: 1.6rem; border: 2px solid var(--accent); border-radius: 50%; background: repeating-linear-gradient(90deg, transparent 0 .36rem, var(--accent) .36rem .42rem, transparent .42rem .6rem); }
+h1, h2 { font-family: Georgia, 'Times New Roman', serif; line-height: 1.2; font-weight: 600; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); }
+h2 { font-size: 1.4rem; }
+fieldset { min-inline-size: 0; margin: 1rem 0; padding: 1rem; border: 1px solid var(--accent); }
+legend { font-weight: bold; }
 label { display: block; }
 input, select, button {
   box-sizing: border-box;
@@ -14,9 +45,13 @@ input, select, button {
   padding: .5rem;
   font: inherit;
 }
-input, select { width: 100%; }
-button { margin-bottom: .5rem; }
-:focus-visible { outline: .2rem solid currentColor; outline-offset: .15rem; }
+input, select { min-width: 0; width: 100%; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+button { margin-bottom: .5rem; padding: .5rem 1rem; color: var(--button-text); background: var(--accent); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
+button:not(:disabled):hover { text-decoration: underline; text-underline-offset: .2em; }
+button:disabled { cursor: default; opacity: .6; }
+a { color: var(--accent); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+:focus { scroll-margin: 8px; }
 dt { font-weight: bold; }
 dd { margin: 0 0 .75rem; white-space: pre-wrap; }
 #phone-entry-label-text { white-space: pre-wrap; overflow-wrap: anywhere; }

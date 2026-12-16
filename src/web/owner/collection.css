@@ -1,29 +1,42 @@
 :root {
   color-scheme: light dark;
-  --background: #faf8f4;
-  --surface: #fff;
-  --text: #17191c;
-  --accent: #774800;
+  --background: #f8f4ec;
+  --surface: #fffdf8;
+  --text: #28231f;
+  --accent: #783d20;
+  --button-text: #ffffff;
+  --border: #887563;
+  --muted: #5c5149;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #17191c;
     --surface: #22262b;
     --text: #f2eee8;
-    --accent: #d6a65c;
+    --accent: #e6b879;
+    --button-text: #17191c;
+    --border: #8f8171;
+    --muted: #d1c7ba;
   }
 }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: auto;
-  max-width: 72rem;
-  padding: 1rem;
-  font: 1rem/1.5 system-ui, sans-serif;
+  max-width: 76rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  font: 1rem/1.55 system-ui, sans-serif;
   color: var(--text);
   background: var(--background);
   overflow-wrap: anywhere;
 }
-header, nav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
-a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
+header, nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; }
+header, .cellar-header { justify-content: space-between; padding-block-end: 1rem; margin-block-end: 2rem; border-block-end: 1px solid var(--border); }
+header > strong, .cellar-header > strong { display: inline-flex; align-items: center; gap: 0.65rem; font: 600 1.35rem/1.2 Georgia, 'Times New Roman', serif; letter-spacing: 0.02em; }
+/* A small barrel head, made from borders rather than a downloaded asset. */
+header > strong::before, .cellar-header > strong::before { content: ''; display: inline-block; width: 1.6rem; height: 1.6rem; border: 2px solid var(--accent); border-radius: 50%; background: repeating-linear-gradient(90deg, transparent 0 0.36rem, var(--accent) 0.36rem 0.42rem, transparent 0.42rem 0.6rem); }
+nav, .cellar-nav { justify-content: flex-start; }
+a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-underline-offset: 0.18em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 #results, #pages, .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
 /* Leave room for the 3px outline and its 4px offset when revealing focus. */
@@ -54,8 +67,56 @@ form[action="/owner/barcode"] #barcode-error a,
   padding: 0.5rem;
   outline-offset: -3px;
 }
-.dashboard section { margin-block: 1.5rem; }
-.dashboard { max-inline-size: 48rem; margin: auto; }
+.dashboard section { margin-block: 2rem; }
+.dashboard { max-inline-size: 60rem; margin: auto; }
+/* Keep the closed shelf compact; opening a disclosure reflows the page. */
+.cellar-header { margin-block-end: 1rem; padding-block-end: 0.5rem; }
+.cellar-nav { max-width: 100%; }
+.cellar-skip:not(:focus), .cellar-filter > legend {
+  position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%);
+}
+.cellar-links-list, .cellar-title, .cellar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.cellar-links-list { padding: 1rem; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; }
+.cellar-title { justify-content: space-between; margin-block-end: 1rem; }
+.cellar-title h1 { margin: 0; }
+.cellar-add { padding: 0.5rem 1rem; font-weight: 700; color: var(--button-text); background: var(--accent); border-radius: 8px; text-decoration: none; }
+.cellar-add:hover { text-decoration: underline; }
+.cellar-links > summary, .cellar-advanced > summary, .cellar-output > summary, .bottle-more > summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  padding-block: 0.6rem;
+  font-weight: 600;
+  color: var(--accent);
+  scroll-margin-block: 8px;
+}
+.cellar-tools form { width: 100%; min-width: 0; }
+.cellar-tools .cellar-filter {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end;
+  gap: 0.5rem 1rem; border: 0; padding: 0;
+}
+.cellar-search label { font-size: 0.875rem; font-weight: 600; }
+.cellar-search textarea { display: block; inline-size: 100%; resize: vertical; }
+.cellar-filter button { margin: 0; }
+.cellar-filter button[name=clear] { background: transparent; border-color: transparent; text-decoration: underline; }
+.cellar-advanced[open] { grid-column: 1 / -1; background: var(--surface); padding: 1rem; border-radius: 8px; }
+.cellar-advanced[open] + button { grid-column: 2; }
+#filter-progress:empty, #filter-error:empty { margin: 0; }
+.cellar-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--border); margin-top: 0.5rem; }
+.cellar-output[open] { flex-basis: 100%; min-width: 0; }
+#results { color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+@media (max-width: 40rem) {
+  .cellar-header, .cellar-title { margin-block-end: 0.5rem; padding: 0; gap: 0.25rem; }
+  .cellar-header > strong { font-size: 1.125rem; }
+  .cellar-title h1 { font-size: 1.75rem; }
+  .cellar-add { padding-inline: 0.75rem; }
+  .cellar-tools, .cellar-tools .cellar-filter { gap: 0.25rem; }
+  .cellar-search label, .cellar-tools button, .cellar-tools summary, .cellar-meta summary { font-size: 0.875rem; }
+  .cellar-meta { margin-top: 0; }
+  .cellar-header { font-size: 0.875rem; }
+}
+.cellar-empty { margin-block: 1.5rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.cellar-signin { max-inline-size: 36rem; margin-inline: auto; }
+.signin-panel { margin-block: 2rem; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .dashboard table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); margin-block: 0.75rem; }
 .dashboard td { font-variant-numeric: tabular-nums; }
 .dashboard caption { font-weight: 600; text-align: start; }
@@ -69,6 +130,10 @@ form[action="/owner/barcode"] #barcode-error a,
 .session { max-width: 36rem; margin: 2rem auto; }
 .session form { display: grid; gap: 0.75rem; margin-top: 1rem; }
 input, select, textarea, button { font: inherit; box-sizing: border-box; min-height: 44px; }
+input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea {
+  min-width: 0; padding: 0.5rem; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 4px;
+}
 .session input, .session textarea { min-width: 0; width: 100%; padding: 0.5rem; }
 button {
   padding: 0.5rem 1rem;
@@ -78,11 +143,12 @@ button {
   border: 1px solid var(--accent);
   border-radius: 8px;
 }
+button:not(:disabled):hover { text-decoration: underline; text-underline-offset: 0.2em; }
 button:disabled { cursor: default; opacity: 0.6; }
 .session textarea { resize: vertical; }
 .session input[type=checkbox], #import-policy input[type=radio] { width: 1.25rem; flex-shrink: 0; }
 .purchase-values { white-space: pre-wrap; }
-.session button { justify-self: start; color: var(--background); background: var(--accent); border: 0; }
+.session button { justify-self: start; color: var(--button-text); background: var(--accent); border: 1px solid var(--accent); }
 fieldset { min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--accent); }
 legend { font-weight: bold; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
@@ -98,10 +164,31 @@ legend { font-weight: bold; }
 .archive { display: flex; gap: 0.5rem; align-items: center; margin-block: 0.5rem; }
 fieldset button { margin-block: 0.25rem; padding: 0.5rem; }
 h1, h2, p { margin: 0.5rem 0; }
-h2 { font-size: 1.25rem; }
-ul { padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
-li { display: block; padding: 1rem; border-radius: 8px; background: var(--surface); }
+h1, h2 { font-family: Georgia, 'Times New Roman', serif; line-height: 1.2; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 600; letter-spacing: -0.025em; margin-block: 0.5rem 1rem; }
+h2 { font-size: 1.4rem; font-weight: 600; }
+.cellar-grid { padding: 0; list-style: none; display: grid; margin-block-start: 0.25rem; align-items: start; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.bottle-card { min-width: 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.bottle-card h2 { margin-block-start: 0; }
+.bottle-card [id^="details-"] { display: flex; flex-direction: column; }
+.bottle-card [id^="details-"] p { margin: 0.125rem 0; }
+.bottle-card [id^="details-"] p:first-child { color: var(--accent); font-weight: 600; }
+.bottle-card [id^="details-"] .bottle-id { order: 1; }
+/* Keep release identity in accessible names and expose it for specialist actions. */
+.bottle-card:has(.bottle-more:not([open])) [id^="release-"] .bottle-id {
+  position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%);
+}
+.bottle-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 1rem; }
+.bottle-more { margin-block-start: 0.75rem; }
+.bottle-specialist { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.bottle-id { color: var(--muted); font: 0.8125rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.bottle-actions button { padding-inline: 0.625rem; font-size: 0.875rem; margin: 0; }
+@media (max-width: 40rem) {
+  .cellar-grid .bottle-card { padding: 0.875rem; }
+  .cellar-grid h2 { font-size: 1.25rem; }
+}
 li button { margin: 0.25rem; max-width: calc(100% - 0.5rem); }
+.bottle-card button { margin: 0; max-width: 100%; }
 #history-notes, #wishes { padding-inline-start: 1.5rem; }
 #history-notes > li, #wishes > li { display: list-item; margin-block: 0.75rem; }
 /* Preserve the same identifying text on cards and when reviewing an action. */
@@ -130,7 +217,7 @@ li > [id^="details-"] > p:last-child,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-dialog { width: 32rem; color: var(--text); background: var(--surface); border: 2px solid var(--accent); }
+dialog { width: min(32rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1.5rem; color: var(--text); background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
 dialog::backdrop { background: rgb(0 0 0 / 60%); }
 dialog canvas { max-width: 100%; height: auto; }
 dialog input { display: block; width: 100%; margin-block: 0.75rem; }

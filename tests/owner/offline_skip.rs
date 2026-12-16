@@ -84,8 +84,11 @@ pub(super) async fn check(server: &Server, cookie: &str, north: &str) {
 fn assert_north_selected(page: &str, north: &str) {
     assert_eq!(rendered_filter(page, "location"), LOCATION);
     assert!(page.contains(r#"<li class="filter-chip">Location: Shelf North</li>"#));
-    assert_eq!(page.matches("<p>Bottle ID: ").count(), 1);
-    assert!(page.contains(&format!("<p>Bottle ID: {north}</p>")));
+    assert_eq!(
+        page.matches(r#"<p class="bottle-id">Bottle ID: "#).count(),
+        1
+    );
+    assert!(page.contains(&format!(r#"<p class="bottle-id">Bottle ID: {north}</p>"#)));
 }
 
 async fn downloads(server: &Server, cookie: &str, page: &str) -> [String; 2] {

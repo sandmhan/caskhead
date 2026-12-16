@@ -109,7 +109,7 @@ fn render(
     let controls = filters::controls(query, csrf);
     let paged = page > 1 || results.has_more;
     let skip_pages = if paged {
-        r##"<a href="#pages">Skip to page controls</a>"##
+        r##"<a class="cellar-skip" href="#pages">Skip to page controls</a>"##
     } else {
         ""
     };
@@ -150,26 +150,45 @@ fn render(
 <script type="module" src="/owner/wish.js"></script>
 <script type="module" src="/owner/convert.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
-<body><header><strong>Caskhead</strong><a href="/owner">Owner session</a></header>
-<main><h1>Collection</h1>
-<nav aria-label="Collection shortcuts"><a href="#results">Skip to results</a>{skip_pages}<a href="/owner/dashboard">View dashboard</a><a href="/owner/flights">Set up a blind flight</a><a href="/owner/infinity">Infinity bottles</a><a href="/owner/sets">Collectible sets</a><a href="/owner/new">Add a sealed bottle</a><a href="/owner/import">Import CSV</a><button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button><button type="button" id="show-wishlist" hidden>View wishlist</button></nav>
+<body><main><header class="cellar-header"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Collection shortcuts">
+<a class="cellar-skip" href="#results">Skip to results</a>{skip_pages}
+<details class="cellar-links">
+<summary>Cellar menu</summary>
+<div class="cellar-links-list">
+<a href="/owner/dashboard">Dashboard</a>
+<button type="button" id="show-wishlist" hidden>View wishlist</button>
+<a href="/owner/flights">Blind flights</a>
+<a href="/owner/infinity">Infinity bottles</a>
+<a href="/owner/sets">Collectible sets</a>
+<a href="/owner/import">Import CSV</a>
+<button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button>
+<a href="/owner">Owner session</a>
+</div></details></nav></header>
+<div class="cellar-title"><h1>Collection</h1><a class="cellar-add" href="/owner/new">Add bottle</a></div>
+<div class="cellar-tools">
 {controls}
+</div><div class="cellar-meta">
+<details class="cellar-output">
+<summary>Print and export</summary>
 <p><a href="/owner/print/{filter_version}">Print catalog</a> (all matches for the applied filters)</p>
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
 <label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
 <button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
 <p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
-<p id="results" tabindex="-1">Results · Page {page}</p>
+</details>
+<p id="results" tabindex="-1">Results · Page {page}</p></div>
 <p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"##
     );
     if results.items.is_empty() {
-        html.push_str("<p role=\"status\">No bottles on this page.</p>");
-        if page > 1 {
-            html.push_str("<a href=\"/owner/collection\">First page</a>");
-        }
+        html.push_str(
+            r#"<section class="cellar-empty"><p role="status">No bottles on this page.</p>"#,
+        );
+        html.push_str(empty_guidance(query));
+        html.push_str("</section>");
     } else {
-        html.push_str("<ul>");
+        html.push_str(r#"<ul class="cellar-grid" role="list">"#);
         for (index, item) in results.items.into_iter().enumerate() {
             let archived = if item.bottle.archived {
                 "Archived · "
@@ -184,12 +203,28 @@ fn render(
             };
             let bottle = u128::from_be_bytes(item.bottle.id.0);
             let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
-            // Card actions read the first paragraph as the brand; Location's style needs it last.
+            // Editors read h2 and p nodes in order and use the first paragraph as the brand.
+            // Keep both IDs in the label groups even when More actions is closed.
             html.push_str(&format!(
-                r#"<li><div id="release-{index}"><h2>{}</h2><p>{}</p><p>Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p>Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
+                r#"<li class="bottle-card"><div id="release-{index}"><h2>{}</h2><p>{}</p><p class="bottle-id">Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p class="bottle-id">Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
+            ));
+            html.push_str(r#"<div class="bottle-actions">"#);
+            if !item.bottle.archived {
+                html.push_str(&format!(
+                    r#"<button type="button" id="tasting-{index}" aria-labelledby="tasting-{index} release-{index} details-{index}" data-tasting="{bottle:032x}" data-revision="{}" data-draft="{}">Add tasting</button>"#,
+                    item.bottle.revision,
+                    entry::draft::<16>()?,
+                ));
+            }
+            html.push_str(&format!(
+                r#"<button type="button" id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{bottle:032x}" data-revision="{}">Tasting history</button></div>"#,
+                item.bottle.revision
+            ));
+            html.push_str(&format!(
+                r#"<details class="bottle-more"><summary id="more-{index}" aria-labelledby="more-{index} release-{index} details-{index}">More actions</summary><div class="bottle-specialist">"#,
             ));
             let (action, label) = if item.release_archived {
                 ("restore", "Restore shared release")
@@ -226,19 +261,10 @@ fn render(
                     r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} release-{index} details-{index}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
                     item.bottle.revision
                 ));
-                html.push_str(&format!(
-                    r#"<button type="button" id="tasting-{index}" aria-labelledby="tasting-{index} release-{index} details-{index}" data-tasting="{bottle:032x}" data-revision="{}" data-draft="{}">Add tasting</button>"#,
-                    item.bottle.revision,
-                    entry::draft::<16>()?,
-                ));
             }
             html.push_str(&format!(
                 r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
                 item.bottle.revision, item.bottle.archived
-            ));
-            html.push_str(&format!(
-                r#"<button type="button" id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{bottle:032x}" data-revision="{}">Tasting history</button>"#,
-                item.bottle.revision
             ));
             let (action, label) = if item.bottle.archived {
                 ("restore", "Restore bottle")
@@ -246,7 +272,7 @@ fn render(
                 ("archive", "Archive bottle")
             };
             html.push_str(&format!(
-                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></li>"#,
+                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></div></details></li>"#,
                 item.bottle.revision
             ));
         }
@@ -295,15 +321,163 @@ fn render(
     Ok(html)
 }
 
+fn empty_guidance(query: &CollectionQuery) -> &'static str {
+    if query.page > 1 {
+        r#"<p>Return to the first page to see the current results. <a href="/owner/collection">First page</a></p>"#
+    } else if !query.search.is_empty()
+        || query.status.is_some()
+        || query.kind.is_some()
+        || query.location.is_some()
+        || query.tag.is_some()
+    {
+        "<p>No bottles match these filters. Broaden your search or choose Clear filters above.</p>"
+    } else if query.include_archived {
+        r#"<p>Your shelf is empty. <a href="/owner/new">Add a sealed bottle</a> or <a href="/owner/import">import a CSV</a> to get started.</p>"#
+    } else {
+        r#"<p>Your active shelf is empty. <a href="/owner/new">Add a sealed bottle</a> or <a href="/owner/import">import a CSV</a> to stock it. To see archived bottles, use Advanced filters.</p>"#
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::web::owner::{Access, COOKIE, Session};
+    use crate::{
+        domain::{Acquisition, Bottle, BottleContents, BottleId, CollectionItem, ReleaseId},
+        web::owner::{Access, COOKIE, Session},
+    };
     use std::{
         future::poll_fn,
         sync::{Arc, Mutex},
         task::Poll,
     };
+
+    #[test]
+    fn empty_cellar_guides_first_use_filter_recovery_and_missing_pages() {
+        for (query, guidance, link) in [
+            (
+                CollectionQuery::default(),
+                "Your active shelf is empty.",
+                "href=\"/owner/new\">Add a sealed bottle</a>",
+            ),
+            (
+                CollectionQuery {
+                    search: "Rye".into(),
+                    ..Default::default()
+                },
+                "No bottles match these filters.",
+                "Clear filters",
+            ),
+            (
+                CollectionQuery {
+                    page: 9,
+                    ..Default::default()
+                },
+                "Return to the first page to see the current results.",
+                "href=\"/owner/collection\">First page</a>",
+            ),
+        ] {
+            let html = render(
+                &query,
+                0,
+                "test-csrf",
+                CollectionPage {
+                    items: vec![],
+                    has_more: false,
+                },
+                "test-draft",
+            )
+            .unwrap();
+            let empty = html
+                .split_once(r#"<section class="cellar-empty""#)
+                .unwrap()
+                .1
+                .split_once("</section>")
+                .unwrap()
+                .0;
+            assert!(empty.contains(guidance), "{empty}");
+            assert!(empty.contains(link), "{empty}");
+            assert!(!html.contains("class=\"cellar-grid\""));
+        }
+    }
+
+    #[test]
+    fn cellar_cards_keep_exact_duplicate_identity_and_put_specialist_actions_behind_disclosure() {
+        let items = [0, 1, 2]
+            .into_iter()
+            .map(|index| CollectionItem {
+                bottle: Bottle {
+                    id: BottleId([index + 1; 16]),
+                    release_id: ReleaseId([if index == 2 { 4 } else { 3 }; 16]),
+                    contents: BottleContents::new(750, 350, BottleStatus::Opened).unwrap(),
+                    acquisition: Acquisition {
+                        location: Some("Rack  <A>\nUpper & lower".into()),
+                        ..Default::default()
+                    },
+                    revision: 9_007_199_254_740_993,
+                    archived: index == 2,
+                },
+                release_revision: 7,
+                release_archived: index == 2,
+                name: "Rye  <Reserve>\nSecond line".into(),
+                brand: Some("A & B".into()),
+                kind: None,
+                abv_bp: None,
+            })
+            .collect();
+        let html = render(
+            &CollectionQuery {
+                include_archived: true,
+                ..Default::default()
+            },
+            42,
+            "test-csrf",
+            CollectionPage {
+                items,
+                has_more: false,
+            },
+            "test-draft",
+        )
+        .unwrap();
+        let (_, grid) = html
+            .split_once(r#"<ul class="cellar-grid" role="list">"#)
+            .unwrap();
+        let grid = grid.split_once("</ul>").unwrap().0;
+        let cards: Vec<_> = grid.split(r#"<li class="bottle-card">"#).skip(1).collect();
+        assert_eq!(cards.len(), 3);
+        for (index, card) in cards.into_iter().enumerate() {
+            let bottle = format!("{:02x}", index + 1).repeat(16);
+            let release = if index == 2 { "04" } else { "03" }.repeat(16);
+            let (primary, more) = card.split_once(r#"<details class="bottle-more">"#).unwrap();
+            assert!(primary.contains("<h2>Rye  &lt;Reserve&gt;\nSecond line</h2><p>A &amp; B</p>"));
+            assert!(primary.contains("Opened · 350 of 750 mL remaining"));
+            assert!(primary.contains("<p>Location: Rack  &lt;A&gt;\nUpper &amp; lower</p>"));
+            assert!(primary.contains(&format!(
+                r#"<p class="bottle-id">Release ID: {release}</p>"#
+            )));
+            assert!(primary.contains(&format!(r#"<p class="bottle-id">Bottle ID: {bottle}</p>"#)));
+            assert!(primary.contains(r#"<div class="bottle-actions">"#));
+            assert!(primary.contains(&format!(
+                r#"aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{bottle}" data-revision="9007199254740993""#
+            )));
+            assert_eq!(primary.contains("Add tasting</button>"), index < 2);
+            assert_eq!(primary.contains("Archived · Opened"), index == 2);
+            assert!(more.starts_with(&format!(
+                r#"<summary id="more-{index}" aria-labelledby="more-{index} release-{index} details-{index}">More actions</summary>"#
+            )));
+            assert!(more.contains(&format!(
+                r#"aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle}" data-revision="9007199254740993""#
+            )));
+            assert_eq!(
+                more.contains(&format!(r#"data-release="{release}" data-revision="7""#)),
+                index < 2
+            );
+            assert_eq!(more.contains("Restore shared release</button>"), index == 2);
+            let action = if index < 2 { "archive" } else { "restore" };
+            assert!(more.contains(&format!(
+                r#"data-archive="{bottle}" data-revision="9007199254740993" data-action="{action}""#
+            )));
+        }
+    }
 
     #[tokio::test]
     async fn collection_read_error_rechecks_filters_and_session() {

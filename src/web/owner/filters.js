@@ -56,6 +56,9 @@ document.addEventListener('wheel', cancelReveal, {capture: true, passive: true})
 window.addEventListener('blur', cancelReveal);
 
 function focusInvalid(input) {
+  // A draft can be invalid even after the owner collapses Advanced filters.
+  const advanced = input.closest('details');
+  if (advanced) advanced.open = true;
   input.focus();
   queueReveal(input);
 }

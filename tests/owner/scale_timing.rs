@@ -48,14 +48,17 @@ async fn list_and_search_ten_thousand_purchases() {
 
 fn check_page(page: &str, search: &str, step: usize) {
     assert_eq!(rendered_filter(page, "search"), search);
-    let names = page.split(r#"<li><div id="release-"#).skip(1).map(|card| {
-        card.split_once("<h2>")
-            .unwrap()
-            .1
-            .split_once("</h2>")
-            .unwrap()
-            .0
-    });
+    let names = page
+        .split(r#"<li class="bottle-card"><div id="release-"#)
+        .skip(1)
+        .map(|card| {
+            card.split_once("<h2>")
+                .unwrap()
+                .1
+                .split_once("</h2>")
+                .unwrap()
+                .0
+        });
     assert!(names.eq((1..=25).map(|n| format!("Sample {:05}", n * step))));
     assert!(page.contains("Next page"));
 }
