@@ -38,7 +38,8 @@ header > strong::before, .cellar-header > strong::before { content: ''; display:
 nav, .cellar-nav { justify-content: flex-start; }
 a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-underline-offset: 0.18em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-#results, #pages, .session #result, .session #barcode-result { scroll-margin-block: 1rem; }
+#results, #pages, #entry-title, #entry-review-title,
+.session #result, .session #barcode-result { scroll-margin-block: 1rem; }
 /* Leave room for the 3px outline and its 4px offset when revealing focus. */
 form[action="/owner/new"] #error,
 form[action="/owner/contents"] #contents-error,
@@ -163,6 +164,10 @@ button:disabled { cursor: default; opacity: 0.6; }
 .session button { justify-self: start; color: var(--button-text); background: var(--accent); border: 1px solid var(--accent); }
 fieldset { min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--accent); }
 legend { font-weight: bold; }
+.cellar-entry-fields, .cellar-entry-review { padding: clamp(0.75rem, 3vw, 1.5rem); }
+.cellar-entry-purchase { margin-block: 1rem 0.5rem; padding: 0.75rem; border-color: var(--border); }
+.cellar-entry-review { margin-block: 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.cellar-entry-review dd { margin-inline-start: 1rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
 .fields input, .fields textarea, select { display: block; width: 100%; padding: 0.25rem; }
 .fields textarea { min-width: 0; resize: vertical; }

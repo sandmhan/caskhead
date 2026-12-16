@@ -52,6 +52,12 @@ Using that Nix executable in a loopback-only namespace, sandboxed WebKitGTK at 2
 
 The [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) and physical phone qualification remain pending. Earlier browser observations below describe their recorded revisions, not the restyled candidate.
 
+### Desktop entry and owner session follow-up
+
+[#203](https://github.com/sandmhan/caskhead/issues/203) — partial F01, F04 and N04. In the joined candidate (`0aae7ac` and `fef28c3` on `64aa657`, with integration edits), Node 24.20.0 passed 169 focused owner checks and all 808 in `TZ=Pacific/Honolulu node --test tests/*.test.cjs`. Against the base templates and stylesheet, eight of the nine [entry](../tests/owner-entry-ledger.test.cjs) and [session](../tests/owner-session-ledger.test.cjs) source checks failed as expected; the unchanged pairing and backup hooks check passed. These checks cover navigation available during entry and review, the named optional group and confirmation, the local styles, and owner-page action order with the existing CSRF form and pairing and backup controls. The [entry simulations](../tests/owner-entry.test.cjs) check that the same validation alert moves from capacity into the nested purchase group and that review does not send a request. No session policy or data behavior changed.
+
+Rendered keyboard order, skip and review focus, wrapping at 320 CSS px and 200% zoom in both themes, and the live sign-out, opt-in pairing and backup controls still need checking on the joined candidate. These Node results do not qualify the browser, security or human accessibility.
+
 ## Offline owner assets
 
 [PR #172](https://github.com/sandmhan/caskhead/pull/172), reviewed `aea3cb2a7f2020d0636b7860b0cea28f939f8178` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49620665176)), integrated at `4abf926`.
