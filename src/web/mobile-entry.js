@@ -161,7 +161,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     const mismatch = currencyMismatch();
     if (mismatch) return [currency, 'Clear the amount or restore the original currency before changing currency.'];
     const value = amount.value;
-    if (priceMinor(value, currency.value) === null) {
+    if (!priceAmountValid(value, currency.value)) {
       return [amount, 'Enter USD dollars with up to two decimal places, or whole minor units for other currencies, without leading zeros and within the supported limit.'];
     }
     if (value !== '' && currency.value === '') return [currency, 'Choose a currency for this price.'];

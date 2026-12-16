@@ -115,8 +115,7 @@ async function purchase(button) {
     const price = amount.value;
     const mismatch = currencyMismatch();
     if (mismatch && currency.value) return [currency, 'Clear the amount or restore the original currency.'];
-    const minor = priceMinor(price, currency.value) ?? (currency.value ? null : priceMinor(price, 'USD'));
-    if (minor === null) {
+    if (!priceAmountValid(price, currency.value)) {
       return [amount, currency.value === 'USD'
         ? 'Enter dollars with up to two decimal places, from 0 to 92233720368547758.07, without leading zeros.'
         : 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];

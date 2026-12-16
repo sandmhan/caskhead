@@ -88,6 +88,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   capacity.setAttribute('aria-describedby', 'capacity-help');
   amount.setAttribute('aria-describedby', 'price-help');
   const currency = new Element('select', 'currency');
+  currency.setAttribute('aria-describedby', 'price-help');
   currency.options = ['', 'USD', 'JPY', 'XCG'].map(value => ({value}));
   fields.append(capacity, shelf, date, amount, currency);
   form.append(error, fields);
@@ -337,16 +338,16 @@ test('actual price is canonical i64 minor units paired with a supported currency
   const ui = setup();
   ui.open();
   enter(ui.capacity, '700');
-  for (const value of ['00', '-1', '+1', '1.0', '1e2', '1\n', '１２', '9223372036854775808']) {
+  for (const value of ['00', '-1', '+1', '1.001', '1e2', '1\n', '１２', '9223372036854775808']) {
     enter(ui.amount, value);
     submit(ui);
     assertError(ui, ui.amount, 'price-help ');
   }
   enter(ui.amount, '9223372036854775807');
   submit(ui);
-  assertError(ui, ui.currency);
+  assertError(ui, ui.currency, 'price-help ');
   enter(ui.currency, 'XXX', 'change');
-  assertError(ui, ui.currency);
+  assertError(ui, ui.currency, 'price-help ');
   enter(ui.amount, '');
   enter(ui.currency, 'XCG', 'change');
   submit(ui);
@@ -373,7 +374,12 @@ test('USD conversion prices review as dollars and save as exact minor-unit strin
     enter(ui.capacity, '700');
     const currency = minor === null ? null : 'USD';
     enter(ui.amount, value);
+    if (value === '12.5') {
+      submit(ui);
+      assert.match(assertError(ui, ui.currency, 'price-help ').textContent, /choose.*currency/i);
+    }
     enter(ui.currency, currency ?? '', 'change');
+    assert.equal(ui.currency.getAttribute('aria-describedby'), 'price-help');
     submit(ui);
     assert.equal(ui.review.hidden, false, value);
     assert.equal(values(ui).at(-1), label);

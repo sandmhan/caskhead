@@ -107,7 +107,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
 
   function checkPrice() {
     if (currencyMismatch) return [amount, 'Clear the amount or restore the original currency.'];
-    if (!amount.validity.valid || priceMinor(amount.value, currency.value) === null) {
+    if (!amount.validity.valid || !priceAmountValid(amount.value, currency.value)) {
       return [amount, currency.value === 'USD'
         ? 'For USD, use dollars from 0 to 92233720368547758.07 with up to two decimal places and no leading zeros.'
         : 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];

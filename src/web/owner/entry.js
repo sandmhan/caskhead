@@ -141,9 +141,7 @@ function check(field, currencyChanged) {
   if (field === amount) {
     if (currencyChanged) return [amount, 'clear the price or restore its original currency.'];
     const code = currency.value;
-    // Before the first currency choice, accept either format but require a choice to review.
-    const minor = priceMinor(value, code) ?? (code ? null : priceMinor(value, 'USD'));
-    if (!validity.valid || minor === null) {
+    if (!validity.valid || !priceAmountValid(value, code)) {
       if (code === 'USD') {
         return [amount, 'enter dollars with up to two decimal places, from 0 to 92233720368547758.07, without leading zeros.'];
       }

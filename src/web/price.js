@@ -13,6 +13,12 @@ function priceMinor(value, currency) {
   return BigInt(minor) <= 9223372036854775807n ? minor : null;
 }
 
+// Before the first currency choice, an amount may still be valid in either format.
+// The caller must require a currency before building the reviewed request.
+function priceAmountValid(value, currency) {
+  return priceMinor(value, currency) !== null || (currency === '' && priceMinor(value, 'USD') !== null);
+}
+
 // Create after populating the fields. Check on every amount/currency edit
 // and before review. Changing back or clearing the price resolves the mismatch.
 function priceCurrencyGuard(amount, currency) {

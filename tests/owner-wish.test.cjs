@@ -79,6 +79,7 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const amount = new Element('input', 'amount'), currency = new Element('select', 'currency');
   currency.options = ['', 'JPY', 'USD', 'XCG'].map(value => ({value}));
   amount.setAttribute('aria-describedby', 'amount-help');
+  currency.setAttribute('aria-describedby', 'amount-help');
   const date = Object.assign(new Element('input', 'date'), {validity: {badInput: false}});
   const [rarity, notes, links] = ['rarity', 'notes', 'links'].map(id => new Element('textarea', id));
   fields.append(nameRow, priority, amount, currency, rarity, date, notes, links);
@@ -305,7 +306,7 @@ test('malformed or mixed target metadata and a missing token cannot start a save
 test('target price must pair a supported currency and canonical i64 minor units', async () => {
   const ui = setup({dataset: catalogDraft});
   ui.button.fire('click');
-  for (const value of ['00', '01', '+1', '-1', '1.0', '1e2', '1\n', '１２', '9223372036854775808']) {
+  for (const value of ['00', '01', '+1', '-1', '1.001', '1e2', '1\n', '１２', '9223372036854775808']) {
     enter(ui.amount, value);
     submit(ui);
     assertError(ui, ui.amount, 'amount-help ');
@@ -321,9 +322,9 @@ test('target price must pair a supported currency and canonical i64 minor units'
   assert.equal(ui.amount.getAttribute('aria-describedby'), 'amount-help');
   enter(ui.amount, '9223372036854775807');
   submit(ui);
-  assertError(ui, ui.currency);
+  assertError(ui, ui.currency, 'amount-help ');
   enter(ui.currency, 'XXX', 'change');
-  assertError(ui, ui.currency);
+  assertError(ui, ui.currency, 'amount-help ');
   enter(ui.amount, '');
   enter(ui.currency, 'XCG', 'change');
   enter(ui.amount, '1.0');
@@ -347,8 +348,13 @@ test('USD target prices review as dollars and save as exact minor-unit strings',
     const ui = setup({dataset: catalogDraft});
     ui.button.fire('click');
     const currency = minor === null ? null : 'USD';
-    enter(ui.currency, currency ?? '', 'change');
     enter(ui.amount, value);
+    if (value === '12.5') {
+      submit(ui);
+      assert.match(assertError(ui, ui.currency, 'amount-help ').textContent, /choose.*currency/i);
+    }
+    enter(ui.currency, currency ?? '', 'change');
+    assert.equal(ui.currency.getAttribute('aria-describedby'), 'amount-help');
     submit(ui);
     assert.equal(ui.review.hidden, false, value);
     assert.ok(reviewValues(ui).includes(label), label);

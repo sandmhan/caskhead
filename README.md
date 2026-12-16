@@ -24,7 +24,7 @@ Choose **Add bottle** for a new release like *Lantern Cut Bourbon*. Enter the na
 
 ![Add a sealed bottle review for Lantern Cut Bourbon: 750 mL, on the middle shelf, with Edit and Save bottle actions.](docs/screenshots/review-bottle.png)
 
-*The review hasn’t saved anything yet. The price is shown in minor units: 4900 USD means $49.00.*
+*The review hasn’t saved anything yet. This older screenshot shows 4900 USD minor units; the current review displays $49.00.*
 
 ### 3. See the whole cellar
 

@@ -928,7 +928,7 @@ test('ambiguous identity selection displays exact text and restores manual contr
   cleanup();
 });
 
-test('purchase date stays editable across barcode choices and the paired request sends the reviewed date', async () => {
+test('mapped entry keeps purchase details across barcode choices and sends only the reviewed date and price', async () => {
   const saves = [];
   const csrf = 'ca'.repeat(32);
   const {state, pairPhone} = setup({async fetch(path, options) {
@@ -945,6 +945,8 @@ test('purchase date stays editable across barcode choices and the paired request
   const date = nodes.purchased;
   const value = nodes['purchased-value'];
   fill(nodes, {purchased: '1900-02-29'});
+  editPrice(nodes, 'currency', 'USD');
+  editPrice(nodes, 'amount', '49.05');
   const code = await lookup(nodes);
   pick(nodes, '0');
   assert.equal(date.value, '1900-02-29');
@@ -968,8 +970,10 @@ test('purchase date stays editable across barcode choices and the paired request
   pick(nodes, '1');
   review(nodes);
   assert.equal(value.textContent, '2000-02-29');
+  assert.equal(nodes['price-value'].textContent, '$49.05');
   nodes.edit.fire('click');
   assert.equal(date.value, '2000-02-29');
+  assert.equal(nodes.amount.value, '49.05');
   assert.equal(value.textContent, '');
   nodes.save.fire('click');
   assert.deepEqual(saves, []);
@@ -979,15 +983,19 @@ test('purchase date stays editable across barcode choices and the paired request
   review(nodes);
   assert.equal(value.textContent, '2024-02-29');
   assert.deepEqual(saves, []);
-  date.value = '2024-03-01'; // The save sends the reviewed draft, not the live field.
+  // The save sends the reviewed draft, not the live fields.
+  date.value = '2024-03-01';
+  nodes.amount.value = '777';
   nodes.save.fire('click');
   await turn();
   const expected = {
     draft: 'c0c1c2c3c4c546c788c9cacbcccdcecf', confirm: true,
     release: single.release, revision: single.revision, ...originalCode, package_ml: 750, location: '',
   };
-  const datedSave = {path: '/bottles/mapped', csrf, body: {...expected, purchase_date: '2024-02-29'}};
-  assert.deepEqual(saves, [datedSave]);
+  const pricedSave = {path: '/bottles/mapped', csrf, body: {
+    ...expected, purchase_date: '2024-02-29', cost_minor: '4905', currency: 'USD',
+  }};
+  assert.deepEqual(saves, [pricedSave]);
   assert.match(nodes.result.textContent, /bottle saved/i);
   assert.equal(date.value, '');
   assert.equal(value.textContent, '');
@@ -999,7 +1007,7 @@ test('purchase date stays editable across barcode choices and the paired request
   assert.equal(saves.length, 1);
   nodes.save.fire('click');
   await turn();
-  assert.deepEqual(saves, [datedSave, {path: '/bottles/mapped', csrf, body: expected}]);
+  assert.deepEqual(saves, [pricedSave, {path: '/bottles/mapped', csrf, body: expected}]);
 });
 
 test('identically labelled releases can be distinguished at selection and confirmation', async () => {
@@ -2376,7 +2384,7 @@ test('phone price correction retargets or clears the linked error without moving
   assertPriceError(nodes, 'amount', amountWarning);
   assert.equal(state.focused, nodes.location);
   nodes.amount.focus();
-  editPrice(nodes, 'amount', '0');
+  editPrice(nodes, 'amount', '0.05');
   assertPriceError(nodes, 'currency', /choose a currency/i);
   assertPriceUnmarked(nodes, 'amount');
   assert.equal(state.focused, nodes.amount);

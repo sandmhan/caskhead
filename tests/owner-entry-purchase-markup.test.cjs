@@ -38,6 +38,7 @@ for (const file of ['entry.html', 'another.html']) {
     assert.match(priceHint, /USD[^.]*dollars and cents[^.]*49\.05/i);
     assert.match(priceHint, /other currencies[^.]*whole minor units/i);
     assert.match(priceHint, /leave (?:the price )?blank[^.]*Unknown/i);
+    assert.match(priceHint, /clear the amount before changing currency/i);
     assert.match(fields, /<label\b[^>]*for="entry-currency"[^>]*>[^<]+<\/label>/i);
     const select = fields.match(/<select\b[^>]*id="entry-currency"[^>]*>[\s\S]*?<\/select>/i)?.[0] ?? '';
     assert.match(select, /\bname="currency"/);

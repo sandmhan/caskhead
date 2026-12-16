@@ -153,11 +153,16 @@ mod tests {
     #[test]
     fn mixed_currency_minor_units_keep_zero_distinct_from_unknown() {
         let html = render_totals(&InventoryTotals {
-            sealed: 4,
+            sealed: 5,
             unknown_cost: 1,
             known_abv: 1,
-            unknown_abv: 3,
+            unknown_abv: 4,
             costs: vec![
+                CurrencyTotal {
+                    currency: "GBP".into(),
+                    known_purchases: 1,
+                    total_minor: 4905,
+                },
                 CurrencyTotal {
                     currency: "JPY".into(),
                     known_purchases: 1,
@@ -173,6 +178,9 @@ mod tests {
         });
         assert!(html.contains("<caption>Acquisition cost by currency</caption>"));
         assert!(html.contains(r#"<th scope="col">Total</th>"#));
+        assert!(
+            html.contains(r#"class="purchase-values">GBP</th><td>1</td><td>4905 minor units</td>"#)
+        );
         assert!(html.contains(r#"class="purchase-values">JPY</th><td>1</td><td>0</td>"#));
         assert!(html.contains(
             r#"class="purchase-values">USD</th><td>2</td><td>$184467440737095516.14</td>"#
@@ -180,7 +188,7 @@ mod tests {
         assert!(html.contains("Purchases with unknown cost: 1."));
         assert!(!html.contains("No known acquisition costs."));
         assert!(html.contains(r#"<th scope="row">Known proof</th><td>1</td>"#));
-        assert!(html.contains(r#"<th scope="row">Unknown proof</th><td>3</td>"#));
+        assert!(html.contains(r#"<th scope="row">Unknown proof</th><td>4</td>"#));
         assert!(html.contains(r#"<th scope="row">Mean US proof</th><td>0.00</td>"#));
     }
 
