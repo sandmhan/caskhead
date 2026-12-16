@@ -1,0 +1,137 @@
+"""Lightweight adapter tests. The smoke test uses real GTK/WebKit and synthetic pages."""
+import http.server
+import os
+from pathlib import Path
+import queue
+import subprocess
+import threading
+import unittest
+
+from linux import app_uri, launch_record
+
+
+class Policy(unittest.TestCase):
+    def test_only_exact_app_origins_and_owner_paths_can_navigate(self):
+        origin = 'http://127.0.0.1:4567'
+        for path in ('/owner', '/owner/collection', '/owner/collection/2#pages'):
+            self.assertTrue(app_uri(origin, origin + path))
+        for uri in (origin + '/owner/collection?q=private', origin + '/owners',
+                    origin + '/other', origin + '@example.invalid/owner',
+                    'http://127.0.0.1:7654/owner', 'http://localhost:4567/owner',
+                    'https://127.0.0.1:4567/owner', 'file:///owner', 'data:text/html,owner',
+                    'blob:' + origin + '/owner', origin + '/owner/../other',
+                    origin + '/owner/%2e%2e/other', origin + '/owner/\nother'):
+            self.assertFalse(app_uri(origin, uri), uri)
+
+    def test_only_fixed_width_launch_record_is_accepted(self):
+        self.assertEqual(launch_record(b'a' * 64 + b'\n'), 'a' * 64)
+        for record in (b'', b'a' * 64, b'a' * 63 + b'\n', b'a' * 64 + b'\r\n',
+                       b'G' * 64 + b'\n', b'a' * 64 + b'\nextra'):
+            with self.assertRaises(ValueError):
+                launch_record(record)
+
+
+@unittest.skipUnless(os.environ.get('CASKHEAD_TEST_LINUX_HELPER'), 'requires real WebKit helper and display')
+class WebKitSmoke(unittest.TestCase):
+    def test_uses_private_cookie_and_does_not_follow_cross_origin_navigation(self):
+        for destination in ('direct', 'redirect'):
+            with self.subTest(destination=destination):
+                self.try_navigation(destination)
+
+    def try_navigation(self, destination):
+        helper = os.environ['CASKHEAD_TEST_LINUX_HELPER']
+        events = queue.Queue()
+        unexpected = queue.Queue()
+        credential = 'e' * 64
+        cookie = 'caskhead_owner=' + credential
+
+        class External(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                unexpected.put(True)
+                self.send_error(403)
+
+            def log_message(self, *_):
+                pass
+
+        class App(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                proof = (self.path == '/owner/confirm' and self.headers.get('Cookie') == cookie
+                         and self.headers.get('Origin') == app_origin
+                         and self.rfile.read(int(self.headers['Content-Length'])) == b'confirm=synthetic')
+                self.send_response(204 if proof else 403)
+                self.end_headers()
+                events.put('confirmed' if proof else 'bad post proof')
+
+            def do_GET(self):
+                if self.headers.get('Cookie') != cookie:
+                    events.put('missing proof')
+                    self.send_error(401)
+                    return
+                if self.path == '/owner/next':
+                    self.send_response(303)
+                    self.send_header('Location', other_url)
+                    self.end_headers()
+                    events.put('redirect attempted')
+                    return
+                self.send_response(200)
+                if self.path == '/owner/test.js':
+                    self.send_header('Content-Type', 'text/javascript')
+                    target = other_url if destination == 'direct' else '/owner/next'
+                    body = ('fetch("/owner/again", {headers: { "X-Private": document.cookie || "empty" }})'
+                            '.then(() => fetch("/owner/confirm", { method: "POST", mode: "same-origin",'
+                            ' referrer: location.origin + "/", referrerPolicy: "same-origin",'
+                            ' headers: {"Content-Type": "application/x-www-form-urlencoded"},'
+                            ' body: "confirm=synthetic" }))'
+                            f'.then(() => {{ location.href = "{target}"; }});').encode()
+                elif self.path == '/owner/again':
+                    events.put(self.headers.get('X-Private'))
+                    body = b'ok'
+                elif self.path == '/owner/collection':
+                    self.send_header('Content-Type', 'text/html')
+                    self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'")
+                    body = b'<!doctype html><title>Synthetic collection</title><script src="/owner/test.js"></script>'
+                    events.put('collection')
+                else:
+                    body = b''
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Referrer-Policy', 'no-referrer')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), External) as other, \
+                http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            other_url = f'http://127.0.0.1:{other.server_port}/owner/escape'
+            app_origin = f'http://127.0.0.1:{app.server_port}'
+            for server in (other, app):
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with subprocess.Popen([str(Path(helper))], stdin=subprocess.PIPE, stdout=app.socket) as process:
+                    try:
+                        process.stdin.write((credential + '\n').encode())
+                        process.stdin.flush()
+                        self.assertEqual(events.get(timeout=15), 'collection')
+                        self.assertEqual(events.get(timeout=8), 'empty')
+                        self.assertEqual(events.get(timeout=5), 'confirmed')
+                        if destination == 'redirect':
+                            self.assertEqual(events.get(timeout=5), 'redirect attempted')
+                        with self.assertRaises(queue.Empty):
+                            unexpected.get(timeout=1)
+                    finally:
+                        process.stdin.close()
+                        try:
+                            self.assertEqual(process.wait(timeout=5), 0)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait()
+                            raise
+            finally:
+                for server in (other, app):
+                    server.shutdown()
+
+
+if __name__ == '__main__':
+    unittest.main()
