@@ -34,6 +34,16 @@ test('both owner pages load one local guard and keep its inert dialog outside th
   assert.doesNotMatch(template, /<(?:form|a)\b|<dialog\b[^>]*\sopen\b/);
 });
 
+test('both guarded pages wire the native-only mode marker onto the document root', () => {
+  const root = '<html lang="en"{draft_links_mode}>';
+  const collection = read('owner/collection.rs').split('fn render(')[1];
+  assert.ok(read('owner/entry.html').includes(root));
+  assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links_mode\}", super::draft_links_mode\(desktop\)\)/);
+  assert.ok(collection.includes(root));
+  assert.match(collection, /let draft_links_mode = super::draft_links_mode\(desktop\);/);
+  assert.match(read('owner.rs'), /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*if desktop \{\s*" data-native-desktop"\s*\} else \{\s*""/);
+});
+
 test('the scrollable leave dialog reserves space for the focused button outline', () => {
   const css = read('owner/collection.css');
   assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
@@ -286,13 +296,15 @@ test('native desktop guards modified primary and middle activations without chan
     assert.equal(browser.dialogs.length, 0);
 
     const native = setup(() => {}, true);
-    native.form('dirty');
     const opener = native.link(collection);
+    assert.equal(opener.activate(activation), false, 'no prompt without a draft');
+    const form = native.form('dirty');
     assert.equal(opener.activate(activation), true);
     assert.equal(native.dialogs.length, 1);
     assert.deepEqual(native.visits, []);
     native.dialogs[0].keep.click();
     assert.equal(native.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, 'dirty');
     assert.equal(opener.activate(activation), true);
     native.dialogs[0].leave.click();
     assert.deepEqual(native.visits, [origin + collection]);
@@ -303,11 +315,14 @@ test('native middle-click departure marks a pending save before navigation', () 
   let atAssign;
   const ui = setup(() => { atAssign = form.dataset.leaveRequested; }, true);
   const form = ui.form('saving');
-  assert.equal(ui.link(collection).activate({type: 'auxclick', button: 1}), true);
+  const opener = ui.link(settings);
+  assert.equal(opener.activate({type: 'auxclick', button: 1}), true);
+  assert.equal(opener.activate({button: 1}), true);
+  assert.equal(ui.dialogs.length, 1);
   assert.match(ui.dialogs[0].message.textContent, /may .*have succeeded/i);
   ui.dialogs[0].leave.click();
   assert.equal(atAssign, 'true');
-  assert.deepEqual(ui.visits, [origin + collection]);
+  assert.deepEqual(ui.visits, [origin + settings]);
 });
 
 test('native alternate activation preserves exclusions and pagehide cleanup', () => {

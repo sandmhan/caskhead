@@ -215,7 +215,9 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving edited or reviewed bottle, tasting, wish and wish-conversion drafts. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Unchanged forms and confirmed saves do not prompt.
 
-While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state in the collection, tasting history or wishlist before trying again. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
+In the native window, modifier-clicking or middle-clicking these links also asks before leaving. The browser service leaves those clicks to your browser.
+
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state in the collection, tasting history or wishlist before trying again. This prompt does not cover browser Back, reload, or closing a tab or window. It does not save or recover drafts.
 
 ## Navigate desktop editors
 

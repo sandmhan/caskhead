@@ -109,6 +109,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Modified clicks and middle clicks on the [native window’s collection and settings links](docs/user/USER_GUIDE.md#leaving-a-desktop-draft) now ask before leaving a draft. The browser service keeps its usual click behavior.
 - Delayed tasting saves, tasting history reads and wishlist reads still show their results without moving focus or scrolling an inactive tab or window.
 - At high zoom, desktop bottle entry brings the focused draft control and its outline into view when you press Tab or Shift+Tab, without changing the draft.
 - A delayed flight draw rejection or unconfirmed save no longer takes focus from the navigation links or an inactive window.
