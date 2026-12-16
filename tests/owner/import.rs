@@ -109,6 +109,9 @@ async fn private_page_and_static_script_keep_credentials_out_of_asset() {
     assert!(collection.contains("href=\"/owner/import\""));
     let page = server.send("GET /owner/import", &cookie, "", 200).await;
     assert!(page.contains("id=\"csv-import\"") && page.contains("/owner/import.js"));
+    assert!(page.contains("/owner/draft-links.js"));
+    assert!(page.contains(r#"<template id="draft-links-template">"#));
+    assert!(page.contains(r#"<html lang="en">"#));
     assert!(page.contains("id=\"import-preview\"") && page.contains("id=\"import-confirm\""));
     let csrf = csrf_value(&page);
     let script = server.send("GET /owner/import.js", "", "", 200).await;

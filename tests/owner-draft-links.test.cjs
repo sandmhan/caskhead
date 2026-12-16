@@ -9,17 +9,20 @@ const collection = '/owner/collection';
 const settings = '/owner';
 const read = path => readFileSync(`${__dirname}/../src/web/${path}`, 'utf8');
 
-test('both owner pages load one local guard and keep its inert dialog outside the replaceable main', () => {
+test('entry, collection and import load the local guard with its dialog outside main', () => {
   const asset = '<script defer src="/owner/draft-links.js"></script>';
   const entry = read('owner/entry.html');
+  const csvImport = read('owner/import.html');
   const collectionSource = read('owner/collection.rs');
   const collectionPage = collectionSource.slice(collectionSource.indexOf('fn render('));
-  for (const page of [entry, collectionPage]) {
+  for (const page of [entry, collectionPage, csvImport]) {
     assert.equal(page.split(asset).length - 1, 1);
     assert.ok(page.indexOf(asset) < page.indexOf('</head>'));
   }
-  assert.match(entry, /<\/main>\s*\{draft_links\}\s*<\/body>/);
-  assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links\}", super::DRAFT_LINKS_TEMPLATE\)/);
+  for (const view of ['entry', 'import']) {
+    assert.match(read(`owner/${view}.html`), /<\/main>\s*\{draft_links\}\s*<\/body>/);
+    assert.match(read(`owner/${view}.rs`), /\.replace\("\{draft_links\}", super::DRAFT_LINKS_TEMPLATE\)/);
+  }
   assert.match(collectionPage, /html\.push_str\("<\/main>"\);\s*html\.push_str\(super::DRAFT_LINKS_TEMPLATE\);\s*html\.push_str\("<\/body><\/html>"\)/);
   const router = read('owner.rs');
   assert.match(router, /\.route\("\/owner\/draft-links\.js", get\(draft_links_script\)\)/);
@@ -34,11 +37,13 @@ test('both owner pages load one local guard and keep its inert dialog outside th
   assert.doesNotMatch(template, /<(?:form|a)\b|<dialog\b[^>]*\sopen\b/);
 });
 
-test('both guarded pages wire the native-only mode marker onto the document root', () => {
+test('guarded pages wire the native-only mode marker onto the document root', () => {
   const root = '<html lang="en"{draft_links_mode}>';
   const collection = read('owner/collection.rs').split('fn render(')[1];
-  assert.ok(read('owner/entry.html').includes(root));
-  assert.match(read('owner/entry.rs'), /\.replace\("\{draft_links_mode\}", super::draft_links_mode\(desktop\)\)/);
+  for (const view of ['entry', 'import']) {
+    assert.ok(read(`owner/${view}.html`).includes(root));
+    assert.match(read(`owner/${view}.rs`), /\.replace\("\{draft_links_mode\}", super::draft_links_mode\(desktop\)\)/);
+  }
   assert.ok(collection.includes(root));
   assert.match(collection, /let draft_links_mode = super::draft_links_mode\(desktop\);/);
   assert.match(read('owner.rs'), /fn draft_links_mode\(desktop: bool\) -> &'static str \{\s*if desktop \{\s*" data-native-desktop"\s*\} else \{\s*""/);
@@ -103,8 +108,10 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
       '#collector-content': collector ? {contains: link => link.insideCollector} : null,
     })[selector],
     querySelectorAll: selector => {
-      assert.equal(selector, 'form[data-draft-state]');
-      return forms.filter(form => 'draftState' in form.dataset);
+      const selectors = selector.split(', ');
+      assert.ok(selectors.includes('form[data-draft-state]'));
+      return forms.filter(form => 'draftState' in form.dataset &&
+        selectors.includes(`${form.tag ?? 'form'}[data-draft-state]`));
     },
     body: {append(dialog) { dialogs.push(dialog); dialog.isConnected = true; }},
   });
@@ -140,6 +147,46 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
     activate,
   };
 }
+
+test('CSV selection and confirmed changes without a form use the same departure guard', () => {
+  for (const state of ['dirty', 'saving', 'uncertain']) {
+    const ui = setup();
+    const main = Object.assign(ui.form(state), {tag: 'main', id: 'csv-import'});
+    const opener = ui.link(settings);
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.leave.textContent, state === 'dirty' ? 'Discard draft' : 'Leave page');
+    if (state === 'dirty') assert.match(dialog.message.textContent, /CSV file.*unchanged/);
+    delete main.dataset.draftState;
+    ui.flushChanges();
+    assert.equal(ui.dialogs.length, 0);
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(opener.activate(), false);
+    assert.deepEqual(ui.visits, []);
+  }
+});
+
+test('a collection main re-prompts after a lost save reply and signals departure before navigation', () => {
+  const ui = setup(() => { assert.equal(main.dataset.leaveRequested, 'true'); });
+  const main = Object.assign(ui.form('saving'), {tag: 'main'});
+  const opener = ui.link(collection);
+  assert.equal(opener.activate(), true);
+  const [pending] = ui.dialogs;
+  main.dataset.draftState = 'uncertain';
+  ui.flushChanges();
+  pending.leave.click();
+  assert.deepEqual(ui.visits, [], 'pending consent became stale');
+  assert.equal(ui.document.activeElement, opener.link);
+  assert.equal(opener.activate(), true);
+  assert.equal(ui.dialogs[0].leave.textContent, 'Leave page');
+  ui.dialogs[0].keep.click();
+  assert.equal(main.dataset.leaveRequested, undefined);
+
+  main.dataset.draftState = 'saving';
+  assert.equal(opener.activate(), true);
+  ui.dialogs[0].leave.click();
+  assert.deepEqual(ui.visits, [origin + collection]);
+});
 
 test('private collector links guard same-window paging, records, setup and native score sheets', () => {
   const id = 'ab'.repeat(16);

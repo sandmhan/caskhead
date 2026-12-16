@@ -2,7 +2,8 @@
   'use strict';
 
   const get = id => document.getElementById(`import-${id}`);
-  const csrf = document.getElementById('csv-import').dataset.csrf;
+  const {dataset} = document.getElementById('csv-import');
+  const {csrf} = dataset;
   const picker = get('file'), preview = get('preview'), confirm = get('confirm');
   const review = get('review'), policy = get('policy'), issues = get('issues');
   const reject = get('reject'), skip = get('skip');
@@ -24,6 +25,7 @@
   ]);
 
   let active = true, busy, selection = 0, reviewed, choice;
+  const live = () => active && dataset.leaveRequested !== 'true';
   const selectedFile = () => picker.files[0];
   const chosenPolicy = () => reject.checked === skip.checked ? undefined : reject.checked ? 'reject' : 'skip';
   const count = n => Number.isSafeInteger(n) && n >= 0 && n <= maxRecords;
@@ -51,9 +53,17 @@
     return failure ? error : status;
   }
 
+  function updateDraft() {
+    // Selection and read-only preview cannot resolve an unconfirmed commit.
+    if (dataset.draftState === 'saving' || dataset.draftState === 'uncertain') return;
+    if (selectedFile()) dataset.draftState = 'dirty';
+    else delete dataset.draftState;
+  }
+
   function changeFile() {
     selection++;
     clearReview();
+    updateDraft();
     const tooLarge = selectedFile()?.size > maxSize;
     const messages = [];
     if (busy === 'commit') messages.push('An import was submitted for the previous file. Check the collection before importing again.');
@@ -123,7 +133,7 @@
   }
 
   async function submit(action) {
-    if (!active || busy) return;
+    if (!live() || busy) return;
     const file = selectedFile();
     if (!file || file.size > maxSize) return;
     const committing = action === 'commit';
@@ -140,25 +150,34 @@
     }
 
     const startingSelection = selection;
-    const current = () => active && selection === startingSelection && file === selectedFile();
+    const earlierUnconfirmed = dataset.draftState === 'uncertain';
+    const current = () => live() && selection === startingSelection && file === selectedFile();
     busy = action;
+    if (committing) dataset.draftState = 'saving';
+    else updateDraft();
     clearReview(); // Confirmation consumes this review, even if the reply is lost.
     controls();
     feedback(committing ? 'Importing…' : 'Preparing preview…').focus();
-    let focus;
+    let focus, commitState = 'uncertain';
     try {
       const response = await post(action, file, headers);
       if (!current()) return;
       if (response.status === 401) {
+        // Session validation can fail even after the server commits the import.
         focus = feedback(committing
           ? 'Session expired. Restart Caskhead to sign in, then check the collection before trying again.'
           : 'Session expired. Restart Caskhead to sign in.', true);
       } else if (response.status === 409) {
+        commitState = 'dirty';
         focus = feedback('CSV import conflict. Preview again and review the duplicate policy.', true);
       } else if (response.status === 429) {
+        commitState = 'dirty';
         focus = feedback('Caskhead is busy with another CSV preview, import, export, or backup. ' +
           'Caskhead did not read the CSV or change the collection for this request. ' +
           'Wait for the transfer to finish, then choose Preview again.', true);
+      } else if (committing && [400, 403, 413, 415, 422].includes(response.status)) {
+        commitState = 'dirty';
+        focus = feedback('Import rejected. Check the CSV file and choose Preview again.', true);
       } else if (!committing && [400, 413, 422].includes(response.status)) {
         focus = feedback('Cannot preview this CSV. Check the raw Caskhead CSV format and file limits.', true);
       } else {
@@ -169,6 +188,7 @@
         if (committing) {
           if (!body || !count(body.inserted) || !count(body.skipped) || body.inserted + body.skipped !== total ||
               (duplicates === 'reject' && body.skipped !== 0)) throw new Error();
+          commitState = undefined;
           focus = feedback(`Import complete. Inserted ${body.inserted}. Skipped ${body.skipped}.`);
         } else {
           focus = showPreview(body, file);
@@ -181,9 +201,17 @@
         : 'Cannot preview this CSV. Check the file and server, then choose Preview again.', true);
     } finally {
       // A delayed reply cannot unlock a newer review or focus an old result.
-      if (active && selection === startingSelection && file !== selectedFile()) changeFile();
+      if (live() && selection === startingSelection && file !== selectedFile()) changeFile();
       busy = undefined;
-      if (active) controls();
+      if (live()) {
+        if (committing) {
+          // This reply cannot establish the outcome of an earlier submission.
+          const state = current() && !earlierUnconfirmed ? commitState : 'uncertain';
+          if (state) dataset.draftState = state;
+          else delete dataset.draftState;
+        }
+        controls();
+      }
       if (current() && focus && document.hasFocus()) {
         if (document.activeElement === status) focus.focus();
         // A long issue list can push the focused Return link several screens down.
@@ -199,15 +227,17 @@
     active = false;
     reviewed = choice = undefined;
   });
-  picker.addEventListener('change', () => { if (active) changeFile(); });
+  picker.addEventListener('change', () => { if (live()) changeFile(); });
   preview.addEventListener('click', () => submit('preview'));
   confirm.addEventListener('click', () => submit('commit'));
   for (const radio of [reject, skip]) {
     radio.addEventListener('change', () => {
-      if (!active || busy || policy.disabled) {
+      if (!live()) return;
+      if (busy || policy.disabled) {
         reject.checked = skip.checked = false;
       } else {
         choice = chosenPolicy();
+        if (choice) updateDraft();
       }
       controls();
     });
