@@ -36,6 +36,12 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | N06 | 06 | [Offline PNG scan](#offline-png-scan) adds a library deadline and queue-time regressions. [10,000-purchase list and search](#owner-collection-at-scale) has a Linux VM measurement. Final hardware and decode qualification remain pending. | In progress |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `refuses_orphaned_sidecars_without_touching_files`, `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). [Command-line backup](#command-line-backup), [scratch restore](#scratch-restore) and [recovery to a new directory](#recovery-to-a-new-directory) exercise independent recovery from a ZIP. [Stopped collection replacement](#stopped-collection-replacement) retains the original directory. Cross-platform recovery pending. | In progress |
 
+## README visual tour (#201)
+
+The [tour](../README.md#visual-tour) shows the private Linux desktop window in WebKitGTK, using fictional bottles in a temporary collection with external networking disabled. Captured on `b24d309` (the collection, add and dashboard views match `8174621`). The [collection](screenshots/collection.png) had two bottles. [Review](screenshots/review-bottle.png) left the count at two; choosing **Save bottle** once added a sealed 750 mL bottle. Searching for `Alder` then showed one match, while the [dashboard](screenshots/dashboard.png) counted all three purchases, with 5800 GBP and 9100 USD in minor units.
+
+Inspected the three PNGs and checked that they decoded without embedded text or EXIF. A local Markdown render in WebKitGTK loaded all three images with alt text at 320 and 1000 CSS pixels, without horizontal page overflow. Verified the README’s 40 local links and image references, including section anchors. This is synthetic display evidence, not platform or human accessibility qualification.
+
 ## Cellar ledger interface
 
 [#203](https://github.com/sandmhan/caskhead/issues/203) — partial evidence for F01, F02, F05, F08, F14, F18, N01 and N04. This is a presentation change; it does not change the owner or phone authorization, data formats, applied filter versions, or CSV raw consent.
