@@ -227,6 +227,14 @@ F09, N03, N04 (partial) — [#11](https://github.com/sandmhan/caskhead/issues/11
 
 F03, N03 — [#7](https://github.com/sandmhan/caskhead/issues/7), [PR #32](https://github.com/sandmhan/caskhead/pull/32), `35dff38fd4125ebb8eac9885730d3baa3f940ce4`. [CI](https://github.com/sandmhan/caskhead/actions/runs/49222550983) passed all six jobs, including `cargo test --locked`, Ubuntu and macOS Nix builds and Ubuntu Compose smoke: [PNG tests](../tests/photos.rs) `reencodes_only_pixels`, `roundtrips_multiple_chunks_and_rejects_animation`, `rejects_malformed_or_disguised_files`, `rejects_size_before_decoding_pixels`; [worker limits](../src/media.rs) `busy_worker_does_not_queue_more_input`, `enforces_deadline_and_output_cap`. [ADR 0007](architecture/decisions/0007-photo-validation.md) describes remaining upload and storage controls.
 
+### Photo session expiration
+
+F03, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). The [loopback regression](../tests/owner/photo_logout.rs) sends a truncated PNG twice. The first request uses a current session. For the second, it waits for HTTP 100 Continue, signs out and only then delivers the body. On `3367e49` with the test registered, `cargo test --locked --offline --test owner photo_logout::` returned 422 for both requests instead of 401 after sign-out.
+
+On that Linux build, isolated WebKitGTK at 200% zoom (320 × 360 CSS px) saved a synthetic 7 × 3 photo and selected an 11 × 3 replacement. Signing out before the replacement POST or between its successful redirect and the follow-up GET left the selected file and the previous canvas pixels in the hidden controls. In the latter case the dialog also lost the save confirmation. When the session had already ended at dialog opening, the file control stayed enabled in a hidden fieldset.
+
+On `93bb0eb`, `cargo test --locked --offline --lib web::owner::photo::tests` passed three [handler checks](../src/web/owner/photo.rs). Revocation while receiving the body skips preparation. Revocation while the decoder is queued takes precedence over a preparation error. A current session gets the validation error without extending idle time. `cargo test --locked --offline --test owner photo_ -- --test-threads=2` passed 11 tests on isolated Linux loopback, including the 422/401 sequence with no change to the bottle revision, history, photo rows or files. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 773 tests on Node 24.20.0, including [dialog expiration and delayed responses](../tests/owner-photo.test.cjs).
+
 ## Native photo upload
 
 Upload endpoint: [PR #45](https://github.com/sandmhan/caskhead/pull/45), `a37597f6bc014d6bda8310e9afde74f4187d5a91` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49269366577)).
