@@ -60,6 +60,10 @@
       let check = 'Check the collection before trying again.';
       if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
+      } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
+        state !== 'dirty' && form.action === location.origin + '/owner/barcode')) {
+        keep.textContent = 'Stay here';
+        check = 'Do not resubmit. If you already have a paired phone, you can check the code there.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') &&
