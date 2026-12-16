@@ -105,7 +105,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     if (hints[input.id]) input.setAttribute('aria-describedby', hints[input.id]);
   }
   const error = new Element(mode === 'shared' ? 'release-error' : 'error');
-  const form = Object.assign(new Element(), {action: mode === 'shared' ? '/owner/release' : '/owner/new'});
+  const form = Object.assign(new Element(), {dataset: {}, action: mode === 'shared' ? '/owner/release' : '/owner/new'});
   const fields = new Element();
   const purchase = new Element();
   if (mode === 'shared') {
@@ -200,6 +200,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     location: {
       origin: 'http://localhost:8080',
       replace: path => {
+        state.draftStateAtReplace = form.dataset.draftState;
         state.navigation.push(['replace', path]);
         if (state.blockNavigation) throw new Error('Navigation unavailable');
       },
@@ -319,6 +320,20 @@ function fillBottle(ui) {
 }
 
 for (const mode of ['new', 'another']) {
+  for (const [event, id, value] of [['input', 'capacity', '0'], ['change', 'entry-currency', 'JPY']]) {
+    test(`Add ${mode}: the first ${event} marks the editable draft dirty`, () => {
+      const {state, form, nodes, review} = setup(mode);
+      assert.equal(form.dataset.draftState, undefined, 'opening the form is not an edit');
+      nodes[id].value = value;
+      const focusCalls = state.focusCalls;
+      form.fire(event, nodes[id]);
+      assert.equal(form.dataset.draftState, 'dirty', 'even invalid or incomplete input must be guarded');
+      assert.equal(state.focusCalls, focusCalls);
+      assert.equal(review.hidden, true);
+      assert.deepEqual(state.requests, []);
+    });
+  }
+
   test(`Add ${mode}: Tab and Shift+Tab keep the draft controls and their full outlines visible`, () => {
     const ui = setup(mode);
     const {state, nodes, form, review, values, tabScrolls} = ui;
@@ -547,15 +562,20 @@ function assertSaveLocked({state, nodes, form, fields, review}, requestCount) {
 for (const mode of ['new', 'another']) {
   for (const [action, id] of [['Save and add next', 'save-next'], ['Save bottle', 'save']]) {
     test(`Add ${mode}: ${action} sends one reviewed POST and locks all actions`, async () => {
-      let respond;
+      let respond, draftStateAtPost;
       const pending = new Promise(resolve => { respond = resolve; });
-      const ui = setup(mode, () => pending);
+      const ui = setup(mode, () => {
+        draftStateAtPost = ui.form.dataset.draftState;
+        return pending;
+      });
       const {state, nodes, form, heading, review} = ui;
       fillBottle(ui);
       nodes['save-next'].fire('click');
       nodes.save.fire('click');
       assert.equal(state.requests.length, 0, 'hidden review actions must not write');
+      assert.equal(form.dataset.draftState, undefined);
       assert.equal(form.fire('submit'), true);
+      assert.equal(form.dataset.draftState, 'dirty', 'valid review marks a draft even without an input event');
       assert.equal(review.hidden, false);
       assert.equal(state.focused, heading);
       assert.deepEqual(ui.values.map(value => value.textContent), [
@@ -576,6 +596,9 @@ for (const mode of ['new', 'another']) {
       assert.equal(state.focusCalls, beforeConfirm + 1);
       assertSaveLocked(ui, 1);
       await settle();
+      assert.equal(draftStateAtPost, 'saving', 'guard sees the pending save before sending');
+      form.fire('change', nodes['entry-currency']);
+      assert.equal(form.dataset.draftState, 'saving', 'late field events cannot overwrite the pending state');
       assert.equal(state.requests.length, 1, 'no delayed duplicate while the response is pending');
       assert.deepEqual(state.navigation, [], 'nothing navigates while the response is pending');
       if (id === 'save-next') ui.returnLink.focus();
@@ -587,16 +610,19 @@ for (const mode of ['new', 'another']) {
       await settle();
       assert.equal(state.requests.length, 1, 'no delayed duplicate after success');
       assert.deepEqual(state.navigation, id === 'save-next' ? [['replace', '/owner/new']] : []);
+      form.fire('input', nodes.location);
+      assert.equal(Object.hasOwn(form.dataset, 'draftState'), false, 'confirmed save clears the guard attribute');
+      assert.equal(state.draftStateAtReplace, undefined, 'save-next navigates only after clearing the guard');
       assert.equal(state.focused, focused);
       assert.equal(state.focusCalls, focusCalls, 'the response does not focus again');
       assert.deepEqual(state.scrolls.slice(scrollCount), [[focused, {block: 'nearest'}]]);
     });
   }
 
-  for (const [outcome, reply, message] of [
-    ['success', saved, /^Bottle saved\./],
-    ['lost response', new Error('network failed'), /^Save not confirmed\./],
-    ['422 rejection', {status: 422}, /^Not saved\./],
+  for (const [outcome, reply, message, draftState] of [
+    ['success', saved, /^Bottle saved\./, undefined],
+    ['lost response', new Error('network failed'), /^Save not confirmed\./, 'uncertain'],
+    ['422 rejection', {status: 422}, /^Not saved\./, 'dirty'],
   ]) {
     for (const destination of ['the status', 'Return', 'the page heading']) {
       test(`Add ${mode}: delayed ${outcome} keeps focus on ${destination}`, async () => {
@@ -615,6 +641,7 @@ for (const mode of ['new', 'another']) {
         finish();
         await settle();
         assert.match(nodes.result.textContent, message);
+        assert.equal(form.dataset.draftState, draftState, 'a live reply updates the guard regardless of focus');
         assert.equal(state.focused, focused);
         assert.equal(state.focusCalls, focusCalls);
         assert.deepEqual(state.scrolls.slice(scrollCount), destination === 'the page heading' ? [] : [[focused, {block: 'nearest'}]]);
@@ -650,28 +677,49 @@ for (const mode of ['new', 'another']) {
     });
   }
 
+  test(`Add ${mode}: Leave page wins over Save and add next even before pagehide`, async () => {
+    const reply = Promise.withResolvers();
+    const ui = setup(mode, () => reply.promise);
+    fillBottle(ui);
+    ui.form.fire('submit');
+    ui.nodes['save-next'].fire('click');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    // The link guard signals synchronously before it assigns the chosen URL.
+    ui.form.dataset.leaveRequested = 'true';
+    reply.resolve(saved);
+    await settle();
+    assert.deepEqual(ui.state.navigation, []);
+    assert.match(ui.nodes.result.textContent, /^Bottle saved\./);
+    assertSaveLocked(ui, 1);
+  });
+
   for (const restored of [false, true]) {
-    test(`Add ${mode}: leaving during Save and add next suppresses late navigation and focus (restored: ${restored})`, async () => {
-      let respond;
-      const pending = new Promise(resolve => { respond = resolve; });
-      const ui = setup(mode, () => pending);
-      const {state, nodes, form, window} = ui;
-      fillBottle(ui);
-      form.fire('submit');
-      nodes['save-next'].fire('click');
-      assert.equal(state.requests.length, 1);
-      window.fire('pagehide');
-      if (restored) window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
-      assertSaveLocked(ui, 1);
-      const focusCalls = state.focusCalls, scrollCount = state.scrolls.length, loading = nodes.result.textContent;
-      respond(saved);
-      await settle();
-      assert.deepEqual(state.navigation, []);
-      assert.equal(state.focusCalls, focusCalls);
-      assert.equal(state.scrolls.length, scrollCount);
-      assert.equal(nodes.result.textContent, loading, 'do not update a discarded page');
-      assert.equal(state.requests.length, 1);
-    });
+    for (const [outcome, reply] of [['success', saved], ['422 rejection', {status: 422}], ['lost response', new Error('network failed')]]) {
+      test(`Add ${mode}: leaving during Save and add next ignores late ${outcome} (restored: ${restored})`, async () => {
+        let finish;
+        const pending = new Promise((resolve, reject) => {
+          finish = () => reply instanceof Error ? reject(reply) : resolve(reply);
+        });
+        const ui = setup(mode, () => pending);
+        const {state, nodes, form, window} = ui;
+        fillBottle(ui);
+        form.fire('submit');
+        nodes['save-next'].fire('click');
+        assert.equal(state.requests.length, 1);
+        window.fire('pagehide');
+        if (restored) window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+        assertSaveLocked(ui, 1);
+        const focusCalls = state.focusCalls, scrollCount = state.scrolls.length, loading = nodes.result.textContent;
+        finish();
+        await settle();
+        assert.deepEqual(state.navigation, []);
+        assert.equal(state.focusCalls, focusCalls);
+        assert.equal(state.scrolls.length, scrollCount);
+        assert.equal(nodes.result.textContent, loading, 'do not update a discarded page');
+        assert.equal(form.dataset.draftState, 'saving', 'do not change guard state on a discarded page');
+        assertSaveLocked(ui, 1);
+      });
+    }
   }
 
   test(`Add ${mode}: 422 does not navigate and an edited review can be confirmed again`, async () => {
@@ -683,6 +731,7 @@ for (const mode of ['new', 'another']) {
     nodes['save-next'].fire('click');
     await settle();
     assert.equal(state.requests.length, 1, '422 must not silently retry');
+    assert.equal(form.dataset.draftState, 'dirty');
     assertReviewedPost(ui, 0, 'Shelf A');
     assert.deepEqual(state.navigation, []);
     assert.equal(state.focused, nodes.result);
@@ -691,6 +740,7 @@ for (const mode of ['new', 'another']) {
     nodes.edit.fire('click');
     assert.equal(review.hidden, true);
     assert.equal(fields.disabled, false);
+    assert.equal(form.dataset.draftState, 'dirty', 'returning to edit keeps the draft guarded');
     nodes.location.value = 'Shelf B';
     form.fire('input', nodes.location);
     nodes['save-next'].fire('click');
@@ -737,6 +787,8 @@ for (const mode of ['new', 'another']) {
       await settle();
       assert.equal(state.focused, nodes.result);
       assertSaveLocked(ui, 1);
+      form.fire('input', nodes.location);
+      assert.equal(form.dataset.draftState, 'uncertain', 'a locked, unconfirmed save stays guarded');
       await settle();
       assert.equal(state.requests.length, 1, 'no delayed duplicate after failure');
       assert.deepEqual(state.navigation, []);
@@ -772,6 +824,7 @@ for (const mode of ['new', 'another']) {
     const input = nodes.capacity;
     input.value = '0';
     assertWarningReveal(ui, input, () => form.fire('submit'));
+    assert.equal(form.dataset.draftState, undefined, 'invalid review alone is not an edit');
     assert.equal(error.parentElement, fields, 'the warning must stay outside the wrapping label');
     assert.equal(input.parentElement, fields);
     assert.equal(fields.children[fields.children.indexOf(input) + 1], error);

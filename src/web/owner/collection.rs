@@ -157,6 +157,7 @@ fn render(
 <script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <script type="module" src="/owner/wish.js"></script>
 <script type="module" src="/owner/convert.js"></script>
+<script defer src="/owner/draft-links.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><main><header class="cellar-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Collection shortcuts">
@@ -325,7 +326,10 @@ fn render(
         html.push_str("</nav>");
     }
     html.push_str(include_str!("wishlist.html"));
-    html.push_str("</main></body></html>");
+    // Opening an editor replaces main's children, not the shared dialog template.
+    html.push_str("</main>");
+    html.push_str(super::DRAFT_LINKS_TEMPLATE);
+    html.push_str("</body></html>");
     Ok(entry::editor_links(html, desktop))
 }
 

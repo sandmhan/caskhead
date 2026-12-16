@@ -160,6 +160,9 @@ function openEditor(button) {
     if (problem) showError(check, ...problem);
     else clearError();
   }
+  const markDirty = () => { if (!editor.hidden && !pageLeft) form.dataset.draftState = 'dirty'; };
+  form.addEventListener('input', markDirty);
+  form.addEventListener('change', markDirty);
   form.addEventListener('input', refreshError);
   form.addEventListener('change', refreshError);
   form.addEventListener('submit', () => {
@@ -173,6 +176,7 @@ function openEditor(button) {
       }
     }
     clearError();
+    form.dataset.draftState = 'dirty';
     // Read textarea values directly: form serialization can turn LF into CRLF.
     reviewed = {
       name: catalog ? null : name.value, release: catalog ? release : null, revision: catalog ? revision : null,
@@ -201,10 +205,12 @@ function openEditor(button) {
   save.addEventListener('click', async () => {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     edit.disabled = save.disabled = true;
+    form.dataset.draftState = 'saving';
     result.textContent = `Saving… Wish ID: ${draft}`;
     focusVisible(result);
     const keepId = `Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${draft}`;
     let message = `Save not confirmed. ${keepId}`;
+    let saved = false;
     try {
       const response = await fetch(form.action, {
         method: 'POST', mode: 'same-origin', cache: 'no-store', redirect: 'manual',
@@ -214,14 +220,18 @@ function openEditor(button) {
         body: JSON.stringify({csrf, confirm: true, draft, ...reviewed}),
       });
       // The owner endpoint redirects to the collection only after saving.
-      if (response.type === 'opaqueredirect') message = `Wish saved. Wish ID: ${draft}`;
-      else if ([404, 409].includes(response.status)) {
+      if (response.type === 'opaqueredirect') {
+        saved = true;
+        message = `Wish saved. Wish ID: ${draft}`;
+      } else if ([404, 409].includes(response.status)) {
         message = `The release changed, is unavailable, or this wish was already saved. ${keepId}`;
       } else if (response.status === 401) message = `Session expired. Restart Caskhead to sign in. ${keepId}`;
     } catch {
       // A missing response does not prove a failed write.
     }
     if (pageLeft || !result.isConnected) return;
+    if (saved) delete form.dataset.draftState;
+    else form.dataset.draftState = 'uncertain';
     result.textContent = message;
     // Update the status even in the background, but only reveal it or its return link in the focused document.
     const active = document.activeElement;

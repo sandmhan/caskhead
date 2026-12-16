@@ -132,6 +132,9 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     if (problem) showError(check, ...problem);
     else clearError();
   }
+  const markDirty = () => { if (!editor.hidden && live()) form.dataset.draftState = 'dirty'; };
+  form.addEventListener('input', markDirty);
+  form.addEventListener('change', markDirty);
   form.addEventListener('input', refreshError);
   form.addEventListener('change', refreshError);
   form.addEventListener('submit', event => {
@@ -146,6 +149,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
       }
     }
     clearError();
+    form.dataset.draftState = 'dirty';
     reviewed = {capacity_ml: Number(capacity.value), location: shelf.value, purchase_date: date.value || null,
       cost_minor: amount.value || null, currency: currency.value || null};
     describe(get('after'), [
@@ -170,6 +174,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
   save.addEventListener('click', async () => {
     if (!live() || review.hidden || submitted || !reviewed) return;
     submitted = edit.disabled = save.disabled = true;
+    form.dataset.draftState = 'saving';
     result.textContent = `Saving… Wish ID: ${wish}`;
     focusVisible(result);
     let message = 'Save not confirmed.';
@@ -192,6 +197,8 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
       // A missing response does not prove that the write failed.
     }
     if (!live()) return;
+    if (saved) delete form.dataset.draftState;
+    else form.dataset.draftState = 'uncertain';
     if (saved) result.textContent = `Bottle saved. Wish ID: ${wish}`;
     else {
       result.textContent = `${message} Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${wish}`;

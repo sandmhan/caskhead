@@ -160,18 +160,21 @@ function check(field) {
     : 'enter up to 512 UTF-8 bytes or leave blank. Spaces alone are not valid.'];
 }
 
-// Recheck only the reported field. Amount owns validation of the price pair,
-// so editing either control can clear the warning or move its link, not focus.
-function refreshError({target}) {
-  if (!reported || fields.disabled) return;
+function draftChanged({target}) {
+  if (fields.disabled) return;
+  // The delegated navigation guard reads the state of the mounted form.
+  form.dataset.draftState = 'dirty';
+  // Recheck only the reported field. Editing either side of the price pair
+  // can clear the warning or move its link, not focus.
+  if (!reported) return;
   const {field} = reported;
   if (target !== field && !(field === amount && target === currency)) return;
   const problem = check(field);
   if (problem) showError(field, problem);
   else clearError();
 }
-form.addEventListener('input', refreshError);
-form.addEventListener('change', refreshError);
+form.addEventListener('input', draftChanged);
+form.addEventListener('change', draftChanged);
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (fields.disabled) return;
@@ -197,6 +200,7 @@ form.addEventListener('submit', event => {
   const values = [name, brand || 'Unknown', ...(selected ? [selected.release] : []),
     `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown', price || 'Unknown', draft.location || 'Unknown'];
   review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
+  form.dataset.draftState = 'dirty';
   fields.disabled = true;
   fields.hidden = true;
   review.hidden = false;
@@ -218,6 +222,9 @@ edit.addEventListener('click', () => {
 async function submit(addNext) {
   if (pageLeft || save.disabled || review.hidden) return;
   edit.disabled = save.disabled = saveNext.disabled = true;
+  // A previous rejected save may have outlived a blocked departure.
+  delete form.dataset.leaveRequested;
+  form.dataset.draftState = 'saving';
   result.textContent = 'Saving…';
   result.focus();
   const uncertain = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
@@ -231,20 +238,26 @@ async function submit(addNext) {
     if (pageLeft) return;
     if (response.type === 'opaqueredirect') {
       saved = true;
+      delete form.dataset.draftState;
       review.hidden = true;
       result.textContent = 'Bottle saved. Return to the collection and clear filters if needed.';
-    } else if (selected && [404, 409].includes(response.status)) {
-      result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
     } else if (response.status === 422) {
+      form.dataset.draftState = 'dirty';
       edit.disabled = save.disabled = saveNext.disabled = false;
       result.textContent = 'Not saved. Edit the bottle and check each field.';
-    } else if (response.status === 401) {
-      result.textContent = 'Session expired. Restart Caskhead to sign in.';
     } else {
-      result.textContent = uncertain;
+      form.dataset.draftState = 'uncertain';
+      if (selected && [404, 409].includes(response.status)) {
+        result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
+      } else if (response.status === 401) {
+        result.textContent = 'Session expired. Restart Caskhead to sign in.';
+      } else {
+        result.textContent = uncertain;
+      }
     }
   } catch {
     if (pageLeft) return;
+    form.dataset.draftState = 'uncertain';
     result.textContent = uncertain;
   }
   // Review removal or a longer status can shift the focused status or Return
@@ -253,7 +266,7 @@ async function submit(addNext) {
   if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
     active.scrollIntoView({block: 'nearest'});
   }
-  if (saved && addNext) {
+  if (saved && addNext && form.dataset.leaveRequested !== 'true') {
     // Load a fresh draft; a navigation failure cannot undo the confirmed save.
     try { location.replace('/owner/new'); } catch {}
   }

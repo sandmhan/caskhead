@@ -6,6 +6,7 @@ const COLLECTION: &str = "GET /owner/collection";
 const BASE: &[&str] = &[
     "/owner/collection.css",
     "/owner/convert.js",
+    "/owner/draft-links.js",
     "/owner/filters.js",
     "/owner/history.js",
     "/owner/wish.js",
