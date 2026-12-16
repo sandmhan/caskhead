@@ -71,12 +71,16 @@ form[action="/owner/barcode"] #barcode-error a,
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],
 #purchase-error a, #release-error a, #metadata-error a,
+.saved-flights a, nav[aria-label="Saved flight pages"] a,
 #photo-error a, #filter-error a {
   box-sizing: border-box;
   max-width: 100%;
   padding: 0.5rem;
   outline-offset: -3px;
 }
+.saved-flights { padding: 0; list-style: none; }
+.saved-flights li { padding-block: 1rem; border-block-start: 1px solid var(--border); }
+.saved-flights a { display: block; width: fit-content; margin-block-start: 0.25rem; }
 .dashboard section { margin-block: 2rem; }
 .dashboard { max-inline-size: 60rem; margin: auto; }
 /* Keep the closed shelf compact; opening a disclosure reflows the page. */

@@ -100,6 +100,17 @@ test('setup links to Saved flights before the draw form, even without JavaScript
   assert.match(setup.split('<form')[0], /<p>\s*<a href="\/owner\/saved-flights">Saved flights<\/a>/);
 });
 
+test('saved flight links keep a padded focus ring inside wrapped rows and paging controls', () => {
+  const saved = owner('saved_flights.rs');
+  assert.match(saved, /class="saved-flights"/);
+  assert.match(saved, /aria-label="Saved flight pages"/);
+  for (const selector of ['.saved-flights a', 'nav[aria-label="Saved flight pages"] a']) {
+    assert.match(declarations(selector), /padding:\s*0\.5rem/);
+    assert.match(declarations(selector), /outline-offset:\s*-3px/);
+    assert.match(declarations(selector), /max-width:\s*100%/);
+  }
+});
+
 test('Saved flights uses the private shell, never the participant display', () => {
   const saved = owner('saved_flights.rs');
   assert.match(saved, /\bflights::document\(\s*"Saved flights",\s*&body,\s*desktop,?\s*\)/);

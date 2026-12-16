@@ -62,7 +62,7 @@ fn render(rows: &[FlightSummary], older_page: bool, desktop: bool) -> String {
         };
         let _ = write!(body, "<p>{message}</p>");
     } else {
-        body.push_str("<ul>");
+        body.push_str(r#"<ul class="saved-flights" role="list">"#);
         for row in rows.iter().take(PAGE_SIZE) {
             let key = u128::from_be_bytes(row.id);
             let created_at = text(&row.created_at);
@@ -76,8 +76,8 @@ fn render(rows: &[FlightSummary], older_page: bool, desktop: bool) -> String {
             // each link is identifiable even outside the surrounding list item.
             let _ = write!(
                 body,
-                r#"<li><a href="{setup}/{key:032x}">Open private flight {key:032x}</a><br>
-Saved {created_at} · {slot_count} glasses · {status}</li>"#
+                r#"<li>Saved (UTC): {created_at} · {slot_count} glasses · {status}
+<a href="{setup}/{key:032x}">Open private flight {key:032x}</a></li>"#
             );
         }
         body.push_str("</ul>");
