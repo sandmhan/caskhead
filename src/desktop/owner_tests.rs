@@ -173,6 +173,13 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
         assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
         assert!(!html.contains(r#"<a href="/owner">Owner session</a>"#));
         assert!(html.contains(NATIVE_ROOT));
+        for import_link in [
+            r#"href="/owner/import">Import CSV</a>"#,
+            r#"href="/owner/import">import a CSV</a>"#,
+        ] {
+            assert_eq!(html.contains(import_link), !cfg!(target_os = "macos"));
+        }
+        assert!(html.contains(r#"href="/owner/new">Add a sealed bottle</a>"#));
         for id in ["wish-editor", "wishlist-view", "convert-editor"] {
             let template = html
                 .split_once(&format!(r#"<template id="{id}""#))
