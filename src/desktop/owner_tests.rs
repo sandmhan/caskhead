@@ -1245,6 +1245,152 @@ async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_ove
     );
 }
 
+#[tokio::test]
+async fn native_tasting_lost_reply_survives_restart_and_archive() {
+    const BOTTLE: &str = "00000000000000000000000000000000";
+    const DRAFT: &str = "00112233445546778899aabbccddeeff";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status)
+         VALUES (zeroblob(16), zeroblob(16), 700, 700, 'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service
+        .call(read("/owner", Some(&old_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let csrf = |page: &[u8]| {
+        std::str::from_utf8(page)
+            .unwrap()
+            .split_once("name=\"csrf\" value=\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let old_csrf = csrf(&page);
+    let post = |path: &str, cookie: &str, body: serde_json::Value| {
+        Request::post(path)
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let tasting = |csrf: &str| {
+        serde_json::json!({
+            "csrf": csrf, "confirm": true, "draft": DRAFT, "bottle": BOTTLE,
+            "revision": "1", "date": "2024-02-29", "rating": "0",
+            "nose": "Synthetic oak", "palate": "Synthetic fruit", "finish": "Long",
+            "notes": "Synthetic note", "tags": ["Oak"]
+        })
+    };
+    let history = |cookie: &str, csrf: &str, revision: &str| {
+        Request::get("/owner/tastings")
+            .header(header::HOST, HOST)
+            .header(header::COOKIE, cookie)
+            .header("x-caskhead-csrf", csrf)
+            .header("x-caskhead-bottle", BOTTLE)
+            .header("x-caskhead-revision", revision)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let saved = service
+        .call(post("/owner/tastings", &old_cookie, tasting(&old_csrf)))
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    // The server committed, but the native client did not observe the reply.
+    drop(saved);
+    // A deliberate replay probe must not create or replace the saved note.
+    let mut replay = tasting(&old_csrf);
+    replay["notes"] = "Unwanted replacement".into();
+    assert_eq!(
+        service
+            .call(post("/owner/tastings", &old_cookie, replay))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let archive = serde_json::json!({
+        "csrf": old_csrf, "confirm": true, "bottle": BOTTLE, "revision": "1", "action": "archive"
+    });
+    let archived = service
+        .call(post("/owner/archive", &old_cookie, archive))
+        .await
+        .unwrap();
+    assert_eq!(archived.status(), StatusCode::SEE_OTHER);
+    drop(first);
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let second = DesktopAccess::new().unwrap();
+    let new_cookie = format!("{COOKIE}={}", second.credential());
+    let service = TowerToHyperService::new(second.router(8080, &pool).unwrap());
+    for request in [
+        history(&old_cookie, &old_csrf, "2"),
+        post("/owner/tastings", &old_cookie, tasting(&old_csrf)),
+    ] {
+        assert_eq!(
+            service.call(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let page = service
+        .call(read("/owner", Some(&new_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let new_csrf = csrf(&page);
+    for (token, revision, expected) in [
+        (&old_csrf, "2", StatusCode::FORBIDDEN),
+        (&new_csrf, "1", StatusCode::CONFLICT),
+    ] {
+        for request in [
+            history(&new_cookie, token, revision),
+            post("/owner/tastings", &new_cookie, tasting(token)),
+        ] {
+            assert_eq!(service.call(request).await.unwrap().status(), expected);
+        }
+    }
+    let response = service
+        .call(history(&new_cookie, &new_csrf, "2"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let actual: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        actual,
+        serde_json::json!({"notes": [{
+            "id": DRAFT, "date": "2024-02-29", "rating": "0.0", "nose": "Synthetic oak",
+            "palate": "Synthetic fruit", "finish": "Long", "notes": "Synthetic note", "tags": ["oak"]
+        }], "more": false})
+    );
+    let count: (i64,) = sqlx::query_as("SELECT count(*) FROM tasting")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count.0, 1);
+}
+
 #[test]
 fn live_desktop_does_not_inherit_standalone_deadlines() {
     let launch = DesktopAccess::new().unwrap();
