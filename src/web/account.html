@@ -10,18 +10,21 @@
   <script defer src="/owner/backup.js"></script>
 </head>
 <body><main class="session">
+  <header class="cellar-header"><strong>Caskhead</strong></header>
   <h1>Signed in to Caskhead</h1>
   <p><a href="/owner/collection">View collection</a></p>
-  <p><a href="/owner/dashboard">View dashboard</a></p>
-  <p><a href="/owner/flights">Set up a blind flight</a></p>
-  <p><a href="/owner/infinity">Infinity bottles</a></p>
-  <p><a href="/owner/sets">Collectible sets</a></p>
   <p>Your session ends after 30 minutes of inactivity or eight hours total.</p>
   <form action="/owner/logout" method="post">
     <input type="hidden" name="csrf" value="{csrf}">
     <button type="submit">Sign out</button>
   </form>
   <p role="alert"></p>
+  <nav class="cellar-nav" aria-label="Cellar tools">
+    <a href="/owner/dashboard">View dashboard</a>
+    <a href="/owner/flights">Set up a blind flight</a>
+    <a href="/owner/infinity">Infinity bottles</a>
+    <a href="/owner/sets">Collectible sets</a>
+  </nav>
   {pairing}
   <h2>Full backup</h2>
   <p id="backup-warning">The ZIP is <strong>not encrypted</strong>. It contains the whole collection, including archived bottles, prices, notes and photo history. Filters do not apply. Save it outside the data folder in a private location. Browser limit: 64 MiB.</p>
