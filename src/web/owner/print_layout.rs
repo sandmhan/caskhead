@@ -14,6 +14,7 @@ pub(super) fn render(labels: &[Label]) -> String {
 <link rel="stylesheet" href="/owner/print.css">
 <script src="/owner/history.js"></script></head>
 <body><main>
+<header class="screen-only cellar-header"><strong>Caskhead</strong></header>
 <h1>Printable catalog</h1>
 <div class="screen-only">
 <p><a href="/owner/collection">Back to collection</a></p>
@@ -72,6 +73,7 @@ mod tests {
 <link rel="stylesheet" href="/owner/print.css">
 <script src="/owner/history.js"></script></head>
 <body><main>
+<header class="screen-only cellar-header"><strong>Caskhead</strong></header>
 <h1>Printable catalog</h1>
 <div class="screen-only">
 <p><a href="/owner/collection">Back to collection</a></p>
