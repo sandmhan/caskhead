@@ -1610,12 +1610,14 @@ Native qualification remains pending: a macOS SDK build and tests, a logged-in r
 
 ### Native viewer bootstrap and lease termination
 
-N03 (regression coverage; graphical runs pending) — [#204](https://github.com/sandmhan/caskhead/issues/204). On base `839f8ef605cf66f7b531e72c560911b4d4205794`, inputs `9d787299` (macOS response handling), `b52d2ba3` (macOS fixture) and `e42df9fc` (Linux fixture) cover two fail-closed paths. The macOS viewer ends startup for a rejected authenticated main-frame response or a failure of the tracked bootstrap navigation. It clears the probe navigation before canceling it so a late probe callback cannot end the authenticated load. Linux viewer code is unchanged.
+N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). `86e2c3e9` combines `9d787299` (macOS response handling), `b52d2ba3` (macOS fixture) and `e42df9fc` (Linux fixture) with the session isolation regressions. The macOS viewer ends startup for a rejected authenticated main-frame response or a failure of the tracked bootstrap navigation. It clears the probe navigation before canceling it so a late probe callback cannot end the authenticated load. Linux viewer code is unchanged.
 
 - [macOS fixture](../desktop/macos/test_viewer.py) `Viewer.test_unexpected_authenticated_collection_response_exits_without_retry` expects a cookieless 401 probe followed by exactly one authenticated collection request. Wrong MIME and attachment responses must produce startup failure before the watchdog, with the lease still open and no follow-up request. Run the [macOS viewer suite](../desktop/macos/README.md#build-and-focused-tests) in a logged-in session; the valid-load case also checks that startup proceeds after probe cancellation.
 - [Linux fixture](../desktop/test_linux.py) `WebKitSmoke.test_stray_lease_byte_exits_without_renewal_or_replay` expects one authenticated synthetic POST and checkpoint, then a clean exit with no reload or replay after one stray lease byte while the writer is still open. Run the [live WebKitGTK suite](../desktop/README.md#verification); the offline policy groups do not include it.
 
-Neither graphical fixture was run during candidate preparation. This does not qualify either platform or close #204 or N03.
+On x86_64 Linux, `python3 -B desktop/test_linux.py -v` passed all 21 cases, none skipped, using the Nix-built WebKitGTK 2.54.3 helper in isolated Xvfb with loopback only. The viewer exited after the stray byte with the lease still open. The fixture saw one POST, then the checkpoint and no further request during the one-second observation after exit.
+
+All seven portable macOS C policy groups passed on Linux with warnings treated as errors. The new Python fixture accepted a synthetic helper that rejected both responses promptly and caught controls that retried or stalled. This checks the fixture, **not** the viewer. All five native macOS tests skipped here; an SDK build, WKWebView runs and platform qualification remain pending.
 
 ### Native window page zoom
 
