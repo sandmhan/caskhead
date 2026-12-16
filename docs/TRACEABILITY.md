@@ -587,6 +587,12 @@ F14, F16, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/2
 - Ran the [Linux save/cancel procedure](development/TESTING_STRATEGY.md#linux-private-window-regression) on isolated loopback with Xvfb, the debug app and the packaged WebKitGTK helper. The binary was identical before and after merging `b991753`. For each CSV mode and the full backup, Escape left no file. A fresh request and confirmation saved a file outside the data directory with no group or other permissions. The page reported preparation after both outcomes. The raw CSV preserved the two synthetic records’ `@`-leading notes; the safe CSV prefixed each with an apostrophe. ZIP integrity and `restore --preview` passed. An unrelated client received no owner access before or after the saves.
 - In separate WebKitGTK browser-service sessions at 200% zoom (320 CSS px), both themes retained the browser download messages for all three formats. Downloads were canceled in this check. Axe 4.10.3 reported no violations in those six states. This does not qualify a real desktop session, human accessibility or [macOS downloads](../desktop/macos/README.md), which the preview does not support.
 
+### Linux export chooser on launcher shutdown
+
+F14, F16, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), input `896f11dc45418e5cad42e6bdda4be7c742b00134` on `cc5ff64e007e0c135cca3196b8c60f0b91015111`. The [Linux viewer](../desktop/linux.py) dismisses pending save choosers and cancels their downloads on window teardown. A stale response cannot select a destination. Export formats, browser downloads and the macOS preview are unchanged.
+
+The input commit reports that `python3 -B desktop/test_linux.py Policy PageZoom CatalogPrint ExportChooser` passed. The [chooser tests](../desktop/test_linux.py) drive synthetic lease EOF, user cancellation, acceptance with publication on completion, and a download finishing while its chooser is still open. The integration candidate adds `ExportChooser` to the [Linux offline flake check](../flake.nix). That check and the [packaged graphical shutdown drill](development/TESTING_STRATEGY.md#linux-private-window-regression) are pending on this candidate; the mocks do not establish real WebKitGTK teardown, file publication or installed desktop behavior.
+
 ### Failed download preparation
 
 [PR #198](https://github.com/sandmhan/caskhead/pull/198), reviewed `1ac0f8075e5546d911c2f53a4c29263c0f4f574b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49683627397)), integrated at `29128a5`.
