@@ -14,6 +14,8 @@ Each attempt needs a fresh confirmation. Focus moves to **Preparing full backupâ
 
 A size error (413) can mean the full backup exceeds the 64 MiB download limit in **Desktop settings** or **Owner session**, or that another request or archive limit was reached. Filters cannot shrink a full backup. A timeout (408) means the five-second preparation deadline expired, but staging may still be running. A busy response (429) means a CSV import, CSV download or backup is still using the shared slot. After a timeout, busy response or unconfirmed backup, wait before trying again. Confirm each new download attempt. If access ended before Caskhead could offer the download, reopen the app or sign in again in the separate browser service before starting a new backup.
 
+After a timeout, size error or unconfirmed backup in the Linux app, expand **Command-line backup** below the message for instructions. Opening it does not run a command or retry the download.
+
 For a larger or persistently slow backup, use the [command-line backup and `--preview` workflow](#create-a-backup-from-the-command-line). Use the same data directory, close the app first if needed, and choose a new filename outside the data directory. The CLI and [library writer](#zip-backup-library) avoid the download limit and deadline, but the backup [format limits](../architecture/decisions/0010-backup-zip.md#format-1) still apply. Neither omits data to fit. Keep the data folder and previous verified copies, check free space and original photos, and never rely on an incomplete download. CSV is not a substitute for a full backup.
 
 ## Concurrent access
