@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 
 HELPER = os.environ.get('CASKHEAD_TEST_MACOS_HELPER')
@@ -64,6 +64,59 @@ def listener(handler, *, drain_requests=False):
                     server.handle_request()
                 else:
                     raise AssertionError('fixture listener did not drain')
+
+
+def concurrent_window_app(record, requests, peer_exited=None):
+    cookie = 'caskhead_owner=' + record[:-1].decode()
+    html = b'''<!doctype html><title>Synthetic concurrent window</title>
+    <script>addEventListener('load', async () => {
+        const ready = await fetch('/owner/window-ready');
+        // Only the survivor gets permission to continue, after its peer exits.
+        if (ready.status !== 200) return;
+        const after = await fetch('/owner/after-peer-eof');
+        if (after.status === 204) await fetch('/owner/response-confirmed');
+    }, {once: true});</script>'''
+
+    class App(QuietHandler):
+        timeout = 5
+        wbufsize = 4096
+
+        def parse_request(self):
+            parsed = super().parse_request()
+            self.kind = 'unexpected request'
+            if parsed and self.command == 'GET':
+                cookies = self.headers.get_all('Cookie', ())
+                if self.path == '/owner/collection' and not cookies:
+                    self.kind = 'probe'
+                elif cookies == [cookie]:
+                    if self.path == '/owner/collection':
+                        self.kind = 'authenticated collection'
+                    elif self.path == '/owner/window-ready':
+                        self.kind = 'document ready'
+                    elif peer_exited is not None and peer_exited.is_set():
+                        self.kind = {'/owner/after-peer-eof': 'after peer EOF',
+                                     '/owner/response-confirmed': 'response confirmed'}.get(self.path, self.kind)
+            # Never queue a raw path, cookie or header, including on rejection.
+            requests.put(self.kind)
+            return parsed
+
+        def do_GET(self):
+            if self.kind == 'probe':
+                self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
+            elif self.kind == 'authenticated collection':
+                self.reply(body=html, headers=[('Content-Type', 'text/html')])
+            elif self.kind == 'document ready':
+                if peer_exited is None:
+                    self.reply(204)
+                else:
+                    # The page cannot continue until the test observes its peer exit.
+                    self.reply(200 if peer_exited.wait(timeout=30) else 503)
+            elif self.kind in ('after peer EOF', 'response confirmed'):
+                self.reply(204)
+            else:
+                self.reply(403)
+
+    return App
 
 
 @unittest.skipUnless(HELPER, 'requires a built macOS helper and a logged-in graphical session')
@@ -285,6 +338,67 @@ class Viewer(unittest.TestCase):
         self.assertFalse(stall_expired.is_set(), 'POST hold expired before the test completed')
         with self.assertRaises(queue.Empty, msg='unexpected request or replayed POST'):
             requests.get_nowait()
+
+    def test_simultaneous_windows_isolate_proofs_and_survive_peer_eof(self):
+        first_requests, survivor_requests = queue.Queue(), queue.Queue()
+        peer_exited = threading.Event()
+        survivor_record = b'f' * 64 + b'\n'
+
+        def expect(requests, event, deadline):
+            try:
+                observed = requests.get(timeout=max(0, deadline - time.monotonic()))
+            except queue.Empty:
+                self.fail(f'did not observe {event}')
+            self.assertEqual(observed, event)
+
+        def reap(child):
+            try:
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=5)
+            finally:
+                child.stdin.close()
+
+        first_app = concurrent_window_app(RECORD, first_requests)
+        survivor_app = concurrent_window_app(survivor_record, survivor_requests, peer_exited)
+        with ExitStack() as cleanup:
+            first_listener = cleanup.enter_context(listener(first_app, drain_requests=True))
+            survivor_listener = cleanup.enter_context(listener(survivor_app, drain_requests=True))
+            self.assertNotEqual(first_listener.server_port, survivor_listener.server_port)
+            cleanup.callback(peer_exited.set)  # Unblock a held handler on failure, after reaping the children.
+
+            def launch(app, record):
+                child = subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket,
+                                         stderr=subprocess.DEVNULL, bufsize=0)
+                cleanup.callback(reap, child)
+                child.stdin.write(record)
+                return child
+
+            deadline = time.monotonic() + 20
+            first = launch(first_listener, RECORD)
+            survivor = launch(survivor_listener, survivor_record)
+            for requests in (first_requests, survivor_requests):
+                for event in ('probe', 'authenticated collection', 'document ready'):
+                    expect(requests, event, deadline)
+            self.assertIsNone(first.poll(), 'first window exited before both pages rendered')
+            self.assertIsNone(survivor.poll(), 'surviving window exited before both pages rendered')
+
+            first.stdin.close()
+            self.assertEqual(first.wait(timeout=5), 0, 'first lease EOF did not close its window cleanly')
+            self.assertIsNone(survivor.poll(), 'first lease EOF closed the other window')
+            peer_exited.set()
+            deadline = time.monotonic() + 10
+            expect(survivor_requests, 'after peer EOF', deadline)
+            expect(survivor_requests, 'response confirmed', deadline)
+            self.assertIsNone(survivor.poll(), 'surviving window exited before its own lease EOF')
+            survivor.stdin.close()
+            self.assertEqual(survivor.wait(timeout=5), 0, 'surviving lease EOF did not close its window cleanly')
+
+        # Check both logs after the listeners drain; an extra request, even one
+        # rejected for a wrong or duplicate proof, must fail the test.
+        for requests in (first_requests, survivor_requests):
+            with self.assertRaises(queue.Empty, msg='unexpected request to a window listener'):
+                requests.get_nowait()
 
     def test_unexpected_probe_status_exits_without_sending_cookie(self):
         self.exercise_startup_response('probe', 200, [('Content-Type', 'text/html')])
