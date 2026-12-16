@@ -134,6 +134,13 @@ bool ch_app_url(const char *origin, const char *url) {
     return *path == '\0' || (*path == '#' && strpbrk(path, "\r\n\t") == NULL);
 }
 
+CHBootstrapAction ch_bootstrap_action(bool already_allowed, bool main_frame, bool exact_collection,
+                                      bool get, bool download) {
+    if (!main_frame)
+        return CHBootstrapCancel;
+    return !already_allowed && exact_collection && get && !download ? CHBootstrapAllow : CHBootstrapFail;
+}
+
 bool ch_flight_return(const char *origin, const char *current, const char *previous) {
     if (!previous || !ch_app_url(origin, current))
         return false;

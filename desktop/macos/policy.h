@@ -15,6 +15,10 @@ bool ch_lease_live(int fd);
 /* Returns zero unless fd is the reserved IPv4 loopback TCP listener. */
 uint16_t ch_listener_port(int fd);
 bool ch_app_url(const char *origin, const char *url);
+/* Each explicit bootstrap load permits one exact main-frame collection GET. */
+typedef enum { CHBootstrapCancel, CHBootstrapAllow, CHBootstrapFail } CHBootstrapAction;
+CHBootstrapAction ch_bootstrap_action(bool already_allowed, bool main_frame, bool exact_collection,
+                                      bool get, bool download);
 bool ch_flight_return(const char *origin, const char *current, const char *previous);
 bool ch_proxy_destination(uint16_t app_port, const uint8_t *address, size_t length,
                           uint8_t type, uint16_t port);

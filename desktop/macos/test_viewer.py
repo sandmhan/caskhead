@@ -187,7 +187,7 @@ class Viewer(unittest.TestCase):
                         child.wait()
 
     def test_isolated_window_cookie_post_redirect_and_eof(self):
-        for navigation in ('direct', 'redirect'):
+        for navigation in ('direct', 'redirect', 'owner redirect'):
             with self.subTest(navigation=navigation):
                 self.exercise_window(navigation)
 
@@ -225,9 +225,10 @@ class Viewer(unittest.TestCase):
                     self.reply(body=b'<title>Synthetic collection</title><script src="/owner/test.js"></script>',
                                headers=[('Content-Type', 'text/html')])
                 elif self.path == '/owner/test.js':
-                    # Deliberately no fixture CSP, to check the helper itself. The redirect
-                    # target uses the same cookie domain but a different port.
-                    target = outside if navigation == 'direct' else '/owner/go'
+                    # Deliberately no fixture CSP, to check the helper itself. The blocked
+                    # origin uses the same cookie domain but a different port.
+                    target = {'direct': outside, 'redirect': '/owner/go',
+                              'owner redirect': '/owner/continue'}[navigation]
                     js = f'''
                     (async () => {{
                         await fetch('/owner/cookie', {{headers: {{'X-Visible': document.cookie ? 'visible' : 'empty'}}}});
@@ -247,6 +248,16 @@ class Viewer(unittest.TestCase):
                     self.reply(303, headers=[('Location', outside)])
                 elif self.path == '/owner/resource-outside':
                     self.reply(303, headers=[('Location', '/outside')])
+                elif self.path == '/owner/continue':
+                    self.reply(303, headers=[('Location', '/owner/collection/2')])
+                elif self.path == '/owner/collection/2':
+                    # A document script, not just a request for the redirect target,
+                    # confirms the ready viewer displayed the next owner page.
+                    self.reply(body=b'<script>fetch("/owner/arrived")</script>',
+                               headers=[('Content-Type', 'text/html')])
+                elif self.path == '/owner/arrived':
+                    expected.put('redirected owner page rendered')
+                    self.reply(204)
                 elif self.path == '/owner/cookie':
                     expected.put('empty' if self.headers.get_all('X-Visible') == ['empty'] else 'cookie check failed')
                     self.reply()
@@ -270,6 +281,8 @@ class Viewer(unittest.TestCase):
                         self.assertTrue(expected.get(timeout=20) == event, 'unexpected synthetic browser event')
                     if navigation == 'redirect':
                         self.assertEqual(expected.get(timeout=8), 'navigation redirect')
+                    elif navigation == 'owner redirect':
+                        self.assertEqual(expected.get(timeout=8), 'redirected owner page rendered')
                     with self.assertRaises(queue.Empty):
                         escaped.get(timeout=1)
                     # A different client, even locally, gets no launcher cookie or grant.

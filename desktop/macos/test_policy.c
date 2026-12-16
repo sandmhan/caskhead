@@ -128,6 +128,20 @@ static void test_navigation(void) {
     assert(!ch_flight_return(origin, uri, host));
 }
 
+static void test_bootstrap_action(void) {
+    // Already allowed, main frame, exact collection URL, GET, download.
+    assert(ch_bootstrap_action(false, true, true, true, false) == CHBootstrapAllow);
+    // Reject a second main-frame action even if it repeats the original request.
+    assert(ch_bootstrap_action(true, true, true, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(true, true, false, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, false, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, true, false, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, true, true, true) == CHBootstrapFail);
+    // A non-main-frame action never uses the allowance or ends startup.
+    assert(ch_bootstrap_action(false, false, true, true, false) == CHBootstrapCancel);
+    assert(ch_bootstrap_action(true, false, true, true, false) == CHBootstrapCancel);
+}
+
 static void test_proxy_destination(void) {
     uint8_t address[] = {127, 0, 0, 1};
     assert(ch_proxy_destination(4567, address, 4, 1, 4567));
@@ -181,8 +195,9 @@ int main(void) {
     test_lease();
     test_listener();
     test_navigation();
+    test_bootstrap_action();
     test_proxy_destination();
     test_proxy_request_line();
     test_page_zoom();
-    puts("macOS helper policy: seven groups passed");
+    puts("macOS helper policy: eight groups passed");
 }

@@ -1619,6 +1619,13 @@ On x86_64 Linux, the joined change and its retest on `f3915d8d` (including `bc16
 
 All seven portable macOS C policy groups passed on Linux with warnings treated as errors. The new Python fixture accepted a synthetic helper that rejected both responses promptly and caught controls that retried or stalled. This checks the fixture, **not** the viewer. All five native macOS tests skipped here; an SDK build, WKWebView runs and platform qualification remain pending.
 
+**Startup redirect and recovery navigation follow-up (N03, partial).** [#204](https://github.com/sandmhan/caskhead/issues/204), inputs `ec8a4f33` (macOS bootstrap actions), `ef48a666` (macOS redirect fixture), and `addf5bb1` (Linux recovery fixture) on `7f33ccce`.
+
+- The [macOS viewer](../desktop/macos/viewer.m) allows one exact main-frame collection GET per startup phase and ends startup on a provisional redirect notification. The existing [portable policy suite](../desktop/macos/test_policy.c) covers the action rule. The [WKWebView fixture](../desktop/macos/test_viewer.py) requires no follow or retry for redirects to the same URL or another owner path, before and after cookie provisioning, while the lease stays open. It also expects an ordinary same-origin redirect to render after startup.
+- The [Linux WebKitGTK fixture](../desktop/test_linux.py) requires the next same-origin document to run its marker script while the HTTP 408 recovery document's image request is still pending. Linux viewer code is unchanged.
+
+On the combined preparation candidate, 26 Node 24.20.0 tests passed for the desktop sign-in, settings and cellar shell. These tests do not exercise helper behavior. The integrated C policy suite, [Linux WebKitGTK smoke](../desktop/README.md#verification) and [macOS WKWebView suite](../desktop/macos/README.md#build-and-focused-tests) have not run on this candidate. Native qualification remains pending.
+
 ### Native window page zoom
 
 N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#203](https://github.com/sandmhan/caskhead/issues/203). Linux input `2bb5e40` binds Ctrl zoom shortcuts on the existing WebKitGTK view. The synthetic [PageZoom cases](../desktop/test_linux.py) check the GTK handler’s modifiers, keypad and main keys, steps, reset, bounds and propagation of unrelated shortcuts. macOS input `7d825c3` routes **View** menu actions and Command shortcuts to the existing WKWebView; the portable [C test](../desktop/macos/test_policy.c) checks zoom steps, reset and bounds, not AppKit routing. Neither viewer adds a preference, page script or server request for zoom.

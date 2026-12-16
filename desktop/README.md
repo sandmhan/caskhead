@@ -25,6 +25,8 @@ Run `python3 -B desktop/test_linux.py Policy PageZoom CatalogPrint ExportChooser
 
 For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executable referenced by the package and run `python3 -B desktop/test_linux.py -v WebKitSmoke` on an isolated graphical display or Xvfb with a fresh private home. A skipped test is not a pass. The relaunch test uses the same origin and home for both helper processes: the first writes and reads a harmless marker cookie with a one-hour lifetime on the collection path; the second must not see it. Each launch must send only its own owner cookie to the app and keep that cookie hidden from page scripts. The suite also covers same-origin POST, direct and redirected navigation, and pipe closure. `WebKitSmoke.test_stray_lease_byte_exits_without_renewal_or_replay` waits for one synthetic POST and its checkpoint, then sends a stray byte without closing the pipe. It expects a clean exit within five seconds and no reload or replay.
 
+`WebKitSmoke.test_early_navigation_while_collection_image_is_pending` serves an HTTP 408 collection recovery document and holds an image request open. It requires a script from the next same-origin owner document to report rendering before the image is released.
+
 These tests do not open an export chooser. Follow the [Linux private window regression](../docs/development/TESTING_STRATEGY.md#linux-private-window-regression) to exercise that case. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:

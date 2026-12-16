@@ -1,32 +1,4 @@
 /* Caskhead's single private AppKit window; never invoke as a standalone viewer. */
-#include <stdbool.h>
-
-typedef enum { CHBootstrapCancel, CHBootstrapAllow, CHBootstrapFail } CHBootstrapAction;
-
-static CHBootstrapAction ch_bootstrap_action(bool alreadyAllowed, bool mainFrame, bool exactCollection,
-                                             bool get, bool download) {
-    if (!mainFrame)
-        return CHBootstrapCancel;
-    return !alreadyAllowed && exactCollection && get && !download ? CHBootstrapAllow : CHBootstrapFail;
-}
-
-// Compile with -x c -DCH_TEST_BOOTSTRAP_ACTION -UNDEBUG to exercise the policy without an SDK.
-#ifdef CH_TEST_BOOTSTRAP_ACTION
-#include <assert.h>
-
-int main(void) {
-    // Already allowed, main frame, exact collection URL, GET, download.
-    assert(ch_bootstrap_action(false, true, true, true, false) == CHBootstrapAllow);
-    // A repeated main-frame action must fail, even if it asks for the original URL.
-    assert(ch_bootstrap_action(true, true, true, true, false) == CHBootstrapFail);
-    assert(ch_bootstrap_action(true, true, false, true, false) == CHBootstrapFail);
-    assert(ch_bootstrap_action(false, true, false, true, false) == CHBootstrapFail);
-    assert(ch_bootstrap_action(false, true, true, false, false) == CHBootstrapFail);
-    assert(ch_bootstrap_action(false, true, true, true, true) == CHBootstrapFail);
-    assert(ch_bootstrap_action(false, false, true, true, false) == CHBootstrapCancel);
-    return 0;
-}
-#else
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import <dispatch/dispatch.h>
@@ -565,4 +537,3 @@ int main(int argc, const char *argv[]) {
         return EXIT_FAILURE;
     }
 }
-#endif
