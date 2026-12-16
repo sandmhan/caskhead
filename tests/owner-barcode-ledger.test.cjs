@@ -30,3 +30,17 @@ test('barcode review retains a labelled focus target and dedicated return after 
   assert.match(html, /<section id="barcode-review" aria-labelledby="barcode-confirm-heading" hidden>\s*<h2 id="barcode-confirm-heading" tabindex="-1">Confirm barcode mapping<\/h2>/);
   assert.match(html, /<\/section>\s*<p id="barcode-result" role="status" tabindex="-1"><\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
 });
+
+test('optional verification is hidden until needed and stays with the proposal outside the live status', () => {
+  const review = html.match(/<section id="barcode-review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  const note = review?.match(/<p id="barcode-proposed"><\/p>\s*<p id="barcode-unconfirmed-note" hidden>([\s\S]*?)<\/p>/)?.[1];
+  assert.ok(note, 'the review contains the initially hidden readback instructions after the proposal');
+  assert.doesNotMatch(note, /<(?:a|button|form|input)\b|aria-live|role="status"/);
+  assert.match(note, /collection does not list saved barcode mappings/i);
+  assert.match(note, /already have a phone paired to this collection/i);
+  assert.match(note, /Check barcode.*format and digits/s);
+  assert.match(note, /Review bottle.*Release ID and package size/s);
+  assert.match(note, /without saving a bottle/i);
+  assert.match(note, /exact match shows the mapping exists/i);
+  assert.match(note, /no match does not prove the save failed/i);
+});

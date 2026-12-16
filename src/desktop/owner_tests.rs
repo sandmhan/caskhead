@@ -1478,6 +1478,164 @@ async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart()
 }
 
 #[tokio::test]
+async fn native_barcode_lost_reply_survives_restart_for_phone_choices() {
+    use crate::application::phone_credentials::PhoneSessions;
+    use crate::web::{lan_address::LanAddress, phone_router_with_entry};
+    use axum::extract::ConnectInfo;
+    use std::{net::SocketAddr, sync::Arc};
+    use tokio::sync::Mutex;
+
+    const RELEASE: &str = "00000000000000000000000000000000";
+    const CODE: &str = r#"{"format":"EAN_8","digits":"00000116"}"#;
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name, brand) VALUES (zeroblob(16), 'Synthetic rye', 'Synthetic brand');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status)
+         VALUES (zeroblob(16), zeroblob(16), 700, 700, 'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service
+        .call(read(COLLECTION, Some(&old_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&page).unwrap();
+    assert!(html.contains(&format!(r#"data-barcode="{RELEASE}" data-revision="1""#)));
+    let old_csrf = html
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
+    let save = |cookie: &str, csrf: &str| {
+        let body = serde_json::json!({
+            "csrf": csrf, "confirm": true, "release": RELEASE, "revision": "1",
+            "format": "EAN_8", "digits": "00000116", "package_ml": 750
+        });
+        Request::post("/owner/barcode")
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let saved = service.call(save(&old_cookie, &old_csrf)).await.unwrap();
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    // The handler completed successfully, but the native client lost the reply.
+    drop(saved);
+    drop(first);
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let fresh = DesktopAccess::new().unwrap();
+    let new_cookie = format!("{COOKIE}={}", fresh.credential());
+    let native = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
+    for request in [
+        read(COLLECTION, Some(&old_cookie)),
+        save(&old_cookie, &old_csrf),
+    ] {
+        assert_eq!(
+            native.call(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        native
+            .call(save(&new_cookie, &old_csrf))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let page = native
+        .call(read("/owner", Some(&new_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    assert!(
+        !std::str::from_utf8(&page)
+            .unwrap()
+            .contains("/owner/pair/challenge")
+    );
+    for request in [
+        read("/mobile", Some(&new_cookie)),
+        read("/owner/pair.js", Some(&new_cookie)),
+        submit(
+            "/owner/pair/challenge",
+            ORIGIN,
+            Some(&new_cookie),
+            String::new(),
+        ),
+        submit("/pair/redeem", ORIGIN, Some(&new_cookie), String::new()),
+        submit("/scan/choices", ORIGIN, Some(&new_cookie), String::new()),
+    ] {
+        assert_eq!(
+            native.call(request).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    // Explicitly opt into a separate phone router and pair a synthetic peer.
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let peer: SocketAddr = "192.168.1.20:12345".parse().unwrap();
+    let mut sessions = PhoneSessions::default();
+    let pin = sessions.challenge().unwrap();
+    let credentials = sessions.redeem(peer.ip(), pin.digits()).unwrap();
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let phone_cookie = format!("caskhead_phone={}", hex(credentials.token()));
+    let phone_csrf = hex(credentials.csrf());
+    let phone = TowerToHyperService::new(phone_router_with_entry(
+        address.clone(),
+        Arc::new(Mutex::new(sessions)),
+        &pool,
+    ));
+    let response = phone
+        .call(
+            Request::post("/scan/choices")
+                .header(header::HOST, address.host())
+                .header(header::ORIGIN, address.origin())
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, phone_cookie)
+                .header("x-caskhead-csrf", phone_csrf)
+                .extension(ConnectInfo(peer))
+                .body(Body::from(CODE))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let choices: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        choices,
+        serde_json::json!({
+            "gtin14": "00000000000116", "choices": [{
+                "release": RELEASE, "revision": "1", "name": "Synthetic rye",
+                "brand": "Synthetic brand", "package_ml": 750
+            }]
+        })
+    );
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM barcode")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "restart and readback must not replay the save");
+}
+
+#[tokio::test]
 async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_overwrite() {
     const RELEASE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();

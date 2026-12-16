@@ -243,7 +243,7 @@ In the native window, modifier-clicking or middle-clicking these links also asks
 
 After you confirm a CSV import, bottle archive or restore, or shared release retirement or restore, the links also warn you if the save is pending or unconfirmed. Opening an archive, restore or retirement review alone does not prompt.
 
-While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If invalid barcode input reopened the editor, or the native app kept a rejected mapping in review, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. For a pending or unconfirmed native barcode save, **Stay here** keeps the locked review and returns focus to the link. **Leave page** does not require a paired phone. See [how to check an unconfirmed mapping](#if-a-barcode-save-is-not-confirmed). If invalid barcode input reopened the editor, or the native app kept a rejected mapping in review, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ### If the desktop disconnects
 
@@ -299,7 +299,13 @@ Saving the same barcode key, release and size again does not create a duplicate.
 
 If the native app says the release changed or is unavailable and shows **Proposed mapping (not saved)**, this submission was rejected. Keep the review open and look for the same **Release ID** in a fresh Caskhead window on the same collection. Clear filters or include archived bottles if needed. If the release is still active and you want to save the mapping, start a fresh review there. The old review cannot be submitted again; **Discard draft** closes it without saving. In the separate browser preview, return to the collection to check the current release.
 
-**Save not confirmed** is different: the request may still finish after you leave. Do not resend it blindly. The collection shows the release but not whether a barcode mapping was saved; use the [paired phone lookup](#check-a-barcode) to check active mappings.
+### If a barcode save is not confirmed
+
+**Save not confirmed** is not a rejection. The request may still finish after you leave. Do not resubmit it. In the native app, the locked review keeps the **Release ID**, format, original digits and package size together. The collection does not list saved barcode mappings.
+
+If you already have a phone paired to the same collection, use [**Check barcode**](#check-a-barcode) with the reviewed format and digits, including any leading zeros. Choose a matching entry and open **Review bottle** to compare its **Release ID** and package size. Do not choose **Save bottle**. An exact match shows the mapping exists; no match does not prove the save failed. The lookup only shows active releases, and the original request may still finish.
+
+If no paired phone is available, you can leave without checking. The native window does not start the phone service or pair a phone. Note the reviewed details privately before leaving if you need them later; the review does not carry over to a new window.
 
 ## Retire or restore a release
 
