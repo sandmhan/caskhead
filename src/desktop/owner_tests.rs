@@ -1068,7 +1068,16 @@ async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_ove
         .await
         .unwrap();
     assert_eq!(repeated.status(), StatusCode::CONFLICT);
-    let rows: Vec<(String, i64, i64, String, Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+    type PurchaseRow = (
+        String,
+        i64,
+        i64,
+        String,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+    );
+    let rows: Vec<PurchaseRow> = sqlx::query_as(
         "SELECT lower(hex(id)), capacity_ml, remaining_ml, location, purchase_date, cost_minor, currency
          FROM bottle ORDER BY id",
     )

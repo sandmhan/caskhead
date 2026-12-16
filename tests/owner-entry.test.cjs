@@ -610,7 +610,8 @@ for (const mode of ['new', 'another']) {
     assert.ok(note, 'the recovery note starts hidden inside the review');
     assert.match(note, /proposed Bottle ID: <code id="entry-readback-id"[^>]*><\/code>/);
     assert.match(note, /fresh Caskhead window on the same collection/);
-    assert.match(note, /clear filters, and check for this exact Bottle ID before adding another bottle/);
+    assert.match(note, /clear filters, select Include archived bottles and apply filters/i);
+    assert.match(note, /check for this exact Bottle ID before adding another bottle/i);
     assert.doesNotMatch(note, /aria-live|role=|\{draft\}|\{csrf\}/);
   });
 
@@ -674,11 +675,13 @@ for (const mode of ['new', 'another']) {
   }
 
   for (const [outcome, reply, message, draftState, dataset, expectedId] of [
-    ['success', saved, /^Bottle saved\./, undefined, nativeDataset],
+    ['success', saved, /^Bottle saved\./, undefined],
+    ['native success', saved, /^Bottle saved\./, undefined, nativeDataset],
     ['lost response', new Error('network failed'), /^Save not confirmed\./, 'uncertain'],
     ['native lost response', new Error('network failed'), /^Save not confirmed\..*review/, 'uncertain', nativeDataset, proposedBottleId],
     ['native replay conflict', {status: 409}, /^Save not confirmed\..*review/, 'uncertain', nativeDataset, proposedBottleId],
-    ['422 rejection', {status: 422}, /^Not saved\./, 'dirty', nativeDataset],
+    ['422 rejection', {status: 422}, /^Not saved\./, 'dirty'],
+    ['native 422 rejection', {status: 422}, /^Not saved\./, 'dirty', nativeDataset],
     ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
     ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
   ]) {
@@ -712,9 +715,9 @@ for (const mode of ['new', 'another']) {
         assert.equal(state.focusCalls, focusCalls);
         const scroll = state.pageFocused && destination !== 'the page heading';
         assert.deepEqual(state.scrolls.slice(scrollCount), scroll ? [[focused, {block: 'nearest'}]] : []);
-        assert.equal(review.hidden, outcome === 'success');
+        assert.equal(review.hidden, reply === saved);
         assert.deepEqual(state.navigation, []);
-        if (outcome === '422 rejection') {
+        if (reply.status === 422) {
           for (const id of ['edit', 'save', 'save-next']) assert.equal(nodes[id].disabled, false);
         } else {
           assertSaveLocked(ui, 1);
