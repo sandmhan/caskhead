@@ -22,6 +22,16 @@ for (const [file, id] of [['entry.html', 'result'], ['another.html', 'result'], 
   });
 }
 
+test('cellar editor skip and review headings leave room for keyboard focus', () => {
+  for (const [template, id] of [['acquisition', 'purchase'], ['contents', 'contents'], ['release', 'release'], ['metadata', 'metadata']]) {
+    const html = read(`${template}.html`);
+    assert.ok(html.includes(`href="#${id}-title"`));
+    assert.match(declarations(`#${id}-title`), /scroll-margin-block:\s*1rem;/, id);
+    assert.match(html, /<section id="review"[^>]*>\s*<h2[^>]*tabindex="-1"/);
+  }
+  assert.match(declarations('.session #review > h2[tabindex="-1"]'), /scroll-margin-block:\s*1rem;/);
+});
+
 test('linked editor warnings leave room for input focus and keep their own outlines inside', () => {
   for (const editor of ['acquisition', 'release', 'metadata']) {
     assert.match(declarations(`form[action="/owner/${editor}"] [aria-invalid="true"]`), /scroll-margin-block:\s*8px;/);
