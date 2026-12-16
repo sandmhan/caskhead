@@ -18,11 +18,14 @@ const multilineFilters = [
   ['location', 'Location', 'Cellar\nShelf A\n'],
 ];
 
-function setup({ rendered = {}, restored = {}, nativeDesktop = false } = {}) {
+function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFilesUnavailable = false } = {}) {
   let pageFocused = true;
+  const rootAttributes = new Set();
+  if (nativeDesktop) rootAttributes.add('data-native-desktop');
+  if (nativeFilesUnavailable) rootAttributes.add('data-native-files-unavailable');
   const document = Object.assign(new EventTarget(), {
     activeElement: null, hasFocus: () => pageFocused, visibilityState: 'visible',
-    documentElement: {clientHeight: 682, hasAttribute: (name) => name === 'data-native-desktop' && nativeDesktop},
+    documentElement: {clientHeight: 682, hasAttribute: (name) => rootAttributes.has(name)},
   });
   const frames = [];
   const scrolls = [];
@@ -1344,6 +1347,83 @@ for (const raw of [false, true]) {
     }
   });
 }
+
+function macPreview() {
+  return setup({nativeDesktop: true, nativeFilesUnavailable: true});
+}
+
+function assertCsvUnavailable(ui) {
+  assert.match(ui.result.textContent, /CSV export is unavailable in this macOS preview/i);
+  assert.match(ui.result.textContent, /Close Caskhead, then start the separate browser service.*caskhead serve --owner.*sign in/i);
+  assert.equal(ui.result.hidden, false);
+  assert.equal(ui.csv.hidden, false, 'keep the guidance in the Print and export disclosure');
+  assert.equal(ui.result.parentElement, ui.csv);
+  assert.equal(ui.download.disabled, true);
+  assert.equal(ui.raw.disabled, true);
+  assertRawReset(ui);
+}
+
+test('macOS preview explains unavailable CSV export before any attempt without moving focus', () => {
+  const ui = macPreview();
+  assertCsvUnavailable(ui);
+  assert.deepEqual(ui.requests, []);
+  assert.deepEqual(ui.focuses, []);
+  assert.equal(ui.fields.disabled, false);
+  assert.equal(ui.print.href, '/owner/print/17');
+  assert.equal(ui.print.hidden, false);
+});
+
+test('macOS preview ignores synthetic safe and raw CSV activations before any request', async () => {
+  const ui = macPreview();
+  ui.raw.checked = true;
+  ui.raw.fire('change');
+  assertRawReset(ui);
+  for (const raw of [false, true]) {
+    // Dispatch directly: a disabled button cannot normally be activated by the owner.
+    ui.raw.checked = raw;
+    ui.download.fire('click');
+    // If a fetch slipped through, give it the valid response that would create an object URL.
+    ui.requests.at(-1)?.reply(csvResponse({raw}));
+    await settle();
+  }
+  assert.deepEqual(ui.requests, []);
+  assert.deepEqual(ui.files, []);
+  assert.deepEqual(ui.clicks, []);
+  assert.deepEqual(ui.navigations, []);
+  assert.deepEqual(ui.focuses, []);
+  assertCsvUnavailable(ui);
+});
+
+test('macOS preview keeps CSV guidance and controls unchanged through edits, Apply and Clear', async () => {
+  const ui = macPreview();
+  ui.editTag('Shelf A');
+  assertCsvUnavailable(ui);
+  ui.status.selectedIndex = 0;
+  ui.filters.fire('change', {target: ui.status});
+  assertCsvUnavailable(ui);
+  assert.deepEqual(ui.requests, []);
+
+  ui.apply();
+  assertCsvUnavailable(ui);
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {
+    csrf, search: '', kind: '', location: '', tag: 'Shelf A',
+    status: '', sort: 'newest', archived: true,
+  });
+  ui.requests[0].reply(new Response(null, {status: 422}));
+  await settle();
+  assert.match(ui.alert.textContent, /cannot apply filters/i);
+  assert.equal(ui.fields.disabled, false);
+  assertCsvUnavailable(ui);
+
+  ui.apply('clear');
+  assertCsvUnavailable(ui);
+  assert.equal(ui.requests.length, 2);
+  assertPost(ui.requests[1], {csrf, clear: true});
+  ui.requests[1].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+});
 
 async function assertNextSafeCsv(ui) {
   const count = ui.requests.length;

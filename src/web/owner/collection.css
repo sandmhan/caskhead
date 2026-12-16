@@ -156,6 +156,13 @@ form[action="/owner/barcode"] #barcode-error a,
 }
 .dashboard meter { display: block; inline-size: 100%; }
 .session { max-width: 36rem; margin: 2rem auto; }
+/* Native settings: keep sections and focus visible at narrow effective widths. */
+.desktop-settings section { margin-block: 1.5rem; }
+.desktop-settings .cellar-nav a { max-width: 100%; padding: 0.5rem; outline-offset: -4px; }
+.desktop-settings > p a { max-width: 100%; padding: 0.5rem; outline-offset: -4px; }
+.desktop-settings #full-backup { scroll-margin-block: 8px; }
+.desktop-settings [data-desktop-disconnect] button { color: var(--accent); background: var(--surface); max-width: 100%; }
+.desktop-settings [role="alert"], .desktop-settings #backup-result { overflow-wrap: anywhere; scroll-margin-block: 8px; }
 .signin-panel h1 { margin-block: 0 0.5rem; }
 .signin-panel label { font-weight: 600; }
 .signin-panel #signin-file { display: block; padding-inline: 0; }

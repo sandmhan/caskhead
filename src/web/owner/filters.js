@@ -214,6 +214,7 @@ const csv = document.querySelector('#csv');
 const raw = csv.querySelector('#csv-raw');
 const download = csv.querySelector('#csv-download');
 const result = csv.querySelector('#csv-result');
+const nativeFilesUnavailable = document.documentElement.hasAttribute('data-native-files-unavailable');
 let releaseFile = () => {};
 let pageLeft = false;
 window.addEventListener('pagehide', () => {
@@ -236,13 +237,20 @@ function resetRawConsent() {
 }
 
 resetRawConsent();
-raw.addEventListener('change', updateDownloadLabel);
+if (nativeFilesUnavailable) {
+  // The macOS viewer refuses downloads. Disable only the controls, not the status or Print catalog.
+  raw.disabled = download.disabled = true;
+  result.textContent = 'CSV export is unavailable in this macOS preview. Close Caskhead, then start the separate browser service ' +
+    '(caskhead serve --owner) with the same data directory and sign in there.';
+}
+raw.addEventListener('change', nativeFilesUnavailable ? resetRawConsent : updateDownloadLabel);
 
 download.addEventListener('click', async () => {
   if (!csvIsActive()) return;
   const machine = raw.checked;
   // A blocked attempt must consume the opt-in too.
   resetRawConsent();
+  if (nativeFilesUnavailable) return;
   const fields = filters.querySelector('fieldset');
   if (fields.disabled || unapplied()) {
     result.textContent = 'Apply filters and wait for the collection to reload before downloading.';
