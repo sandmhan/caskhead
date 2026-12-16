@@ -11,6 +11,8 @@ const review = root.querySelector('#review');
 const edit = root.querySelector('#edit');
 const save = root.querySelector('#save');
 const saveNext = root.querySelector('#save-next');
+const readback = root.querySelector('#entry-readback');
+const readbackId = root.querySelector('#entry-readback-id');
 const error = root.querySelector('#error');
 const result = root.querySelector('#result');
 let selected;
@@ -231,6 +233,34 @@ edit.addEventListener('click', () => {
   fields.querySelector('input').focus();
 });
 
+function unconfirmed(status) {
+  form.dataset.draftState = 'uncertain';
+  const page = document.documentElement?.dataset;
+  if (status === 401) {
+    result.textContent = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
+    return;
+  }
+  if (page?.nativeDesktop !== undefined) {
+    // entry.rs emits lowercase UUIDv4 hex: release then bottle for a new
+    // release, or just bottle for an existing one. Show only the Bottle ID.
+    const token = draft.draft;
+    const bottle = token?.slice(-32);
+    const uuid = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+    if (token?.length === (selected ? 32 : 64) && uuid.test(bottle) &&
+        (selected || uuid.test(token.slice(0, 32)))) {
+      readbackId.textContent = bottle;
+      readback.hidden = false;
+      result.textContent = 'Save not confirmed. See the review before retrying.';
+      return;
+    }
+  }
+  if (selected && [404, 409].includes(status)) {
+    result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
+  } else {
+    result.textContent = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
+  }
+}
+
 async function submit(addNext) {
   if (pageLeft || save.disabled || review.hidden) return;
   edit.disabled = save.disabled = saveNext.disabled = true;
@@ -239,7 +269,6 @@ async function submit(addNext) {
   form.dataset.draftState = 'saving';
   result.textContent = 'Saving…';
   result.focus();
-  const uncertain = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
   let saved = false;
   try {
     const response = await fetch(form.action, {
@@ -258,25 +287,17 @@ async function submit(addNext) {
       edit.disabled = save.disabled = saveNext.disabled = false;
       result.textContent = 'Not saved. Edit the bottle and check each field.';
     } else {
-      form.dataset.draftState = 'uncertain';
-      if (selected && [404, 409].includes(response.status)) {
-        result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
-      } else if (response.status === 401) {
-        result.textContent = document.documentElement?.dataset?.nativeRecovery ??
-          'Session expired. Restart Caskhead to sign in.';
-      } else {
-        result.textContent = uncertain;
-      }
+      unconfirmed(response.status);
     }
   } catch {
     if (pageLeft) return;
-    form.dataset.draftState = 'uncertain';
-    result.textContent = uncertain;
+    unconfirmed();
   }
   // Review removal or a longer status can shift the focused status or Return
   // link. Keep it visible without taking focus back from the owner.
   const active = document.activeElement;
-  if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+  if (result.isConnected && document.hasFocus() && active &&
+      (active === result || active === result.nextElementSibling)) {
     active.scrollIntoView({block: 'nearest'});
   }
   if (saved && addNext && form.dataset.leaveRequested !== 'true') {
