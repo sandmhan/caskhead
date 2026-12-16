@@ -213,9 +213,9 @@ If a save was interrupted, compare the wish ID before doing anything else. A sav
 
 ## Leaving a desktop draft
 
-When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving edited or reviewed bottle, tasting, wish and wish-conversion drafts. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Unchanged forms and confirmed saves do not prompt.
+When you activate **Collection**, **Return to collection**, or **Desktop settings** (**Owner session** in the browser service) in the current tab or window, Caskhead asks before leaving edited or reviewed drafts for bottle entry, tastings, wishes, wish conversion, shared release details and barcode mappings. **Keep editing** or Escape leaves the draft in place and returns focus to the link. **Discard draft** follows the link without saving. Untouched forms and confirmed saves do not prompt.
 
-While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state in the collection, tasting history or wishlist before trying again. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If a barcode was rejected and the editor reopened, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ## Navigate desktop editors
 
@@ -233,7 +233,7 @@ When you confirm tags and fields, shared release changes, retirement or restorat
 
 1. Choose **Edit shared release** on a bottle. Check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
 2. Keep a name. To remove an optional value, clear the entire field. Spaces and line breaks alone trigger a warning, even when pasted from another application. Text fields accept up to 512 UTF-8 bytes each, except release notes (16 KiB). Enter ABV as a percentage, for example `45.25`, not proof. The distillery link and individual purchases stay unchanged.
-3. Choose **Review changes**. If a field is invalid, it gets focus and a warning appears directly below it. Use the link in the warning to return to that field, correct it and review again. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** to discard, or **Save shared changes** to confirm.
+3. Choose **Review changes**. If a field is invalid, it gets focus and a warning appears directly below it. Use the link in the warning to return to that field, correct it and review again. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** and then **Discard draft** to leave without saving, or **Save shared changes** to confirm.
 
 If the release or purchase count changed, reopen it for a fresh review. If a save is not confirmed, check before trying again. Clear filters if the old name, brand or type no longer matches.
 
@@ -241,7 +241,7 @@ If the release or purchase count changed, reopen it for a fresh review. If a sav
 
 1. On a bottle card for an active release, choose **Save barcode**. Check that the release is the one on the package. This adds a mapping for the shared release, not for that individual purchase.
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
-3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
+3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** and then **Discard draft** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
 
 Warnings appear beside the invalid field. Confirmation focuses **Saving…**. If the server rejects the barcode, the draft reopens with a linked warning beside **Barcode digits**. Focus returns to that field only if you’re still on **Saving…** in the active tab or window. If you’ve moved to **Return to collection** or the top navigation, the warning appears without taking focus.
 

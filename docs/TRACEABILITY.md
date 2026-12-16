@@ -843,6 +843,12 @@ Each theme exercised three delayed real saves, one POST apiece: simulated loss o
 
 **Departure during Save and add next.** Review identified a race between choosing **Leave page** and `pagehide`. Three regression checks failed before the fix. The guard now signals the pending form *before* requesting navigation, so a successful reply in that interval cannot redirect to a new bottle. Both bottle forms passed the regression. The revised scripts passed the same focused (205) and full (1,078) Node commands and eight Rust owner checks filtered by `draft_link_guard offline_`. In both WebKitGTK themes, releasing the real save reply from the leave button produced the order **leave → confirmed → pagehide**. The selected Collection page showed the new bottle after exactly one POST.
 
+#### Shared release and barcode drafts
+
+F01, F06, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), inputs `5c436cf5672ac70eb5d523b031f9e09da02dbe78` and `907be17dcde8f7abe8db73e50503b975507b89a3` on `2a95a16b687882aea8144a6a9902c6108d7a218d`. The shared release and barcode editors now use the existing Collection link guard. Review retains the draft, confirmation marks the pending write, and confirmed success clears the prompt. A barcode rejection reopens a guarded draft for correction. This slice does not add routes, assets, storage or retry behavior.
+
+On the integrated candidate with Node 24.20.0 and `TZ=Pacific/Honolulu`, `node --test tests/owner-{draft-links,entry,barcode,catalog-ledger}.test.cjs` passed 188 tests and `node --test tests/*.test.cjs` passed 1,090. The [release](../tests/owner-entry.test.cjs) and [barcode](../tests/owner-barcode.test.cjs) simulations exercise draft departure, single confirmation and detached replies. The barcode regression checks that a 422 invalidates consent given for the pending save, without navigating or losing the entered code. The [ledger focus tests](../tests/owner-catalog-ledger.test.cjs) also pass with a mounted-form fixture. These are Node simulations; no new browser or human accessibility evidence was collected. See the [pending desktop procedure](design/ACCESSIBILITY.md#desktop-draft-departure-regression).
+
 ### Desktop save and add next
 
 F01, N03, N04 (partial) — [#7](https://github.com/sandmhan/caskhead/issues/7). [PR #113](https://github.com/sandmhan/caskhead/pull/113), `8f21d45e1a2a737d87bd124b477857b46677f133` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49458121321)). See [Add a sealed bottle](user/USER_GUIDE.md#add-a-sealed-bottle).

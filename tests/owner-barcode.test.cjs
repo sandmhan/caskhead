@@ -417,6 +417,30 @@ test('server validation returns to a guarded draft and correction requires revie
   assert.equal(ui.activate(ui.collectionLink), false, 'the confirmed correction no longer needs a prompt');
 });
 
+test('a barcode rejection invalidates consent to leave a pending save', async () => {
+  const pending = Promise.withResolvers();
+  const ui = setup(() => pending.promise);
+  fill(ui, {digits: '00000117'});
+  ui.form.fire('submit');
+  ui.save.fire('click');
+  assert.equal(ui.activate(ui.returnLink), true);
+  const staleLeave = ui.dialog().querySelector('#draft-links-leave');
+  assert.equal(staleLeave.textContent, 'Leave page');
+
+  pending.resolve({status: 422});
+  await settled();
+  linked(ui, ui.digits, /check digit/i);
+  // If the observer has not run yet, the button must still recheck consent.
+  staleLeave.fire('click');
+  assert.equal(ui.dialog(), null);
+  assert.equal(ui.active(), ui.returnLink);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.digits.value, '00000117');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+});
+
 test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
   for (const [reply, message] of [
     [{type: 'opaqueredirect'}, /mapping saved/i],
