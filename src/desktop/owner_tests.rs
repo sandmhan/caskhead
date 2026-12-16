@@ -549,6 +549,146 @@ async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
     assert!(html.contains("/owner/flight-actions.js"));
 }
 
+#[tokio::test]
+async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart() {
+    const PHOTO: &str = "/owner/photo";
+    const BOTTLE: &str = "00000000000000000000000000000000";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release (id, name) VALUES (zeroblob(16), 'Synthetic rye');
+         INSERT INTO bottle (id, release_id, capacity_ml, remaining_ml, status)
+         VALUES (zeroblob(16), zeroblob(16), 700, 700, 'sealed');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 1, 1);
+    encoder
+        .add_text_chunk("Comment".into(), "synthetic".into())
+        .unwrap();
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&[42]).unwrap();
+    writer.finish().unwrap();
+    let expected = crate::media::PhotoProcessor::default()
+        .prepare(png.clone())
+        .await
+        .unwrap();
+
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service
+        .call(read("/owner", Some(&old_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let html = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let old_csrf = std::str::from_utf8(&html)
+        .unwrap()
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
+    let photo_read = |cookie: &str, csrf: &str| {
+        Request::get(PHOTO)
+            .header(header::HOST, HOST)
+            .header(header::COOKIE, cookie)
+            .header("x-caskhead-csrf", csrf)
+            .header("x-caskhead-bottle", BOTTLE)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let photo_write = |cookie: &str, csrf: &str| {
+        Request::post(PHOTO)
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "image/png")
+            .header("x-caskhead-csrf", csrf)
+            .header("x-caskhead-bottle", BOTTLE)
+            .header("x-caskhead-revision", "1")
+            .body(Body::from(png.clone()))
+            .unwrap()
+    };
+    let empty = service
+        .call(photo_read(&old_cookie, &old_csrf))
+        .await
+        .unwrap();
+    assert_eq!(empty.status(), StatusCode::NO_CONTENT);
+    assert_eq!(empty.headers()["x-caskhead-revision"], "1");
+    let saved = service
+        .call(photo_write(&old_cookie, &old_csrf))
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    // The handler committed, but the client did not receive or act on its reply.
+    // Revocation cannot roll back an already admitted write.
+    drop(saved);
+    drop(first);
+    for request in [
+        photo_read(&old_cookie, &old_csrf),
+        photo_write(&old_cookie, &old_csrf),
+    ] {
+        assert_eq!(
+            service.call(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let second = DesktopAccess::new().unwrap();
+    let new_cookie = format!("{COOKIE}={}", second.credential());
+    let service = TowerToHyperService::new(second.router(8080, &pool).unwrap());
+    for request in [
+        photo_read(&old_cookie, &old_csrf),
+        photo_write(&old_cookie, &old_csrf),
+    ] {
+        assert_eq!(
+            service.call(request).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let page = service
+        .call(read("/owner", Some(&new_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let html = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let new_csrf = std::str::from_utf8(&html)
+        .unwrap()
+        .split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let photo = service
+        .call(photo_read(&new_cookie, new_csrf))
+        .await
+        .unwrap();
+    assert_eq!(photo.status(), StatusCode::OK);
+    assert_eq!(photo.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(photo.headers()["x-caskhead-revision"], "2");
+    let body = to_bytes(photo.into_body(), crate::media::MAX_PHOTO_BYTES)
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), expected.png());
+    let count: (i64,) = sqlx::query_as("SELECT count(*) FROM photo")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count.0, 1, "restart must not replay the write");
+}
+
 #[test]
 fn live_desktop_does_not_inherit_standalone_deadlines() {
     let launch = DesktopAccess::new().unwrap();
