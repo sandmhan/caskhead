@@ -179,6 +179,8 @@ Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A
 
 The top navigation keeps **Collection** and **Desktop settings** (**Owner session** in the browser service) available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Leaving before **Save tasting** discards the unsaved draft.
 
+If you switch tabs or windows while a tasting saves, the result appears when you return without jumping to it.
+
 If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** The request may still complete even if you leave the page or sign out. Check [Tasting history](#view-tasting-history) on that bottle for the ID and the details you entered.
 
 ## View tasting history
@@ -187,7 +189,7 @@ Choose **Tasting history** on the desktop card for the purchase you want. Check 
 
 The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
 
-A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
+If you switch tabs or windows during a read, the notes or error still update without jumping to the status message. A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
 ## Convert a wish to a sealed bottle
 
@@ -203,7 +205,7 @@ For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_
 
 From the signed-in desktop collection, choose **Cellar menu** → **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
-The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft. A confirmed wish save or conversion still reports its result if you switch away, but it does not scroll the inactive tab or window.
+The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft. Wishlist reads, wish saves and conversions still report their results if you switch tabs or windows, without jumping to the status message.
 
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 

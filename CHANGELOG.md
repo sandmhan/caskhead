@@ -108,6 +108,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Delayed tasting saves, tasting history reads and wishlist reads still show their results without moving focus or scrolling an inactive tab or window.
 - At high zoom, desktop bottle entry brings the focused draft control and its outline into view when you press Tab or Shift+Tab, without changing the draft.
 - A delayed flight draw rejection or unconfirmed save no longer takes focus from the navigation links or an inactive window.
 - Delayed warnings for flight scores and reveals, infinity bottles, and collectible sets leave focus where you moved it. If you leave the infinity bottle page while saving, a late reply no longer redirects you.

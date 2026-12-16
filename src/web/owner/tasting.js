@@ -200,9 +200,10 @@ function openEditor(button) {
     }
     if (pageLeft || !result.isConnected) return;
     result.textContent = message;
-    // A longer status can move the return link, but must not steal focus from navigation.
+    // A longer status can move the return link; never scroll an inactive page.
     const active = document.activeElement;
-    if (active && (active === result || active === result.nextElementSibling)) {
+    if (document.hasFocus() && document.visibilityState === 'visible' && active &&
+        (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   });
