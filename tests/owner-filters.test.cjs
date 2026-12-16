@@ -42,6 +42,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
+    parentElement = null;
     textContent = '';
     disabled = false;
     get hidden() { return this.hasAttribute('hidden'); }
@@ -53,8 +54,41 @@ function setup({ rendered = {}, restored = {} } = {}) {
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
-    append(child) { this.children.push(child); }
-    replaceChildren() { this.children = []; this.textContent = ''; }
+    get isConnected() { return this === document.body || this.parentElement?.isConnected === true; }
+    get nextElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) + 1] ?? null;
+    }
+    get previousElementSibling() {
+      const siblings = this.parentElement?.children;
+      return siblings?.[siblings.indexOf(this) - 1] ?? null;
+    }
+    remove() {
+      const siblings = this.parentElement?.children;
+      if (!siblings) return;
+      siblings.splice(siblings.indexOf(this), 1);
+      this.parentElement = null;
+    }
+    append(...children) {
+      for (const child of children) {
+        child.remove();
+        this.children.push(child);
+        child.parentElement = this;
+      }
+    }
+    after(child) {
+      const parent = this.parentElement;
+      if (!parent || child === this) return;
+      child.remove();
+      parent.children.splice(parent.children.indexOf(this) + 1, 0, child);
+      child.parentElement = parent;
+    }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parentElement = null;
+      this.children = [];
+      this.textContent = '';
+      this.append(...children);
+    }
     focus() {
       if (this.closest?.('details')?.open === false) return;
       focuses.push(this);
@@ -87,9 +121,14 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const newest = input('sort', 'newest', {type: 'radio', checked: true, defaultChecked: true});
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
-  const inputs = [input('csrf', csrf), ...textareas, tag, status, newest, byName, archived];
+  const csrfInput = input('csrf', csrf);
+  const inputs = [csrfInput, ...textareas, tag, status, newest, byName, archived];
   const fields = element({localName: 'fieldset'});
-  const alert = element({id: 'filter-error', tabIndex: -1});
+  const alert = element({id: 'filter-error', tabIndex: -1, getBoundingClientRect() {
+    // Model an inline warning whose layout follows the previous textarea.
+    const top = this.previousElementSibling.getBoundingClientRect().bottom + 8;
+    return {top, bottom: top + 64, height: 64};
+  }});
   alert.setAttribute('role', 'alert');
   const progress = element({id: 'filter-progress', tabIndex: -1});
   progress.setAttribute('role', 'status');
@@ -99,6 +138,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     querySelector: (selector) => ({
       '#filter-error': alert,
       '#filter-progress': progress,
+      'details': advanced,
       fieldset: fields,
       '[aria-invalid="true"]': inputs.find((input) => input.getAttribute('aria-invalid') === 'true'),
     })[selector] ?? null,
@@ -107,12 +147,15 @@ function setup({ rendered = {}, restored = {} } = {}) {
       return localName === input.localName && (!maxBytes || input.dataset?.maxBytes !== undefined);
     })),
   });
-  filters.append(fields);
-  filters.append(progress);
-  filters.append(alert);
-  for (const node of [...textareas, tag, alert, progress]) {
-    Object.defineProperty(node, 'isConnected', {get: () => filters.isConnected});
+  // The renderer puts each textarea in its own wrapper inside the fieldset.
+  for (const field of [...textareas, tag]) {
+    const wrapper = element({localName: 'div'});
+    wrapper.append(field);
+    (field === search ? fields : advanced).append(wrapper);
   }
+  advanced.append(status, newest, byName, archived);
+  fields.append(advanced);
+  filters.append(csrfInput, fields, progress, alert);
   const raw = element({checked: false});
   const download = element({textContent: 'Download CSV'});
   const result = element({id: 'csv-result', top: 640, height: 24, getBoundingClientRect: bounds});
@@ -129,13 +172,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
   main.append(reload);
   document.body = element();
   document.body.append(main);
-  // Editors replace main's children; history.js clears body on pagehide.
-  for (const node of [filters, csv, reload]) {
-    Object.defineProperty(node, 'isConnected', {
-      get: () => document.body.children.includes(main) && main.children.includes(node),
-    });
-  }
-  Object.defineProperty(result, 'isConnected', {get: () => csv.isConnected});
+  csv.append(raw, download, result);
   document.querySelector = (selector) => {
     if (selector === 'dialog' || selector === 'dialog[open]') {
       return document.body.children.find((node) => node.localName === 'dialog' && (selector === 'dialog' || node.open)) ?? null;
@@ -540,7 +577,9 @@ test('invalid submission and following the error link reveal Tag without moving 
   ui.apply();
   assert.equal(ui.document.activeElement, ui.tag);
   ui.paint();
-  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}]);
+  assert.deepEqual(ui.scrolls, [{top: 104, behavior: 'instant'}]);
+  assert.equal(ui.alert.getBoundingClientRect().bottom + 1, ui.document.documentElement.clientHeight,
+    'leave a pixel for fractional scrolling at 200% zoom');
 
   const [link] = ui.alert.children;
   link.focus();
@@ -549,13 +588,132 @@ test('invalid submission and following the error link reveal Tag without moving 
   assert.equal(ui.document.activeElement, ui.tag);
   ui.nativeScrollTo(677); // Following the link can also leave the top clipped.
   ui.paint();
-  assert.deepEqual(ui.scrolls, [{top: 38, behavior: 'instant'}, {top: -35, behavior: 'instant'}]);
+  assert.deepEqual(ui.scrolls, [{top: 104, behavior: 'instant'}, {top: -36, behavior: 'instant'}]);
   assert.equal(ui.document.activeElement, ui.tag);
   assert.equal(ui.requests.length, 0);
 
   ui.apply(); // Revalidation with the field already in view should not scroll.
   ui.paint();
   assert.equal(ui.scrolls.length, 2);
+});
+
+for (const [name, label] of [...multilineFilters, ['tag', 'Tag']]) {
+  test(`${label} reveals its inline filter warning on Apply and on error-link activation`, () => {
+    const ui = setup({restored: {[name]: ' \n\t'}});
+    const field = ui.field(name);
+    field.top = 600; // The textarea fits, but its warning starts out clipped.
+    function assertVisibleWarning() {
+      const {top, bottom} = field.getBoundingClientRect();
+      assert.ok(top >= 7 && bottom <= 675, 'the field and its outline are visible');
+      assert.ok(ui.alert.getBoundingClientRect().bottom <= 682, 'the whole inline warning is visible');
+    }
+    assert.ok(ui.progress.nextElementSibling === ui.alert, 'the alert starts after progress');
+    ui.apply();
+    ui.paint();
+    assert.ok(field.nextElementSibling === ui.alert, 'move the existing alert directly after the invalid field');
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(ui.document.activeElement, field);
+    assertVisibleWarning();
+    assert.equal(ui.requests.length, 0, 'invalid submission must not POST');
+
+    const [link] = ui.alert.children;
+    assert.equal(link.href, `#filter-${name}`);
+    ui.tabTo(link);
+    ui.paint();
+    assert.equal(link.fire('click').defaultPrevented, true, 'keep the fragment out of the URL');
+    ui.nativeScrollTo(0); // Native focus restores the field, but not the warning.
+    ui.paint();
+    assert.equal(ui.document.activeElement, field);
+    assertVisibleWarning();
+    assert.equal(ui.requests.length, 0, 'following the link must not POST');
+
+    const focusCount = ui.focuses.length;
+    const scrollCount = ui.scrolls.length;
+    field.top = 749; // A new outline correction would scroll if improperly queued by this edit.
+    ui.editFilter(name, 'Oak\nRye');
+    ui.paint();
+    assertCleared(ui, field);
+    assert.ok(ui.progress.nextElementSibling === ui.alert, 'return the cleared alert to its form-level position');
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(ui.focuses.length, focusCount, 'do not refocus on correction');
+    assert.equal(ui.scrolls.length, scrollCount, 'do not scroll on correction');
+    assert.equal(ui.requests.length, 0, 'correction must not POST');
+  });
+}
+
+test('a warning that just fits leaves room for the field outline, not a rounding margin', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 50;
+  ui.tag.height = 682 - 7 - 8 - 64;
+  ui.apply();
+  ui.paint();
+  assert.equal(ui.tag.getBoundingClientRect().top, 7);
+  assert.equal(ui.alert.getBoundingClientRect().bottom, 682);
+});
+
+test('an inline filter warning prioritizes the focused field when the pair cannot fit', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 45;
+  ui.tag.height = 640;
+  ui.apply();
+  ui.paint();
+  assert.deepEqual(ui.scrolls, [{top: 10, behavior: 'instant'}], 'reveal the field and outline, not the warning');
+  assert.equal(ui.document.activeElement, ui.tag);
+
+  ui.tag.height = 676; // The field plus its outline now exceeds the viewport.
+  const [link] = ui.alert.children;
+  ui.tabTo(link);
+  assert.equal(link.fire('click').defaultPrevented, true);
+  ui.paint();
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.scrolls.length, 1, 'leave native focus scrolling alone for an oversized field');
+  assert.equal(ui.requests.length, 0);
+});
+
+test('a pointer press before paint also cancels the pending warning reveal', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 600; // Only the warning would require scrolling.
+  ui.apply();
+  ui.pointerDown();
+  ui.paint();
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.ok(ui.tag.nextElementSibling === ui.alert);
+  assert.deepEqual(ui.scrolls, []);
+});
+
+test('correcting an invalid filter before paint cancels its queued reveal', () => {
+  const ui = setup({restored: {tag: ' '}});
+  ui.tag.top = 649;
+  ui.apply();
+  ui.editTag('Oak');
+  ui.paint();
+  assertCleared(ui);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.deepEqual(ui.scrolls, []);
+  assert.equal(ui.requests.length, 0);
+});
+
+test('Clear filters restores the inline filter warning before a server rejection', async () => {
+  const ui = setup({restored: {tag: 'x'.repeat(65)}});
+  ui.apply();
+  ui.paint();
+  assert.ok(ui.tag.nextElementSibling === ui.alert, 'start with a warning inside the fieldset');
+  assert.equal(ui.requests.length, 0);
+
+  ui.apply('clear');
+  assertCleared(ui);
+  assert.ok(ui.progress.nextElementSibling === ui.alert, 'restore the alert outside the disabled fieldset while pending');
+  assert.equal(ui.fields.disabled, true);
+  assert.equal(ui.document.activeElement, ui.progress);
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, clear: true});
+
+  ui.requests[0].reply(new Response(null, {status: 422}));
+  await settle();
+  assert.ok(ui.progress.nextElementSibling === ui.alert, 'report the server error after progress, not beside Tag');
+  assert.match(ui.alert.textContent, /cannot apply filters/i);
+  assert.equal(ui.document.activeElement, ui.alert);
+  assert.equal(ui.requests.length, 1, 'do not retry the reset');
 });
 
 test('an invalid advanced draft reopens closed filters on Apply and from its correction link', () => {
@@ -568,10 +726,13 @@ test('an invalid advanced draft reopens closed filters on Apply and from its cor
   assert.equal(ui.requests.length, 0);
 
   ui.advanced.open = false;
+  ui.advanced.fire('toggle');
+  assert.ok(ui.progress.nextElementSibling === ui.alert, 'the link remains available outside closed filters');
   const [link] = ui.alert.children;
   link.focus();
   assert.equal(link.fire('click').defaultPrevented, true);
   assert.equal(ui.advanced.open, true);
+  assert.ok(ui.tag.nextElementSibling === ui.alert, 'return the same warning to the field');
   assert.equal(ui.document.activeElement, ui.tag);
   assert.equal(ui.requests.length, 0);
 });
