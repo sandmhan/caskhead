@@ -6,7 +6,7 @@ const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
 function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1) {
-  let focused;
+  let focused, documentFocused = true, visibilityState = 'visible';
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
@@ -75,12 +75,12 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
   review.append(reviewHeading, after, edit, save);
-  const result = new Element('p', 'result');
+  const result = new Element('p', 'result'), returnLink = new Element('a', 'return');
   const nav = new Element('nav');
   const collectionLink = new Element('a', 'collection-link');
   nav.append(collectionLink);
   const content = new Element('fragment');
-  content.append(nav, heading, selected, form, review, result);
+  content.append(nav, heading, selected, form, review, result, returnLink);
   const title = 'Sample <Rye> A & B';
   const buttons = ['1', '2'].map((digit, i) => {
     const card = new Element('li'), button = new Element('button');
@@ -99,6 +99,8 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
     querySelectorAll: selector => selector === 'button[data-tasting]' ? buttons : [],
     createElement: tag => new Element(tag),
     get activeElement() { return focused; },
+    hasFocus: () => documentFocused,
+    get visibilityState() { return visibilityState; },
   };
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
@@ -109,7 +111,9 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   buttons[selectedIndex].fire('click');
   const get = id => main.querySelector('#' + id);
   return {buttons, heading, selected, form, date, rating, error, tags, add, review, reviewHeading, after,
-    edit, save, result, collectionLink, requests, window, get, focus: () => focused};
+    edit, save, result, returnLink, collectionLink, requests, window, get, focus: () => focused,
+    setDocumentFocus: value => { documentFocused = value; },
+    setVisibility: value => { visibilityState = value; }};
 }
 const settle = () => new Promise(setImmediate);
 const input = row => row.querySelector('textarea');
@@ -362,18 +366,61 @@ test('a delayed tasting save does not take focus from cellar navigation', async 
   assert.equal(ui.collectionLink.scrolled, false);
 });
 
-test('leaving during a save suppresses late updates and focus', async () => {
-  let complete;
-  const ui = setup(() => new Promise(resolve => { complete = resolve; }));
-  enter(ui.date, '2026-03-18');
-  submit(ui);
-  ui.save.fire('click');
-  assert.equal(ui.requests.length, 1);
-  const pending = ui.result.textContent;
-  ui.collectionLink.focus();
-  ui.window.dispatchEvent(new Event('pagehide'));
-  complete({type: 'opaqueredirect'});
-  await settle();
-  assert.equal(ui.result.textContent, pending);
-  assert.ok(ui.focus() === ui.collectionLink, 'no late focus change');
-});
+for (const target of ['result', 'returnLink']) {
+  for (const inactive of ['unfocused', 'hidden']) {
+    test(`lost save response updates ${inactive} page without scrolling ${target}`, async () => {
+      let reject;
+      const ui = setup(() => new Promise((_, fail) => { reject = fail; }));
+      enter(ui.date, '2026-03-18');
+      submit(ui);
+      ui.save.fire('click');
+      ui[target].focus();
+      if (inactive === 'unfocused') ui.setDocumentFocus(false);
+      else ui.setVisibility('hidden');
+      reject(new Error('synthetic lost response'));
+      await settle();
+      assert.match(ui.result.textContent, /Save not confirmed.*Do not resubmit/);
+      assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
+      assert.equal(ui.focus(), ui[target]);
+      assert.equal(ui[target].scrolled, false);
+      ui.save.fire('click');
+      assert.equal(ui.requests.length, 1);
+    });
+  }
+  test(`foreground lost response keeps ${target} visible`, async () => {
+    let reject;
+    const ui = setup(() => new Promise((_, fail) => { reject = fail; }));
+    enter(ui.date, '2026-03-18');
+    submit(ui);
+    ui.save.fire('click');
+    ui[target].focus();
+    reject(new Error('synthetic lost response'));
+    await settle();
+    assert.match(ui.result.textContent, /Save not confirmed/);
+    assert.equal(ui.focus(), ui[target]);
+    assert.equal(ui[target].scrolled, true);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+for (const outcome of ['saved', 'lost']) {
+  test(`leaving during a save suppresses late ${outcome} updates and focus`, async () => {
+    let complete, reject;
+    const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }));
+    enter(ui.date, '2026-03-18');
+    submit(ui);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 1);
+    const pending = ui.result.textContent;
+    ui.collectionLink.focus();
+    ui.window.dispatchEvent(new Event('pagehide'));
+    if (outcome === 'saved') complete({type: 'opaqueredirect'});
+    else reject(new Error('synthetic lost response'));
+    await settle();
+    assert.equal(ui.result.textContent, pending);
+    assert.ok(ui.focus() === ui.collectionLink, 'no late focus change');
+    assert.equal(ui.collectionLink.scrolled, false);
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, 1);
+  });
+}
