@@ -38,6 +38,10 @@ test('cellar layout covers integration classes and legacy owner pages without hi
   assert.doesNotMatch(css, /@import|url\s*\(/i);
 });
 
+test('the photo release disclosure leaves room for the focus ring next to Close', () => {
+  assert.match(css, /#photo-close\s*\+\s*\.release-reference\s*\{[^}]*margin-block-start:\s*0\.5rem/);
+});
+
 test('the primary add action, search and native disclosures are wired to cellar styles', () => {
   assert.match(css, /\.cellar-add\s*\{[^}]*color:\s*var\(--button-text\)[^}]*background:\s*var\(--accent\)/);
   assert.match(css, /\.cellar-search textarea\s*\{[^}]*inline-size:\s*100%/);
