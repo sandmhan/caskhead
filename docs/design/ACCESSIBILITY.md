@@ -103,6 +103,14 @@ Hold a confirmed write and open the warning. A 422 or lost reply should invalida
 
 **Native failure injection and human verification pending.** See [automated coverage](../TRACEABILITY.md#native-desktop-disconnection-recovery). With synthetic data, deliver a 401 to a pending editor save, a read, and a CSV or ZIP action in the private window. Repeat with focus on the waiting status, on a navigation control, and with the window inactive. Check visible and spoken feedback, that the app tells you to close and reopen without a code, and that no request is retried. Verify that a confirmed photo still says **Photo saved** if its readback gets a 401. Reopen the app and follow the [recovery steps](../user/USER_GUIDE.md#if-the-desktop-disconnects) before repeating a save. On the private flight host page, the 401 should point to **Saved flights** after reopening, not the old window’s **Reload flight** link. Compare a collector 403, which should indicate denial rather than disconnection, and a browser-service 401, which should retain sign-in guidance.
 
+#### Desktop settings and disconnect feedback
+
+**Human verification pending.** See the [automated settings checks](../TRACEABILITY.md#desktop-settings-and-disconnect-feedback). In the native window with synthetic data, repeat in light and dark at 320 CSS px and at 200% zoom with a 320 CSS px effective width:
+
+1. From **Desktop settings**, press Enter on **Skip to full backup**. Check that the heading receives visible focus, the next Tab reaches the privacy checkbox, and neither disconnect nor backup submits. Confirm that a backup still needs a fresh privacy selection and that **Return to collection** still works. Check for wrapping without horizontal scrolling.
+2. Activate **Disconnect desktop** with Enter and delay the reply. Repeat with a denied reply (403) and a lost reply. In the active window, the message should receive visible focus and scroll into view only if focus stayed on the button. Repeat after tabbing elsewhere without activating a control, then with the window inactive: the warning should update without stealing focus or scrolling. Check one POST per explicit activation, no retry, and no landing navigation for these two outcomes.
+3. Confirm disconnect on a fresh launch. Check that the static landing renders in both themes, tells you to close and reopen without a code, and explains that unsaved edits are lost but an interrupted save may still finish. Check that Back does not restore private settings and that reopening with the same data directory shows the saved collection. Record browser focus, rendering and actual screen-reader speech separately.
+
 ## Desktop editor navigation regression
 
 **Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:

@@ -10,7 +10,29 @@ const HOST: &str = "127.0.0.1:8080";
 const ORIGIN: &str = "http://127.0.0.1:8080";
 const COLLECTION: &str = "/owner/collection";
 const CATALOG: &str = "/owner/print/0";
-const NATIVE_ROOT: &str = r#"<html lang="en" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.">"#;
+const NATIVE_ROOT: &str = if cfg!(target_os = "macos") {
+    r#"<html lang="en" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead." data-native-files-unavailable>"#
+} else {
+    r#"<html lang="en" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.">"#
+};
+
+#[test]
+fn only_the_macos_viewer_lacks_file_controls() {
+    for macos in [false, true] {
+        assert_eq!(viewer_attributes(false, macos), "");
+    }
+    let linux = viewer_attributes(true, false);
+    assert!(!linux.contains("data-native-files-unavailable"));
+    assert_eq!(
+        viewer_attributes(true, true),
+        format!("{linux} data-native-files-unavailable")
+    );
+    assert_eq!(
+        format!(r#"<html lang="en"{}>"#, draft_links_mode(true)),
+        NATIVE_ROOT
+    );
+    assert_eq!(draft_links_mode(false), "");
+}
 
 fn read(path: &str, cookie: Option<&str>) -> Request<Body> {
     let mut req = Request::get(path).header(header::HOST, HOST);
@@ -29,6 +51,33 @@ fn submit(path: &str, origin: &str, cookie: Option<&str>, body: String) -> Reque
         req = req.header(header::COOKIE, cookie);
     }
     req.body(Body::from(body)).unwrap()
+}
+
+#[tokio::test]
+async fn desktop_collection_errors_return_to_settings_without_sign_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let launch = DesktopAccess::new().unwrap();
+    let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
+    let cookie = format!("{COOKIE}={}", launch.credential());
+    pool.close().await;
+    let invalid = service
+        .call(read("/owner/collection/0", Some(&cookie)))
+        .await
+        .unwrap();
+    let unavailable = service.call(read(COLLECTION, Some(&cookie))).await.unwrap();
+    for (response, status) in [
+        (invalid, StatusCode::BAD_REQUEST),
+        (unavailable, StatusCode::INTERNAL_SERVER_ERROR),
+        (collection::timed_out(true), StatusCode::REQUEST_TIMEOUT),
+    ] {
+        assert_eq!(response.status(), status);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(r#"<a href="/owner/collection">Try the first page</a>"#));
+        assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
+        assert!(!html.contains("owner session"));
+    }
 }
 
 #[tokio::test]

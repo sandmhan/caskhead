@@ -38,7 +38,13 @@ pub(super) async fn page(
         None => 1,
         Some(s) => match s.parse::<u32>() {
             Ok(n) if n > 0 && n.to_string() == s => n,
-            _ => return Ok(problem(StatusCode::BAD_REQUEST, "Invalid page number")),
+            _ => {
+                return Ok(problem(
+                    StatusCode::BAD_REQUEST,
+                    "Invalid page number",
+                    desktop,
+                ));
+            }
         },
     };
     query.page = page;
@@ -51,7 +57,11 @@ pub(super) async fn page(
         let now = Instant::now();
         let owner = authenticate(&mut access, &headers, now)?;
         if owner.filter_version != filter_version {
-            return Ok(problem(StatusCode::CONFLICT, "Collection filters changed"));
+            return Ok(problem(
+                StatusCode::CONFLICT,
+                "Collection filters changed",
+                desktop,
+            ));
         }
         owner.last = now;
         owner.csrf.clone()
@@ -69,15 +79,25 @@ pub(super) async fn page(
         Err(_) => Ok(problem(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Collection unavailable",
+            desktop,
         )),
     }
 }
 
-pub(super) fn timed_out() -> axum::response::Response {
-    problem(StatusCode::REQUEST_TIMEOUT, "Collection timed out")
+pub(super) fn timed_out(desktop: bool) -> axum::response::Response {
+    problem(StatusCode::REQUEST_TIMEOUT, "Collection timed out", desktop)
 }
 
-fn problem(status: StatusCode, title: &'static str) -> axum::response::Response {
+fn settings_label(desktop: bool) -> &'static str {
+    if desktop {
+        "Desktop settings"
+    } else {
+        "Owner session"
+    }
+}
+
+fn problem(status: StatusCode, title: &'static str, desktop: bool) -> axum::response::Response {
+    let owner_label = settings_label(desktop);
     let html = format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -86,7 +106,7 @@ fn problem(status: StatusCode, title: &'static str) -> axum::response::Response 
 <link rel="stylesheet" href="/owner/collection.css"></head>
 <body><main class="session"><h1>{title}</h1>
 <p><a href="/owner/collection">Try the first page</a></p>
-<p><a href="/owner">Return to your owner session</a></p>
+<p><a href="/owner">{owner_label}</a></p>
 </main></body></html>"#
     );
     (status, Html(html)).into_response()
@@ -108,11 +128,7 @@ fn render(
     draft: &str,
     desktop: bool,
 ) -> Result<String, StatusCode> {
-    let owner_label = if desktop {
-        "Desktop settings"
-    } else {
-        "Owner session"
-    };
+    let owner_label = settings_label(desktop);
     let page = query.page;
     let controls = filters::controls(query, csrf);
     let paged = page > 1 || results.has_more;

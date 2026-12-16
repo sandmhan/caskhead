@@ -27,16 +27,20 @@ class Element extends EventTarget {
   textContent = '';
 }
 
-function setup({nativeRecovery, nativeDesktop = Boolean(nativeRecovery)} = {}) {
+function setup({
+  nativeRecovery, nativeFilesUnavailable = false,
+  nativeDesktop = Boolean(nativeRecovery || nativeFilesUnavailable),
+} = {}) {
   const template = nativeDesktop ? 'src/desktop/settings.html' : 'src/web/account.html';
   const html = readFileSync(resolve(root, template), 'utf8');
   const script = readFileSync(resolve(root, 'src/web/owner/backup.js'), 'utf8');
-  const requests = [], links = [], revoked = [], timers = new Map();
+  const requests = [], objectUrls = [], links = [], revoked = [], timers = new Map();
   let nextTimer = 0;
   let pageFocused = true;
   const document = {
     documentElement: {
-      hasAttribute: (name) => nativeDesktop && name === 'data-native-desktop',
+      hasAttribute: (name) => (nativeDesktop && name === 'data-native-desktop') ||
+        (nativeFilesUnavailable && name === 'data-native-files-unavailable'),
       dataset: nativeRecovery ? {nativeRecovery} : {},
     },
     activeElement: null,
@@ -55,13 +59,16 @@ function setup({nativeRecovery, nativeDesktop = Boolean(nativeRecovery)} = {}) {
   const window = new Element(document);
   runInNewContext(script, {
     document, window, location: {origin}, URLSearchParams, Uint8Array, DataView,
-    URL: {createObjectURL: () => 'blob:backup', revokeObjectURL: (url) => revoked.push(url)},
+    URL: {
+      createObjectURL(file) { objectUrls.push(file); return 'blob:backup'; },
+      revokeObjectURL: (url) => revoked.push(url),
+    },
     setTimeout: (fn) => { const id = ++nextTimer; timers.set(id, fn); return id; },
     clearTimeout: (id) => timers.delete(id),
     fetch: (url, options) => new Promise((reply, reject) => requests.push({url, options, reply, reject})),
   }, {filename: 'backup.js'});
   return {
-    html, get, document, window, requests, links, revoked, timers,
+    html, get, document, window, requests, objectUrls, links, revoked, timers,
     blurPage() { pageFocused = false; },
     confirm() { get('#backup-confirm').checked = true; get('#backup-confirm').fire('change'); },
     click() { get('#backup-download').fire('click'); },
@@ -163,7 +170,44 @@ test('only native settings render the mode marker used by the shared backup scri
   assert.match(account, /if desktop \{\s*include_str!\("\.\.\/desktop\/settings\.html"\)\s*\} else \{\s*include_str!\("account\.html"\)/);
   assert.ok(account.includes('.replace("{draft_links_mode}", draft_links_mode(desktop))'));
   assert.match(setup({nativeDesktop: true}).html, /<html lang="en"\{draft_links_mode\}>/);
-  assert.doesNotMatch(setup().html, /data-native-desktop|\{draft_links_mode\}/);
+  assert.doesNotMatch(setup().html, /data-native-(?:desktop|files-unavailable)|\{draft_links_mode\}/);
+});
+
+test('the macOS preview explains ZIP downloads are unavailable before any attempt', () => {
+  const ui = setup({nativeFilesUnavailable: true});
+  const status = ui.get('#backup-result');
+  assert.match(status.textContent, /ZIP downloads are unavailable in this macOS preview/i);
+  assert.match(status.textContent, /close the Caskhead app, then start the separate browser service/i);
+  assert.match(status.textContent, /caskhead serve --owner/);
+  assert.match(status.textContent, /sign in and open Owner session/i);
+  assert.equal(ui.get('#backup-confirm').checked, false);
+  assert.equal(ui.get('#backup-confirm').disabled, true);
+  assert.equal(ui.get('#backup-download').disabled, true);
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.objectUrls.length, 0);
+  assert.equal(status.focusCalls, 0, 'the initial guidance does not steal focus');
+});
+
+test('synthetic backup events cannot start a ZIP download in the macOS preview', async () => {
+  const ui = setup({nativeFilesUnavailable: true});
+  const status = ui.get('#backup-result');
+  const guidance = status.textContent;
+  const confirmation = ui.get('#backup-confirm');
+
+  ui.confirm();
+  assert.equal(confirmation.checked, false, 'a change event must not grant consent');
+  assert.equal(ui.get('#backup-download').disabled, true);
+  // Dispatch a click with stale consent directly, bypassing the disabled button's UI behavior.
+  confirmation.checked = true;
+  ui.click();
+  await settle();
+
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.objectUrls.length, 0);
+  assert.equal(ui.links.length, 0);
+  assert.equal(confirmation.disabled, true);
+  assert.equal(ui.get('#backup-download').disabled, true);
+  assert.equal(status.textContent, guidance);
 });
 
 test('native ZIP preparation gives private save instructions without confirming a save', async () => {
