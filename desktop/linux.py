@@ -24,31 +24,7 @@ def app_uri(origin, uri):
 
 
 def startup_page(collection, uri, status, mime, declared, disposition, supported):
-    """Allow only the bootstrap collection and its existing HTML recovery pages.
-
-    >>> collection = 'http://127.0.0.1:4567/owner/collection'
-    >>> def page(status=200, mime='text/html', declared='text/html; charset=utf-8',
-    ...          disposition=None, supported=True, uri=collection):
-    ...     return startup_page(collection, uri, status, mime, declared, disposition, supported)
-    >>> all(page(status=s) for s in (200, 408, 409, 500))
-    True
-    >>> any(page(status=s) for s in (204, 206, 302, 401, 403, 404, 503))
-    False
-    >>> page(mime='text/plain', declared='text/plain') or page(declared='text/plain')
-    False
-    >>> page(declared=None) or page(mime='application/xhtml+xml') or page(supported=False)
-    False
-    >>> page(disposition=' ATTACHMENT; filename=synthetic.html')
-    False
-    >>> page(disposition='Inline; filename=synthetic.html')
-    True
-    >>> page(disposition='inline, attachment')
-    False
-    >>> any(page(uri=collection + suffix) for suffix in ('/', '#fragment', '?page=1', '/2'))
-    False
-    >>> page(uri=collection.replace(':4567', ':4568'))
-    False
-    """
+    """Allow only the bootstrap collection and its HTML timeout, conflict and read-error pages."""
     # Require the HTTP type as well as WebKit's (potentially sniffed) MIME.
     # Unknown or ambiguous dispositions must not start a download.
     inline = (disposition is None or (',' not in disposition

@@ -14,10 +14,41 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import unquote, urlsplit
 
-from linux import app_uri, flight_return, launch_record
+from linux import app_uri, flight_return, launch_record, startup_page
 
 
 class Policy(unittest.TestCase):
+    def test_startup_collection_response_keeps_only_html_success_and_recovery(self):
+        uri = 'http://127.0.0.1:4567/owner/collection'
+        for status in (200, 204, 206, 302, 401, 403, 404, 408, 409, 500, 503):
+            with self.subTest(status=status):
+                self.assertEqual(startup_page(uri, uri, status, 'text/html',
+                                              'text/html; charset=utf-8', None, True),
+                                 status in (200, 408, 409, 500))
+
+    def test_startup_requires_declared_and_supported_html_without_attachment(self):
+        uri = 'http://127.0.0.1:4567/owner/collection'
+        for mime, declared, disposition, supported, accepted in (
+            ('text/html', 'Text/HTML; charset=utf-8', 'Inline; filename=collection.html', True, True),
+            ('text/plain', 'text/plain', None, True, False),
+            ('text/html', 'text/plain', None, True, False),  # Sniffing cannot replace the header.
+            ('text/html', None, None, True, False),
+            ('application/xhtml+xml', 'text/html', None, True, False),
+            ('text/html', 'text/html', None, False, False),
+            ('text/html', 'text/html', ' ATTACHMENT; filename=collection.html', True, False),
+            ('text/html', 'text/html', 'inline, attachment', True, False),
+        ):
+            with self.subTest(mime=mime, declared=declared, disposition=disposition, supported=supported):
+                self.assertEqual(startup_page(uri, uri, 200, mime, declared, disposition, supported),
+                                 accepted)
+
+    def test_startup_collection_url_is_exact(self):
+        uri = 'http://127.0.0.1:4567/owner/collection'
+        for other in (uri + '/', uri + '#fragment', uri + '?page=1', uri + '/2',
+                      uri.replace(':4567', ':4568')):
+            with self.subTest(uri=other):
+                self.assertFalse(startup_page(uri, other, 200, 'text/html', 'text/html', None, True))
+
     def test_only_exact_app_origins_and_owner_paths_can_navigate(self):
         origin = 'http://127.0.0.1:4567'
         for path in ('/owner', '/owner/collection', '/owner/collection/2#pages'):
@@ -595,7 +626,7 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
                     server.shutdown()
 
     def test_invalid_initial_collection_exits_with_live_lease(self):
-        # If either HTML response is rendered, it tries to load this probe.
+        # If an invalid response is rendered as HTML, it tries to load this probe.
         body = b'<!doctype html><title>Synthetic collection</title><img src="/owner/startup-probe.png">'
 
         class App(http.server.BaseHTTPRequestHandler):
@@ -616,8 +647,8 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
                     return
                 self.send_response(status)
                 self.send_header('Content-Type', mime)
-                if attachment:
-                    self.send_header('Content-Disposition', 'attachment; filename="collection.html"')
+                if extra_header:
+                    self.send_header(*extra_header)
                 self.send_header('Cache-Control', 'no-store')
                 self.send_header('Content-Length', str(len(body)))
                 self.end_headers()
@@ -628,10 +659,14 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
             def log_message(self, *_):
                 pass
 
-        for status, mime, attachment in ((200, 'text/plain', False),
-                                         (200, 'text/html', True),
-                                         (401, 'text/html', False)):
-            with self.subTest(status=status, mime=mime, attachment=attachment):
+        for case, status, mime, extra_header in (
+            ('wrong type', 200, 'text/plain', None),
+            ('attachment', 200, 'text/html', ('Content-Disposition', 'attachment; filename="collection.html"')),
+            ('unauthorized', 401, 'text/html', None),
+            ('authentication challenge', 401, 'text/html', ('WWW-Authenticate', 'Basic realm="synthetic"')),
+            ('redirect to itself', 302, 'text/html', ('Location', '/owner/collection')),
+        ):
+            with self.subTest(case=case):
                 requests = []
                 response_sent = False
                 proof = secrets.token_hex(32)

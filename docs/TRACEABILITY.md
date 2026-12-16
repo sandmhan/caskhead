@@ -1584,6 +1584,12 @@ Review follow-up `a4c3878`: the original viewer did not reliably preserve an exi
 
 Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
+### Linux initial collection failure
+
+N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `249d48dc` (response policy), `ac343f62` (live-lease fixture) and `79c943ee` (launcher teardown) on base `bc163f2f`. The [Linux helper](../desktop/linux.py) accepts supported inline HTML at the exact collection URL on startup, including the existing `408`, `409` and `500` recovery pages. An invalid response, redirect, challenge or load failure closes the helper without retry. The Rust change is test-only; macOS, browser-service and phone behavior are unchanged.
+
+The [offline `Policy` tests](../desktop/test_linux.py) cover the response allowlist and exact URL. The `WebKitSmoke` invalid-startup fixture expects one authenticated GET and prompt failure with the launch pipe still open, with no retry or probe resource request. The [Rust launcher regression](../src/desktop/window.rs) checks a generic error, port reuse and one invocation of a synthetic failing helper; it does not exercise a graphical startup or the live Rust server. These describe test coverage, not candidate results. Re-run the [adapter checks](../desktop/README.md#verification) on the assembled package, including a normal startup. No platform qualification is claimed.
+
 ### Session isolation regressions
 
 N03, F05, F14, F16 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On x86_64 Linux, `bb8a696` includes `839f8ef6` and adds these synthetic checks without changing the native lease, session deadlines, export format or phone routes:
