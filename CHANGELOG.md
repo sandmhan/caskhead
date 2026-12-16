@@ -121,7 +121,8 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
-- The Linux desktop app exits without retrying if the initial collection response is invalid, rather than opening an unrelated page, a sign-in prompt or a download. Existing collection recovery pages remain available.
+- The Linux desktop app exits without retrying if the initial collection response is invalid or stalls. Existing collection recovery pages remain available.
+- If the macOS desktop preview rejects the initial authenticated collection response, it now exits promptly without retrying or opening a browser.
 - Leave space between **Edit** and confirmation on private flight, infinity bottle and collectible set reviews, including when the buttons wrap at high zoom.
 - The phone page shows **Phone paired** instead of PIN instructions after confirmation, keeps the private Wi-Fi warning visible, and uses less space for empty feedback on narrow screens.
 - On **Owner session**, keep the focused pairing result and separate PIN in view when both fit. On the phone, link fresh-PIN advice to the cleared PIN field until you start typing again.

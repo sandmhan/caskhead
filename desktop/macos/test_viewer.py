@@ -12,6 +12,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import contextmanager
 
@@ -126,6 +127,71 @@ class Viewer(unittest.TestCase):
                         child.kill()
                         child.wait()
 
+    def test_unexpected_authenticated_collection_response_exits_without_retry(self):
+        cases = {
+            'wrong MIME': [('Content-Type', 'text/plain')],
+            'attachment': [('Content-Type', 'text/html'), ('Content-Disposition', 'attachment')],
+        }
+        for defect, headers in cases.items():
+            with self.subTest(defect=defect):
+                self.exercise_unexpected_authenticated_response(headers)
+
+    def exercise_unexpected_authenticated_response(self, headers):
+        requests, response_sent = queue.Queue(), queue.Queue()
+
+        class App(QuietHandler):
+            def parse_request(self):
+                if not super().parse_request():
+                    return False
+                self.kind = 'unexpected request'
+                if self.command == 'GET' and self.path == '/owner/collection':
+                    cookies = self.headers.get_all('Cookie', ())
+                    if not cookies:
+                        self.kind = 'probe'
+                    elif cookies == [COOKIE]:
+                        self.kind = 'authenticated collection'
+                requests.put(self.kind)
+                return True
+
+            def do_GET(self):
+                if self.kind == 'probe':
+                    self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
+                elif self.kind == 'authenticated collection':
+                    self.reply(body=b'<title>Rejected collection</title><script src="/owner/unexpected.js"></script>',
+                               headers=headers)
+                    response_sent.put(time.monotonic())
+                else:
+                    self.reply(403)
+
+        with listener(App) as app:
+            launched_at = time.monotonic()
+            with subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket,
+                                  stderr=subprocess.DEVNULL) as child:
+                try:
+                    child.stdin.write(RECORD)
+                    child.stdin.flush()
+                    try:
+                        deadline = response_sent.get(timeout=20) + 5
+                    except queue.Empty:
+                        self.fail('authenticated collection response was not sent')
+                    self.assertEqual(requests.get_nowait(), 'probe')
+                    self.assertEqual(requests.get_nowait(), 'authenticated collection')
+                    # Don't mistake the 15s startup watchdog for rejection by response policy.
+                    self.assertLess(deadline, launched_at + 15,
+                                    'startup was too slow to distinguish rejection from the watchdog')
+                    # Keep the lease open across both the exit check and the no-retry check.
+                    try:
+                        status = child.wait(timeout=max(0, deadline - time.monotonic()))
+                    except subprocess.TimeoutExpired:
+                        self.fail('viewer did not exit within 5s of the rejected response')
+                    self.assertEqual(status, 1, 'expected a startup failure, not a normal close or crash')
+                    with self.assertRaises(queue.Empty, msg='unexpected request after the authenticated load'):
+                        requests.get(timeout=1)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+
     def test_isolated_window_cookie_post_redirect_and_eof(self):
         for navigation in ('direct', 'redirect'):
             with self.subTest(navigation=navigation):
@@ -170,7 +236,7 @@ class Viewer(unittest.TestCase):
                     target = outside if navigation == 'direct' else '/owner/go'
                     js = f'''
                     (async () => {{
-                        await fetch('/owner/cookie', {{headers: {{'X-Visible': document.cookie || 'empty'}}}});
+                        await fetch('/owner/cookie', {{headers: {{'X-Visible': document.cookie ? 'visible' : 'empty'}}}});
                         await fetch('/owner/confirm', {{method: 'POST', body: 'confirm=synthetic'}});
                         async function blocked(path) {{
                             try {{ await fetch(path); return 'unexpected'; }} catch {{ return 'blocked'; }}
@@ -188,10 +254,11 @@ class Viewer(unittest.TestCase):
                 elif self.path == '/owner/resource-outside':
                     self.reply(303, headers=[('Location', '/outside')])
                 elif self.path == '/owner/cookie':
-                    expected.put(self.headers.get('X-Visible'))
+                    expected.put('empty' if self.headers.get_all('X-Visible') == ['empty'] else 'cookie check failed')
                     self.reply()
                 elif self.path == '/owner/checkpoint':
-                    expected.put(self.headers.get('X-Verdict'))
+                    verdict = 'blocked,blocked,blocked,blocked'
+                    expected.put(verdict if self.headers.get_all('X-Verdict') == [verdict] else 'unexpected verdict')
                     self.reply()
                 else:
                     self.reply(404)
@@ -205,7 +272,8 @@ class Viewer(unittest.TestCase):
                     child.stdin.flush()
                     for event in ('cookieless collection probe', 'collection', 'empty', 'post',
                                   'blocked,blocked,blocked,blocked'):
-                        self.assertEqual(expected.get(timeout=20), event)
+                        # Report the mismatch without echoing synthetic header contents.
+                        self.assertTrue(expected.get(timeout=20) == event, 'unexpected synthetic browser event')
                     if navigation == 'redirect':
                         self.assertEqual(expected.get(timeout=8), 'navigation redirect')
                     with self.assertRaises(queue.Empty):
