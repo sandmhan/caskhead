@@ -356,35 +356,44 @@ async fn native_exports_exclude_launcher_proof_and_csrf() {
         );
     };
 
-    let mut request = read("/owner/export.csv", Some(&cookie));
-    request
-        .headers_mut()
-        .insert("x-caskhead-csrf", HeaderValue::from_str(csrf).unwrap());
-    request.headers_mut().insert(
-        "x-caskhead-filters",
-        HeaderValue::from_str(filter_version).unwrap(),
-    );
-    let csv = service.call(request).await.unwrap();
-    assert_eq!(csv.status(), StatusCode::OK);
-    assert!(csv.headers()[header::CONTENT_TYPE] == "text/csv; charset=utf-8");
-    let csv = to_bytes(csv.into_body(), CSV_LIMIT).await.unwrap();
-    assert_no_credentials(&csv, "CSV payload");
-    let mut reader = csv::Reader::from_reader(csv.as_ref());
-    let mut records = reader.records();
-    let row = records
-        .next()
-        .and_then(Result::ok)
-        .expect("CSV should contain a readable bottle row");
-    assert!(
-        row.get(3) == Some("Synthetic export rye")
-            && row.get(12) == Some("425")
-            && row.get(17) == Some("Synthetic shelf"),
-        "CSV row should preserve the synthetic bottle"
-    );
-    assert!(
-        records.next().is_none(),
-        "CSV should contain one bottle row"
-    );
+    for (mode, attachment) in [("safe", "caskhead.csv"), ("raw", "caskhead-raw.csv")] {
+        let mut request = read("/owner/export.csv", Some(&cookie));
+        request
+            .headers_mut()
+            .insert("x-caskhead-csrf", HeaderValue::from_str(csrf).unwrap());
+        request.headers_mut().insert(
+            "x-caskhead-filters",
+            HeaderValue::from_str(filter_version).unwrap(),
+        );
+        if mode == "raw" {
+            request
+                .headers_mut()
+                .insert("x-caskhead-csv", HeaderValue::from_static("raw-confirmed"));
+        }
+        let csv = service.call(request).await.unwrap();
+        assert_eq!(csv.status(), StatusCode::OK, "{mode} CSV");
+        assert!(csv.headers()[header::CONTENT_TYPE] == "text/csv; charset=utf-8");
+        let expected = format!("attachment; filename=\"{attachment}\"");
+        assert!(csv.headers()[header::CONTENT_DISPOSITION] == expected.as_str());
+        let csv = to_bytes(csv.into_body(), CSV_LIMIT).await.unwrap();
+        assert_no_credentials(&csv, mode);
+        let mut reader = csv::Reader::from_reader(csv.as_ref());
+        let mut records = reader.records();
+        let row = records
+            .next()
+            .and_then(Result::ok)
+            .expect("CSV should contain a readable bottle row");
+        assert!(
+            row.get(3) == Some("Synthetic export rye")
+                && row.get(12) == Some("425")
+                && row.get(17) == Some("Synthetic shelf"),
+            "{mode} CSV row should preserve the synthetic bottle"
+        );
+        assert!(
+            records.next().is_none(),
+            "{mode} CSV should contain one bottle row"
+        );
+    }
 
     let zip = service
         .call(submit(
@@ -397,7 +406,9 @@ async fn native_exports_exclude_launcher_proof_and_csrf() {
         .unwrap();
     assert_eq!(zip.status(), StatusCode::OK);
     assert!(zip.headers()[header::CONTENT_TYPE] == "application/zip");
+    assert!(zip.headers()[header::CONTENT_DISPOSITION] == "attachment; filename=\"caskhead.zip\"");
     let zip = to_bytes(zip.into_body(), ZIP_LIMIT).await.unwrap();
+    assert_no_credentials(&zip, "ZIP container");
     let mut archive = zip::ZipArchive::new(Cursor::new(zip))
         .unwrap_or_else(|_| panic!("backup should be a readable ZIP"));
     let scratch = tempfile::tempdir().unwrap();

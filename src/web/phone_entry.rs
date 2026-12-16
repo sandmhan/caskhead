@@ -724,24 +724,51 @@ mod tests {
 
     #[tokio::test]
     async fn idle_expiry_requires_pairing_and_an_explicit_save() {
+        use axum::{body::Body, extract::ConnectInfo, http::Request};
+        use hyper::service::Service;
+        use hyper_util::service::TowerToHyperService;
+        use std::net::SocketAddr;
+
         let (_dir, pool, address, sessions, old) = fixture().await;
+        let router = crate::web::phone_router_with_entry(address.clone(), sessions.clone(), &pool);
+        let service = TowerToHyperService::new(router);
+        let request = |headers: &HeaderMap, body: Body| {
+            let peer: SocketAddr = "192.168.1.3:12345".parse().unwrap();
+            let mut post = Request::post("/bottles")
+                .extension(ConnectInfo(peer))
+                .body(body)
+                .unwrap();
+            *post.headers_mut() = headers.clone();
+            post.headers_mut()
+                .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+            post
+        };
         sessions.lock().await.observe_idle_expiry();
-        assert_eq!(
-            save(&address, &sessions, &pool, &old, BODY).await,
-            StatusCode::FORBIDDEN
-        );
+        let denied = service.call(request(&old, Body::from(BODY))).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
         assert_eq!(counts(&pool).await, (0, 0));
 
-        let fresh = pair(&address, &mut *sessions.lock().await);
-        assert_eq!(
-            save(&address, &sessions, &pool, &old, BODY).await,
-            StatusCode::FORBIDDEN
-        );
+        let fresh = {
+            let mut gate = sessions.lock().await;
+            pair(&address, &mut gate)
+        };
+        let denied = service.call(request(&old, Body::from(BODY))).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        let unconfirmed = std::str::from_utf8(BODY)
+            .unwrap()
+            .replace(r#""confirm":true"#, r#""confirm":false"#);
+        let rejected = service
+            .call(request(&fresh, Body::from(unconfirmed)))
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(counts(&pool).await, (0, 0));
-        assert_eq!(
-            save(&address, &sessions, &pool, &fresh, BODY).await,
-            StatusCode::CREATED
-        );
+
+        let saved = service
+            .call(request(&fresh, Body::from(BODY)))
+            .await
+            .unwrap();
+        assert_eq!(saved.status(), StatusCode::CREATED);
         assert_eq!(counts(&pool).await, (1, 1));
     }
 

@@ -1567,6 +1567,16 @@ Review follow-up `a4c3878`: the original viewer did not reliably preserve an exi
 
 Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
+### Session isolation regressions
+
+N03, F05, F14, F16 (test preparation) — [#204](https://github.com/sandmhan/caskhead/issues/204). The candidate on base `cdbdae6db153b9ace51e6338e9a99feeb457edd3` joins `2e47e4eb943edabb29a1164911c51bdf89f46e5f` (Linux relaunch), `40c050705af30034b406b112e3a5abd783babebf` (native export), and `033d4f6018045040b5ca35223c8cb4cae14b59f4` (phone expiry). Test-only changes; no change to the native lease, session deadlines, export format or phone routes.
+
+- [Linux WebKit smoke](../desktop/test_linux.py) checks two helper launches on the same listener and origin, each with its own synthetic HttpOnly owner cookie. The first must write and read a harmless, persistent marker cookie scoped to the collection path; the second must not find it. Both helpers must exit on lease EOF. See the [graphical test command](../desktop/README.md#verification).
+- [Native export router test](../src/desktop/owner_tests.rs), `cargo test --locked --lib native_exports_exclude_launcher_proof_and_csrf`, checks spreadsheet-safe and raw CSV, the ZIP container and its decoded members for the exact launch proof and CSRF value. It parses the CSV and reopens the extracted SQLite database read-only to check the expected synthetic purchase. It does not drive the file chooser or qualify restore.
+- [Phone entry router test](../src/web/phone_entry.rs), `cargo test --locked --lib idle_expiry_requires_pairing_and_an_explicit_save`, marks a session idle-expired with a synthetic future policy check. `POST /bottles` must reject its original credentials without a write, even after fresh PIN redemption. The fresh credentials still require confirmation; only a confirmed save creates one release and one bottle.
+
+Preparation checks: `rustfmt` on the changed Rust files, 13 standalone pairing policy and quota tests, and 311 existing Node phone and owner download checks passed. The two new Rust application tests and the graphical WebKit smoke were not run during preparation. No new device, installed desktop, macOS or phase qualification is claimed.
+
 ### Private macOS viewer preparation
 
 N01, N02, N03 (preparation only) — [#204](https://github.com/sandmhan/caskhead/issues/204). Input `3fe9706bed19ffb1603bb36f17876b31c7425a08` adds the [WKWebView helper and qualification runbook](../desktop/macos/README.md). The helper uses the same inherited socket and lease as the Linux launcher. Its [synthetic tests](../desktop/macos/test_viewer.py) check that a cookieless 401 probe precedes the authenticated load and an unexpected probe status exits without sending an owner cookie. They also cover destination restrictions, same-origin POST and lease teardown. These are test cases, not macOS observations.

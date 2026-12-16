@@ -442,48 +442,23 @@ class WebKitSmoke(unittest.TestCase):
 
     def test_relaunch_at_same_origin_isolates_storage_and_owner_cookie(self):
         events = queue.Queue()
-        # IndexedDB supplies an origin-scoped storage probe even though the
-        # viewer disables localStorage. There are no credentials in the script.
+        # The viewer disables HTML5 storage. A harmless, long-lived cookie
+        # scoped to the document path tests the private jar without sending
+        # the marker to the script or result endpoints.
         script = b'''
 const seed = document.currentScript.dataset.phase === "seed";
 
-function probeStorage() {
-    return new Promise((resolve, reject) => {
-        const open = indexedDB.open("caskhead-lease-smoke", 1);
-        open.onerror = open.onblocked = reject;
-        open.onupgradeneeded = () => open.result.createObjectStore("markers");
-        open.onsuccess = () => {
-            const db = open.result;
-            const transaction = db.transaction("markers", seed ? "readwrite" : "readonly");
-            const markers = transaction.objectStore("markers");
-            if (seed) markers.put("synthetic-marker", "lease");
-            const read = markers.get("lease");
-            transaction.onabort = () => { db.close(); reject(); };
-            transaction.oncomplete = () => { db.close(); resolve(read.result); };
-        };
-    });
+let result = "marker-absent";
+if (document.cookie !== "") {
+    result = "unexpected-cookie";
+} else if (seed) {
+    const marker = "lease=synthetic-marker";
+    document.cookie = marker + "; Path=/owner/collection; Max-Age=3600; SameSite=Strict";
+    result = document.cookie === marker ? "marker-written" : "marker-not-written";
 }
-
-async function report() {
-    let result;
-    try {
-        if (document.cookie !== "") {
-            result = "cookie-visible";
-        } else {
-            const marker = await probeStorage();
-            result = seed
-                ? (marker === "synthetic-marker" ? "marker-written" : "marker-not-written")
-                : (marker === undefined ? "marker-absent" : "marker-retained");
-        }
-    } catch {
-        result = "storage-error";
-    }
-    await fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
-}
-report();
+fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
 '''
-        results = {'cookie-visible', 'marker-written', 'marker-not-written',
-                   'marker-absent', 'marker-retained', 'storage-error'}
+        results = {'unexpected-cookie', 'marker-written', 'marker-not-written', 'marker-absent'}
 
         class App(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
@@ -521,8 +496,7 @@ report();
             def log_message(self, *_):
                 pass
 
-        # Keep the exact listener and origin across launches, so changing
-        # ports cannot conceal leaked origin-scoped storage.
+        # Reuse the exact same app origin for both launches.
         with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
             threading.Thread(target=app.serve_forever, daemon=True).start()
             try:
