@@ -45,17 +45,23 @@ fn render_totals(inventory: &InventoryTotals) -> String {
         html.push_str(
             r#"<table>
 <caption>Acquisition cost by currency</caption>
-<thead><tr><th scope="col">Currency</th><th scope="col">Known purchases</th><th scope="col">Total (minor units)</th></tr></thead>
+<thead><tr><th scope="col">Currency</th><th scope="col">Known purchases</th><th scope="col">Total</th></tr></thead>
 <tbody>
 "#,
         );
         for cost in costs {
+            let minor = cost.total_minor;
+            let amount = match cost.currency.as_str() {
+                "USD" => format!("${}.{:02}", minor / 100, minor % 100),
+                "JPY" => minor.to_string(),
+                _ => format!("{minor} minor units"),
+            };
             html.push_str(&format!(
                 r#"<tr><th scope="row" class="purchase-values">{}</th><td>{}</td><td>{}</td></tr>
 "#,
                 text(&cost.currency),
                 cost.known_purchases,
-                cost.total_minor
+                amount
             ));
         }
         html.push_str("</tbody></table>\n");
@@ -124,6 +130,27 @@ mod tests {
     }
 
     #[test]
+    fn usd_totals_show_dollars_and_two_cents_digits() {
+        for (total_minor, expected) in [
+            (0, "$0.00"),
+            (5, "$0.05"),
+            (4900, "$49.00"),
+            (4905, "$49.05"),
+        ] {
+            let html = render_totals(&InventoryTotals {
+                sealed: 1,
+                costs: vec![CurrencyTotal {
+                    currency: "USD".into(),
+                    known_purchases: 1,
+                    total_minor,
+                }],
+                ..empty_inventory()
+            });
+            assert!(html.contains(&format!("USD</th><td>1</td><td>{expected}</td>")));
+        }
+    }
+
+    #[test]
     fn mixed_currency_minor_units_keep_zero_distinct_from_unknown() {
         let html = render_totals(&InventoryTotals {
             sealed: 4,
@@ -145,10 +172,10 @@ mod tests {
             ..empty_inventory()
         });
         assert!(html.contains("<caption>Acquisition cost by currency</caption>"));
-        assert!(html.contains(r#"<th scope="col">Total (minor units)</th>"#));
+        assert!(html.contains(r#"<th scope="col">Total</th>"#));
         assert!(html.contains(r#"class="purchase-values">JPY</th><td>1</td><td>0</td>"#));
         assert!(html.contains(
-            r#"class="purchase-values">USD</th><td>2</td><td>18446744073709551614</td>"#
+            r#"class="purchase-values">USD</th><td>2</td><td>$184467440737095516.14</td>"#
         ));
         assert!(html.contains("Purchases with unknown cost: 1."));
         assert!(!html.contains("No known acquisition costs."));

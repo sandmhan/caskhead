@@ -5,7 +5,7 @@ for (const button of document.querySelectorAll('button[data-purchase]')) {
 
 function describe(list, details) {
   list.replaceChildren();
-  const price = details.cost_minor && `${details.cost_minor} ${details.currency} (minor units)`;
+  const price = details.cost_minor && priceLabel(details.cost_minor, details.currency);
   for (const [name, value] of [['Purchase date', details.purchase_date], ['Price', price], ['Location', details.location]]) {
     const term = document.createElement('dt');
     const description = document.createElement('dd');
@@ -62,7 +62,7 @@ async function purchase(button) {
     if (!form.isConnected) return;
     if (![original.purchase_date, original.cost_minor, original.currency, original.location].every(v => typeof v === 'string')) throw new Error();
     date.value = original.purchase_date;
-    amount.value = original.cost_minor;
+    amount.value = priceInput(original.cost_minor, original.currency);
     currency.value = original.currency;
     shelf.value = original.location;
     if (currency.value !== original.currency) throw new Error();
@@ -110,10 +110,16 @@ async function purchase(button) {
       return [date, 'Enter a real date as YYYY-MM-DD or leave it blank.'];
     }
   }
+  const currencyMismatch = priceCurrencyGuard(amount, currency);
   function checkPrice() {
     const price = amount.value;
-    if (price && (!/^(0|[1-9][0-9]{0,18})$/.test(price) || BigInt(price) > 9223372036854775807n)) {
-      return [amount, 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
+    const mismatch = currencyMismatch();
+    if (mismatch && currency.value) return [currency, 'Clear the amount or restore the original currency.'];
+    const minor = priceMinor(price, currency.value) ?? (currency.value ? null : priceMinor(price, 'USD'));
+    if (minor === null) {
+      return [amount, currency.value === 'USD'
+        ? 'Enter dollars with up to two decimal places, from 0 to 92233720368547758.07, without leading zeros.'
+        : 'Use 0 to 9223372036854775807 whole minor units without leading zeros.'];
     }
     if (price && !currency.value) return [currency, 'Choose a currency for this price.'];
     if (!price && currency.value) return [amount, 'Enter a price or choose Unknown for currency.'];
@@ -134,6 +140,7 @@ async function purchase(button) {
   function onEdit({target}) {
     if (!form.isConnected || fields.disabled) return;
     form.dataset.draftState = 'dirty';
+    if (target === amount || target === currency) currencyMismatch();
     // Only recheck what was reported. Price and currency can correct each other.
     if (!reported) return;
     const {check, input} = reported;
@@ -157,7 +164,8 @@ async function purchase(button) {
       }
     }
     clearError();
-    draft = {purchase_date: date.value, cost_minor: amount.value, currency: currency.value, location: shelfValue()};
+    draft = {purchase_date: date.value, cost_minor: priceMinor(amount.value, currency.value),
+      currency: currency.value, location: shelfValue()};
     form.dataset.draftState = 'dirty';
     describe(get('before'), original);
     describe(get('after'), draft);

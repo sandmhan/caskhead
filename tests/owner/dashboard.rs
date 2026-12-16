@@ -106,7 +106,7 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
         r#"scope="row">Finished</th><td>1</td>"#,
         "Purchases with unknown cost: 1.",
         "JPY</th><td>1</td><td>125</td>",
-        "USD</th><td>1</td><td>0</td>",
+        "USD</th><td>1</td><td>$0.00</td>",
         "Mean US proof</th><td>100.00</td>",
         "Unknown proof</th><td>1</td>",
         "&lt;Rye&gt;</th><td>2 ",

@@ -13,9 +13,9 @@
 <p>Leave unknown values blank. Clearing a field removes its current value.</p>
 <label for="purchased">Purchase date (YYYY-MM-DD)</label>
 <input id="purchased">
-<label for="amount">Price in minor units</label>
-<input id="amount" inputmode="numeric" aria-describedby="price-help">
-<p id="price-help">For example, enter 1250 for USD 12.50 or 500 for JPY 500. Enter 0 for free.</p>
+<label for="amount">Purchase price (optional)</label>
+<input id="amount" inputmode="decimal" aria-describedby="price-help">
+<p id="price-help">For USD, enter dollars and cents (for example, 49 or 49.00). For other currencies, enter whole minor units. Enter 0 for free. Clear the amount before changing currency.</p>
 <label for="currency">Currency</label>
 <select id="currency"><option value="">Unknown</option>{currencies}</select>
 <label for="shelf">Location</label>
