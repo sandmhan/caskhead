@@ -377,6 +377,7 @@ for (const action of ['retire', 'restore']) {
       retired ? 'Restoration rejected.' : 'Retirement rejected.', undefined, 'result'],
     ['lost reply', request => request.reject(new Error('response lost')), 'Save not confirmed.', 'uncertain', 'returnLink'],
     ['timeout', request => request.resolve({status: 408}), 'Save not confirmed.', 'uncertain', 'result'],
+    ['timeout in an inactive window', request => request.resolve({status: 408}), 'Save not confirmed.', 'uncertain', 'background'],
   ]) {
     test(`${action}: native ${outcome} calls for readback of the same release without replay`, async () => {
       const ui = setup(action, desktopRecovery, 1);
@@ -388,8 +389,9 @@ for (const action of ['retire', 'restore']) {
       assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
         csrf, release: cards[1].id, revision, purchases: '1', action, confirm: true,
       });
-      const focused = ui[focusTarget];
+      const focused = focusTarget === 'returnLink' ? ui.returnLink : ui.result;
       if (focusTarget === 'returnLink') focused.focus();
+      if (focusTarget === 'background') ui.document.foreground = false;
       const focusCount = focused.focusCount;
       respond(ui.requests[1]);
       await settle();
@@ -408,7 +410,7 @@ for (const action of ['retire', 'restore']) {
       assert.equal(ui.main.dataset.draftState, state);
       assert.equal(ui.document.activeElement, focused);
       assert.equal(focused.focusCount, focusCount);
-      assert.deepEqual(ui.scrolls, [{element: focused, block: 'nearest'}]);
+      assert.deepEqual(ui.scrolls, focusTarget === 'background' ? [] : [{element: focused, block: 'nearest'}]);
       assert.equal(ui.confirm.disabled, true);
       ui.confirm.click();
       assert.equal(ui.requests.length, 2);
@@ -459,21 +461,28 @@ for (const action of ['retire', 'restore']) {
     }
   });
 
-  test(`${action}: Leave page suppresses a result delivered before pagehide`, async () => {
-    const ui = setup(action);
-    ui.requests[0].resolve(reply('3'));
-    await settle();
-    ui.confirm.click();
-    ui.returnLink.focus();
-    ui.main.dataset.leaveRequested = 'true';
-    ui.requests[1].resolve({type: 'opaqueredirect'});
-    await settle();
-    assert.equal(ui.main.dataset.draftState, 'saving');
-    assert.equal(ui.result.textContent, 'Saving…');
-    assert.equal(ui.document.activeElement, ui.returnLink);
-    assert.deepEqual(ui.scrolls, []);
-    assert.equal(ui.requests.length, 2);
-  });
+  for (const [outcome, response, nativeRecovery] of [
+    ['success', {type: 'opaqueredirect'}],
+    ['native peer conflict', {status: 409}, desktopRecovery],
+  ]) {
+    test(`${action}: Leave page suppresses ${outcome} delivered before pagehide`, async () => {
+      const ui = setup(action, nativeRecovery);
+      ui.requests[0].resolve(reply('3'));
+      await settle();
+      ui.confirm.click();
+      ui.returnLink.focus();
+      ui.main.dataset.leaveRequested = 'true';
+      ui.requests[1].resolve(response);
+      await settle();
+      assert.equal(ui.main.dataset.draftState, 'saving');
+      assert.equal(ui.result.textContent, 'Saving…');
+      assert.equal(ui.earlier.hidden, true);
+      assert.match(ui.impact.textContent, /^Linked purchases: 3,/);
+      assert.equal(ui.document.activeElement, ui.returnLink);
+      assert.deepEqual(ui.scrolls, []);
+      assert.equal(ui.requests.length, 2);
+    });
+  }
 
   for (const exit of ['pagehide', 'detachment']) {
     for (const [outcome, respond] of [

@@ -203,7 +203,7 @@ for (const [action, selected, outcome, respond, expected, draftState] of [
   ['archive', 0, 'lost reply', request => request.reject(new Error('response lost')), 'Save not confirmed.', 'uncertain'],
   ['restore', 1, 'timeout', request => request.resolve({status: 408}), 'Save not confirmed.', 'uncertain'],
 ]) {
-  for (const focus of ['status', 'Return']) {
+  for (const focus of ['status', 'Return', 'background']) {
     test(`native ${action} ${outcome} keeps the earlier purchase and guides a fresh check with focus on ${focus}`, async () => {
       const ui = review(action, selected, {native: true});
       const warning = ui.controls['#archive-purchase-warning'];
@@ -214,8 +214,9 @@ for (const [action, selected, outcome, respond, expected, draftState] of [
       assert.ok(!snapshot.includes(purchases[1 - selected].bottle));
       assert.equal(warning.hidden, true);
       const request = ui.submit();
-      const focused = focus === 'status' ? ui.result : ui.returnLink;
+      const focused = focus === 'Return' ? ui.returnLink : ui.result;
       if (focus === 'Return') focused.focus();
+      if (focus === 'background') ui.document.foreground = false;
       const focusCount = ui.focusCalls.length;
       assert.equal(warning.hidden, true, 'pending is not yet a stale or uncertain result');
       respond(request);
