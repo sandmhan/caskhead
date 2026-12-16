@@ -89,7 +89,9 @@ function correct(button) {
     review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    review.querySelector('#contents-review-title').focus();
+    const title = review.querySelector('#contents-review-title');
+    title.focus({preventScroll: true});
+    title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     review.hidden = true;

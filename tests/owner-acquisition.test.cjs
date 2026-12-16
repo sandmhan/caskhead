@@ -79,6 +79,8 @@ function start(load, save = () => ({type: 'opaqueredirect'})) {
   form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
   const reviewHeading = el('h2', template.match(/<h2 id="([^"]+)"/)?.[1]);
+  reviewHeading.scrolls = [];
+  reviewHeading.scrollIntoView = ({block}) => reviewHeading.scrolls.push([block, active === reviewHeading]);
   review.append(reviewHeading, el('dl', 'before'), el('dl', 'after'), el('button', 'edit'), el('button', 'save'));
   const heading = el('h1', template.match(/<h1 id="([^"]+)"/)?.[1]);
   const result = el('p', 'result'), returnLink = el('a');
@@ -286,6 +288,7 @@ test('purchase review retains identity and navigation; a lost save reply does no
   assert.ok(owner, 'Owner session is available before review');
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.deepEqual(ui.active().scrolls, [['nearest', true]]);
   assert.equal(ui.get('selected').textContent, identity.join(' · '));
   assert.equal(ui.navLink('/owner'), owner);
   assert.equal(ui.requests.length, 1, 'review does not write');

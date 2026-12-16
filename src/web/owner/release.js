@@ -143,7 +143,9 @@ async function openRelease(button) {
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    const title = review.querySelector('h2');
+    title.focus({preventScroll: true});
+    title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     review.hidden = true;

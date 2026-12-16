@@ -224,7 +224,9 @@ async function openEditor(button) {
     describe(get('after'), draft);
     editor.disabled = editor.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    const title = review.querySelector('h2');
+    title.focus({preventScroll: true});
+    title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     review.hidden = true;

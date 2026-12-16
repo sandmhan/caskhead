@@ -459,6 +459,7 @@ test('invalid rows reveal the linked error on submit and activation, clear on co
   assert.equal(ui.error.children[0].href, '#' + value.id);
   value.value = '1'; value.fire('input'); ui.form.fire('submit');
   assert.equal(ui.review.hidden, false); assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.equal(ui.active().scrollBlock, 'nearest');
   assert.deepEqual(ui.get('after').children.map(el => el.textContent), ['Tag', 'existing', 'Batch (integer)', '1']);
   assert.equal(ui.requests.length, 1, 'loading and reviewing do not persist');
   ui.get('edit').fire('click');

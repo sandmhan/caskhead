@@ -848,10 +848,13 @@ for (const [outcome, response, message] of [
       const pending = new Promise((resolve, reject) => {
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
-      const {state, nodes: {save, edit, result}, form, title, window, returnLink} = setup('shared', () => pending);
+      const {state, nodes: {save, edit, result}, form, heading, title, window, returnLink} = setup('shared', () => pending);
       await settle();
       assert.equal(form.fire('submit'), true);
       assert.equal(state.requests.length, 1, 'review only reads');
+      assert.equal(state.focused, heading);
+      assert.deepEqual(state.scrolls, [[heading, {block: 'nearest'}]]);
+      state.scrolls.length = 0;
 
       save.focus();
       const beforeSave = state.focusCalls;

@@ -320,6 +320,7 @@ test('contents review retains identity and navigation; an uncertain reply leaves
   assert.equal(ui.active(), ui.main.querySelector('h1'));
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.review.querySelector('h2'));
+  assert.deepEqual(ui.active().scrolls, [{block: 'nearest'}]);
   assert.equal(ui.main.querySelector('#current-bottle').textContent, identity.join(' · '));
   assert.equal(ui.navLink('/owner/collection'), collection);
   assert.equal(ui.requests.length, 0, 'review does not write');

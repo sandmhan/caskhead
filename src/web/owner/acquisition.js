@@ -157,7 +157,9 @@ async function purchase(button) {
     describe(get('after'), draft);
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    get('purchase-review-title').focus();
+    const title = get('purchase-review-title');
+    title.focus({preventScroll: true});
+    title.scrollIntoView({block: 'nearest'});
   });
   edit.addEventListener('click', () => {
     review.hidden = true;
