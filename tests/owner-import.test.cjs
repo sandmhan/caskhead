@@ -68,6 +68,13 @@ function setup() {
   return {
     get, window, requests, focused: () => focused?.id,
     returnLink, reveals, activeElement: () => focused, blurPage() { pageFocused = false; },
+    focusHeaderLink(href) {
+      const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+      assert.ok(header?.includes(`<a href="${href}">`), `missing header link to ${href}`);
+      const link = new Element();
+      link.focus();
+      return link;
+    },
     select(file) { get('file').files = file ? [file] : []; get('file').fire('change'); },
     choose(policy) {
       get('reject').checked = policy === 'reject';
@@ -568,8 +575,9 @@ for (const action of ['preview', 'commit']) {
   });
 
   for (const outcome of ['success', 'error']) {
-    for (const moveAway of [false, true]) {
-      test(`deferred ${action} ${outcome}: busy focus ${moveAway ? 'does not reclaim return link' : 'moves to result'}`, async () => {
+    for (const focusTarget of ['result', 'return link', 'header navigation']) {
+      const expectation = focusTarget === 'result' ? 'focus moves to result' : `focus stays on ${focusTarget}`;
+      test(`deferred ${action} ${outcome}: ${expectation}`, async () => {
         const ui = setup();
         if (action === 'commit') {
           await preview(ui);
@@ -582,14 +590,21 @@ for (const action of ['preview', 'commit']) {
         assert.equal(ui.focused(), 'import-status');
         assert.match(ui.get('status').textContent, action === 'commit' ? /importing/i : /preparing preview/i);
         ui.reveals.length = 0;
-        if (moveAway) ui.returnLink.focus();
+        let movedFocus;
+        if (focusTarget === 'return link') {
+          ui.returnLink.focus();
+          movedFocus = ui.returnLink;
+        } else if (focusTarget === 'header navigation') {
+          movedFocus = ui.focusHeaderLink(action === 'preview' ? '/owner/collection' : '/owner');
+        }
         await reply(req, outcome === 'error'
           ? response(null, {status: 409})
           : response(action === 'commit' ? {inserted: 3, skipped: 0} : report()));
-        assert.equal(ui.focused(), moveAway ? undefined : outcome === 'error' ? 'import-error'
+        if (movedFocus) assert.equal(ui.activeElement(), movedFocus);
+        else assert.equal(ui.focused(), outcome === 'error' ? 'import-error'
           : action === 'commit' ? 'import-status' : 'import-review-title');
-        if (moveAway) assert.equal(ui.returnLink, ui.activeElement());
-        assert.deepEqual(ui.reveals, [[ui.activeElement(), 'nearest']], 'reveal the focused target after reflow');
+        assert.deepEqual(ui.reveals, focusTarget === 'header navigation' ? [] : [[ui.activeElement(), 'nearest']],
+          'reveal only the result or return link, not the header navigation');
         assert.equal(ui.get('file').files[0], csv);
         if (action === 'commit') {
           ui.click('confirm');

@@ -46,7 +46,9 @@ form[action="/owner/contents"] #contents-error,
 form[action="/owner/barcode"] #barcode-error,
 #purchase-error, #release-error, #metadata-error,
 #photo-close, #photo-status, #backup-result, #csv-result,
-#import-status, #import-error, #import-review-title, #import-review + a { scroll-margin-block: 7px; }
+#import-status, #import-error, #import-review-title { scroll-margin-block: 7px; }
+/* A delayed preview can move the focused return link to a fractional pixel at zoom. */
+#csv-import, #import-file, #import-review + a { scroll-margin-block: 8px; }
 /* Reserve an extra pixel for rounding when zoomed. Reveal the field last
    so its outline takes priority if the warning and field cannot both fit. */
 form[action="/owner/new"] [aria-invalid="true"],
