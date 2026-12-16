@@ -99,6 +99,10 @@ Repeat the delayed-save checks from step 2 for each confirmation. Include a defi
 
 Hold a confirmed write and open the warning. A 422 or lost reply should invalidate the open warning and return focus to the link; a fresh prompt should offer **Discard draft** after a 422 or **Leave page** with saved-record guidance after a lost reply. In a separate run, choose **Leave page** and deliver success before `pagehide`: the selected destination must win over the automatic reload or redirect. Read back the saved change and verify one POST per confirmation and no retry. In both themes at 200%, check the warning text and both button outlines fit.
 
+### Desktop disconnection recovery
+
+**Browser and human verification pending for the joined candidate.** With synthetic data, deliver a 401 to a pending editor save, a read, and a CSV or ZIP action in the private window. Repeat with focus on the waiting status, on a navigation control, and with the window inactive. Check visible and spoken feedback, that the app tells you to close and reopen without a code, and that no request is retried. Verify that a confirmed photo still says **Photo saved** if its readback gets a 401. Reopen the app and follow the [recovery steps](../user/USER_GUIDE.md#if-the-desktop-disconnects) before repeating a save. On the private flight host page, the 401 should point to **Saved flights** after reopening, not the old window’s **Reload flight** link. Compare a collector 403, which should indicate denial rather than disconnection, and a browser-service 401, which should retain sign-in guidance.
+
 ## Desktop editor navigation regression
 
 **Human verification pending.** Use the [private desktop setup](#setup) with two synthetic purchases of one release. In both themes at 320 CSS px and at 200% page zoom with an effective width of 320 CSS px:

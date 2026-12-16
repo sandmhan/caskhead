@@ -223,6 +223,12 @@ After you confirm a CSV import, bottle archive or restore, or shared release ret
 
 While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. The collection does not list saved barcode mappings; you can [look up the code on a paired phone](#check-a-barcode). If a barcode was rejected and the editor reopened, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
+### If the desktop disconnects
+
+If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. Caskhead does not retry the interrupted action. Before repeating a save, check the affected bottle or release, check the original tasting ID in **Tasting history** or the wish ID in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+
+If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
+
 ## Navigate desktop editors
 
 In the shared release, tags and fields, purchase, contents and barcode editors, the top navigation stays available during editing and review. It’s also available when reviewing bottle archive or restore and release retirement or restore. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead.
@@ -231,7 +237,7 @@ In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft
 
 ## If an editor cannot open
 
-**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus only if the tab is active and you haven't moved focus from the opening heading. If the session expired, restart Caskhead to sign in. Otherwise, choose **Collection** or **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
+**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus only if the tab is active and you haven't moved focus from the opening heading. If access ended, follow the [recovery steps for your mode](#if-the-desktop-disconnects). Otherwise, choose **Collection** or **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
 ## While a desktop catalog save is pending
 
@@ -264,7 +270,7 @@ Retiring a release stops new purchases against it and prevents edits to the shar
 1. On any linked bottle, choose **Retire shared release**. Check the name, brand and total purchases, including archived bottles and those outside your filters. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
 2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the details and choose **Confirm release restore**. Archived bottles stay archived.
 
-If Caskhead cannot check purchases when you open a review, confirmation stays disabled. The message gains focus only if the tab or window is active and you haven’t moved focus from the opening heading. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If the session expired, restart Caskhead to sign in.
+If Caskhead cannot check purchases when you open a review, confirmation stays disabled. The message gains focus only if the tab or window is active and you haven’t moved focus from the opening heading. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If access ended, follow the [recovery steps for your mode](#if-the-desktop-disconnects).
 
 **Save not confirmed** is different: you chose to confirm, but the outcome is uncertain. Do not assume it failed or try again immediately; the save may still finish. Return to the collection and check the release before deciding whether to try again. **Restore shared release** means it is retired; **Retire shared release** means it is active. If necessary, [clear filters or include archived bottles](#finding-bottles) to find a linked bottle.
 
@@ -315,7 +321,7 @@ For recovery, use **Full backup** under **Desktop settings** or the browser serv
 
 When you start a desktop CSV download, backup, CSV preview or import, focus moves to the progress message. If you move to another control while you wait, the reply won't take focus back. Check the result before trying again.
 
-In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. Open **Print and export** and choose **Download CSV** to export **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If filters changed while Caskhead was preparing the file, reload and check them before requesting another download. If the session ended, sign in again first.
+In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. Open **Print and export** and choose **Download CSV** to export **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If filters changed while Caskhead was preparing the file, reload and check them before requesting another download. If the window disconnected, reopen Caskhead before requesting another download.
 
 The download result reports a count of data records across all matching pages. The count excludes the header; it is not a count of physical lines, because a quoted record can contain line breaks. A result with more than 10,000 records still downloads in full, but shows a warning: CSV import accepts at most 10,000 data records. To prepare a smaller file, narrow the filters, choose **Apply filters**, check **Applied filters**, then start a new download. The count alone does not prove the file can be imported: import also limits the file to 64 MiB and each encoded record to 128 KiB, and checks fields and conflicts. See [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview) and [Desktop CSV import](#desktop-csv-import).
 
@@ -380,7 +386,7 @@ Saving focuses **Saving…**. If you move focus to **Close** while the upload or
 - For a size rejection (HTTP 413), resize the image locally and save a smaller PNG. The processed PNG can exceed 10 MiB even when the original fits.
 - For an invalid image (HTTP 422), re-export it locally as a still, non-interlaced PNG. Resizing alone may not fix the format.
 - In both cases, **Not saved** means the attempt did not replace your photo. Any image still visible is the previously saved photo, not the rejected file. Select the corrected file, check the bottle and filename, then choose **Save photo** or **Replace photo**. Nothing retries automatically.
-- If the dialog reports **Session expired**, it clears the selected file and any preview and does not retry. Restart Caskhead to sign in and check the bottle before uploading again. If the message starts with **Photo saved**, the save succeeded but the session ended before the photo could be checked.
+- If the dialog reports **Desktop disconnected** or **Session expired**, it clears the selected file and any preview and does not retry. Follow the [recovery steps for your mode](#if-the-desktop-disconnects) and check the bottle before uploading again. If the message starts with **Photo saved**, the save succeeded but the session ended before the photo could be checked.
 
 Closing the dialog discards the selected file and stops checking the photo in that dialog. It does not undo a save request already sent. If a save is interrupted or not confirmed, its outcome is unknown: **do not resend**. Reopen **Bottle photo** to check what is saved; a request may still finish after a check. If the bottle changed, reload the collection and review the purchase again.
 

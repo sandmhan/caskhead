@@ -53,7 +53,7 @@ Every row below is **partial / not formally accepted**: evidence exists for some
 
 The [inventory evidence check](development/INVENTORY_EVIDENCE.md) compares #7 and #8 with the integrated `3c03b8e` baseline. The owner restart and recovery checks above supplement that review; they do not establish human or platform qualification.
 
-The [#204 private Linux window](TRACEABILITY.md#private-linux-desktop-adapter) adds synthetic Xvfb coverage for N01–N03. It does not qualify an installed desktop session, macOS or Windows, establish physical device isolation, or change F05 acceptance. Phone pairing still requires the separate opt-in service.
+The [#204 private Linux window](TRACEABILITY.md#private-linux-desktop-adapter) adds synthetic Xvfb coverage for N01–N03. It does not qualify an installed desktop session, macOS or Windows, establish physical device isolation, or change F05 acceptance. Phone pairing still requires the separate opt-in service. The [native disconnection recovery checks](TRACEABILITY.md#native-desktop-disconnection-recovery) add partial simulated UI evidence; joined router, WebKit and human accessibility verification are pending.
 
 1. **Unblock sequential gates:** reconcile foundation and inventory exit criteria with actual evidence, including offline browser assets and platform installation; finish open inventory work. The [roadmap](ROADMAP.md) permits independent work ahead, not skipping predecessor sign-off.
 2. **Obtain external evidence:** execute the [physical phone runbook](development/PHONE_CAPTURE.md) separately on Android and iOS; record failures and not-run checks. Run the documented human keyboard and screen-reader qualification and supported-platform install/recovery drills. None is claimed by this dashboard.

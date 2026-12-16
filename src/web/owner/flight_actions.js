@@ -166,13 +166,18 @@ function initFlightActions(form) {
       problem.textContent = 'The change was rejected as invalid. Check your draft and review it again.';
     } else {
       form.dataset.draftState = 'uncertain';
-      let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
-      if (status === 409) message = 'This flight changed or was already revealed.';
-      else if (status === 404) message = 'This flight was not found.';
-      else if (status === 401) message = document.documentElement?.dataset?.nativeRecovery ?? 'Your owner session expired.';
-      else if (status === 403) message = 'This change was not authorized.';
-      problem.textContent = `${message} Reload the flight to check its current state.`;
-      reload.hidden = false;
+      const disconnected = status === 401 ? document.documentElement?.dataset?.nativeRecovery : undefined;
+      if (disconnected) {
+        problem.textContent = `${disconnected} After reopening, use Saved flights to check this flight before trying again.`;
+      } else {
+        let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
+        if (status === 409) message = 'This flight changed or was already revealed.';
+        else if (status === 404) message = 'This flight was not found.';
+        else if (status === 401) message = 'Your owner session expired.';
+        else if (status === 403) message = 'This change was not authorized.';
+        problem.textContent = `${message} Reload the flight to check its current state.`;
+      }
+      reload.hidden = Boolean(disconnected);
     }
     if (waiting) focusVisible(problem);
   });

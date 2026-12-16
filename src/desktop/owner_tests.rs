@@ -9,6 +9,7 @@ use hyper_util::service::TowerToHyperService;
 const HOST: &str = "127.0.0.1:8080";
 const ORIGIN: &str = "http://127.0.0.1:8080";
 const COLLECTION: &str = "/owner/collection";
+const NATIVE_ROOT: &str = r#"<html lang="en" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.">"#;
 
 fn read(path: &str, cookie: Option<&str>) -> Request<Body> {
     let mut req = Request::get(path).header(header::HOST, HOST);
@@ -83,7 +84,6 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
     assert_eq!(account.status(), StatusCode::OK);
     let body = to_bytes(account.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
-    const NATIVE_ROOT: &str = r#"<html lang="en" data-native-desktop data-native-recovery="Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.">"#;
     assert!(html.contains("Desktop settings"));
     assert!(html.contains(NATIVE_ROOT));
     let csrf = html
@@ -321,11 +321,10 @@ async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
         .unwrap();
     assert_eq!(host.status(), StatusCode::OK);
     let body = to_bytes(host.into_body(), 64 * 1024).await.unwrap();
-    assert!(
-        std::str::from_utf8(&body)
-            .unwrap()
-            .contains("Synthetic rye")
-    );
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains("Synthetic rye"));
+    assert!(html.contains(NATIVE_ROOT));
+    assert!(html.contains("/owner/flight-actions.js"));
 }
 
 #[test]

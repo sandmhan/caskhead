@@ -289,11 +289,16 @@ test('session failures retain browser wording and native recovery without disgui
     ui.confirm.fire('click');
     await settle();
     const message = ui.problem.textContent;
-    if (status === 401) assert.ok(message.startsWith(native ? recovery : 'Your owner session expired.'));
-    else assert.match(message, /not authorized/i);
-    assert.match(message, /reload the flight to check its current state/i);
+    const disconnected = native && status === 401;
+    if (disconnected) {
+      assert.equal(message, `${recovery} After reopening, use Saved flights to check this flight before trying again.`);
+    } else {
+      if (status === 401) assert.ok(message.startsWith('Your owner session expired.'));
+      else assert.match(message, /not authorized/i);
+      assert.match(message, /reload the flight to check its current state/i);
+    }
     assert.equal(ui.form.dataset.draftState, 'uncertain');
-    assert.equal(ui.reload.hidden, false);
+    assert.equal(ui.reload.hidden, disconnected, 'only offer in-window readback when not disconnected');
     focusIs(ui, ui.problem);
     ui.confirm.fire('click');
     assert.equal(ui.requests.length, 1);
