@@ -109,7 +109,7 @@ form[action="/owner/barcode"] #barcode-error a,
 .cellar-title h1 { margin: 0; }
 .cellar-add { padding: 0.5rem 1rem; font-weight: 700; color: var(--button-text); background: var(--accent); border-radius: 8px; text-decoration: none; }
 .cellar-add:hover { text-decoration: underline; }
-#backup-help > summary,
+#backup-help > summary, .release-reference > summary,
 .cellar-links > summary, .cellar-advanced > summary, .cellar-output > summary, .bottle-more > summary {
   cursor: pointer;
   min-block-size: 44px;

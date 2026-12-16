@@ -177,7 +177,7 @@ Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A
 
 ## Add a tasting
 
-1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the release, contents and location so you record it against the right purchase. Archived bottles do not offer this action.
+1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the contents, location and full Bottle ID so you record it against the right purchase. The Bottle ID stays visible during review. Open **Release ID** only if you need to check the shared catalog entry. Archived bottles do not offer this action.
 2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
 3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
 
@@ -189,7 +189,7 @@ If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** 
 
 ## View tasting history
 
-Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
+Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. Open **Release ID** to check the shared catalog entry. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
 The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
 
@@ -286,7 +286,7 @@ Collection cards and desktop action summaries show saved line breaks and repeate
 
 Two catalog entries can have the same name and brand. Compare the full **Release ID** on the card with the one shown when adding another bottle or a catalog wish. All purchases linked to that entry share the same Release ID.
 
-On the native private collection, each card shows a **Bottle ID** of 32 lowercase hexadecimal characters. Compare the entire ID to distinguish purchases even when release, status and location are identical. The ID is also included in the accessible names of purchase-specific card actions. It appears in the **Bottle photo** dialog and the selected bottle summary in **Tasting history**. Check it before acting on a purchase. The ID identifies a collection record, not a physical label: match the record to the actual bottle using your own trusted method. The name-or-brand search does not search bottle IDs.
+On the native private collection, each card shows a **Bottle ID** of 32 lowercase hexadecimal characters. Compare the entire ID to distinguish purchases even when release, status and location are identical. The ID is also included in the accessible names of purchase-specific card actions. It stays visible in **Bottle photo**, **Add tasting** and its review, **Tasting history**, and **Archive bottle** or **Restore bottle** review. In those views, open **Release ID** to check the shared catalog entry without changing the selected purchase. Check the Bottle ID before acting on a purchase. The ID identifies a collection record, not a physical label: match the record to the actual bottle using your own trusted method. The name-or-brand search does not search bottle IDs.
 
 At the top of **Collection**, press Tab to reveal **Skip to results** and use it to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
 
@@ -387,7 +387,7 @@ The black-and-white print layout lists release name, brand, type, and alcohol by
 
 The macOS desktop preview can show saved bottle photos but cannot add or replace them. In the preview, follow step 1 to view the photo and choose **Close** to return. To add or replace a photo, close the app first and [sign in to the separate browser service](#desktop-sign-in-native-only) with the same data directory.
 
-1. In the collection, open **More actions** on the purchase you want and choose **Bottle photo**. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
+1. In the collection, open **More actions** on the purchase you want and choose **Bottle photo**. Check the name, capacity, location and full Bottle ID in the dialog. Open **Release ID** if you need to check the shared catalog entry. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
 2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
 3. After **Photo saved**, check the image. Choose **Reload collection** when offered in the app before making another edit, or close the dialog and reload the browser tab. Choose **Close** if you just want to return to the bottle.
 
@@ -410,9 +410,9 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 ## Archive and restore bottles
 
-1. Choose **Archive bottle** on the purchase you want to hide. Check its volume and location. Choose **Return to the collection** to cancel or **Confirm archive** to hide it from the default view. This keeps the bottle’s history and does not affect its release or other purchases.
+1. Choose **Archive bottle** on the purchase you want to hide. Check its volume, location and full Bottle ID before confirming. Open **Release ID** if you need to check the shared catalog entry. Choose **Return to the collection** to cancel or **Confirm archive** to hide the bottle from the default view. This keeps the bottle’s history and does not affect its release or other purchases.
 2. To find it again, select **Include archived bottles** and choose **Apply filters**. If other filters hide it, clear them first, then include archived bottles again.
-3. Choose **Restore bottle**, check the purchase and choose **Confirm restore**. You can now edit the bottle again. A finished bottle stays **Finished** with 0 mL remaining.
+3. Choose **Restore bottle**, check the full Bottle ID again and choose **Confirm restore**. You can now edit the bottle again. A finished bottle stays **Finished** with 0 mL remaining.
 
 **Include archived bottles** also affects which purchases appear in a filtered CSV. The CSV has no archive column, so you cannot tell from a row whether a finished bottle was archived. Use a [full ZIP backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) to keep that distinction, the purchase history and photos. The ZIP includes the whole collection regardless of the applied filters.
 
