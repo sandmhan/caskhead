@@ -490,7 +490,11 @@ async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
         filter_version: 0,
         preview: None,
     });
-    Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner")).into_response())
+    Ok((
+        [(header::SET_COOKIE, cookie)],
+        Redirect::to("/owner/collection"),
+    )
+        .into_response())
 }
 
 fn authenticate<'a>(
@@ -547,8 +551,15 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
     Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/owner/login")).into_response())
 }
 
-async fn login_page() -> Html<&'static str> {
-    Html(include_str!("login.html"))
+async fn login_page(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+    let mut access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // The authenticated collection read, not this shortcut, refreshes idle time.
+    if authenticate(&mut access, &headers, Instant::now()).is_ok() {
+        return Ok(Redirect::to("/owner/collection").into_response());
+    }
+    Ok(Html(include_str!("login.html")).into_response())
 }
 async fn history_script() -> impl IntoResponse {
     (
@@ -622,6 +633,125 @@ mod tests {
             }
         }
         pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn sign_in_lands_on_collection_and_reuses_only_a_current_owner_session() {
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use hyper::service::Service;
+        use hyper_util::service::TowerToHyperService;
+
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let router = crate::web::owner_router(8080, &pool).unwrap();
+        let launch_file = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("owner-8080-")
+            })
+            .unwrap();
+        let code = std::fs::read_to_string(&launch_file).unwrap();
+        let send = |request| TowerToHyperService::new(router.clone()).call(request);
+        let get = |path, cookie: Option<&str>| {
+            let mut request = Request::get(path).header(header::HOST, "127.0.0.1:8080");
+            if let Some(cookie) = cookie {
+                request = request.header(header::COOKIE, cookie);
+            }
+            request.body(Body::empty()).unwrap()
+        };
+        let post = |path, body: String, cookie: Option<&str>| {
+            let mut request = Request::post(path)
+                .header(header::HOST, "127.0.0.1:8080")
+                .header(header::ORIGIN, "http://127.0.0.1:8080")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+            if let Some(cookie) = cookie {
+                request = request.header(header::COOKIE, cookie);
+            }
+            request.body(Body::from(body)).unwrap()
+        };
+        let login = || post("/owner/login", format!("token={}", code.trim_end()), None);
+        let initial = send(get("/owner/login", None)).await.unwrap();
+        assert_eq!(initial.status(), StatusCode::OK);
+        assert!(launch_file.exists());
+
+        let signed_in = send(login()).await.unwrap();
+        assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
+        assert_eq!(signed_in.headers()[header::LOCATION], "/owner/collection");
+        assert!(!launch_file.exists());
+        let cookie_header = signed_in.headers()[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie_header.ends_with("; Path=/owner; HttpOnly; SameSite=Strict"));
+        let cookie = cookie_header.split(';').next().unwrap();
+        assert_eq!(
+            send(login()).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+
+        let returning = send(get("/owner/login", Some(cookie))).await.unwrap();
+        assert_eq!(returning.status(), StatusCode::SEE_OTHER);
+        assert_eq!(returning.headers()[header::LOCATION], "/owner/collection");
+        assert_eq!(returning.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(!returning.headers().contains_key(header::SET_COOKIE));
+        let duplicate = format!("{cookie}; {cookie}");
+        for invalid in [
+            None,
+            Some("caskhead_owner=invalid"),
+            Some(duplicate.as_str()),
+        ] {
+            let login = send(get("/owner/login", invalid)).await.unwrap();
+            assert_eq!(login.status(), StatusCode::OK);
+            let private = send(get("/owner/collection", invalid)).await.unwrap();
+            assert_eq!(private.status(), StatusCode::UNAUTHORIZED);
+        }
+        let collection = send(get("/owner/collection", Some(cookie))).await.unwrap();
+        assert_eq!(collection.status(), StatusCode::OK);
+        let bytes = to_bytes(collection.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&bytes).unwrap();
+        assert!(html.contains("<a href=\"/owner\">Owner session</a>"));
+        assert!(html.contains("<script src=\"/owner/history.js\"></script>"));
+
+        let account = send(get("/owner", Some(cookie))).await.unwrap();
+        assert_eq!(account.status(), StatusCode::OK);
+        let bytes = to_bytes(account.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&bytes).unwrap();
+        let csrf = html
+            .split_once("name=\"csrf\" value=\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap();
+        let signed_out = send(post("/owner/logout", format!("csrf={csrf}"), Some(cookie)))
+            .await
+            .unwrap();
+        assert_eq!(signed_out.status(), StatusCode::SEE_OTHER);
+        assert_eq!(signed_out.headers()[header::LOCATION], "/owner/login");
+        assert!(
+            signed_out.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+        assert_eq!(
+            send(get("/owner/login", Some(cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(get("/owner/collection", Some(cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[test]
