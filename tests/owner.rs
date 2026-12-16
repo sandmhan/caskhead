@@ -2126,13 +2126,27 @@ async fn entry_purchase_details_persist_without_replay_or_exposure() {
     ] {
         assert_no_purchase_data(&server.send(route, cookie, "", status).await);
     }
-    // The static script legitimately includes MAX as a validation bound.
-    let script = server.send("GET /owner/new.js", "", "", 200).await;
-    assert_private(&script);
-    assert_eq!(
-        script.split_once("\r\n\r\n").unwrap().1,
-        include_str!("../src/web/owner/entry.js")
-    );
+    // The static price helper includes MAX as a validation bound, not private data.
+    for (path, editor) in [
+        ("new", include_str!("../src/web/owner/entry.js")),
+        (
+            "acquisition",
+            include_str!("../src/web/owner/acquisition.js"),
+        ),
+        ("wish", include_str!("../src/web/owner/wish.js")),
+        ("wishlist", include_str!("../src/web/owner/wishlist.js")),
+        ("convert", include_str!("../src/web/owner/convert.js")),
+    ] {
+        let script = server
+            .send(&format!("GET /owner/{path}.js"), "", "", 200)
+            .await;
+        assert_private(&script);
+        assert_eq!(
+            script.split_once("\r\n\r\n").unwrap().1,
+            format!("{}\n{editor}", include_str!("../src/web/price.js")),
+            "{path}"
+        );
+    }
     let read = format!(
         "X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Bottle: {FIRST}\r\nX-Caskhead-Revision: 1\r\n"
     );

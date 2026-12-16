@@ -245,7 +245,11 @@ async fn asset(State(phone): State<Phone>, request: Request, page: Page) -> Resp
     match uri.path() {
         "/mobile" => mobile_page(page),
         "/mobile-pair.js" => script(include_str!("mobile-pair.js")),
-        "/mobile-entry.js" if entry => script(include_str!("mobile-entry.js")),
+        "/mobile-entry.js" if entry => script(concat!(
+            include_str!("price.js"),
+            "\n",
+            include_str!("mobile-entry.js")
+        )),
         "/mobile-jpeg.js" if entry => script(include_str!("mobile-jpeg.js")),
         "/mobile-convert.js" if entry => script(include_str!("mobile-convert.js")),
         "/mobile-entry.css" if entry => protect(
