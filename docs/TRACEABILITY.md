@@ -1606,6 +1606,18 @@ On `bef3f94c`, Linux `cargo test --locked --offline --lib --test owner` passed 4
 
 On the same `bef3f94c` input, `nix build --offline --no-link --no-update-lock-file .#desktop .#checks.x86_64-linux.offline` passed on x86_64 Linux, including 984 locked Rust tests, 27 adapter cases, loopback health, shutdown and SQLite restart. The packaged `caskhead-desktop` repeated the named-group check in isolated Xvfb: all three cancellations left no export, all three saves had mode `0600` and an ineffective inherited group entry, and the packaged CLI accepted the ZIP in restore preview. A separate AT-SPI run opened the collection directly, disconnected in settings and opened it directly on a fresh launch. Unrelated clients were denied on both launches. At `8df1431`, after joining the Compose diagnostics, all 35 `desktop/test_linux.py` checks passed with the packaged helper under Xvfb, none skipped. This last run is not a package rebuild or a human desktop qualification.
 
+#### Filtered desktop export and full recovery
+
+On `2c5b9d25` (including `aac46b8f`), the same offline Nix build passed on x86_64 Linux: 984 Rust tests, 27 adapter checks, health, shutdown and restart. `TZ=Pacific/Honolulu node --test --test-concurrency=1 tests/*.test.cjs` passed 1,482 tests. With the packaged helper, `python3 -B desktop/test_linux.py -v` passed 35 checks under Xvfb without skips.
+
+In a loopback-only Xvfb session, AT-SPI drove the packaged app with two synthetic purchases of the same release:
+
+1. Save an 80×40 PNG on the west bottle through the GTK picker, reopen the photo, then apply name search `cedar` and location `east`. Only the east bottle appeared. Spreadsheet-safe and raw CSV each contained just that purchase, with notes `'@private` (ASCII apostrophe prefix) and `@private` respectively.
+2. Cancel, save, then attempt the same name again for both CSVs and the full ZIP in a private tmpfs folder with a default named-group read ACL. Each cancellation left no output. Each completed file had mode `0600`, ACL mask `---` and no effective group access. Each repeat showed **Export not saved** and preserved the inode, bytes, modification time, mode and ACL.
+3. The packaged CLI accepted the ZIP with `restore --preview` and `restore --to-new` in a new directory. Both databases passed integrity and foreign-key checks. The release, **both** purchase rows, photo row and processed PNG bytes matched the source, including the SHA-256 check. The app opened the recovered collection directly and displayed the west photo despite its exclusion from the CSVs.
+
+A separate packaged launch, disconnect and relaunch opened the collection twice and denied unrelated clients. These are automated Linux results, not human, physical desktop, macOS or power-loss qualification.
+
 ### Linux initial collection failure
 
 N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Inputs `249d48dc` (response policy), `ac343f62` (live-lease fixture) and `79c943ee` (launcher teardown) on base `bc163f2f`. The [Linux helper](../desktop/linux.py) accepts supported inline HTML at the exact collection URL on startup, including the existing `408`, `409` and `500` recovery pages. An invalid response, redirect, challenge or load failure closes the helper without retry. The Rust change is test-only; macOS, browser-service and phone behavior are unchanged.
