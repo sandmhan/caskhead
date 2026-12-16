@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Choose [Saved flights](docs/user/USER_GUIDE.md#reopen-a-saved-flight) to reopen a private pouring order and its saved scores after restarting Caskhead or recovering a full ZIP, without drawing again.
 - [Zoom the native window](docs/user/USER_GUIDE.md#zoom-the-native-window) without reloading a draft, using Linux keyboard shortcuts or the macOS preview’s **View** menu and shortcuts.
 - A separate [macOS 14 desktop preview](docs/user/INSTALLATION.md#macos-desktop-preview) for testing with synthetic data only. Native launch and isolation are unverified. The preview cannot pick files, save downloads or print.
 - Open the [Linux desktop app](docs/user/INSTALLATION.md#linux-desktop) directly into your collection without a browser sign-in file. Close the private window or choose **Desktop settings** → **Disconnect desktop** to end access. Phone pairing still requires the separate opt-in service.

@@ -27,6 +27,7 @@ mod photo;
 mod print;
 mod print_layout;
 mod release;
+mod saved_flights;
 mod set_command;
 mod sets;
 mod tasting;
@@ -273,6 +274,8 @@ fn owner_routes(
                 .layer(DefaultBodyLimit::max(flight_create::BODY_LIMIT))
                 .get(flights::setup),
         )
+        .route(saved_flights::PATH, get(saved_flights::first))
+        .route("/owner/saved-flights/{before}", get(saved_flights::older))
         .route(
             flight_change::PATH,
             post(flight_change::save).layer(DefaultBodyLimit::max(flight_change::BODY_LIMIT)),
