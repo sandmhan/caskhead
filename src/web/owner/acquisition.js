@@ -208,8 +208,10 @@ async function purchase(button) {
     } else if (response?.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
       // A conflict rejected the write, but the proposed values still need departure protection.
       form.dataset.draftState = 'dirty';
-      get('purchase-current-title').textContent = 'Purchase details when opened (may be out of date)';
-      result.textContent = 'Bottle changed or unavailable. Your changes were not saved. Keep this review open and check the same Bottle ID in a fresh Caskhead app window.';
+      get('purchase-current-title').textContent = 'When opened (may be out of date)';
+      get('purchase-proposed-title').textContent = 'Proposed (not saved)';
+      result.textContent = 'This bottle changed or was archived. Your changes were not saved. ' +
+        'Keep this review open. Check the same Bottle ID in a fresh Caskhead window on the same collection.';
     } else {
       form.dataset.draftState = 'uncertain';
       if ([404, 409].includes(response?.status)) result.textContent = changed;

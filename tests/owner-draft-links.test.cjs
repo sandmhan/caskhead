@@ -194,6 +194,34 @@ test('a collection main re-prompts after a lost save reply and signals departure
   assert.deepEqual(ui.visits, [origin + collection]);
 });
 
+test('a native save conflict replaces pending consent with an unsaved-draft warning', () => {
+  const ui = setup(() => {}, true);
+  const form = ui.form('saving');
+  const opener = ui.link(collection);
+  assert.equal(opener.activate(), true);
+  const [pending] = ui.dialogs;
+  assert.equal(pending.leave.textContent, 'Leave page');
+
+  // A native purchase or metadata editor marks a rejected proposal dirty.
+  form.dataset.draftState = 'dirty';
+  ui.flushChanges();
+  pending.leave.click();
+  assert.deepEqual(ui.visits, []);
+  assert.equal(ui.document.activeElement, opener.link);
+  assert.equal(opener.activate(), true);
+  const [rejected] = ui.dialogs;
+  assert.equal(rejected.title.textContent, 'Unsaved draft');
+  assert.match(rejected.message.textContent, /have not been saved/);
+  assert.equal(rejected.leave.textContent, 'Discard draft');
+  rejected.keep.click();
+  assert.equal(form.dataset.draftState, 'dirty');
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate(), true);
+  ui.dialogs[0].leave.click();
+  assert.deepEqual(ui.visits, [origin + collection]);
+  assert.equal(form.dataset.leaveRequested, undefined);
+});
+
 test('private collector links guard same-window paging, records, setup and native score sheets', () => {
   const id = 'ab'.repeat(16);
   for (const href of ['/owner/saved-flights', '/owner/flights', `/owner/flights/${id}/sheet`,

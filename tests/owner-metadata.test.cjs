@@ -394,7 +394,7 @@ test('native metadata conflict retains a rejected draft and guides checking the 
   await settle();
 
   assert.equal(ui.review.hidden, false);
-  assert.match(ui.get('metadata-before-title').textContent, /snapshot.*outdated/i);
+  assert.match(ui.get('metadata-before-title').textContent, /when opened.*may be out of date/i);
   assert.match(ui.get('metadata-after-title').textContent, /proposed.*not saved/i);
   const summary = id => ui.get(id).children.map(el => el.textContent);
   assert.deepEqual(summary('before'), ['Tag', 'oak', 'Batch (text)', '001', 'Gift (flag)', 'false']);
@@ -402,10 +402,10 @@ test('native metadata conflict retains a rejected draft and guides checking the 
   assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
   const message = ui.get('result').textContent;
   assert.match(message, /Your changes were not saved/);
-  assert.match(message, new RegExp(`Before leaving.*proposed changes.*fresh Caskhead window.*same collection.*Bottle ID ${bottle}`));
-  assert.match(message, /Edit tags and fields.*check saved values before discarding this draft/);
-  assert.match(message, /draft won’t carry over/);
-  assert.ok(!message.includes(release), 'recovery identifies the purchase, not the shared release');
+  assert.match(message, /keep this review open.*same Bottle ID.*fresh Caskhead window.*same collection/i);
+  for (const value of [bottle, release, 'oak', 'rye', '001', '002', 'csrf-token', '9007199254740993']) {
+    assert.ok(!message.includes(value), 'the status does not repeat private values');
+  }
 
   assert.equal(ui.form.dataset.draftState, 'dirty', 'the departure guard must treat a rejection as an unsaved draft');
   assert.equal(ui.editor.hidden, true);
@@ -447,14 +447,25 @@ for (const destination of ['unrelated controls', 'a background tab', 'a discarde
   });
 }
 
-test('a rejected save after exit does not update the discarded editor', async () => {
-  const {ui, result, fail} = await startDelayedSave();
-  ui.leave();
-  fail(new Error('network'));
-  await settle();
-  assert.equal(result.textContent, 'Saving…');
-  assert.equal(ui.form.dataset.draftState, 'saving');
-});
+for (const [outcome, settleReply, dataset] of [
+  ['lost reply', ({fail}) => fail(new Error('network'))],
+  ['native conflict', ({finish}) => finish({status: 409}), nativeDataset],
+]) {
+  test(`a metadata ${outcome} after exit does not update the discarded editor`, async () => {
+    const pending = await startDelayedSave(dataset);
+    const {ui, result} = pending;
+    const titles = ['metadata-before-title', 'metadata-after-title'].map(ui.get);
+    const focusCount = ui.focusCount();
+    ui.leave();
+    settleReply(pending);
+    await settle();
+    assert.equal(result.textContent, 'Saving…');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.deepEqual(titles.map(title => title.textContent), ['Current', 'Proposed']);
+    assert.equal(ui.focusCount(), focusCount);
+    assert.deepEqual(ui.requests.map(({options}) => options.method ?? 'GET'), ['GET', 'POST']);
+  });
+}
 
 for (const type of ['tag', 'field']) {
   test(`${type} rows keep stable numbered labels and restore focus on removal`, async () => {

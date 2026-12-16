@@ -484,7 +484,7 @@ for (const moveFocus of [false, true]) {
     await settle();
 
     assert.match(current.textContent, /when opened.*may be out of date/i);
-    assert.equal(proposed.textContent, 'Proposed');
+    assert.equal(proposed.textContent, 'Proposed (not saved)');
     const reviewedValues = id => ui.get(id).querySelectorAll('dd').map(value => value.textContent);
     const originalValues = [original.purchase_date, '$49.00', original.location];
     const proposedValues = [draft.purchase_date, '$12.50', draft.location];
@@ -493,7 +493,7 @@ for (const moveFocus of [false, true]) {
     assert.equal(ui.review.hidden, false);
     assert.equal(ui.get('selected').textContent, identity(secondPurchase));
     assert.match(ui.result.textContent, /not saved/i);
-    assert.match(ui.result.textContent, /keep this review open.*same Bottle ID.*fresh Caskhead app window/i);
+    assert.match(ui.result.textContent, /keep this review open.*same Bottle ID.*fresh Caskhead window.*same collection/i);
     for (const value of [...originalValues, ...proposedValues, secondPurchase.bottle, 'csrf-token', secondPurchase.revision]) {
       assert.ok(!ui.result.textContent.includes(value), 'the status does not repeat private values');
     }

@@ -279,13 +279,10 @@ async function openEditor(button) {
     } else if (response?.status === 409 && page?.nativeDesktop !== undefined) {
       // The server rejected this save. Keep the draft guarded without implying it may have committed.
       form.dataset.draftState = 'dirty';
-      get('metadata-before-title').textContent = 'Loaded snapshot (may be outdated)';
+      get('metadata-before-title').textContent = 'When opened (may be out of date)';
       get('metadata-after-title').textContent = 'Proposed (not saved)';
       result.textContent = 'This bottle changed or was archived. Your changes were not saved. ' +
-        'Before leaving, note your proposed changes. ' +
-        `In a fresh Caskhead window, open the same collection and find Bottle ID ${bottle}. ` +
-        'If the bottle is active, use Edit tags and fields to check saved values before discarding this draft. ' +
-        'The draft won’t carry over.';
+        'Keep this review open. Check the same Bottle ID in a fresh Caskhead window on the same collection.';
     } else {
       form.dataset.draftState = 'uncertain';
       if ([404, 409].includes(response?.status)) result.textContent = changed;
