@@ -14,7 +14,7 @@ const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
 function setup(original = {tags: [], fields: []}, load = async () => ({status: 200, json: async () => original}),
-    post = async () => ({type: 'opaqueredirect'}), dataset = {}) {
+    post = async () => ({type: 'opaqueredirect'}), dataset = {}, cards = null) {
   let active, pageFocused = true, focusCount = 0;
   class Element extends EventTarget {
     constructor(tag) { super(); this.tagName = tag.toLowerCase(); this.children = []; this.attributes = {}; this.dataset = {}; this.value = ''; }
@@ -91,16 +91,29 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   const content = el('fragment');
   const result = Object.assign(el('p', 'result'), {textContent: 'Loading tags and fields…'});
   const back = Object.assign(el('a'), {href: '/owner/collection', textContent: 'Return to collection'});
-  content.append(heading, el('strong', 'selected'), form, review, result, back);
-  const button = el('button');
-  button.dataset = {metadata: 'bottle-id', revision: '9007199254740993'};
-  button.closest = () => ({querySelectorAll: () => [Object.assign(el('h2'), {textContent: 'Synthetic bottle'})]});
+  const reference = el('details'); reference.className = 'release-reference';
+  reference.append(Object.assign(el('summary'), {textContent: 'Release ID'}), el('p', 'release-reference'));
+  content.append(heading, el('strong', 'selected'), reference, form, review, result, back);
+  const fixtures = cards || [{bottle: 'bottle-id', parts: ['Synthetic bottle']}];
+  const buttons = fixtures.map(({bottle, parts, release}) => {
+    const button = el('button');
+    button.dataset = {metadata: bottle, revision: '9007199254740993'};
+    const nodes = parts.map((text, i) => Object.assign(el(i ? 'p' : 'h2'), {textContent: text}));
+    const releaseNode = release === undefined ? null : Object.assign(el('p'), {textContent: release});
+    if (releaseNode) nodes.splice(1, 0, releaseNode);
+    button.closest = () => ({
+      querySelectorAll: () => nodes,
+      querySelector: selector => selector === '[id^="release-"] .bottle-id' ? releaseNode : null,
+    });
+    return button;
+  });
+  const button = buttons[0];
   const template = {content};
   const document = {
     documentElement: {dataset},
     body,
     querySelector: selector => ({'[name=csrf]': {value: 'csrf-token'}, main, '#metadata-editor': template})[selector],
-    querySelectorAll: selector => selector === 'button[data-metadata]' ? [button] : [],
+    querySelectorAll: selector => selector === 'button[data-metadata]' ? buttons : [],
     createElement: tag => el(tag),
     get activeElement() { return active?.isConnected ? active : body; },
     hasFocus: () => pageFocused,
@@ -113,12 +126,44 @@ function setup(original = {tags: [], fields: []}, load = async () => ({status: 2
   const window = new EventTarget();
   runInNewContext(history, {window, document});
   runInNewContext(script, {document, fetch, TextEncoder, Option: class extends Element { constructor(text, value) { super('option'); this.textContent = text; this.value = value; } }, location: {origin: 'http://localhost'}});
-  return {button, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => document.activeElement,
+  return {button, buttons, main, form, editor, review, tags, fields, error, requests, get: id => main.querySelector('#' + id), active: () => document.activeElement,
     focusCount: () => focusCount, blurPage: () => { pageFocused = false; },
     leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
 const settle = () => new Promise(setImmediate);
 async function open(original) { const ui = setup(original); ui.button.fire('click'); await settle(); return ui; }
+test('same-name purchases retain their visible identity and isolate the release reference through review', async () => {
+  assert.match(html, /<details class="release-reference">\s*<summary>Release ID<\/summary>/);
+  assert.ok(html.indexOf('<details class="release-reference">') < html.indexOf('<form '));
+  const release = 'Release ID: <release & full identifier>';
+  const bottles = ['00000000000000000000000000000001', '00000000000000000000000000000002'];
+  for (const [index, bottle] of bottles.entries()) {
+    const parts = ['Same name', 'Brand Release ID: not an identifier', 'Open · 500 of 700 mL remaining',
+      `Bottle ID: ${bottle}`, 'Location: Shelf <A> & B'];
+    const cards = bottles.map(id => ({bottle: id, parts: parts.map(p => p.replace(bottle, id)), release}));
+    const ui = setup({tags: ['oak'], fields: []}, undefined, undefined, {}, cards);
+    ui.buttons[index].fire('click'); await settle();
+    const reference = ui.get('release-reference');
+    assert.equal(ui.get('selected').textContent, parts.join(' · '));
+    assert.equal(reference.textContent, release);
+    assert.equal(reference.parent.open, undefined, 'native details starts closed');
+    assert.equal(ui.form.dataset.draftState, undefined);
+    reference.parent.open = true;
+    reference.parent.fire('toggle');
+    assert.equal(ui.form.dataset.draftState, undefined);
+    assertOnlyLoad(ui);
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.get('selected').textContent, parts.join(' · '));
+    reference.parent.open = false;
+    reference.parent.fire('toggle');
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+    assertOnlyLoad(ui);
+    ui.get('save').fire('click'); await settle();
+    assert.equal(JSON.parse(ui.requests[1].options.body).bottle, bottle);
+  }
+});
+
 const inputs = row => row.elements;
 const labels = row => row.querySelectorAll('label');
 const remove = row => row.children.at(-1).fire('click');
