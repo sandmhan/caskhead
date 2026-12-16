@@ -17,6 +17,8 @@ const saved = {type: 'opaqueredirect', status: 0};
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
   const state = {focused: null, pageFocused: true, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
+  const frames = [], tabScrolls = [];
+  let scrollTop = 0;
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -32,7 +34,21 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
       for (const child of children) child.parentElement = this;
       this.children.push(...children);
     }
-    replaceChildren(...children) { this.children = children; }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parentElement = null;
+      this.children = [];
+      this.append(...children);
+    }
+    contains(target) {
+      for (let current = target; current; current = current.parentElement) {
+        if (current === this) return true;
+      }
+      return false;
+    }
+    getBoundingClientRect() {
+      const top = (this.top ?? 50) - scrollTop, height = this.height ?? 46.5;
+      return {top, bottom: top + height, height};
+    }
     after(node) {
       const siblings = this.parentElement.children;
       const previous = node.parentElement.children;
@@ -42,10 +58,15 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
       siblings.splice(siblings.indexOf(this) + 1, 0, node);
       node.parentElement = this.parentElement;
     }
-    focus(options) {
+    nativeFocus() {
+      if (state.focused === this) return;
       state.focused = this;
+      document.fire('focusin', this);
+    }
+    focus(options) {
       state.focusCalls++;
       state.interactions.push(['focus', this, {...options}]);
+      this.nativeFocus();
     }
     scrollIntoView(options) {
       state.scrolls.push([this, {...options}]);
@@ -104,6 +125,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     }
   }
   fields.hidden = fields.disabled = mode === 'shared';
+  fields.isConnected = mode !== 'another';
   fields.querySelectorAll = selector => inputs.filter(input => selector.split(', ').includes(input.tag));
   fields.querySelector = selector => selector === 'input' ? inputs[0] : inputs.find(input => input.hasAttribute('aria-invalid'));
   form.querySelector = selector => selector === 'fieldset' ? fields : null;
@@ -123,6 +145,10 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     querySelector: selector => ({form, h1: title})[selector] ?? nodes[selector.slice(1)] ?? null,
   };
   const main = new Element();
+  main.replaceChildren = fragment => {
+    main.children = [fragment];
+    fields.isConnected = true;
+  };
   main.querySelector = selector => main.children[0]?.querySelector(selector) ?? null;
   const cardName = {textContent: cardIdentity.name}, cardBrand = {textContent: cardIdentity.brand};
   const buttons = (mode === 'another' ? [releaseId, matchingReleaseId] : [releaseId]).map(id =>
@@ -139,18 +165,27 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   nodes.result.isConnected = returnLink.isConnected = true;
   // history.js clears the document on pagehide.
   window.addEventListener('pagehide', () => { nodes.result.isConnected = returnLink.isConnected = false; });
+  const document = new Element();
+  Object.defineProperty(document, 'activeElement', {get: () => state.focused});
+  Object.assign(document, {
+    hasFocus: () => state.pageFocused,
+    visibilityState: 'visible',
+    documentElement: {clientHeight: 360},
+    querySelector: selector => ({
+      '#another': mode === 'another' ? {content} : null,
+      '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
+    })[selector] ?? content.querySelector(selector),
+    querySelectorAll: selector => selector === (mode === 'shared' ? 'button[data-shared]' : 'button[data-release]') ? buttons : [],
+    createElement: () => new Element(),
+  });
+  window.scrollBy = ({top, behavior}) => {
+    tabScrolls.push({top, behavior});
+    scrollTop += top;
+  };
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
-    window,
-    document: {
-      get activeElement() { return state.focused; },
-      hasFocus: () => state.pageFocused,
-      querySelector: selector => ({
-        '#another': mode === 'another' ? {content} : null,
-        '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
-      })[selector] ?? content.querySelector(selector),
-      querySelectorAll: selector => selector === (mode === 'shared' ? 'button[data-shared]' : 'button[data-release]') ? buttons : [],
-      createElement: () => new Element(),
-    },
+    window, document,
+    requestAnimationFrame: callback => frames.push(callback),
+    getComputedStyle: target => ({outlineStyle: 'solid', outlineWidth: '3px', outlineOffset: target.outlineOffset ?? '4px'}),
     FormData: function (submittedForm) {
       assert.equal(submittedForm, form);
       assert.equal(fields.disabled, false);
@@ -178,7 +213,18 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     },
   }, {filename: script});
   if (mode !== 'new') buttons[cardIndex].fire('click');
-  return {state, nodes, form, fields, purchase, review, heading, title, error, values, csrf, draft, window, returnLink};
+  return {
+    state, nodes, form, fields, purchase, review, heading, title, error, values, csrf, draft, window, returnLink,
+    document, tabScrolls,
+    tab(target, options) {
+      const event = Object.assign(new Event('keydown', {cancelable: true}), {key: 'Tab'}, options);
+      document.dispatchEvent(event);
+      if (!event.defaultPrevented) target?.nativeFocus();
+      return event.defaultPrevented;
+    },
+    nativeScrollTo: top => { scrollTop = top; },
+    paint: () => { for (const frame of frames.splice(0)) frame(); },
+  };
 }
 
 function exerciseError(ui, input, values, corrected, other) {
@@ -271,6 +317,146 @@ function fillBottle(ui) {
   nodes['entry-amount'].value = '0';
   nodes['entry-currency'].value = 'JPY';
 }
+
+for (const mode of ['new', 'another']) {
+  test(`Add ${mode}: Tab and Shift+Tab keep the draft controls and their full outlines visible`, () => {
+    const ui = setup(mode);
+    const {state, nodes, form, review, values, tabScrolls} = ui;
+    fillBottle(ui);
+    const [first, next] = mode === 'new' ? [nodes['release-name'], nodes.brand] : [nodes.capacity, nodes['entry-date']];
+    // 640×720 at 200%: the 654–747 device-pixel box spans 327–373.5 CSS px.
+    next.top = 427;
+    first.nativeFocus();
+    const focusCalls = state.focusCalls;
+    assert.equal(ui.tab(next), false, 'do not cancel the native Tab');
+    ui.nativeScrollTo(100);
+    assert.equal(next.getBoundingClientRect().bottom, 373.5);
+    assert.deepEqual(tabScrolls, [], 'let native focus scrolling settle before measuring');
+    ui.paint();
+    assert.equal(state.focused, next);
+    assert.ok(next.getBoundingClientRect().bottom + 7 <= 360, 'the bottom outline fits');
+    assert.ok(next.getBoundingClientRect().top >= 7, 'the top outline fits too');
+
+    first.top = 103;
+    assert.equal(ui.tab(first, {key: 'Unidentified', code: 'Tab', shiftKey: true}), false);
+    ui.nativeScrollTo(100); // The field itself fits, but its top outline is clipped.
+    ui.paint();
+    assert.equal(state.focused, first);
+    assert.ok(first.getBoundingClientRect().top >= 7, 'the reverse Tab reveals the top outline');
+    assert.equal(tabScrolls.length, 2);
+    assert.equal(state.focusCalls, focusCalls, 'correction never calls focus');
+    assert.equal(state.formDataCalls, 0, 'tabbing does not serialize the draft');
+    assert.equal(review.hidden, true);
+    form.fire('submit');
+    assert.deepEqual(values.map(value => value.textContent), [
+      original.name, original.brand, ...(mode === 'another' ? [releaseId] : []),
+      '700 mL', '2024-02-29', '0 JPY (minor units)', 'Shelf A',
+    ]);
+    assert.deepEqual(state.requests, [], 'tabbing and review make no requests');
+    assert.deepEqual(state.navigation, []);
+  });
+}
+
+test('Add bottle: only the live draft Tab destination may get a corrective scroll', () => {
+  for (const [scenario, interrupt] of [
+    ['window loses focus', ui => { ui.state.pageFocused = false; }],
+    ['tab becomes hidden', ui => { ui.document.visibilityState = 'hidden'; }],
+    ['page is discarded', ui => ui.window.fire('pagehide')],
+    ['pagehide then restore', ui => {
+      ui.window.fire('pagehide');
+      ui.window.dispatchEvent(Object.assign(new Event('pageshow'), {persisted: true}));
+    }],
+    ['draft detaches', ui => { ui.fields.isConnected = false; }],
+    ['destination detaches', ui => ui.fields.replaceChildren()],
+    ['draft becomes hidden', ui => { ui.fields.hidden = true; }],
+    ['draft becomes disabled', ui => { ui.fields.disabled = true; }],
+    ['focus moves away and back', (ui, target) => { ui.returnLink.focus(); target.focus(); }],
+    ['owner uses pointer', ui => ui.document.fire('pointerdown')],
+    ['owner scrolls manually', ui => ui.document.fire('wheel')],
+    ['owner presses PageDown', ui => {
+      ui.document.dispatchEvent(Object.assign(new Event('keydown'), {key: 'PageDown'}));
+    }],
+    ['window blur then refocus', ui => ui.window.fire('blur')],
+    ['visibility changes before painting', ui => ui.document.fire('visibilitychange')],
+  ]) {
+    const ui = setup('new');
+    const {brand} = ui.nodes;
+    brand.top = 327;
+    ui.nodes['release-name'].nativeFocus();
+    ui.tab(brand);
+    interrupt(ui, brand);
+    ui.paint();
+    assert.deepEqual(ui.tabScrolls, [], scenario);
+  }
+});
+
+test('Add bottle: ordinary focus, modified or canceled Tab, and visible or oversized destinations are left alone', () => {
+  const ui = setup('new');
+  const first = ui.nodes['release-name'], {brand} = ui.nodes;
+  brand.top = ui.returnLink.top = 327;
+  first.nativeFocus();
+  ui.tab(); // Tab without a focus transition expires by the next frame.
+  ui.paint();
+  brand.focus();
+  ui.paint();
+  for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+    first.nativeFocus();
+    ui.tab(brand, {[modifier]: true});
+    ui.paint();
+  }
+  first.nativeFocus();
+  ui.document.addEventListener('keydown', event => {
+    brand.focus();
+    event.preventDefault();
+  }, {once: true});
+  assert.equal(ui.tab(brand), true);
+  ui.paint();
+  ui.tab(ui.returnLink);
+  ui.paint();
+  ui.tab(first); // Already visible.
+  ui.paint();
+  brand.top = 4;
+  brand.height = 350; // The field fits, but its full outline cannot fit.
+  ui.tab(brand);
+  ui.paint();
+  assert.deepEqual(ui.tabScrolls, []);
+});
+
+test('Add bottle: rapid Tab navigation only reveals the final draft control', () => {
+  const ui = setup('new');
+  const {brand, capacity} = ui.nodes;
+  brand.top = 327;
+  capacity.top = 410;
+  ui.nodes['release-name'].nativeFocus();
+  ui.tab(brand);
+  ui.tab(capacity);
+  ui.paint();
+  assert.equal(ui.state.focused, capacity);
+  assert.ok(capacity.getBoundingClientRect().bottom + 7 <= 360);
+  assert.equal(ui.tabScrolls.length, 1);
+});
+
+test('Add bottle: Tab reveals the warning link without changing its correction behavior', () => {
+  const ui = setup('new');
+  fillBottle(ui);
+  const {state, nodes, form, error} = ui;
+  nodes.capacity.value = '0';
+  assertWarningReveal(ui, nodes.capacity, () => form.fire('submit'));
+  const [link] = error.children;
+  link.top = 330;
+  link.outlineOffset = '-3px'; // Existing inset link outline.
+  const focusCalls = state.focusCalls;
+  assert.equal(ui.tab(link), false);
+  ui.paint();
+  assert.equal(state.focused, link);
+  assert.equal(state.focusCalls, focusCalls);
+  assert.ok(link.getBoundingClientRect().bottom <= 360);
+  assertWarningReveal(ui, nodes.capacity, () => link.fire('click'));
+  ui.paint();
+  assert.equal(ui.tabScrolls.length, 1, 'link activation does not schedule another Tab correction');
+  assert.deepEqual(state.requests, []);
+  assert.deepEqual(state.navigation, []);
+});
 
 function assertReviewedPost(ui, index, location, release = releaseId) {
   const {url, options} = ui.state.requests[index];

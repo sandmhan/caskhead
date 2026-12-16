@@ -32,15 +32,64 @@ if (template) {
   }
 }
 
-let draft, reported;
+let draft, reported, pendingDraftTab;
 let pageLeft = false;
 // A save may still commit after the owner leaves. Ignore its late UI result.
-window.addEventListener('pagehide', () => { pageLeft = true; });
+window.addEventListener('pagehide', () => {
+  pageLeft = true;
+  cancelDraftTab();
+});
 window.addEventListener('pageshow', event => {
   // Only an unsent or explicitly rejected review can resume. Never revive
   // a request that was pending when the page was hidden.
   if (event.persisted && !save.disabled) pageLeft = false;
 });
+
+function draftIsLive() {
+  return !pageLeft && fields.isConnected && !fields.hidden && !fields.disabled;
+}
+
+function cancelDraftTab() {
+  pendingDraftTab = undefined;
+}
+
+document.addEventListener('keydown', event => {
+  cancelDraftTab();
+  // WebKitGTK can report Shift+Tab by physical key code only.
+  const tab = event.key === 'Tab' || (event.key === 'Unidentified' && event.code === 'Tab');
+  if (!tab || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || !draftIsLive()) return;
+  const move = {target: null};
+  pendingDraftTab = move;
+  // Let native Tab choose focus and finish scrolling before correcting clipping.
+  requestAnimationFrame(() => {
+    if (pendingDraftTab !== move) return;
+    cancelDraftTab();
+    const {target} = move;
+    if (event.defaultPrevented || !target || document.activeElement !== target || !fields.contains(target) ||
+        !draftIsLive() || !document.hasFocus() || document.visibilityState !== 'visible') return;
+
+    const {top, bottom, height} = target.getBoundingClientRect();
+    const viewportHeight = document.documentElement.clientHeight;
+    const {outlineStyle, outlineWidth, outlineOffset} = getComputedStyle(target);
+    const outset = outlineStyle === 'none' ? 0 : Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
+    if (!height || height + 2 * outset > viewportHeight) return;
+    const above = top - outset;
+    const below = bottom + outset - viewportHeight;
+    const delta = above < 0 ? Math.floor(above) : below > 0 ? Math.ceil(below) : 0;
+    if (!delta) return;
+    // Leave a spare pixel for fractional WebKit zoom rounding when it fits.
+    const extra = height + 2 * outset + 2 <= viewportHeight ? Math.sign(delta) : 0;
+    window.scrollBy({top: delta + extra, behavior: 'instant'});
+  });
+});
+document.addEventListener('focusin', ({target}) => {
+  if (pendingDraftTab && !pendingDraftTab.target && fields.contains(target)) pendingDraftTab.target = target;
+  else cancelDraftTab();
+}, true);
+document.addEventListener('pointerdown', cancelDraftTab, true);
+document.addEventListener('wheel', cancelDraftTab, {capture: true, passive: true});
+document.addEventListener('visibilitychange', cancelDraftTab);
+window.addEventListener('blur', cancelDraftTab);
 
 function clearError() {
   if (!reported) return;
@@ -53,6 +102,7 @@ function clearError() {
 }
 
 function revealError(input) {
+  cancelDraftTab();
   input.focus({preventScroll: true});
   // If the warning and field cannot both fit at high zoom, prioritize the field.
   error.scrollIntoView({block: 'nearest'});

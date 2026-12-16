@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- [Zoom the native window](docs/user/USER_GUIDE.md#zoom-the-native-window) without reloading a draft, using Linux keyboard shortcuts or the macOS preview’s **View** menu and shortcuts.
 - A separate [macOS 14 desktop preview](docs/user/INSTALLATION.md#macos-desktop-preview) for testing with synthetic data only. Native launch and isolation are unverified. The preview cannot pick files, save downloads or print.
 - Open the [Linux desktop app](docs/user/INSTALLATION.md#linux-desktop) directly into your collection without a browser sign-in file. Close the private window or choose **Desktop settings** → **Disconnect desktop** to end access. Phone pairing still requires the separate opt-in service.
 - [Practice recovering a desktop ZIP](docs/user/BACKUP_RESTORE.md#practice-desktop-zip-recovery) to a separate directory, compare filtered CSV downloads, and check that a tag edit keeps the recovered custom field and photo.
@@ -106,6 +107,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- At high zoom, desktop bottle entry brings the focused draft control and its outline into view when you press Tab or Shift+Tab, without changing the draft.
 - A delayed flight draw rejection or unconfirmed save no longer takes focus from the navigation links or an inactive window.
 - Show invalid collection filter warnings directly below the affected field. The link stays available if you close **Advanced filters** and returns focus without applying the draft.
 - **Review bottle** brings the confirmation heading into view on a paired phone. Delayed PIN retries, barcode matches and photo save feedback no longer move focus or scroll an inactive tab or window.
