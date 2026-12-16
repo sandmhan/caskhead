@@ -27,7 +27,34 @@ test "$CASKHEAD_UID" != 0
         .[0].source == $data and .[0].target == "/data")'
 started=1
 # Use the same local BuildKit cache for Compose and the decoder's shared build stage.
-"${compose[@]}" build --builder default
+# Retry only a transient base-image lookup, never a compiler or test failure.
+# Keep BuildKit output in the ordinary job log, not in public annotations.
+for attempt in 1 2; do
+    if "${compose[@]}" build --builder default 2>&1 | tee "$tmp/build.log"; then
+        break
+    else
+        status=$?
+    fi
+    reason='build failed'
+    if grep -Eiq '429 Too Many Requests|toomanyrequests|pull rate limit' "$tmp/build.log"; then
+        reason='registry rate limit'
+    elif grep -Eiq 'failed to (resolve source metadata|fetch (anonymous |oauth )?token).*( 50[0234]([[:space:]]|$)|timeout|connection reset)' "$tmp/build.log"; then
+        reason='registry unavailable'
+        if [[ $attempt == 1 ]]; then
+            echo '::warning::Compose registry unavailable; retrying build once in 30 seconds' >&2
+            sleep 30
+            continue
+        fi
+    elif grep -Eiq 'failed to authorize|unauthorized|access denied' "$tmp/build.log"; then
+        reason='registry access'
+    elif grep -Eiq 'failed to (resolve source metadata|load metadata for)' "$tmp/build.log"; then
+        reason='image metadata lookup failed'
+    elif grep -Eiq 'cannot connect to the docker daemon|failed to dial|no builder' "$tmp/build.log"; then
+        reason='builder unavailable'
+    fi
+    printf '::error::Compose %s (exit %d)\n' "$reason" "$status" >&2
+    exit "$status"
+done
 # Never export the decoder test image or run it with user data.
 docker buildx build --builder default --target decoder-test --output=type=cacheonly "$tmp"
 start_and_stop() {
