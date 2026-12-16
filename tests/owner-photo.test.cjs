@@ -11,6 +11,12 @@ const purchases = [
   {bottle: '1'.repeat(32), revision: '9007199254740992', archived: 'false'},
   {bottle: '2'.repeat(32), revision: '9007199254740993', archived: 'false'},
 ];
+const cardName = 'Same <Rye>\n  Reserve';
+const cardBrand = 'Release ID: Oak & Co.';
+const cardVolume = 'Sealed · 700 of 700 mL remaining';
+const releaseID = `Release ID: ${'0a'.repeat(16)}`;
+const shelf = i => `Location: Shelf  ${i + 1}`;
+const purchaseSummary = i => `${cardName} · ${cardBrand} · ${cardVolume} · Bottle ID: ${purchases[i].bottle} · ${shelf(i)}`;
 const settle = () => new Promise(setImmediate);
 function deferred() {
   let resolve, reject;
@@ -28,6 +34,7 @@ function setup(dataset = {}) {
   const dialogs = [], requests = [], decodes = [], draws = [], reveals = [];
   class Control extends EventTarget {
     constructor(id) { super(); this.id = id; this.attributes = {}; this.children = []; this.focusCalls = 0; }
+    set innerHTML(_) { assert.fail('render collection values as literal text'); }
     setAttribute(name, value) { this.attributes[name] = value; }
     removeAttribute(name) { delete this.attributes[name]; }
     replaceChildren(...children) { this.children = children; }
@@ -54,8 +61,12 @@ function setup(dataset = {}) {
       hidden: true, width: 0,
       getContext: () => ({drawImage: image => draws.push(image.name)}),
     };
+    const releaseReference = Object.assign(new Control(), {open: false});
+    const releaseIDText = new Control();
     const controls = {
       canvas, fieldset: fields, input: file,
+      '.release-reference': releaseReference,
+      '.release-reference .bottle-id': releaseIDText,
       '#photo-close': new Control('photo-close'),
       '#photo-status': new Control('photo-status'),
       '#photo-reload': Object.assign(new Control('photo-reload'), {hidden: true, href: '/owner/collection', textContent: 'Reload collection'}),
@@ -87,13 +98,20 @@ function setup(dataset = {}) {
     });
     return dialog;
   }
-  const cards = purchases.map((dataset, i) => Object.assign(new Control(), {
-    dataset,
-    closest: () => ({querySelectorAll: () => [
-      {textContent: 'Same release'}, {textContent: `Bottle ID: ${dataset.bottle}`},
-      {textContent: `Location: Shelf ${i + 1}`},
-    ]}),
-  }));
+  const cards = purchases.map((dataset, i) => {
+    const release = {textContent: releaseID};
+    const headingsAndParagraphs = [
+      {textContent: cardName}, {textContent: cardBrand}, release, {textContent: cardVolume},
+      {textContent: `Bottle ID: ${dataset.bottle}`}, {textContent: shelf(i)},
+    ];
+    return Object.assign(new Control(), {
+      dataset,
+      closest: tag => tag === 'li' ? {
+        querySelector: selector => selector === '[id^="release-"] .bottle-id' ? release : null,
+        querySelectorAll: selector => selector === 'h2, p' ? headingsAndParagraphs : [],
+      } : null,
+    });
+  });
   const document = {
     documentElement: {
       dataset,
@@ -131,6 +149,38 @@ function setup(dataset = {}) {
     },
   };
 }
+
+test('photo template keeps the described purchase and autofocus Close outside the native Release ID disclosure', () => {
+  assert.match(markup, /<dialog\b[^>]*\baria-describedby="photo-details"/);
+  assert.match(markup, /<p id="photo-details"><\/p>\s*<button id="photo-close" type="button" autofocus>Close<\/button>/);
+  assert.match(markup, /<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id"><\/p>\s*<\/details>/);
+});
+
+test('photo keeps literal purchase identity visible and resets the shared Release ID disclosure on another purchase', async () => {
+  const ui = setup();
+  for (const [i, purchase] of purchases.entries()) {
+    const dialog = ui.open(i);
+    const disclosure = dialog.querySelector('.release-reference');
+    const close = dialog.querySelector('#photo-close');
+    assert.equal(ui.active(), close);
+    assert.equal(dialog.querySelector('#photo-details').textContent, purchaseSummary(i));
+    assert.equal(disclosure.open, false, 'the shared reference starts collapsed on each opening');
+    assert.equal(dialog.querySelector('.release-reference .bottle-id').textContent, releaseID);
+    const {url, options} = ui.requests[i];
+    assert.equal(url, '/owner/photo');
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.headers['X-Caskhead-Bottle'], purchase.bottle);
+    ui.requests[i].respond(photo(purchase.revision));
+    disclosure.open = true; // Model expanding the native summary without a custom handler.
+    await settle();
+    assert.equal(disclosure.open, true);
+    assert.equal(ui.requests.length, i + 1, 'one photo GET per opening and no disclosure request');
+    close.click();
+    await settle();
+    assert.equal(ui.active(), ui.cards[i]);
+    assert.equal(ui.requests.length, i + 1, 'closing causes no request');
+  }
+});
 
 test('photo template provides an initially hidden local reload link', () => {
   assert.match(markup, /<a\b(?=[^>]*\bid="photo-reload")(?=[^>]*\bhref="\/owner\/collection")(?=[^>]*\bhidden\b)[^>]*>\s*Reload collection\s*<\/a>/);
@@ -209,8 +259,7 @@ test('switching purchases during a photo body read preserves the new preview and
   const ui = setup();
   const first = ui.open(0);
   const [firstRead] = ui.requests;
-  assert.equal(first.querySelector('#photo-details').textContent,
-    `Same release · Bottle ID: ${purchases[0].bottle} · Location: Shelf 1`);
+  assert.equal(first.querySelector('#photo-details').textContent, purchaseSummary(0));
   assert.equal(firstRead.options.headers['X-Caskhead-Bottle'], purchases[0].bottle);
   const body = deferred();
   let reading = false;
@@ -236,8 +285,7 @@ test('switching purchases during a photo body read preserves the new preview and
   assert.deepEqual(ui.decodes, ['second purchase']);
   assert.deepEqual(ui.draws, ['second purchase']);
   assert.equal(second.querySelector('canvas').hidden, false);
-  assert.equal(second.querySelector('#photo-details').textContent,
-    `Same release · Bottle ID: ${purchases[1].bottle} · Location: Shelf 2`);
+  assert.equal(second.querySelector('#photo-details').textContent, purchaseSummary(1));
   assert.equal(ui.requests.length, 2, 'opening and picking a draft only read photos');
 
   second.querySelector('#photo-save').click();
@@ -653,8 +701,7 @@ for (const [mode, dataset, message, moveFocus] of recoveryModes.flatMap(mode => 
 
       assert.equal(status.textContent, (stage === 'confirmation GET' ? 'Photo saved. ' : '') + message);
       assert.equal(dialog.querySelector('#photo-reload').hidden, true);
-      assert.equal(dialog.querySelector('#photo-details').textContent,
-        `Same release · Bottle ID: ${purchases[0].bottle} · Location: Shelf 1`);
+      assert.equal(dialog.querySelector('#photo-details').textContent, purchaseSummary(0));
       assert.equal(fields.hidden, true);
       assert.equal(file.disabled, true);
       assert.equal(save.disabled, true);
