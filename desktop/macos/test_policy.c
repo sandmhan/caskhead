@@ -1,0 +1,166 @@
+/* Synthetic protocol fixtures; runs without Foundation or a graphical session. */
+#include "policy.h"
+
+#include <arpa/inet.h>
+#include <assert.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const char record[] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n";
+
+static void test_record(void) {
+    for (size_t n = 0; n < sizeof record; ++n)
+        assert(ch_valid_record(record, n) == (n == 65));
+    char mutated[sizeof record];
+    memcpy(mutated, record, sizeof record);
+    mutated[0] = 'G';
+    assert(!ch_valid_record(mutated, 65));
+    mutated[0] = '\0';
+    assert(!ch_valid_record(mutated, 65));
+    memcpy(mutated, record, sizeof record);
+    mutated[64] = '\r';
+    assert(!ch_valid_record(mutated, 65));
+}
+
+static void test_lease(void) {
+    int lease[2];
+    assert(pipe(lease) == 0);
+    assert(ch_prepare_lease(lease[0]));
+    assert((fcntl(lease[0], F_GETFD) & FD_CLOEXEC) != 0);
+    assert(!ch_prepare_lease(lease[1]));
+    assert(!ch_prepare_lease(-1));
+    int regular = open("/dev/null", O_RDONLY);
+    assert(regular >= 0);
+    assert(!ch_prepare_lease(regular));
+    close(regular);
+#ifdef __APPLE__
+    const char *tmp = getenv("TMPDIR");
+    char folder[1024], path[1050];
+    int n = snprintf(folder, sizeof folder, "%s/caskhead-fifo.XXXXXX", tmp ? tmp : "/tmp");
+    assert(n > 0 && (size_t)n < sizeof folder && mkdtemp(folder));
+    snprintf(path, sizeof path, "%s/lease", folder);
+    assert(mkfifo(path, 0600) == 0);
+    const int named = open(path, O_RDONLY | O_NONBLOCK);
+    assert(named >= 0 && !ch_prepare_lease(named));
+    assert(unlink(path) == 0 && !ch_prepare_lease(named));
+    close(named);
+    assert(rmdir(folder) == 0);
+#endif
+
+    char buf[CH_RECORD_BYTES];
+    assert(write(lease[1], record, 32) == 32);
+    assert(write(lease[1], record + 32, 33) == 33);
+    assert(ch_read_lease(lease[0], buf, 200));
+    assert(memcmp(buf, record, sizeof buf) == 0);
+    assert(ch_lease_live(lease[0]));
+    close(lease[1]);
+    assert(!ch_lease_live(lease[0]));
+    close(lease[0]);
+
+    assert(pipe(lease) == 0);
+    assert(ch_prepare_lease(lease[0]));
+    assert(write(lease[1], record, sizeof record) == sizeof record);
+    assert(!ch_read_lease(lease[0], buf, 200));
+    close(lease[0]);
+    close(lease[1]);
+
+    assert(pipe(lease) == 0);
+    assert(ch_prepare_lease(lease[0]));
+    assert(write(lease[1], record, 65) == 65);
+    close(lease[1]);
+    assert(!ch_read_lease(lease[0], buf, 200));
+    close(lease[0]);
+}
+
+static void test_listener(void) {
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(fd >= 0);
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    assert(bind(fd, (struct sockaddr *)&addr, sizeof addr) == 0);
+    assert(ch_listener_port(fd) == 0);
+    assert(listen(fd, 1) == 0);
+    socklen_t len = sizeof addr;
+    assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);
+    assert(ch_listener_port(fd) == ntohs(addr.sin_port));
+    assert((fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0);
+    close(fd);
+    const int wildcard = socket(AF_INET, SOCK_STREAM, 0);
+    assert(wildcard >= 0);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = 0;
+    assert(bind(wildcard, (struct sockaddr *)&addr, sizeof addr) == 0);
+    assert(listen(wildcard, 1) == 0);
+    assert(ch_listener_port(wildcard) == 0);
+    close(wildcard);
+}
+
+static void test_navigation(void) {
+    const char *origin = "http://127.0.0.1:4567";
+    const char *allowed[] = {"/owner", "/owner/", "/owner/collection/2#pages", "/owner/collection.css"};
+    const char *denied[] = {"/owners", "/outside", "/owner?q=local", "/owner/../outside", "/owner/./next",
+                            "/owner/%2e%2e/outside", "/owner/%2foutside", "/owner//next", "/owner\\outside",
+                            "/owner/x\nnext", "@other.invalid/owner", "/owner/a%00"};
+    char uri[128];
+    for (size_t i = 0; i < sizeof allowed / sizeof *allowed; ++i) {
+        snprintf(uri, sizeof uri, "%s%s", origin, allowed[i]);
+        assert(ch_app_url(origin, uri));
+    }
+    for (size_t i = 0; i < sizeof denied / sizeof *denied; ++i) {
+        snprintf(uri, sizeof uri, "%s%s", origin, denied[i]);
+        assert(!ch_app_url(origin, uri));
+    }
+    assert(!ch_app_url(origin, "http://127.0.0.1:4568/owner"));
+    assert(!ch_app_url(origin, "http://localhost:4567/owner"));
+    assert(!ch_app_url(origin, "https://127.0.0.1:4567/owner"));
+    assert(!ch_app_url(origin, "file:///owner"));
+    assert(!ch_app_url(origin, "data:text/html,owner"));
+    assert(!ch_app_url(origin, "blob:http://127.0.0.1:4567/owner"));
+    const char *host = "http://127.0.0.1:4567/owner/flights/abababababababababababababababab";
+    snprintf(uri, sizeof uri, "%s/sheet", host);
+    assert(ch_flight_return(origin, uri, host));
+    assert(!ch_flight_return(origin, uri, "http://127.0.0.1:4567/owner/new"));
+    snprintf(uri, sizeof uri, "%s/results#page", host);
+    assert(!ch_flight_return(origin, uri, host));
+}
+
+static void test_proxy_destination(void) {
+    uint8_t address[] = {127, 0, 0, 1};
+    assert(ch_proxy_destination(4567, address, 4, 1, 4567));
+    assert(ch_proxy_destination(4567, (const uint8_t *)"127.0.0.1", 9, 3, 4567));
+    assert(!ch_proxy_destination(4567, address, 4, 1, 4568));
+    assert(!ch_proxy_destination(4567, address, 4, 4, 4567));
+    address[3] = 2;
+    assert(!ch_proxy_destination(4567, address, 4, 1, 4567));
+    assert(!ch_proxy_destination(4567, (const uint8_t *)"localhost", 9, 3, 4567));
+    assert(!ch_proxy_destination(4567, (const uint8_t *)"127.0.0.1", 8, 3, 4567));
+}
+
+static void test_proxy_request_line(void) {
+    const char *allowed[] = {"GET /owner/collection HTTP/1.1\r\n", "POST /owner/new HTTP/1.1\r\n"};
+    const char *denied[] = {"GET /outside HTTP/1.1\r\n", "GET /owner/../outside HTTP/1.1\r\n",
+                            "GET /owner?a=b HTTP/1.1\r\n", "GET /owner#draft HTTP/1.1\r\n",
+                            "GET http://127.0.0.1/owner HTTP/1.1\r\n", "CONNECT 127.0.0.1:80 HTTP/1.1\r\n",
+                            "GET  /owner HTTP/1.1\r\n", "GET /owner HTTP/1.1\n",
+                            "GET /owner HTTP/1.1\r\nGET /outside HTTP/1.1\r\n", "PRI * HTTP/2.0\r\n"};
+    for (size_t i = 0; i < sizeof allowed / sizeof *allowed; ++i)
+        assert(ch_proxy_request_line((const uint8_t *)allowed[i], strlen(allowed[i])));
+    for (size_t i = 0; i < sizeof denied / sizeof *denied; ++i)
+        assert(!ch_proxy_request_line((const uint8_t *)denied[i], strlen(denied[i])));
+    const uint8_t nul[] = "GET /owner\0/outside HTTP/1.1\r\n";
+    assert(!ch_proxy_request_line(nul, sizeof nul - 1));
+}
+
+int main(void) {
+    test_record();
+    test_lease();
+    test_listener();
+    test_navigation();
+    test_proxy_destination();
+    test_proxy_request_line();
+    puts("macOS helper policy: six groups passed");
+}

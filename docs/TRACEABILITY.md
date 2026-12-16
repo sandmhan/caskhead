@@ -1260,6 +1260,18 @@ Review follow-up `a4c3878`: the original viewer did not reliably preserve an exi
 
 Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed. Human accessibility, other OS users, real LAN devices, clean desktop installs and non-Linux native windows remain unqualified.
 
+### Private macOS viewer preparation
+
+N01, N02, N03 (preparation only) — [#204](https://github.com/sandmhan/caskhead/issues/204). Input `3fe9706bed19ffb1603bb36f17876b31c7425a08` adds the [WKWebView helper and qualification runbook](../desktop/macos/README.md). The helper uses the same inherited socket and lease as the Linux launcher. Its [synthetic tests](../desktop/macos/test_viewer.py) check that a cookieless 401 probe precedes the authenticated load and an unexpected probe status exits without sending an owner cookie. They also cover destination restrictions, same-origin POST and lease teardown. These are test cases, not macOS observations.
+
+The [desktop derivation](../desktop/darwin.nix) registers a compile-time helper for qualification only, separate from the default Mac CLI. On Linux at `d5d50eb`, the six portable policy groups passed with warnings treated as errors, and both Darwin desktop and helper derivations evaluated offline. All four graphical Mac fixtures **skipped**. This is not an SDK build or a WKWebView run.
+
+The shared launcher passed four filtered Rust tests including pipe lifetime and rejection of inherited diagnostic overrides, plus all-target Clippy. In a network-isolated Xvfb session the Linux debug build with the pinned GTK helper opened directly, saved one synthetic 700 mL sealed bottle, disconnected and showed that one bottle after relaunch. A separate client had no session on either launch. This checks the shared Linux path, not the Mac package.
+
+After review, the viewer checks for one proxy with failover disabled rather than depending on object identity. It still requires a response through the authenticated transport before installing any cookie. A fifth filtered Rust test reruns the listener fixture with synthetic diagnostic and loader overrides in an isolated launcher process. All five passed on Linux. The six portable policy groups passed again; the four Mac cases still skipped.
+
+Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
+
 ### Desktop sign-in file and collection landing
 
 N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On `391a385`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 812 tests on Node.js 24.20.0, including 13 [sign-in regressions](../tests/owner-signin-ux.test.cjs). They check markup, local asset wiring, bounded file parsing, explicit code-only submission, single navigation, paste and error recovery, sign-out and clearing the code on page exit.
