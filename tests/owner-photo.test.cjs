@@ -23,7 +23,7 @@ function photo(revision, blob) {
 }
 
 function setup() {
-  let active;
+  let active, focused = true;
   const dialogs = [], requests = [], decodes = [], draws = [], reveals = [];
   class Control extends EventTarget {
     constructor(id) { super(); this.id = id; this.attributes = {}; this.children = []; this.focusCalls = 0; }
@@ -94,6 +94,7 @@ function setup() {
   }));
   const document = {
     get activeElement() { return active; },
+    hasFocus: () => focused,
     querySelector: selector => ({
       '#photo-template': {content: {querySelector: () => ({cloneNode: cloneDialog})}},
       '[name=csrf]': {value: 'test-csrf'},
@@ -116,6 +117,7 @@ function setup() {
   return {
     dialogs, requests, decodes, draws, reveals, active: () => active, cards,
     leavePage: () => window.dispatchEvent(new Event('pagehide')),
+    setFocused: value => { focused = value; },
     open(i) {
       assert.ok(dialogs.every(dialog => !dialog.open), 'close the modal before opening another purchase');
       cards[i].click();
@@ -282,6 +284,84 @@ test('a deferred confirmation preview reveals Close if focus moves there during 
   assert.deepEqual(ui.reveals, [{target: status, block: 'nearest'}, {target: close, block: 'nearest'}]);
   assert.equal(ui.requests.length, 3);
 });
+
+for (const focusTarget of ['status', 'close']) {
+  test(`a confirmation preview completed in the background does not reveal ${focusTarget}`, async () => {
+    const ui = setup();
+    const dialog = await startSave(ui);
+    const decoded = deferred();
+    ui.requests[1].respond({type: 'opaqueredirect'});
+    await settle();
+    ui.requests[2].respond(photo(purchases[1].revision, async () => ({name: 'saved', decoded: decoded.promise})));
+    await settle();
+    const target = dialog.querySelector(`#photo-${focusTarget}`);
+    target.focus();
+    const calls = target.focusCalls, reveals = ui.reveals.length;
+    ui.setFocused(false);
+    const image = bitmap('saved').decoded;
+    decoded.resolve(image);
+    await settle();
+    assert.match(dialog.querySelector('#photo-status').textContent, /^Photo saved\./);
+    assert.equal(dialog.querySelector('canvas').hidden, false);
+    assert.equal(image.closed, true);
+    assert.equal(ui.active(), target);
+    assert.equal(target.focusCalls, calls);
+    assert.equal(ui.reveals.length, reveals);
+    assert.equal(ui.requests.length, 3);
+  });
+}
+
+test('a background upload starts confirmation without scrolling and a foreground preview reveals Close', async () => {
+  const ui = setup();
+  const dialog = await startSave(ui);
+  const close = dialog.querySelector('#photo-close'), status = dialog.querySelector('#photo-status');
+  close.focus();
+  const calls = close.focusCalls;
+  ui.setFocused(false);
+  ui.requests[1].respond({type: 'opaqueredirect'});
+  await settle();
+  assert.equal(status.textContent, 'Saved. Checking the photo…');
+  assert.equal(ui.requests[2].options.method, undefined, 'confirmation only reads');
+  assert.equal(ui.active(), close);
+  assert.deepEqual(ui.reveals, []);
+
+  ui.setFocused(true);
+  ui.requests[2].respond(photo(purchases[1].revision, async () => bitmap('saved')));
+  await settle();
+  assert.match(status.textContent, /^Photo saved\./);
+  assert.equal(dialog.querySelector('canvas').hidden, false);
+  assert.equal(ui.active(), close);
+  assert.equal(close.focusCalls, calls);
+  assert.deepEqual(ui.reveals, [{target: close, block: 'nearest'}]);
+  assert.equal(ui.requests.length, 3);
+});
+
+for (const code of [413, 422]) {
+  test(`HTTP ${code} rejection in the background links correction without focusing or scrolling`, async () => {
+    const ui = setup();
+    const dialog = await startSave(ui);
+    const file = dialog.querySelector('input'), status = dialog.querySelector('#photo-status');
+    const calls = file.focusCalls;
+    ui.setFocused(false);
+    ui.requests[1].respond({status: code});
+    await settle();
+    assert.match(status.textContent, /^Not saved\./);
+    assert.equal(ui.active(), status);
+    assert.equal(file.focusCalls, calls);
+    assert.deepEqual(ui.reveals, []);
+    assert.equal(file.disabled, false);
+    assert.equal(file.attributes['aria-describedby'], 'photo-error');
+    assert.equal(dialog.querySelector('#photo-error').children.length, 1);
+    assert.equal(dialog.querySelector('#photo-save').disabled, true);
+    ui.setFocused(true);
+    dialog.querySelector('#photo-error').children[0].click();
+    assert.equal(ui.active(), file);
+    dialog.select({name: 'corrected.png', size: 80});
+    assert.equal(ui.requests.length, 2, 'correction does not upload');
+    dialog.querySelector('#photo-save').click();
+    assert.equal(ui.requests.length, 3, 'only an explicit save uploads');
+  });
+}
 
 for (const busyStage of ['POST', 'confirmation GET']) {
   test(`a delayed busy ${busyStage} reveals Close without taking focus back`, async () => {

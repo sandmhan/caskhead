@@ -51,7 +51,9 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
 
   function setMatch(selection, awaitingChoice) {
     // A late lookup can hide the focused field or push it below a long catalog name.
-    const active = selection && !matched ? document.activeElement : null;
+    // Apply the result in the background too, but only repair focus in the active document.
+    const foreground = document.hasFocus();
+    const active = foreground && selection && !matched ? document.activeElement : null;
     if (selection) {
       // The purchase date, price and location belong to the bottle in either mode.
       if (!matched) manual = releaseFields.map(input => input.value);
@@ -71,7 +73,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     matchedBrand.textContent = matched ? matched.choice.brand ?? 'Not specified' : '';
     matchedIdentity.hidden = !matched;
     legend.textContent = matched ? 'Existing release and sealed bottle' : manualLegend;
-    labelCheck?.show(!fields.disabled && !matched && !awaitingChoice, get('choice'));
+    labelCheck?.show(!fields.disabled && !matched && !awaitingChoice, foreground ? get('choice') : undefined);
     labelCheck?.clear();
     if ([name, brand, age, abv].includes(active)) get('choice').focus();
     else if ([capacity, purchased, amount, currency, location].includes(active)) {
@@ -277,7 +279,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     labelCheck?.show(false);
     fields.disabled = fields.hidden = barcode.hidden = true;
     review.hidden = false;
-    reviewTitle.focus();
+    reviewTitle.focus({preventScroll: true});
+    reviewTitle.scrollIntoView({block: 'nearest'});
   }, {signal});
 
   edit.addEventListener('click', () => {

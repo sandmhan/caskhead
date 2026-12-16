@@ -45,6 +45,10 @@ test('pairing and entry retain semantic structure and a local, decorative cellar
   assert.doesNotMatch(css, /@import|url\s*\(/i);
 });
 
+test('phone review reserves space for its focus outline before the form collapses', () => {
+  assert.match(css, /#phone-entry-review-title\s*\{[^}]*scroll-margin-block:\s*1rem;/);
+});
+
 test('phone styles preserve narrow, zoomed layouts and keyboard focus', () => {
   assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /fieldset\s*\{[^}]*min-inline-size:\s*0/s);
