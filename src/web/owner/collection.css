@@ -78,6 +78,13 @@ form[action="/owner/barcode"] #barcode-error a,
 /* Keep the closed shelf compact; opening a disclosure reflows the page. */
 .cellar-header { margin-block-end: 1rem; padding-block-end: 0.5rem; }
 .cellar-nav { max-width: 100%; }
+/* Keep the skip link out of flow even on focus. Otherwise the wrapped row
+   disappears after fragment scrolling and pulls the editor heading offscreen. */
+.session .cellar-nav { position: relative; }
+.session .cellar-skip:focus {
+  position: absolute; inset-block-start: 0; inset-inline: 0; z-index: 1;
+  background: var(--background);
+}
 .cellar-skip:not(:focus), .cellar-filter > legend {
   position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%);
 }

@@ -30,6 +30,9 @@ test('cellar editor skip and review headings leave room for keyboard focus', () 
     assert.match(html, /<section id="review"[^>]*>\s*<h2[^>]*tabindex="-1"/);
   }
   assert.match(declarations('.session #review > h2[tabindex="-1"]'), /scroll-margin-block:\s*1rem;/);
+  // A wrapped row disappearing on blur can move the fragment above the viewport.
+  assert.match(declarations('.session .cellar-nav'), /position:\s*relative;/);
+  assert.match(declarations('.session .cellar-skip:focus'), /position:\s*absolute;/);
 });
 
 test('linked editor warnings leave room for input focus and keep their own outlines inside', () => {
