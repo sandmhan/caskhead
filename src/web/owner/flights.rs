@@ -44,13 +44,16 @@ pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
     } else {
         "Owner session"
     };
+    let draft_links_mode = super::draft_links_mode(desktop);
+    let draft_links = super::DRAFT_LINKS_TEMPLATE;
     format!(
         r##"<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"{draft_links_mode}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
-<script src="/owner/history.js"></script></head>
+<script src="/owner/history.js"></script>
+<script defer src="/owner/draft-links.js"></script></head>
 <body><header class="cellar-header dashboard collector-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Cellar navigation">
 <a class="cellar-skip" href="#collector-content">Skip to content</a>
@@ -59,7 +62,9 @@ pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
 </nav></header>
 <main class="dashboard" id="collector-content" tabindex="-1"><h1>{title}</h1>
 {body}
-</main></body></html>"##
+</main>
+{draft_links}
+</body></html>"##
     )
 }
 

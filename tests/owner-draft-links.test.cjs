@@ -49,7 +49,7 @@ test('the scrollable leave dialog reserves space for the focused button outline'
   assert.match(css, /\.draft-links-actions button\s*\{[^}]*scroll-margin-block:\s*8px;/);
 });
 
-function setup(onAssign = () => {}, nativeDesktop = false) {
+function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
   const script = read('owner/draft-links.js');
   const document = new EventTarget();
   const window = new EventTarget();
@@ -100,6 +100,7 @@ function setup(onAssign = () => {}, nativeDesktop = false) {
       '#draft-links-template': templateAvailable
         ? {content: {querySelector: () => ({cloneNode: cloneDialog})}} : null,
       'base[target]': base,
+      '#collector-content': collector ? {contains: link => link.insideCollector} : null,
     })[selector],
     querySelectorAll: selector => {
       assert.equal(selector, 'form[data-draft-state]');
@@ -128,7 +129,8 @@ function setup(onAssign = () => {}, nativeDesktop = false) {
     link(href, attrs = {}, resolved = new URL(href, `${origin}/owner/new`).href) {
       const attributes = {href, ...attrs};
       const link = Object.assign(control(), {
-        isConnected: true, href: resolved,
+        isConnected: true, href: resolved, insideCollector: collector,
+        matches: selector => selector === '#check a, #flight-reload' && !!attrs.recovery,
         closest: () => link,
         getAttribute: name => attributes[name] ?? null,
         hasAttribute: name => Object.hasOwn(attributes, name),
@@ -138,6 +140,37 @@ function setup(onAssign = () => {}, nativeDesktop = false) {
     activate,
   };
 }
+
+test('private collector links guard same-window paging, records, setup and native score sheets', () => {
+  const id = 'ab'.repeat(16);
+  for (const href of ['/owner/saved-flights', '/owner/flights', `/owner/flights/${id}/sheet`,
+    '/owner/sets', '/owner/sets/page/2', `/owner/sets/${id}`, `/owner/sets/${id}/page/3`,
+    '/owner/infinity', `/owner/infinity/${id}`, `/owner/infinity/${id}/2/1/3`]) {
+    const ui = setup(() => {}, true, true);
+    ui.form('dirty');
+    const opener = ui.link(href);
+    assert.equal(opener.activate(), true, href);
+    ui.dialogs[0].keep.click();
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(opener.activate({type: 'auxclick', button: 1}), true);
+    ui.dialogs[0].leave.click();
+    assert.deepEqual(ui.visits, [origin + href]);
+  }
+});
+
+test('collector recovery remains direct; fragments, other origins and new tabs are not departures', () => {
+  const ui = setup(() => {}, false, true);
+  ui.form('uncertain');
+  const record = '/owner/sets/' + 'ab'.repeat(16);
+  assert.equal(ui.link(record, {recovery: true}).activate(), false);
+  assert.equal(ui.link(record, {target: '_blank'}).activate(), false);
+  assert.equal(ui.link(record, {}, 'https://example.test' + record).activate(), false);
+  for (const href of ['#collector-content', '/owner/sets/../new', '/owner/sets?q=1', '/ownerish/sets']) {
+    assert.equal(ui.link(href).activate(), false);
+  }
+  assert.equal(ui.link(record).activate(), true);
+  assert.equal(ui.dialogs[0].leave.textContent, 'Leave page');
+});
 
 test('ordinary Collection click on a dirty draft opens a modal; Keep editing and Escape restore the opener', async () => {
   const ui = setup();
@@ -207,6 +240,19 @@ for (const state of ['saving', 'uncertain']) {
     assert.doesNotMatch(textContent, /check the collection/i);
   });
 
+  test(`${state} directs collector verification to the saved record, not to shelf cards`, () => {
+    const ui = setup(() => {}, true, true);
+    const form = ui.form(state);
+    assert.equal(ui.link(settings).activate({type: 'auxclick', button: 1}), true);
+    const [dialog] = ui.dialogs;
+    assert.match(dialog.message.textContent, /may .*have succeeded/i);
+    assert.match(dialog.message.textContent, /check the saved record before trying again/i);
+    assert.doesNotMatch(dialog.message.textContent, /check the collection/i);
+    dialog.leave.click();
+    assert.deepEqual(ui.visits, [origin + settings]);
+    assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+  });
+
   test(`${state} warns that a save may have succeeded without preventing deliberate departure`, () => {
     const ui = setup();
     ui.form('dirty');
@@ -270,6 +316,7 @@ test('other paths, fragments, queries, downloads and alternate windows keep nati
   for (const href of [
     '#editor', collection + '#', collection + '#results', collection + '?', collection + '?page=2',
     '/owner/collection/2', '/owner/collection/', '/owner/./collection', '/ownerish', '/owner/new',
+    '/owner/saved-flights', '/owner/flights/demo/sheet', '/owner/sets/page/2', '/owner/infinity/page/2',
     'https://example.test/owner', '//example.test/owner/collection', 'http://127.0.0.1:9999/owner',
   ]) assert.equal(ui.link(href).activate(), false, href);
   assert.equal(ui.link(collection, {download: ''}).activate(), false);

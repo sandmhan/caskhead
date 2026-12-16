@@ -36,7 +36,13 @@ function setup(form) {
     focus(input);
   }
   form.addEventListener('submit', event => event.preventDefault());
-  form.addEventListener('input', clear);
+  function changed() {
+    if (!live() || !review.hidden) return;
+    form.dataset.draftState = 'dirty';
+    clear();
+  }
+  form.addEventListener('input', changed);
+  form.addEventListener('change', changed);
   for (const button of form.querySelectorAll('button')) {
     button.addEventListener('click', () => {
       if (!live() || !review.hidden) return;
@@ -73,6 +79,7 @@ function setup(form) {
         summary = `Withdraw ${ml} mL from this blend. No source bottle will be credited.`;
       } else return;
       trigger = button;
+      form.dataset.draftState = 'dirty';
       review.querySelector('p').textContent = summary;
       form.hidden = true;
       review.hidden = false;
@@ -92,6 +99,9 @@ function setup(form) {
   confirm.addEventListener('click', async () => {
     if (!live() || !draft) return;
     locked = edit.disabled = confirm.disabled = true;
+    // Leave consent for a previous rejected save does not apply to this confirmation.
+    delete form.dataset.leaveRequested;
+    form.dataset.draftState = 'saving';
     progress.textContent = 'Saving…';
     focus(heading);
     let status;
@@ -110,14 +120,22 @@ function setup(form) {
     const waiting = document.hasFocus() && document.activeElement === heading;
     progress.textContent = '';
     if (status === (draft.action === 'create' ? 201 : 204)) {
-      location.replace(check.querySelector('a').href);
+      delete form.dataset.draftState;
+      if (form.dataset.leaveRequested !== 'true') {
+        location.replace(check.querySelector('a').href);
+      } else {
+        progress.textContent = 'Blend saved.';
+        check.hidden = false;
+      }
       return;
     }
     if (status === 422) {
+      form.dataset.draftState = 'dirty';
       reset();
       locked = edit.disabled = confirm.disabled = false;
       problem.textContent = 'Change rejected. Check the draft and blend limits before reviewing again.';
     } else {
+      form.dataset.draftState = 'uncertain';
       let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
       if (status === 409) message = 'The blend or source changed, or the bottle was already created.';
       else if (status === 404) message = 'The blend or source was not found.';

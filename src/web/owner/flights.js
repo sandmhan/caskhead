@@ -11,6 +11,13 @@ let pending = null;
 let locked = false;
 let pageLeft = false;
 window.addEventListener('pagehide', () => { pageLeft = true; });
+const live = () => !pageLeft && form.isConnected;
+
+function markDirty() {
+  if (live() && !locked && !form.hidden) form.dataset.draftState = 'dirty';
+}
+form.addEventListener('input', markDirty);
+form.addEventListener('change', markDirty);
 
 function editing(message, field = 'count', focus = true) {
   pending = null;
@@ -22,9 +29,11 @@ function editing(message, field = 'count', focus = true) {
 
 form.addEventListener('submit', event => {
   event.preventDefault();
-  if (pageLeft || locked || pending) return;
+  if (!live() || locked || pending) return;
   const count = form.elements.namedItem('count').valueAsNumber;
-  const draft = { count, ...form.dataset };
+  // UI-only draft markers are not part of the save contract.
+  const {csrf, draft: id} = form.dataset;
+  const draft = { count, csrf, draft: id };
   const lines = [`Glasses: ${count}`];
   for (const [key, label] of Object.entries(filters)) {
     const value = form.elements.namedItem(key).value;
@@ -37,6 +46,7 @@ form.addEventListener('submit', event => {
     lines.push(`${label}: ${value ? JSON.stringify(value) : 'Any'}`);
   }
   pending = draft;
+  form.dataset.draftState = 'dirty';
   problem.textContent = '';
   form.hidden = true;
   review.querySelector('p').textContent = lines.join('\n');
@@ -46,10 +56,13 @@ form.addEventListener('submit', event => {
   reviewTitle.scrollIntoView({block: 'start'});
 });
 
-edit.addEventListener('click', () => { if (!pageLeft && !locked) editing(''); });
+edit.addEventListener('click', () => { if (live() && !locked) editing(''); });
 save.addEventListener('click', async () => {
-  if (pageLeft || locked || !pending) return;
+  if (!live() || locked || !pending) return;
   locked = save.disabled = edit.disabled = true;
+  // Do not reuse leave consent from an earlier rejected attempt.
+  delete form.dataset.leaveRequested;
+  form.dataset.draftState = 'saving';
   progress.textContent = 'Saving flight…';
   // The disabled button cannot retain focus; keep waiting users on the review.
   reviewTitle.focus();
@@ -66,18 +79,25 @@ save.addEventListener('click', async () => {
   } catch {
     // Never retry a write or issue another draft after an uncertain result.
   }
-  if (pageLeft) return;
+  if (!live()) return;
   const waiting = document.hasFocus() && document.activeElement === reviewTitle;
   progress.textContent = '';
   if (status === 201) {
-    location.replace(check.querySelector('a').href);
+    delete form.dataset.draftState;
+    if (form.dataset.leaveRequested !== 'true') location.replace(check.querySelector('a').href);
+    else {
+      progress.textContent = 'Flight saved.';
+      check.hidden = false;
+    }
     return;
   }
   if (status === 422) {
+    form.dataset.draftState = 'dirty';
     locked = save.disabled = edit.disabled = false;
     editing('Check your filters and glass count. Match at least as many opened bottles as glasses and no more than 10,000 bottles.', 'count', waiting);
     return;
   }
+  form.dataset.draftState = 'uncertain';
   review.hidden = true;
   check.hidden = false;
   problem.textContent = status === 401 || status === 403
