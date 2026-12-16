@@ -50,6 +50,8 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 
 Using that Nix executable in a loopback-only namespace, sandboxed WebKitGTK at 200% (320 CSS px) compared three synthetic purchases with the same release name and brand. Two shared one release and location. Each full Bottle ID was visible on its card, and **More actions** revealed the matching Release ID. Keyboard activation preserved the correct purchase in **Bottle photo**, **Add tasting** and **Tasting history**, returned focus after closing the photo dialog and selected the right release for **Add another**. No writes or horizontal scrolling were observed. Axe-core 4.10.3 reported no violations on the first purchase’s tasting and history screens.
 
+The [desktop CSV import navigation](#csv-import-cellar-navigation) extends the ledger header to the import page; rendered checks for that slice are pending.
+
 The [keyboard and screen-reader procedure](design/ACCESSIBILITY.md#human-keyboard-and-screen-reader-qualification) and physical phone qualification remain pending. Earlier browser observations below describe their recorded revisions, not the restyled candidate.
 
 ### Desktop entry and owner session follow-up
@@ -633,6 +635,12 @@ A separate loopback test held `BEGIN IMMEDIATE` on another connection, submitted
 Additional debug-build drills used synthetic CSV on isolated Linux loopback. Interrupting the server after WAL growth during a 10,000-bottle confirmation left zero purchases and releases. After restart the old token returned 409; a fresh confirmation saved 10,000 purchases and one release. In 20 races between desktop and CLI confirmations of 100 rows, each batch was inserted once. The other writer rejected or skipped the entire batch according to policy. Reopened stores passed integrity and foreign key checks.
 
 A valid 64 MiB CSV preview succeeded, but desktop confirmation returned 408 even though all 4,096 purchases and releases persisted. After checking the store, CLI `import` with `--yes --duplicates skip --json` skipped all 4,096; all formula-leading notes matched byte for byte. A timeout is not evidence of rollback. See [desktop CSV recovery guidance](user/USER_GUIDE.md#desktop-csv-import).
+
+### CSV import cellar navigation
+
+F14, N04 (partial) — [#203](https://github.com/sandmhan/caskhead/issues/203). The [markup checks](../tests/owner-import-ledger.test.cjs) cover **Skip to import**, its focusable landmark target, and direct links to **Collection** and **Owner session**. The [client simulations](../tests/owner-import.test.cjs) check that delayed preview and confirmation replies do not steal focus or scroll after focus moves to a header link. The import handlers and confirmation flow are unchanged.
+
+On the candidate from `1071a2c`, `TZ=Pacific/Honolulu node --test tests/owner-import*.test.cjs` passed 48 tests, and the full Node suite passed 818 on Node 24.20.0. With only the import template replaced by the one from base `452b196`, the six navigation cases failed. These are source and simulated checks; [rendered focus, reflow and keyboard workflow checks](design/ACCESSIBILITY.md#csv-import-focus-regression) and human screen-reader qualification are pending.
 
 ### Large CSV records
 
