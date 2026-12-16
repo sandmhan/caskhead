@@ -133,6 +133,13 @@ For **Edit purchase**, **Edit contents** and **Edit tags and fields**, repeat wi
 
 Record rendered focus and actual screen-reader speech separately using the [evidence record](#evidence-record).
 
+## Desktop review button wrapping regression
+
+See [automated observations](../TRACEABILITY.md#desktop-review-button-wrapping) for the subset exercised. Human qualification remains pending. Use the [private setup](#setup) with synthetic data in both the native window and the owner browser service. In light and dark, check a wide window, 320 CSS px at normal zoom, and 200% page zoom at an effective width of 320 CSS px.
+
+1. Open a valid review for **Add bottle**, **Add another of this release**, **Edit purchase**, **Edit contents**, **Edit tags and fields**, **Add tasting**, **Add wish by name**, **Add wish for this release**, and **Convert wish to a sealed bottle**. Verify the review heading takes focus, actions remain below the summary and move to a new row when needed, and no horizontal scrolling is introduced. On both bottle entry forms, check that the **Save and add next** hint stays below the buttons and is still associated with that action.
+2. Tab and Shift+Tab through the review. Check that **Edit** comes before the ordinary save button and **Save and add next** (when offered), and that labels and full focus outlines remain visible as buttons wrap. Activate **Edit** and verify the draft is intact and no write was sent. On a separate visit, activate the intended save and verify one write. Record rendered layout, keyboard focus, and actual screen-reader speech separately using the [evidence record](#evidence-record).
+
 ## Desktop editor load regression
 
 Use a long release name that wraps onto many lines at 200% (320 CSS px wide). Open the same collection in two tabs. In the second tab, change and save the purchase location. In the first, choose **Edit purchase** on that stale card. Check the change notice receives focus with its entire outline visible, editing stays disabled, and the next Tab reaches **Return to collection**. Return and reopen the purchase: check the saved location. Repeat for **Edit tags and fields** after another location change, then **Edit shared release** after a change to release notes. Only the second tab should write. With a delayed response, move focus to **Return to collection** while loading and verify a failure does not pull it back. Record human keyboard and screen-reader results separately from automated checks.

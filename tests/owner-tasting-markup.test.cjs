@@ -75,6 +75,12 @@ test('the date is required and all optional fields describe their limits', () =>
   assert.equal((body.match(/\srequired(?:\s|>)/g) ?? []).length, 1);
 });
 
+test('tasting review groups only Edit and Save tasting in their original order', () => {
+  const review = template.match(/<section\b[^>]*\sid="review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(review);
+  assert.match(review, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save tasting<\/button>\s*<\/div>\s*$/);
+});
+
 test('flavor tags are added without submission, and saving is separate from review', () => {
   const body = formBody();
   assert.match(body, /<div\b[^>]*\sid="tags"[^>]*>\s*<\/div>/);
