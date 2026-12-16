@@ -1,4 +1,6 @@
 const csrf = document.querySelector('[name=csrf]').value;
+const nativeDesktop = document.documentElement.hasAttribute('data-native-desktop');
+const checkNativeBottle = 'In a fresh Caskhead window on the same collection, select Include archived bottles and apply filters. Check the same Bottle ID.';
 let pageLeft = false;
 window.addEventListener('pagehide', () => { pageLeft = true; }, {once: true});
 for (const button of document.querySelectorAll('button[data-archive]')) {
@@ -16,6 +18,7 @@ function review(button) {
   const heading = main.querySelector('h1');
   const confirm = main.querySelector('#confirm-archive');
   const result = main.querySelector('#result');
+  const purchaseWarning = main.querySelector('#archive-purchase-warning');
   const archive = action === 'archive';
   document.title = `${button.textContent} · Caskhead`;
   heading.textContent = `${button.textContent}?`;
@@ -51,6 +54,9 @@ function review(button) {
     let message;
     if (response?.type === 'opaqueredirect') {
       message = archive ? 'Bottle archived.' : 'Bottle restored.';
+    } else if (nativeDesktop && response?.status === 409) {
+      purchaseWarning.hidden = false;
+      message = `${archive ? 'Archive' : 'Restore'} rejected. ${checkNativeBottle}`;
     } else if ([404, 409].includes(response?.status)) {
       message = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
     } else if (response?.status === 401) {
@@ -64,7 +70,12 @@ function review(button) {
     } else {
       // A timeout or unexpected reply is not a definitive rejection.
       main.dataset.draftState = 'uncertain';
-      result.textContent = 'Save not confirmed. Return to the collection, select Include archived bottles and apply filters to check before trying again.';
+      if (nativeDesktop) {
+        purchaseWarning.hidden = false;
+        result.textContent = `Save not confirmed. Don’t retry yet. ${checkNativeBottle}`;
+      } else {
+        result.textContent = 'Save not confirmed. Return to the collection, select Include archived bottles and apply filters to check before trying again.';
+      }
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
