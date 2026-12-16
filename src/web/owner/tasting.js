@@ -179,6 +179,7 @@ function openEditor(button) {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     save.disabled = edit.disabled = true;
     result.textContent = 'Saving…';
+    focusVisible(result);
     const checkHistory = `Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${draft}`;
     let message = `Save not confirmed. ${checkHistory}`;
     try {
@@ -199,6 +200,10 @@ function openEditor(button) {
     }
     if (pageLeft || !result.isConnected) return;
     result.textContent = message;
-    focusVisible(result);
+    // A longer status can move the return link, but must not steal focus from navigation.
+    const active = document.activeElement;
+    if (active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
 }

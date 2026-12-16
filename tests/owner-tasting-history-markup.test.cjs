@@ -19,7 +19,7 @@ test('history is an inert, uniquely identified owner template', () => {
 
 test('history exposes focusable heading and status, bottle identity, list and paging', () => {
   const markup = html();
-  assert.match(markup, /<h1\s+tabindex="-1">[^<]*tasting history[^<]*<\/h1>/i);
+  assert.match(markup, /<h1\b[^>]*\stabindex="-1"[^>]*>[^<]*tasting history[^<]*<\/h1>/i);
   assert.match(markup, /<strong\s+id="selected"><\/strong>/);
   assert.match(markup, /<p\s+id="history-status"\s+role="status"\s+tabindex="-1"><\/p>/);
   assert.match(markup, /<ol\s+id="history-notes"><\/ol>/);

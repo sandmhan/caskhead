@@ -65,7 +65,9 @@ After [signing in on native desktop](#desktop-sign-in-native-only), choose **Vie
 - **Categories and distilleries:** Counts bottles in the top ten known groups for each breakdown. **Other** counts bottles in the remaining known groups, and **Unknown** counts bottles without that value. Distillery IDs distinguish matching names.
 - **Tastings:** Counts notes for those bottles. A rating of `0.0` is different from an unrated note. The table shows only ratings with at least one note, at their exact tenths. One note can count toward several flavor tags. The omitted flavor total counts tag occurrences outside the top ten, not separate notes.
 
-The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics). If the dashboard is unavailable, retry from the page or return to the owner session; no records were changed by the read.
+The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics).
+
+With the keyboard, Tab to **Skip to content** and press Enter to jump to the report. If the dashboard is unavailable, the same shortcut jumps to **Dashboard unavailable** and its **Try the dashboard again** link. **View collection** and **Owner session** are also available on that page. No records were changed by the read.
 
 ## Pair a phone (native preview)
 
@@ -154,13 +156,15 @@ Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A
 2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
 3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
 
+The top navigation keeps **Collection** and **Owner session** available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Leaving before **Save tasting** discards the unsaved draft.
+
 If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** The request may still complete even if you leave the page or sign out. Check [Tasting history](#view-tasting-history) on that bottle for the ID and the details you entered.
 
 ## View tasting history
 
 Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
-The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. To check for newly saved notes or refresh a changed bottle, choose **Return to collection** and reopen its history.
+The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Owner session**. To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
 
 A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
