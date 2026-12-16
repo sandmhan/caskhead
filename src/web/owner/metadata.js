@@ -77,6 +77,7 @@ async function openEditor(button) {
     return;
   }
 
+  if (!form.isConnected) return;
   let reported;
   function clearError() {
     if (!reported) return;
@@ -115,7 +116,9 @@ async function openEditor(button) {
     }
     clearError();
   }
-  form.addEventListener('input', refreshError);
+  function markDirty() { form.dataset.draftState = 'dirty'; }
+  form.addEventListener('input', () => { markDirty(); refreshError(); });
+  form.addEventListener('change', markDirty);
 
   // Keep the exact stored string when a textarea normalizes CR or CRLF to LF.
   const stored = new WeakMap();
@@ -157,6 +160,7 @@ async function openEditor(button) {
       remove.addEventListener('click', () => {
         const next = row.nextElementSibling?.querySelector('textarea');
         row.remove();
+        markDirty();
         refreshError();
         add.disabled = false;
         (next || add).focus();
@@ -167,7 +171,7 @@ async function openEditor(button) {
       return first;
     }
     for (const item of initial) type === 'tag' ? append(item) : append(...item);
-    add.addEventListener('click', () => append().focus());
+    add.addEventListener('click', () => { markDirty(); append().focus(); });
     return list.children;
   }
   const tags = rows('tag', original.tags), fields = rows('field', original.fields);
@@ -220,6 +224,7 @@ async function openEditor(button) {
       const [name, type, input] = row.elements;
       draft.fields.push([trim(value(name)), type.value, value(input)]);
     }
+    markDirty();
     describe(get('before'), original);
     describe(get('after'), draft);
     editor.disabled = editor.hidden = true;
@@ -236,6 +241,7 @@ async function openEditor(button) {
   save.addEventListener('click', async () => {
     if (save.disabled || review.hidden) return;
     save.disabled = edit.disabled = true;
+    form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
     const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the bottle before editing again.';
@@ -245,11 +251,17 @@ async function openEditor(button) {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({...draft, csrf, bottle, revision, confirm: true}),
       });
-      if (response.type === 'opaqueredirect') result.textContent = 'Tags and fields saved. Return to the collection and clear filters if needed.';
-      else if ([404, 409].includes(response.status)) result.textContent = changed;
+      if (!form.isConnected) return;
+      if (response.type === 'opaqueredirect') {
+        delete form.dataset.draftState;
+        result.textContent = 'Tags and fields saved. Return to the collection and clear filters if needed.';
+      } else if ([404, 409].includes(response.status)) result.textContent = changed;
       else if (response.status === 401) result.textContent = expired;
       else result.textContent = uncertain;
+      if (response.type !== 'opaqueredirect') form.dataset.draftState = 'uncertain';
     } catch {
+      if (!form.isConnected) return;
+      form.dataset.draftState = 'uncertain';
       result.textContent = uncertain;
     }
     // A longer message can push the focused return link below the viewport.
