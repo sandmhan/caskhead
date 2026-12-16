@@ -33,7 +33,10 @@ test('linked editor warnings leave room for input focus and keep their own outli
 });
 
 test('transfer progress and results can receive focus with space for the outline', () => {
-  assert.match(declarations('#import-review + a'), /scroll-margin-block:\s*7px;/);
+  // At 200% zoom, fractional positions can consume part of the 7px outline clearance.
+  for (const selector of ['#csv-import', '#import-file', '#import-review + a']) {
+    assert.match(declarations(selector), /scroll-margin-block:\s*8px;/, selector);
+  }
   for (const [file, id] of [
     ['collection.rs', 'csv-result'], ['../account.html', 'backup-result'],
     ['import.html', 'import-status'], ['import.html', 'import-error'], ['import.html', 'import-review-title'],

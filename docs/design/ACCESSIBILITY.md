@@ -84,9 +84,11 @@ Record focus, viewport, scroll, download behavior and actual screen-reader annou
 
 ### CSV import focus regression
 
-Using the same setup, preview a raw CSV with many existing bottle IDs. Choose **Skip**. Delay **Preview** and **Confirm import** replies separately. Activate each action with Enter. Check that focus moves to the progress message while the controls are unavailable, then to the preview heading, updated status or error, with the outline visible when the message fits.
+Using the same setup, open **Import CSV** from **Cellar menu**. At 320 CSS px and again at 200% zoom with an effective width of 320 CSS px, check in both themes that **Skip to import** is the first Tab stop and is visible on focus. Activate it with Enter: focus should move to the import landmark and the next Tab should reach **CSV file**. On separate visits, tab through **Collection** and **Owner session** and follow each link with Enter. Check the destinations, that the header wraps without horizontal scrolling, and that focus on the links stays visible. Navigation and skipping should not submit anything.
 
-Repeat, tabbing to **Return to collection** before the reply arrives. Check that the link remains focused and visible even when many issues appear above it. Repeat with a failed response. Check for no automatic retry and a fresh preview and choice after each confirmation attempt. Record actual keyboard and screen-reader observations [separately](#evidence-record).
+Preview a raw CSV with many existing bottle IDs. Choose **Skip**. Delay **Preview** and **Confirm import** replies separately. Activate each action with Enter. Check that focus moves to the progress message while the controls are unavailable, then to the preview heading, updated status or error, with the outline visible when the message fits.
+
+Repeat, tabbing to **Return to collection** before the reply arrives. Check that the link remains focused and visible even when many issues appear above it. Also repeat after moving focus back to a header link without activating it; the reply should not move focus or scroll the page. Include a failed response. Check for no automatic retry and a fresh preview and choice after each confirmation attempt. Record actual keyboard and screen-reader observations [separately](#evidence-record).
 
 ## Rejected photo regression
 
