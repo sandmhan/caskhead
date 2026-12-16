@@ -32,6 +32,7 @@ function setup(action) {
     focus({preventScroll} = {}) {
       assert.ok(this.isConnected);
       this.focusCount = (this.focusCount ?? 0) + 1;
+      if (document.activeElement !== this) document.activeElement?.dispatchEvent(new Event('blur'));
       document.activeElement = this;
       if (!preventScroll && this.offscreen) viewportTop = this.top;
     }
@@ -52,6 +53,7 @@ function setup(action) {
   const confirm = Object.assign(new Element(840), {disabled: /<button\b[^>]*id="confirm-retirement"[^>]*\bdisabled\b/.test(template)});
   const result = Object.assign(new Element(880), {textContent: 'Checking purchases…'});
   const returnLink = new Element(920);
+  const nav = {skip: new Element(), collection: new Element(), session: new Element()};
   result.nextElementSibling = returnLink;
   const review = {h1: heading, '#selected': selected, '#effect': effect, '#impact': impact,
     '#confirm-retirement': confirm, '#result': result};
@@ -63,7 +65,8 @@ function setup(action) {
   };
   const page = {'[name=csrf]': {value: csrf}, main, '#retirement-review': {content}};
   const document = {
-    activeElement: trigger, querySelector: selector => page[selector] ?? null,
+    activeElement: trigger, hasFocus: () => document.foreground, foreground: true,
+    querySelector: selector => page[selector] ?? null,
     querySelectorAll(selector) { assert.equal(selector, 'button[data-retirement]'); return [trigger]; },
   };
   const requests = [];
@@ -80,7 +83,7 @@ function setup(action) {
   assert.deepEqual({...requests[0].options.headers}, {
     'X-Caskhead-Csrf': csrf, 'X-Caskhead-Release': release, 'X-Caskhead-Revision': revision,
   });
-  return {document, heading, impact, confirm, result, returnLink, requests, scrolls, disconnect() {
+  return {document, heading, impact, confirm, result, returnLink, nav, requests, scrolls, disconnect() {
     for (const element of [...Object.values(review), returnLink]) element.isConnected = false;
     children = {};
     document.activeElement = new Element(); // Focus falls back to the body after page exit.
@@ -127,6 +130,26 @@ for (const action of ['retire', 'restore']) {
     assert.equal(ui.document.activeElement, ui.returnLink);
     assert.deepEqual(ui.scrolls, []);
   });
+
+  for (const destination of ['skip', 'collection', 'session', 'skip-activated', 'background']) {
+    test(`${action}: late impact failure respects ${destination} navigation`, async () => {
+      const ui = setup(action);
+      if (destination === 'background') ui.document.foreground = false;
+      else {
+        ui.nav[destination === 'skip-activated' ? 'skip' : destination].focus();
+        if (destination === 'skip-activated') ui.heading.focus();
+      }
+      const focused = ui.document.activeElement;
+      const focusCount = focused.focusCount;
+      ui.requests[0].resolve({status: 409});
+      await settle();
+      assert.equal(ui.result.textContent, changed);
+      remainsReadOnly(ui);
+      assert.equal(ui.document.activeElement, focused);
+      assert.equal(focused.focusCount, focusCount);
+      assert.deepEqual(ui.scrolls, []);
+    });
+  }
 
   test(`${action}: a failure after page exit leaves the detached review alone`, async () => {
     const ui = setup(action);
@@ -181,7 +204,7 @@ for (const action of ['retire', 'restore']) {
     ['stale', request => request.resolve({status: 409}), changed],
     ['network failure', request => request.reject(new Error('response lost')), uncertain],
   ]) {
-    for (const focusTarget of ['result', 'returnLink', 'elsewhere', 'disconnected']) {
+    for (const focusTarget of ['result', 'returnLink', 'elsewhere', 'disconnected', 'background']) {
       test(`${action}: delayed ${outcome} preserves ${focusTarget} focus and does not resend`, async () => {
         const ui = setup(action);
         ui.requests[0].resolve(reply('3'));
@@ -194,6 +217,7 @@ for (const action of ['retire', 'restore']) {
         if (focusTarget === 'returnLink') ui.returnLink.focus();
         if (focusTarget === 'elsewhere') ui.heading.focus();
         if (focusTarget === 'disconnected') ui.disconnect();
+        if (focusTarget === 'background') ui.document.foreground = false;
         const focused = ui.document.activeElement;
         const focusCount = focused.focusCount;
         respond(ui.requests[1]);

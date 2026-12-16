@@ -30,10 +30,12 @@ function editBarcode(button) {
   let draft, invalidField, rejectedCode;
 
   function clearError() {
-    invalidField?.removeAttribute('aria-invalid');
-    invalidField?.removeAttribute('aria-describedby');
+    if (!invalidField) return;
+    invalidField.removeAttribute('aria-invalid');
+    invalidField.removeAttribute('aria-describedby');
     invalidField = null;
     error.replaceChildren();
+    result.textContent = '';
   }
   function revealError(field) {
     field.focus({preventScroll: true});
@@ -41,7 +43,7 @@ function editBarcode(button) {
     // Prioritize the field if the wrapped warning and field don't fit together.
     field.scrollIntoView({block: 'nearest'});
   }
-  function showError(field, message) {
+  function showError(field, message, reveal = true) {
     if (field.nextElementSibling !== error) field.after(error);
     const link = document.createElement('a');
     link.href = '#' + field.id;
@@ -51,7 +53,7 @@ function editBarcode(button) {
     invalidField = field;
     field.setAttribute('aria-invalid', 'true');
     field.setAttribute('aria-describedby', error.id);
-    revealError(field);
+    if (reveal) revealError(field);
   }
   function validationError(field) {
     const kind = formats.get(format.value);
@@ -93,7 +95,9 @@ function editBarcode(button) {
       `${selected} · ${label} ${draft.digits} · ${draft.package_ml} mL`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
-    review.querySelector('h2').focus();
+    const heading = review.querySelector('h2');
+    heading.focus({preventScroll: true});
+    heading.scrollIntoView({block: 'nearest'});
   });
 
   function returnToEdit() {
@@ -119,6 +123,7 @@ function editBarcode(button) {
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'}, body: JSON.stringify(draft),
       });
+      if (!result.isConnected) return;
       if (response.type === 'opaqueredirect') {
         result.textContent = 'Barcode mapping saved.';
       } else if (response.status === 409) {
@@ -126,20 +131,23 @@ function editBarcode(button) {
       } else if (response.status === 401) {
         result.textContent = 'Session expired. Restart Caskhead to sign in.';
       } else if (response.status === 422) {
+        // Reopen the draft, but reveal the field only if the owner is still waiting here.
+        const reveal = document.hasFocus() && document.activeElement === result;
         rejectedCode = {format: draft.format, digits: draft.digits};
         returnToEdit();
-        result.textContent = '';
-        showError(digits, validationError(digits));
-        return;
+        result.textContent = reveal ? '' : 'Barcode not accepted. Check the warning beside Barcode digits.';
+        showError(digits, validationError(digits), reveal);
+        if (reveal) return;
       } else {
         result.textContent = uncertain;
       }
     } catch {
+      if (!result.isConnected) return;
       result.textContent = uncertain;
     }
-    // The updated message can move the focused return link out of view.
+    // Keep the focused status or adjacent return link visible in the active window.
     const active = document.activeElement;
-    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+    if (document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   });
