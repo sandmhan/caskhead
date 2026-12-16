@@ -9,7 +9,11 @@ for (const button of document.querySelectorAll('button[data-retirement]')) {
 async function review(button) {
   const {retirement: release, revision, action} = button.dataset;
   const retiring = action === 'retire';
-  const selected = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const groupText = (group, selector) => [...card.querySelector(group).querySelectorAll(selector)]
+    .map(el => el.textContent).join(' · ');
+  const selected = groupText('[id^="release-"]', 'h2, p');
+  const source = groupText('[id^="details-"]', 'p');
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#retirement-review').content);
@@ -18,7 +22,8 @@ async function review(button) {
   const result = main.querySelector('#result');
   document.title = `${button.textContent} · Caskhead`;
   heading.textContent = `${button.textContent}?`;
-  main.querySelector('#selected').textContent = selected.join(' · ');
+  main.querySelector('#selected').textContent = selected;
+  main.querySelector('#retirement-source').textContent = source;
   main.querySelector('#effect').textContent = retiring
     ? 'Stop new purchases and edits to this release until you restore it. Existing bottles stay visible as before.'
     : 'Allow new purchases and edits to this release again. Archived bottles stay archived.';

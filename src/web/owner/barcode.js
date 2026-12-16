@@ -10,7 +10,7 @@ for (const button of document.querySelectorAll('button[data-barcode]')) {
 function editBarcode(button) {
   const {barcode: release, revision} = button.dataset;
   const card = button.closest('li');
-  const selected = `${card.querySelector('h2').textContent} · ${card.querySelector('p').textContent} · ${release}`;
+  const selected = `${card.querySelector('h2').textContent} · ${card.querySelector('p').textContent} · Release ID: ${release}`;
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#barcode-form').content.cloneNode(true));

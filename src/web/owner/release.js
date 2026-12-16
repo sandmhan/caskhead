@@ -11,13 +11,17 @@ function display(key, value) {
 
 async function openRelease(button) {
   const {shared: release, revision} = button.dataset;
-  const selected = [...button.closest('li').querySelectorAll('h2, p')].map(el => el.textContent);
+  const card = button.closest('li');
+  const cardText = selector => [...card.querySelectorAll(selector)].map(el => el.textContent).join(' · ');
+  const selected = cardText('[id^="release-"] > h2, [id^="release-"] > p');
+  const source = cardText('[id^="details-"] > p');
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#release-editor').content);
   document.title = 'Edit shared release · Caskhead';
   const get = id => main.querySelector('#' + id);
-  get('selected').textContent = selected.join(' · ');
+  get('selected').textContent = selected;
+  get('release-reference').textContent = source;
   const heading = main.querySelector('h1');
   heading.focus();
   // If the owner left the heading, even returning via Skip is deliberate navigation.

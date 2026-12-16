@@ -6,7 +6,10 @@
 <a href="/owner">Owner session</a>
 </nav></header>
 <h1 id="release-title" tabindex="-1">Edit shared release</h1>
-<p>Selected from: <strong id="selected"></strong></p>
+<p>Selected release: <strong id="selected"></strong></p>
+<details class="release-reference"><summary>Source purchase</summary>
+<p id="release-reference" class="purchase-values"></p>
+</details>
 <p id="impact" role="status"></p>
 <form method="post" action="/owner/release" autocomplete="off" novalidate>
 <p id="release-error" role="alert"></p>
@@ -39,7 +42,10 @@
 <h3>Current</h3><dl class="purchase-values" id="before"></dl>
 <h3>Proposed</h3><dl class="purchase-values" id="after"></dl>
 <p id="confirm-impact"></p>
-<button id="edit">Edit</button> <button id="save" aria-describedby="confirm-impact">Save shared changes</button>
+<div class="review-actions">
+  <button id="edit">Edit</button>
+  <button id="save" aria-describedby="confirm-impact">Save shared changes</button>
+</div>
 </section>
 <p id="result" role="status" tabindex="-1">Loading release…</p>
 <a href="/owner/collection">Return to collection</a>
