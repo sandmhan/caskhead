@@ -1139,17 +1139,17 @@ async fn native_csv_import_lost_reply_repreview_after_restart() {
         "Synthetic brand,Synthetic rye,Rye,,,,12,47.50,Batch 1,750,500,opened,2024-01-02,",
         "12345,USD,Synthetic shelf,[],\"First line\nsecond, quoted line\"\r\n",
     );
-    let request = |path: &str, cookie: &str, csrf: &str, token: Option<&str>| {
+    let request = |path: &str, cookie: &str, csrf: &str, confirmation: Option<(&str, &str)>| {
         let mut builder = Request::post(path)
             .header(header::HOST, HOST)
             .header(header::ORIGIN, ORIGIN)
             .header(header::COOKIE, cookie)
             .header(header::CONTENT_TYPE, "text/csv")
             .header("x-caskhead-csrf", csrf);
-        if let Some(token) = token {
+        if let Some((token, policy)) = confirmation {
             builder = builder
                 .header("x-caskhead-preview", token)
-                .header("x-caskhead-duplicates", "reject")
+                .header("x-caskhead-duplicates", policy)
                 .header("x-caskhead-confirm", "import");
         }
         builder.body(Body::from(CSV)).unwrap()
@@ -1193,7 +1193,12 @@ async fn native_csv_import_lost_reply_repreview_after_restart() {
             .unwrap();
     assert_eq!(counts, (0, 0));
     let saved = service
-        .call(request(COMMIT, &old_cookie, &old_csrf, Some(&token)))
+        .call(request(
+            COMMIT,
+            &old_cookie,
+            &old_csrf,
+            Some((token.as_str(), "reject")),
+        ))
         .await
         .unwrap();
     assert_eq!(saved.status(), StatusCode::OK);
@@ -1210,7 +1215,7 @@ async fn native_csv_import_lost_reply_repreview_after_restart() {
     let service = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
     for path in [PREVIEW, COMMIT] {
         let grant = if path == COMMIT {
-            Some(token.as_str())
+            Some((token.as_str(), "skip"))
         } else {
             None
         };
@@ -1245,10 +1250,16 @@ async fn native_csv_import_lost_reply_repreview_after_restart() {
         .split('"')
         .next()
         .unwrap();
-    // A grant from the previous session cannot authorize a replay.
+    // Skip would return 200 if the stale grant were accepted. Reject would
+    // also return 409 for the existing bottle, hiding a grant-check regression.
     assert_eq!(
         service
-            .call(request(COMMIT, &fresh_cookie, fresh_csrf, Some(&token)))
+            .call(request(
+                COMMIT,
+                &fresh_cookie,
+                fresh_csrf,
+                Some((token.as_str(), "skip")),
+            ))
             .await
             .unwrap()
             .status(),

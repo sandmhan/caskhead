@@ -661,10 +661,12 @@ test('native timeout warning remains visible through manual previews, selection 
   const recheck = ui.click('preview');
   assertPost(recheck, 'preview', csv);
   assertWarning();
-  await reply(recheck, response(report()));
+  await reply(recheck, response(report([2, 3, 4].map(record => ({record, kind: 'existing_bottle'})))));
   assertWarning();
-  assert.match(ui.get('status').textContent, /preview ready/i);
+  assert.match(ui.get('status').textContent, /all bottle IDs already exist.*does not prove.*stored fields match/i);
   assert.equal(ui.get('error').textContent, '');
+  assert.equal(ui.dataset.draftState, 'uncertain', 'matching IDs cannot remove the departure warning');
+  assert.equal(ui.requests.length, 3, 'checking the unchanged CSV does not resend confirmation');
   assert.equal(ui.focused(), 'import-review-title');
   for (const id of ['review-title', 'confirm']) {
     assert.ok(ui.get(id).getAttribute('aria-describedby')?.split(/\s+/).includes('import-unconfirmed'), id);
@@ -706,6 +708,24 @@ test('native timeout warning remains visible through manual previews, selection 
     assert.equal(ui.get('confirm').disabled, true);
     assert.equal(ui.requests.length, 5 + index * 2);
   }
+});
+
+test('a lost native import reply after Leave page does not reveal a warning or move focus', async () => {
+  const ui = setup(nativeRecovery);
+  await preview(ui);
+  ui.choose('skip');
+  const commit = ui.click('confirm');
+  const link = ui.focusHeaderLink('/owner/collection');
+  ui.reveals.length = 0;
+  // The departure guard sets this before navigation, even before pagehide.
+  ui.dataset.leaveRequested = 'true';
+  commit.reject(new Error('reply lost'));
+  await settle();
+  assert.equal(ui.get('error').textContent, '');
+  assert.equal(ui.unconfirmedVisible(), false);
+  assert.equal(ui.activeElement(), link);
+  assert.deepEqual(ui.reveals, []);
+  assert.equal(ui.requests.length, 2);
 });
 
 test('native import recovery distinguishes a failed preview from an uncertain save', async () => {

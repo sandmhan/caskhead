@@ -124,7 +124,13 @@ Record actual keyboard, pointer and screen-reader observations separately using 
 
 **Human verification pending.** See [automated checks](../TRACEABILITY.md#csv-import-bottle-archive-and-release-retirement-departures). Use the same themes, zoom and owner modes as above. For CSV, try the file selection and a completed preview: **Keep editing** and Escape preserve them, and **Discard draft** leaves without a commit or changes to the CSV file. For bottle archive/restore and release retire/restore, open the review and leave without confirming: no warning and no write. Include a delayed, read-only retirement impact check.
 
-Repeat the delayed-save checks from step 2 for each confirmation. Include a definite rejection, a timeout or lost reply, and choosing **Leave page** just before a reply arrives. Check for one write per confirmation, no retry or late focus change on departure, and current state in the collection afterward. For CSV, a new read-only preview after a lost reply must not remove the unconfirmed-save warning. Record focus and screen-reader results separately.
+Repeat the delayed-save checks from step 2 for each confirmation. Include a definite rejection, a timeout or lost reply, and choosing **Leave page** just before a reply arrives. Check for one write per confirmation, no retry or late focus change on departure, and current state in the collection afterward. Record focus and screen-reader results separately.
+
+#### Native CSV import recovery
+
+**Procedure only; not run for this candidate.** See [candidate traceability](../TRACEABILITY.md#native-csv-import-recovery). In the Linux app, hold one confirmation reply and follow **Collection** or **Desktop settings**. Verify **Stay here** has visible focus, the dialog explains that leaving does not cancel the import, and **Stay here** and Escape return focus to the initiating link. Suppress a reply after commit: stale departure consent should close without navigating. A fresh attempt to leave still offers **Stay here** and **Leave page**. Compare with a definite rejection, which leaves only the file selection to discard.
+
+After the lost reply, verify **Earlier import not confirmed** stays visible through selection changes and a read-only **Preview** of the unchanged file. When the preview reports existing IDs, check that it does not claim the earlier import succeeded or the fields match. Check the warning is available as a description at the review heading and **Confirm import**; do not confirm again just to check it. Separately leave while a confirmation is pending and verify that the late result does not move focus or issue another request. Reopen with the same collection and compare the exact IDs and saved details before considering another import. Record actual keyboard focus, outline visibility, speech and request counts using the [evidence record](#evidence-record).
 
 #### Native archive and retirement readback
 

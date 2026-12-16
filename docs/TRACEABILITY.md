@@ -978,6 +978,13 @@ Two additional isolated Linux loopback checks used the pre-message-change `c2f76
 
 Together with the earlier 408 **with** persisted purchases, this shows why a timeout alone cannot determine the outcome. These checks do not establish a performance guarantee or change the five-second deadline.
 
+#### Native CSV import recovery
+
+F14, N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), inputs `c2b940e3` (persistent warning), `0b6fcb0c` (departure), and `7dc3b3b6` (restart regression) on `734b25b7`. The native import page keeps **Earlier import not confirmed** separate from the current request’s feedback and links it to the review heading and confirmation button. A later preview, selection change or import reply does not clear it. **Stay here** retains the page; **Leave page** does not cancel or retry the import. Browser-service behavior, routes, storage and CSV rules are unchanged.
+
+- Candidate preparation: on Node 24.20.0, `TZ=Pacific/Honolulu node --test tests/owner-import*.test.cjs tests/owner-draft-links.test.cjs tests/owner-archive.test.cjs tests/owner-retirement.test.cjs` passed 272 checks, and `TZ=Pacific/Honolulu node --test --test-concurrency=1 tests/*.test.cjs` passed 1,653. The [import simulation](../tests/owner-import.test.cjs) checks that existing IDs cannot establish success and that a lost reply after departure does not reveal a warning or steal focus. The [guard simulation](../tests/owner-draft-links.test.cjs) checks dismissal, stale consent and no retry. These tests do not measure native rendering or speech.
+- The [native router regression](../src/desktop/owner_tests.rs) `native_csv_import_lost_reply_repreview_after_restart` drops a successful confirmation reply, reopens the same synthetic store, checks rejection of the old cookie, CSRF and preview token, and compares stored fields and SQLite data version across re-preview. The stale-token check uses **Skip** so the duplicate-ID conflict from **Reject** cannot mask a regression. Rust formatting and a standalone scanner check of the fixture passed; the router regression itself was not run during integration preparation. Run it on the final candidate. [Native viewer and human accessibility checks](design/ACCESSIBILITY.md#native-csv-import-recovery) remain pending.
+
 ## Desktop bottle entry
 
 Add another bottle of an existing release: [PR #44](https://github.com/sandmhan/caskhead/pull/44), `2b05eb60391ab3dcd69be78ec193c4c613d698e1` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49264579317)).
