@@ -233,7 +233,11 @@ Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates l
 
 **Applied filters**, above the form, lists the selections used for the current results, including a non-default sort order or archive setting. Editing the form does not change that list until you apply the edits and the page reloads. The list stays the same when you page through the matches.
 
-**Clear filters** removes the summary and returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable after applying filters, **Try the first page** uses the new selection. Filters apply across pages and tabs in this sign-in session. Reload an older tab to see the latest selection. Signing out or restarting clears it. The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
+**Clear filters** removes the summary and returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable, choose **Try the first page**.
+
+Tabs in the same session share filters. Page links use the current filters, not the ones in effect when the links were created. If you apply, reapply or clear filters in another tab while the page loads, you may see **Collection filters changed**. Choose **Try the first page** and check **Applied filters** and the results. Reload older tabs to see the latest selection. Signing out or restarting clears the filters. If you sign out while the page loads, you’ll need to sign in again instead.
+
+The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
 While the request is pending, **Apply filters** moves focus to **Applying filters…** and **Clear filters** moves it to **Clearing filters…**. You can still tab to other collection actions. If the request fails, the form keeps what you typed. Focus moves to the error only if you’re still on the progress message in the active tab. If Caskhead can’t confirm the change, reload the collection and check **Applied filters** before trying again.
 
