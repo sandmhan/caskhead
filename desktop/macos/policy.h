@@ -20,6 +20,8 @@ bool ch_app_url(const char *origin, const char *url);
 typedef enum { CHBootstrapCancel, CHBootstrapAllow, CHBootstrapFail } CHBootstrapAction;
 CHBootstrapAction ch_bootstrap_action(bool already_allowed, bool main_frame, bool exact_collection,
                                       bool get, bool download);
+/* Authenticated collection response only; other bootstrap gates remain separate. */
+bool ch_bootstrap_response(long status, const char *content_type);
 bool ch_flight_return(const char *origin, const char *current, const char *previous);
 bool ch_proxy_destination(uint16_t app_port, const uint8_t *address, size_t length,
                           uint8_t type, uint16_t port);

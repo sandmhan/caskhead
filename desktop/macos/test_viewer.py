@@ -20,6 +20,7 @@ from contextlib import contextmanager
 HELPER = os.environ.get('CASKHEAD_TEST_MACOS_HELPER')
 RECORD = b'e' * 64 + b'\n'
 COOKIE = 'caskhead_owner=' + RECORD[:-1].decode()
+RECOVERY_STATUSES = (408, 409, 500)
 
 
 class QuietHandler(http.server.BaseHTTPRequestHandler):
@@ -165,30 +166,67 @@ class Viewer(unittest.TestCase):
                     child.wait(timeout=5)
 
     def test_unexpected_probe_status_exits_without_sending_cookie(self):
-        self.exercise_rejected_startup_response('probe', 200, [('Content-Type', 'text/html')])
+        self.exercise_startup_response('probe', 200, [('Content-Type', 'text/html')])
 
     def test_unexpected_authenticated_collection_response_exits_without_retry(self):
-        cases = {
-            'wrong MIME': [('Content-Type', 'text/plain')],
-            'attachment': [('Content-Type', 'text/html'), ('Content-Disposition', 'attachment')],
-        }
-        for defect, headers in cases.items():
-            with self.subTest(defect=defect):
-                self.exercise_rejected_startup_response('authenticated collection', 200, headers)
+        attachment = [('Content-Type', 'text/html'), ('Content-Disposition', 'attachment')]
+        cases = (
+            ('wrong MIME', 200, [('Content-Type', 'text/plain')]),
+            ('attachment', 200, attachment),
+            ('attachment', 409, attachment),
+            ('combined types', 409, [('Content-Type', 'text/html, text/plain')]),
+            ('wrong charset', 500, [('Content-Type', 'text/html; charset=iso-8859-1')]),
+        )
+        for defect, status, headers in cases:
+            with self.subTest(defect=defect, status=status):
+                self.exercise_startup_response('authenticated collection', status, headers)
+
+    def test_authenticated_recovery_collection_renders_and_navigates_without_retry(self):
+        for status in RECOVERY_STATUSES:
+            with self.subTest(status=status):
+                self.exercise_startup_response(
+                    'authenticated collection', status, [('Content-Type', 'text/html; charset=utf-8')],
+                    recovers=True)
+
+    def test_authenticated_recovery_requires_declared_html(self):
+        for status in RECOVERY_STATUSES:
+            for defect, headers in (('missing type', []),
+                                    ('wrong type', [('Content-Type', 'text/plain; charset=utf-8')])):
+                with self.subTest(status=status, defect=defect):
+                    self.exercise_startup_response('authenticated collection', status, headers)
+
+    def test_disallowed_authenticated_startup_status_exits_without_retry(self):
+        for status in (401, 404, 503):
+            with self.subTest(status=status):
+                self.exercise_startup_response(
+                    'authenticated collection', status, [('Content-Type', 'text/html; charset=utf-8')])
 
     def test_startup_redirect_exits_without_follow_or_retry(self):
         # Both targets pass ordinary owner-path checks. Neither may be followed during startup.
         for phase in ('probe', 'authenticated collection'):
             for location in ('/owner/redirect-target', '/owner/collection'):
                 with self.subTest(phase=phase, location=location):
-                    self.exercise_rejected_startup_response(
+                    self.exercise_startup_response(
                         phase, 302, [('Content-Type', 'text/html'), ('Location', location)])
 
-    def exercise_rejected_startup_response(self, phase, http_status, headers):
+    def exercise_startup_response(self, phase, http_status, headers, *, recovers=False):
         requests, response_sent = queue.Queue(), queue.Queue()
         expected = ('probe',) if phase == 'probe' else ('probe', 'authenticated collection')
+        if recovers:
+            expected += ('next owner document', 'next owner document rendered')
+            # Give WK time to deliver didFinishNavigation after load. Activate
+            # the link once, with no reload or retry if navigation is blocked.
+            body = b'''<!doctype html><title>Synthetic startup recovery</title>
+            <a id="continue" href="/owner/after-recovery">Continue</a>
+            <script>addEventListener('load', () => {
+                setTimeout(() => document.getElementById('continue').click(), 500);
+            }, {once: true});</script>'''
+        else:
+            body = (b'<!doctype html><title>Rejected startup response</title>'
+                    b'<script src="/owner/unexpected.js"></script>')
 
         class App(QuietHandler):
+            timeout = 5
             # Flush these small responses together; the viewer may close after reading headers.
             wbufsize = 4096
 
@@ -196,54 +234,76 @@ class Viewer(unittest.TestCase):
                 if not super().parse_request():
                     return False
                 self.kind = 'unexpected request'
-                if self.command == 'GET' and self.path == '/owner/collection':
+                if self.command == 'GET':
                     cookies = self.headers.get_all('Cookie', ())
-                    if not cookies:
+                    if self.path == '/owner/collection' and not cookies:
                         self.kind = 'probe'
                     elif cookies == [COOKIE]:
-                        self.kind = 'authenticated collection'
+                        self.kind = {'/owner/collection': 'authenticated collection',
+                                     '/owner/after-recovery': 'next owner document',
+                                     '/owner/recovery-rendered': 'next owner document rendered'}.get(
+                                         self.path, self.kind)
+                # Keep even failing request diagnostics free of paths, headers and proof.
                 requests.put(self.kind)
                 return True
 
             def do_GET(self):
                 if self.kind == phase:
-                    self.reply(http_status, body=b'<title>Rejected startup response</title>'
-                               b'<script src="/owner/unexpected.js"></script>', headers=headers)
+                    self.reply(http_status, body=body, headers=headers)
                     self.wfile.flush()
                     response_sent.put(time.monotonic())
                 elif self.kind == 'probe':
                     self.reply(401, body=b'<title>No lease</title>', headers=[('Content-Type', 'text/html')])
+                elif recovers and self.kind == 'next owner document':
+                    # Only a script in the next HTML document sends the marker.
+                    self.reply(body=b'<!doctype html><title>Synthetic next page</title>'
+                               b'<script>addEventListener("load", () => fetch("/owner/recovery-rendered"));</script>',
+                               headers=[('Content-Type', 'text/html; charset=utf-8')])
+                elif recovers and self.kind == 'next owner document rendered':
+                    self.reply(204)
                 else:
                     self.reply(403)
 
         with listener(App) as app:
             launched_at = time.monotonic()
+            deadline = launched_at + 20
             with subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=app.socket,
                                   stderr=subprocess.DEVNULL) as child:
                 try:
                     child.stdin.write(RECORD)
                     child.stdin.flush()
                     try:
-                        deadline = response_sent.get(timeout=20) + 5
+                        sent_at = response_sent.get(timeout=max(0, deadline - time.monotonic()))
                     except queue.Empty:
-                        self.fail(f'rejected {phase} response was not sent')
+                        self.fail(f'{phase} response was not sent')
+                    if not recovers:
+                        deadline = sent_at + 5
+                        # Don't mistake the 15s startup watchdog for rejection by response policy.
+                        self.assertLess(deadline, launched_at + 15,
+                                        'startup was too slow to distinguish rejection from the watchdog')
                     for event in expected:
-                        self.assertEqual(requests.get_nowait(), event)
-                    # Don't mistake the 15s startup watchdog for rejection by response policy.
-                    self.assertLess(deadline, launched_at + 15,
-                                    'startup was too slow to distinguish rejection from the watchdog')
-                    # Keep the lease open across exit and observation of any follow-up requests.
-                    try:
-                        status = child.wait(timeout=max(0, deadline - time.monotonic()))
-                    except subprocess.TimeoutExpired:
-                        self.fail('viewer did not exit within 5s of the rejected response')
-                    self.assertEqual(status, 1, 'expected a startup failure, not a normal close or crash')
-                    with self.assertRaises(queue.Empty, msg=f'unexpected request after the rejected {phase}'):
+                        try:
+                            observed = requests.get(timeout=max(0, deadline - time.monotonic()))
+                        except queue.Empty:
+                            self.fail(f'did not observe {event}')
+                        self.assertEqual(observed, event)
+                    if not recovers:
+                        try:
+                            status = child.wait(timeout=max(0, deadline - time.monotonic()))
+                        except subprocess.TimeoutExpired:
+                            self.fail('viewer did not exit within 5s of the rejected response')
+                        self.assertEqual(status, 1, 'expected a startup failure, not a normal close or crash')
+                    # Keep the lease open throughout the no-retry observation.
+                    with self.assertRaises(queue.Empty, msg='unexpected request after the expected startup sequence'):
                         requests.get(timeout=1)
+                    if recovers:
+                        self.assertIsNone(child.poll(), 'viewer must stay open until lease EOF')
+                        child.stdin.close()
+                        self.assertEqual(child.wait(timeout=5), 0, 'lease EOF did not close the viewer cleanly')
                 finally:
                     if child.poll() is None:
                         child.kill()
-                        child.wait()
+                        child.wait(timeout=5)
 
     def test_isolated_window_cookie_post_redirect_and_eof(self):
         for navigation in ('direct', 'redirect', 'owner redirect'):
