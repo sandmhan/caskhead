@@ -197,7 +197,7 @@ test('template has explicit formats, editable text inputs, and separate review a
   assert.match(html, /cannot.*remove/i);
 });
 
-test('same-name releases retain their labelled full ID in edit and review without bottle details or requests', () => {
+test('same-name releases retain their labelled full ID through edit, review and explicit confirmation', async () => {
   const ids = [release, '00000000000040008000000000000022'];
   for (const id of ids) {
     const ui = setup(undefined, {}, id);
@@ -213,6 +213,18 @@ test('same-name releases retain their labelled full ID in edit and review withou
     ui.edit.fire('click');
     assert.equal(ui.target.textContent, identity);
     assert.equal(ui.requests.length, 0);
+    ui.form.fire('submit');
+    assert.equal(ui.proposed.textContent, `${identity} · EAN-8 00000116 · 750 mL`);
+    assert.equal(ui.requests.length, 0);
+    ui.save.fire('click');
+    await settled();
+    assert.equal(ui.requests.length, 1);
+    const [[url, options]] = ui.requests;
+    assert.equal(url, `${origin}/owner/barcode`);
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      csrf: 'test-csrf', confirm: true, release: id, revision, format: 'EAN_8', digits: '00000116', package_ml: 750,
+    });
   }
 });
 

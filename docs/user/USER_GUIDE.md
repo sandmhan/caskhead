@@ -251,17 +251,17 @@ When you confirm tags and fields, shared release changes, retirement or restorat
 
 ## Edit a shared release
 
-1. Choose **Edit shared release** on a bottle. Check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
+1. Choose **Edit shared release** on a bottle. Compare the name, brand and full **Release ID** under **Selected release** with the card, and check the number of purchases affected. The change applies to **every bottle of this release**, even archived bottles and those outside your filters. Open **Source purchase** to check the Bottle ID, contents summary or location of the originating bottle. Toggling it does not change the draft or save anything. Retired releases cannot be edited. To change just one bottle, use its purchase, contents or tags controls instead.
 2. Keep a name. To remove an optional value, clear the entire field. Spaces and line breaks alone trigger a warning, even when pasted from another application. Text fields accept up to 512 UTF-8 bytes each, except release notes (16 KiB). Enter ABV as a percentage, for example `45.25`, not proof. The distillery link and individual purchases stay unchanged.
-3. Choose **Review changes**. If a field is invalid, it gets focus and a warning appears directly below it. Use the link in the warning to return to that field, correct it and review again. Compare current and proposed details and check the purchase count again. Choose **Edit** to revise, **Return to collection** and then **Discard draft** to leave without saving, or **Save shared changes** to confirm.
+3. Choose **Review changes**. If a field is invalid, it gets focus and a warning appears directly below it. Use the link in the warning to return to that field, correct it and review again. Compare current and proposed details and check the Release ID and purchase count again. Choose **Edit** to revise, **Return to collection** and then **Discard draft** to leave without saving, or **Save shared changes** to confirm.
 
 If the release or purchase count changed, reopen it for a fresh review. If a save is not confirmed, check before trying again. Clear filters if the old name, brand or type no longer matches.
 
 ## Save a barcode for a release
 
-1. On a bottle card for an active release, choose **Save barcode**. Check that the release is the one on the package. This adds a mapping for the shared release, not for that individual purchase.
+1. On a bottle card for an active release, choose **Save barcode**. Check that the release is the one on the package. Compare the full **Release ID** with the card if names and brands match. This adds a mapping for the shared release, not for that individual purchase.
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
-3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** and then **Discard draft** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
+3. Choose **Review barcode** and check the Release ID, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** and then **Discard draft** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
 
 Warnings appear beside the invalid field. Confirmation focuses **Saving…**. If the server rejects the barcode, the draft reopens with a linked warning beside **Barcode digits**. Focus returns to that field only if you’re still on **Saving…** in the active tab or window. If you’ve moved to **Return to collection** or the top navigation, the warning appears without taking focus.
 
@@ -273,8 +273,8 @@ If the release changed, return to the collection and select it again. If the sav
 
 Retiring a release stops new purchases against it and prevents edits to the shared details. It does **not** hide your bottles, change their histories or prevent individual bottle edits. To hide a purchase instead, choose **Archive bottle**.
 
-1. On any linked bottle, choose **Retire shared release**. Check the name, brand and total purchases, including archived bottles and those outside your filters. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
-2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the details and choose **Confirm release restore**. Archived bottles stay archived.
+1. On any linked bottle, choose **Retire shared release**. Check the name, brand, full **Release ID** and total purchases, including archived bottles and those outside your filters. Open **Source purchase** if you need to identify the originating bottle. This does not confirm retirement. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
+2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the Release ID and purchase count again, and choose **Confirm release restore**. Archived bottles stay archived.
 
 If Caskhead cannot check purchases when you open a review, confirmation stays disabled. The message gains focus only if the tab or window is active and you haven’t moved focus from the opening heading. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If access ended, follow the [recovery steps for your mode](#if-the-desktop-disconnects).
 

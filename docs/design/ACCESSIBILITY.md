@@ -40,6 +40,14 @@ For both otherwise identical purchases, verify each card visibly shows its full,
 
 Repeat with two different active releases with the exact same name and brand. On each card, open **More actions** and verify the full **Release ID** becomes visible. Compare it with the accessible names of **Add another of this release**, **Save barcode** and **Add wish for this release**. For each release, open the bottle and wish forms in turn. Verify the same ID at selection and review, then return without saving. Two bottles of a single release should instead share a Release ID but have distinct Bottle IDs.
 
+### Shared release identity and source purchase
+
+**Browser and human verification pending.** Use the same-name, same-brand releases above on both owner surfaces in both themes, at 320 CSS px and at 200% zoom with a 320 CSS px effective width. Use a long label with line breaks and repeated spaces; give the source bottles distinct locations.
+
+1. For each active release, open **Edit shared release** and compare the name, brand and full **Release ID** with the card. Check the purchase count with **Source purchase** closed. Tab to the summary, open it with Enter and close it with Space. Only the source bottle’s contents summary, Bottle ID and location belong there. After toggling on an otherwise untouched form, follow **Collection** and check that there is no discard prompt. Reopen, edit and review a valid draft. Toggle again in both edit and review: focus and its outline stay on the summary, the draft and review stay intact, the Release ID and count stay outside the disclosure, and the toggle makes no request.
+2. Open **Retire shared release** on each release and repeat with **Restore shared release** on a retired fixture. Check the full Release ID, effect and purchase count with **Source purchase** closed. Repeat the toggle before and after the impact read finishes. Check that confirmation stays disabled until the read succeeds and the toggle does not send a request. In a separate run, delay a failed impact read and verify its result does not pull focus from the summary.
+3. Open **Save barcode** on each active release. Confirm that the labelled Release ID distinguishes the two in both edit and review, with no source bottle details. Return without confirming any draft. Check literal spacing and wrapping without horizontal scrolling and record keyboard and spoken results separately using the [evidence record](#evidence-record). See the [automated source and simulation checks](../TRACEABILITY.md#shared-release-identity-in-desktop-actions).
+
 ## Dashboard and tasting navigation regression
 
 **Procedure only; not run.** Use the private [desktop setup](#setup) and synthetic data. Check the following by keyboard in both themes at 320 CSS px and at 200% zoom with an effective width of 320 CSS px:
