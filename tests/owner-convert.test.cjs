@@ -18,7 +18,7 @@ const blankActuals = {capacity_ml: 700, location: '', purchase_date: null, cost_
 const scriptPath = `${__dirname}/../src/web/owner/convert.js`;
 
 function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'opaqueredirect'})} = {}) {
-  let focused;
+  let focused, pageFocused = true;
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
@@ -51,6 +51,10 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
     set textContent(text) { this.replaceChildren(); this.text = String(text); }
     get textContent() { return this.text + this.children.map(node => node.textContent).join(''); }
     get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
+    get nextElementSibling() {
+      const siblings = this.parent?.children;
+      return siblings ? siblings[siblings.indexOf(this) + 1] ?? null : null;
+    }
     focus() { focused = this; this.scrolled = false; }
     scrollIntoView({block}) { this.scrolled = block === 'nearest'; }
     setAttribute(key, value) { this.attributes[key] = value; }
@@ -107,6 +111,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
     querySelector: selector => selector === 'main' ? main : main.querySelector(selector),
     createElement: tag => new Element(tag),
     get activeElement() { return focused; },
+    hasFocus: () => pageFocused,
   };
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
@@ -116,7 +121,7 @@ function setup({token = csrf, draftToken = draft, reply = async () => ({type: 'o
   const open = (wish = draftWish) => window.dispatchEvent(new CustomEvent('caskhead:convert-wish', {detail: wish}));
   return {open, main, window, focus: () => focused, requests, tokenField, template, heading, selected,
     form, fields, error, capacity, shelf, date, amount, currency, review, reviewHeading, after, edit, save, result, returnLink,
-    collectionLink};
+    collectionLink, blurPage: () => { pageFocused = false; }};
 }
 
 const settle = () => new Promise(setImmediate);
@@ -368,6 +373,29 @@ test('a delayed conversion result does not take focus from cellar navigation', a
   assert.equal(ui.collectionLink.scrolled, false);
   assert.equal(ui.requests.length, 1);
 });
+
+for (const target of ['result', 'returnLink']) {
+  for (const foreground of [true, false]) {
+    test(`a delayed conversion reveals ${target} only in the foreground (${foreground ? 'foreground' : 'background'})`, async () => {
+      let complete;
+      const ui = setup({reply: () => new Promise(resolve => { complete = resolve; })});
+      startSave(ui);
+      focusIs(ui, ui.result);
+      assert.match(ui.result.textContent, /saving/i);
+      if (target === 'returnLink') ui.returnLink.focus();
+      if (!foreground) ui.blurPage();
+      assert.equal(ui.focus(), ui[target], 'the active element is retained even in the background');
+      ui.result.scrolled = ui.returnLink.scrolled = false;
+      complete({status: 409});
+      await settle();
+      assert.match(ui.result.textContent, /already converted/i);
+      assert.equal(ui.focus(), ui[target]);
+      assert.equal(ui.result.scrolled, foreground && target === 'result');
+      assert.equal(ui.returnLink.scrolled, foreground && target === 'returnLink');
+      assert.deepEqual(ui.requests.map(({options}) => options.method), ['POST']);
+    });
+  }
+}
 
 test('page exit prevents idle activation and late results cannot update an exited or replaced editor', async () => {
   const idle = setup();

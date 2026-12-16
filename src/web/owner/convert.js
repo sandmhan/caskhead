@@ -196,9 +196,11 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     else {
       result.textContent = `${message} Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${wish}`;
     }
-    // Keep a moved focus on navigation; the status still announces the outcome.
+    // Update the status even in the background, but only reveal it or its return link in the focused document.
     const active = document.activeElement;
-    if (active && (active === result || active === result.nextElementSibling)) active.scrollIntoView({block: 'nearest'});
+    if (document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
+      active.scrollIntoView({block: 'nearest'});
+    }
   });
   focusVisible(main.querySelector('h1'));
 }
