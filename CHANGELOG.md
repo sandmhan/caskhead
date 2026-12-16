@@ -184,6 +184,7 @@
 - Prevent intermittent “Text file busy” failures when running the OCR transport tests in parallel.
 
 ### Security
+- Added [regression checks](docs/TRACEABILITY.md#lease-shutdown-during-native-startup) for ending a private desktop session while the collection is still loading, including launcher cleanup if the helper does not exit on its own. Session rules are unchanged.
 - Added regression checks for private Linux window relaunch, exclusion of session credentials from CSV and ZIP downloads, and confirmed phone entry after re-pairing. Session rules are unchanged.
 - Recheck the owner session before processing an uploaded photo and before reporting a processing error, so a completed transfer after sign-out does not proceed to PNG validation.
 - Keep malformed server arguments, including mistyped paths and addresses, out of command-line error messages.
