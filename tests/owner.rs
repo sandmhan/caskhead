@@ -70,6 +70,8 @@ mod offline_views;
 mod phone_http;
 #[path = "owner/photo_busy.rs"]
 mod photo_busy;
+#[path = "owner/photo_logout.rs"]
+mod photo_logout;
 #[path = "owner/photo_rejection.rs"]
 mod photo_rejection;
 #[path = "owner/print.rs"]

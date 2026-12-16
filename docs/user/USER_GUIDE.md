@@ -323,6 +323,7 @@ Saving focuses **Saving…**. If you move focus to **Close** while the upload or
 - For a size rejection (HTTP 413), resize the image locally and save a smaller PNG. The processed PNG can exceed 10 MiB even when the original fits.
 - For an invalid image (HTTP 422), re-export it locally as a still, non-interlaced PNG. Resizing alone may not fix the format.
 - In both cases, **Not saved** means the attempt did not replace your photo. Any image still visible is the previously saved photo, not the rejected file. Select the corrected file, check the bottle and filename, then choose **Save photo** or **Replace photo**. Nothing retries automatically.
+- If the dialog reports **Session expired**, it clears the selected file and any preview and does not retry. Restart Caskhead to sign in and check the bottle before uploading again. If the message starts with **Photo saved**, the save succeeded but the session ended before the photo could be checked.
 
 Closing the dialog discards the selected file and stops checking the photo in that dialog. It does not undo a save request already sent. If a save is interrupted or not confirmed, its outcome is unknown: **do not resend**. Reopen **Bottle photo** to check what is saved; a request may still finish after a check. If the bottle changed, reload the collection and review the purchase again.
 

@@ -180,6 +180,8 @@ To check a photo, GET with one `X-Caskhead-Csrf` and one `X-Caskhead-Bottle` as 
 
 To upload a photo, send one each of `X-Caskhead-Csrf` (current form token), `X-Caskhead-Bottle` (32 hex digits, no separators) and `X-Caskhead-Revision` (current positive decimal i64, no leading zeros). Example target: bottle `4216a803f80e46b18b70f45356a22103`, revision `1`. No multipart, filename or Content-Encoding. Missing or repeated target headers: 400. Missing bottle: 404. Stale or archived: 409. [Raster limits](decisions/0007-photo-validation.md) or body over 10 MiB: 413. Wrong media type or encoding: 415. Invalid PNG, ID or revision: 422. Busy: 429. The [upload handler](../../src/web/owner/photo.rs) returns 429 before attempting the write. The owner may explicitly retry with the same target and revision; a concurrent edit can still cause a conflict. A 429 on the subsequent GET says nothing about the outcome of the POST. A timeout or lost response does not establish rollback; verify the current revision and photo before retrying.
 
+Both photo routes require a current owner session (401 otherwise). After a complete, in-limit upload body is read, sign-out or expiry returns 401 before PNG preparation. If the session ends during preparation, the handler returns 401 instead of attempting a write or reporting a preparation error. A failed preparation does not refresh the session’s idle timer. A sign-out during the confirmation GET does not undo a successful POST.
+
 ### Save a wish
 
 `POST /owner/wishlist` accepts one `application/json` object up to 320 KiB with the native owner cookie and matching Host and Origin. No query, extra fields or duplicate fields. The collection page supplies the inert form and one UUIDv4 per action. Send:
