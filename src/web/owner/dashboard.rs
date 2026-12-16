@@ -18,26 +18,28 @@ pub(super) async fn page(
     Extension(pool): Extension<SqlitePool>,
     headers: HeaderMap,
 ) -> Reply {
-    {
+    let desktop = {
         let mut access = state
             .lock()
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         authenticate(&mut access, &headers, Instant::now())?;
-    }
-    let response = match analytics_snapshot(&pool).await {
-        Ok(report) => (StatusCode::OK, Html(render(&report))),
+        matches!(*access, super::Access::Desktop { .. })
+    };
+    let (status, html) = match analytics_snapshot(&pool).await {
+        Ok(report) => (StatusCode::OK, render(&report)),
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Html(document(
+            document(
                 "Dashboard unavailable",
                 r#"<p>The collection summary could not be read.</p><p><a href="/owner/dashboard">Try the dashboard again</a></p>"#,
-            )),
+            ),
         ),
     };
+    let html = super::entry::editor_links(html, desktop);
     // Do not hold the session lock across I/O. Sign-out or expiry during the
     // read takes precedence over either a populated dashboard or a storage error.
     recheck(&state, &headers)?;
-    Ok(response.into_response())
+    Ok((status, Html(html)).into_response())
 }
 
 fn render(report: &AnalyticsSnapshot) -> String {
@@ -55,18 +57,21 @@ fn render(report: &AnalyticsSnapshot) -> String {
 
 fn document(title: &'static str, content: &str) -> String {
     format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
 <script src="/owner/history.js"></script></head>
-<body><header><strong>Caskhead</strong><nav aria-label="Owner navigation">
-<a href="/owner">Owner session</a><a href="/owner/collection">View collection</a>
+<body><header class="cellar-header dashboard"><strong>Caskhead</strong>
+<nav class="cellar-nav" aria-label="Cellar navigation">
+<a class="cellar-skip" href="#dashboard-content">Skip to content</a>
+<a href="/owner/collection">View collection</a>
+<a href="/owner">Owner session</a>
 </nav></header>
-<main class="dashboard"><h1>{title}</h1>
+<main class="dashboard" id="dashboard-content" tabindex="-1"><h1>{title}</h1>
 {content}
-</main></body></html>"#
+</main></body></html>"##
     )
 }
 

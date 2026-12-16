@@ -1,6 +1,6 @@
 //! Native owner pages for collectible sets. Only set IDs and page numbers go into paths.
 use super::{
-    Reply, Shared, authenticate,
+    Reply, Shared,
     collection::text,
     entry,
     flights::document,
@@ -23,7 +23,7 @@ use axum::{
     response::{Html, IntoResponse},
 };
 use sqlx::SqlitePool;
-use std::{collections::HashMap, fmt::Write as _, time::Instant};
+use std::{collections::HashMap, fmt::Write as _};
 
 pub(super) const PATH: &str = "/owner/sets";
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
@@ -94,14 +94,6 @@ fn page(params: &Params) -> Result<u32, StatusCode> {
         .ok_or(StatusCode::BAD_REQUEST)
 }
 
-fn csrf(state: &Shared, headers: &HeaderMap) -> Result<String, StatusCode> {
-    let mut access = state.lock().map_err(|_| INTERNAL)?;
-    let now = Instant::now();
-    let owner = authenticate(&mut access, headers, now)?;
-    owner.last = now;
-    Ok(owner.csrf.clone())
-}
-
 fn pager(body: &mut String, path: &str, number: u32, more: bool, label: &str) {
     if number == 1 && !more {
         return;
@@ -148,7 +140,7 @@ pub(super) async fn index(
         set_pages::headers(&mut db, number).await
     }
     .await;
-    let csrf = csrf(&state, &headers)?;
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
     let rows = result.map_err(|_| INTERNAL)?;
     if number > 1 && rows.is_empty() {
         return Err(MISSING);
@@ -185,7 +177,7 @@ pub(super) async fn index(
         rows.len() > set_pages::PAGE_SIZE,
         "sets",
     );
-    Ok(Html(document("Collectible sets", &body)).into_response())
+    Ok(Html(document("Collectible sets", &body, desktop)).into_response())
 }
 
 struct Detail {
@@ -242,7 +234,7 @@ pub(super) async fn detail(
     let id = SetId(lower_id(key).map_err(|_| StatusCode::BAD_REQUEST)?);
     let number = page(&params)?;
     let result = read(&pool, id, number).await;
-    let csrf = csrf(&state, &headers)?;
+    let (csrf, desktop) = entry::page_session(&state, &headers)?;
     let Detail {
         set,
         linked,
@@ -315,5 +307,5 @@ pub(super) async fn detail(
         choices.len() > set_bottles::PAGE_SIZE,
         "bottles",
     );
-    Ok(Html(document("Collectible set", &body)).into_response())
+    Ok(Html(document("Collectible set", &body, desktop)).into_response())
 }

@@ -16,7 +16,7 @@ const matchingReleaseId = '0123456789abcdef'.repeat(2);
 const saved = {type: 'opaqueredirect', status: 0};
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0, get = () => ({status: 200, json: async () => original})) {
-  const state = {focused: null, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
+  const state = {focused: null, pageFocused: true, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
   class Element extends EventTarget {
     attributes = new Map();
     children = [];
@@ -86,6 +86,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
   const error = new Element(mode === 'shared' ? 'release-error' : 'error');
   const form = Object.assign(new Element(), {action: mode === 'shared' ? '/owner/release' : '/owner/new'});
   const fields = new Element();
+  const purchase = new Element();
   if (mode === 'shared') {
     form.append(error, fields);
     fields.append(...inputs);
@@ -93,9 +94,13 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     const mainContent = new Element();
     mainContent.append(form, error);
     form.append(fields);
+    // The entry templates put every control from purchase date onward in a
+    // nested fieldset. Exercise moving the same alert across both groups.
     for (const input of inputs) {
-      fields.append(input);
-      if (hints[input.id]) fields.append(new Element(hints[input.id]));
+      if (input.id === 'entry-date') fields.append(purchase);
+      const group = purchase.parentElement ? purchase : fields;
+      group.append(input);
+      if (hints[input.id]) group.append(new Element(hints[input.id]));
     }
   }
   fields.hidden = fields.disabled = mode === 'shared';
@@ -138,6 +143,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     window,
     document: {
       get activeElement() { return state.focused; },
+      hasFocus: () => state.pageFocused,
       querySelector: selector => ({
         '#another': mode === 'another' ? {content} : null,
         '#release-editor': {content}, main, '[name=csrf]': {value: csrf},
@@ -172,7 +178,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     },
   }, {filename: script});
   if (mode !== 'new') buttons[cardIndex].fire('click');
-  return {state, nodes, form, fields, review, heading, title, error, values, csrf, draft, window, returnLink};
+  return {state, nodes, form, fields, purchase, review, heading, title, error, values, csrf, draft, window, returnLink};
 }
 
 function exerciseError(ui, input, values, corrected, other) {
@@ -614,14 +620,15 @@ for (const mode of ['new', 'another']) {
 
   test(`Add ${mode}: linked price errors follow the missing or invalid side without moving focus`, () => {
     const ui = openEntry(mode);
-    const {state, nodes, fields, form, review, error} = ui;
+    const {state, nodes, fields, purchase, form, review, error} = ui;
     const amount = nodes['entry-amount'], currency = nodes['entry-currency'];
     const update = (input, value, event = 'input') => { input.value = value; form.fire(event, input); };
     const linked = (input, message) => {
       const other = input === amount ? currency : amount;
-      const index = fields.children.indexOf(input);
-      assert.equal(fields.children[index + 1], error, 'the warning follows the invalid side of the pair');
-      if (input === amount) assert.equal(fields.children[index + 2].id, 'entry-amount-hint');
+      const index = purchase.children.indexOf(input);
+      assert.equal(error.parentElement, purchase);
+      assert.equal(purchase.children[index + 1], error, 'the warning follows the invalid side of the pair');
+      if (input === amount) assert.equal(purchase.children[index + 2].id, 'entry-amount-hint');
       assert.equal(error.children.length, 1);
       const [link] = error.children;
       assert.equal(link.href, '#' + input.id);
@@ -634,8 +641,13 @@ for (const mode of ['new', 'another']) {
       return link;
     };
     update(amount, '00');
+    update(nodes.capacity, '0');
+    assertWarningReveal(ui, nodes.capacity, () => form.fire('submit'));
+    assert.equal(error.parentElement, fields);
+    update(nodes.capacity, '700');
     assert.equal(error.children.length, 0);
     assertWarningReveal(ui, amount, () => form.fire('submit'));
+    assert.ok(!fields.children.includes(error), 'move the existing warning into the purchase group');
     const before = state.interactions.length;
     const firstLink = linked(amount, /leading zeros/i);
     for (const invalid of ['000', '+1', '-1', '1.0', '1e3', '１', ' 1', '9223372036854775808']) {
@@ -830,16 +842,19 @@ for (const [outcome, response, message] of [
   ['stale response', {status: 409}, /^Release or purchase count changed\./],
   ['network failure', new Error('network'), /^Save not confirmed\./],
 ]) {
-  for (const destination of ['status', 'Return', 'elsewhere', 'pagehide']) {
+  for (const destination of ['status', 'Return', 'elsewhere', 'background tab', 'pagehide']) {
     test(`Edit shared release: delayed save ${outcome} preserves focus (${destination})`, async () => {
       let finish;
       const pending = new Promise((resolve, reject) => {
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
-      const {state, nodes: {save, edit, result}, form, title, window, returnLink} = setup('shared', () => pending);
+      const {state, nodes: {save, edit, result}, form, heading, title, window, returnLink} = setup('shared', () => pending);
       await settle();
       assert.equal(form.fire('submit'), true);
       assert.equal(state.requests.length, 1, 'review only reads');
+      assert.equal(state.focused, heading);
+      assert.deepEqual(state.scrolls, [[heading, {block: 'nearest'}]]);
+      state.scrolls.length = 0;
 
       save.focus();
       const beforeSave = state.focusCalls;
@@ -854,6 +869,7 @@ for (const [outcome, response, message] of [
 
       if (destination === 'Return' || destination === 'pagehide') returnLink.focus();
       if (destination === 'elsewhere') title.focus();
+      if (destination === 'background tab') state.pageFocused = false;
       if (destination === 'pagehide') window.fire('pagehide');
       const {focused, focusCalls} = state;
       finish();

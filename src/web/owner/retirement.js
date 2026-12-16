@@ -22,6 +22,9 @@ async function review(button) {
     : 'Allow new purchases and edits to this release again. Archived bottles stay archived.';
   confirm.textContent = retiring ? 'Confirm retirement' : 'Confirm release restore';
   heading.focus();
+  // Returning to the heading via Skip is deliberate navigation, not an invitation to refocus.
+  let leftHeading = false;
+  heading.addEventListener('blur', () => { leftHeading = true; }, {once: true});
 
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
   const expired = 'Session expired. Restart Caskhead to sign in.';
@@ -29,7 +32,7 @@ async function review(button) {
   function showImpactError(message) {
     if (!result.isConnected) return;
     result.textContent = message;
-    if (document.activeElement === heading) {
+    if (!leftHeading && document.hasFocus() && document.activeElement === heading) {
       result.focus({preventScroll: true});
       result.scrollIntoView({block: 'nearest'});
     }
@@ -76,7 +79,7 @@ async function review(button) {
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
-    if (result.isConnected && active && (active === result || active === result.nextElementSibling)) {
+    if (result.isConnected && document.hasFocus() && active && (active === result || active === result.nextElementSibling)) {
       active.scrollIntoView({block: 'nearest'});
     }
   }, {once: true});

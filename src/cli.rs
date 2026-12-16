@@ -292,6 +292,8 @@ impl TryFrom<CliArgs> for Cli {
 /// Supported operations.
 #[derive(Clone, Subcommand)]
 pub enum Command {
+    /// Open the local collection in the installed private desktop app window.
+    Desktop,
     /// Serve on 127.0.0.1 with optional LAN phone access.
     Serve {
         /// Loopback port (0 selects an available port).
@@ -487,6 +489,16 @@ fn absolute_path_parser() -> impl TypedValueParser<Value = PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_launch_uses_the_collection_directory_without_service_flags() {
+        let cli = Cli::try_parse_from(["caskhead", "desktop", "--data-dir", "/synthetic"]).unwrap();
+        assert!(matches!(cli.command, Command::Desktop));
+        assert_eq!(cli.data_dir, Some(PathBuf::from("/synthetic")));
+        for flag in ["--owner", "--port", "--lan"] {
+            assert!(Cli::try_parse_from(["caskhead", "desktop", flag]).is_err());
+        }
+    }
 
     #[test]
     fn serve_port_defaults_to_8080_and_can_be_overridden() {

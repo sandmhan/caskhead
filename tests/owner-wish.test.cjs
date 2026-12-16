@@ -16,7 +16,7 @@ const fieldsOnly = {name: null, release: null, revision: null, priority: 'normal
   currency: null, rarity: null, date: null, notes: null, links: []};
 
 function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect'}), token = csrf} = {}) {
-  let focused;
+  let focused, pageFocused = true;
   class Element extends EventTarget {
     constructor(tag, id) {
       super();
@@ -38,6 +38,10 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
       this.parent = null;
     }
     get isConnected() { return this === main || Boolean(this.parent?.isConnected); }
+    get nextElementSibling() {
+      const siblings = this.parent?.children;
+      return siblings ? siblings[siblings.indexOf(this) + 1] ?? null : null;
+    }
     focus() { focused = this; this.scrolled = false; }
     scrollIntoView({block}) { this.scrolled = block === 'nearest'; }
     setAttribute(key, value) { this.attributes[key] = value; }
@@ -83,8 +87,12 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
   review.append(reviewHeading, after, edit, save);
   const result = new Element('p', 'result');
+  const returnLink = Object.assign(new Element('a'), {href: '/owner/collection', textContent: 'Return to collection'});
+  const header = new Element('header');
+  const ownerLink = Object.assign(new Element('a'), {href: '/owner'});
+  header.append(ownerLink);
   const content = new Element('fragment');
-  content.append(heading, selected, form, review, result);
+  content.append(header, heading, selected, form, review, result, returnLink);
 
   const button = Object.assign(new Element('button'), {hidden: true, dataset: {...dataset}});
   if (dataset.wish) {
@@ -100,6 +108,8 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
     querySelector: selector => ({main, '[name=csrf]': {value: token}, '#wish-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-wish]' ? [button] : [],
     createElement: tag => new Element(tag),
+    get activeElement() { return focused; },
+    hasFocus: () => pageFocused,
   };
   const requests = [];
   const fetch = (url, options) => { requests.push({url, options}); return reply(); };
@@ -108,7 +118,8 @@ function setup({dataset = nameDraft, reply = async () => ({type: 'opaqueredirect
   const script = readFileSync(`${__dirname}/../src/web/owner/wish.js`, 'utf8');
   runInNewContext(script, {document, fetch, location, TextEncoder, window});
   return {button, heading, selected, form, fields, nameRow, name, priority, amount, currency, rarity, date, notes, links,
-    error, review, reviewHeading, after, edit, save, result, requests, window, focus: () => focused};
+    error, review, reviewHeading, after, edit, save, result, returnLink, ownerLink, requests, window,
+    focus: () => focused, blurPage: () => { pageFocused = false; }};
 }
 
 const settle = () => new Promise(setImmediate);
@@ -401,6 +412,48 @@ for (const [description, reply, message] of [
   });
 }
 
+test('a delayed wish save updates the result without taking focus from cellar navigation', async () => {
+  let complete;
+  const ui = setup({dataset: catalogDraft, reply: () => new Promise(resolve => { complete = resolve; })});
+  ui.button.fire('click');
+  submit(ui);
+  assert.equal(ui.ownerLink.isConnected, true);
+  assert.equal(ui.requests.length, 0);
+  ui.save.fire('click');
+  ui.ownerLink.focus();
+  complete({type: 'opaqueredirect'});
+  await settle();
+  assert.match(ui.result.textContent, /wish saved/i);
+  assert.equal(ui.focus(), ui.ownerLink);
+  assert.equal(ui.ownerLink.scrolled, false);
+  assert.equal(ui.requests.length, 1);
+});
+
+for (const target of ['result', 'returnLink']) {
+  for (const foreground of [true, false]) {
+    test(`a delayed wish save reveals ${target} only in the foreground (${foreground ? 'foreground' : 'background'})`, async () => {
+      let complete;
+      const ui = setup({dataset: catalogDraft, reply: () => new Promise(resolve => { complete = resolve; })});
+      ui.button.fire('click');
+      submit(ui);
+      ui.save.fire('click');
+      focusIs(ui, ui.result);
+      assert.match(ui.result.textContent, /saving/i);
+      if (target === 'returnLink') ui.returnLink.focus();
+      if (!foreground) ui.blurPage();
+      assert.equal(ui.focus(), ui[target], 'the active element is retained even in the background');
+      ui.result.scrolled = ui.returnLink.scrolled = false;
+      complete({type: 'opaqueredirect'});
+      await settle();
+      assert.match(ui.result.textContent, /wish saved/i);
+      assert.equal(ui.focus(), ui[target]);
+      assert.equal(ui.result.scrolled, foreground && target === 'result');
+      assert.equal(ui.returnLink.scrolled, foreground && target === 'returnLink');
+      assert.deepEqual(ui.requests.map(({options}) => options.method), ['POST']);
+    });
+  }
+}
+
 test('page exit prevents idle activation and suppresses late save updates and focus', async () => {
   const idle = setup();
   idle.window.dispatchEvent(new Event('pagehide'));
@@ -419,5 +472,5 @@ test('page exit prevents idle activation and suppresses late save updates and fo
   complete({type: 'opaqueredirect'});
   await settle();
   assert.equal(ui.result.textContent, pending);
-  focusIs(ui, ui.reviewHeading);
+  focusIs(ui, ui.result);
 });

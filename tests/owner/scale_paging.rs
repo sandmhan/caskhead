@@ -81,7 +81,7 @@ fn assert_page(html: &str, number: u32, total: u32, step: u32) {
         .map(|n| id_for_name_rank(n * step))
         .collect();
     let ids: Vec<_> = html
-        .split("<p>Bottle ID: ")
+        .split(r#"<p class="bottle-id">Bottle ID: "#)
         .skip(1)
         .map(|rest| {
             let (id, _) = rest.split_once("</p>").expect("bottle ID paragraph");

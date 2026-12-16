@@ -1,35 +1,41 @@
 # User guide
 
-Start with [desktop sign-in](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
+[Open the Linux app](#open-the-linux-app), or use the [separate browser preview](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.
 
 You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
 
+## Open the Linux app
+
+After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your applications menu. The app uses the same [data directory](CLI_REFERENCE.md) as the CLI. Your OS account controls access; lock your screen when away. **Collection** opens directly without a code or a browser tab. In **Cellar menu** → **Desktop settings**, choose **Disconnect desktop** to end access, then close the window. You can also close the window directly; choose **Keep open** if you still have a draft. If a save was interrupted, reopen Caskhead and check the collection before trying again. The window does not sign out on idle, so close it before leaving the computer. Opening the app does not enable [phone pairing](#pair-a-phone-native-preview). Some editor pages label the link to desktop settings **Owner session**. It takes you to the same settings without asking you to sign in.
+
 ## Desktop sign-in (native only)
 
-This preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+The `serve --owner` browser preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
-2. Open the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). Paste its code into **One-time code** and choose **Sign in** within five minutes. Never share, save, back up or put the code in a URL. Clear your clipboard. The file is normally removed on sign-in.
-3. Choose **View collection**. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles. If you see **Invalid page number** or **Collection timed out**, choose **Try the first page**. If timeouts or **Collection unavailable** persist, return to your owner session and sign out. Keep your data directory intact.
-4. Return to **Owner session** and choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
+2. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). The browser reads the file on this device; nothing is sent until you choose **Sign in**. If you prefer to paste, open the file and copy just the code into **One-time code**, then clear your clipboard. Choose **Sign in** within five minutes of launch. Never share, copy to another device, back up or put the code in a URL. The file is normally removed on sign-in.
+3. Sign-in opens **Collection**. If the reply is uncertain, reload the sign-in page to check: a still-active session goes straight to **Collection** without another code. Browse up to 25 unarchived bottles per page by release name. **Next page** and **Previous page** appear when available. A new collection has no bottles. If you see **Invalid page number** or **Collection timed out**, choose **Try the first page**. If timeouts or **Collection unavailable** persist, return to your owner session and sign out. Keep your data directory intact.
+4. From **Collection**, open **Cellar menu** → **Owner session**. **View collection** and **Sign out** appear before the cellar tools, phone pairing (when enabled) and full backup. Choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
 
 ## Set up a blind flight
 
-1. From the owner session or collection, choose **Set up a blind flight**. Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
-2. Select **Review draw**, then **Edit choices** or **Draw and save flight**. If there are too few matches, reduce the count or broaden the filters. Narrow the filters if more than 10,000 bottles qualify. If the save is uncertain, use **Check for this private flight** before starting another draw. Do not resubmit blindly.
-3. Keep the private page to yourself. Bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
-4. Choose **Show anonymous score sheet (new tab)**. Show only that tab, not your whole desktop. Keep control of the signed-in browser: other tabs and the session still have owner access. Do not send the link, give participants the keyboard or share backups, which contain the private order.
+1. In **Collection**, open **Cellar menu** → **Blind flights**, or choose **Set up a blind flight** on **Desktop settings** (native window) or **Owner session** (browser preview). Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
+2. Select **Review draw** to move focus to **Review before saving** without drawing or saving. Select **Edit choices** to return to the form or **Draw and save flight** to confirm. If there are too few matches, reduce the count or broaden the filters. Narrow the filters if more than 10,000 bottles qualify. If the save is uncertain, use **Check for this private flight** before starting another draw. Do not resubmit blindly.
+3. Keep the private page to yourself. In the browser preview you can bookmark it to reopen the same order after signing in again at the same address. Match each ID and current location before pouring into numbered glasses. An archived bottle stays in the saved order. Saving neither reserves a bottle nor deducts liquid.
+4. Choose **Show anonymous score sheet**. In the native window, it replaces the private page; use **Back to private flight** when ready. In the browser preview, it opens a new tab. Share only the sheet, not your whole desktop. Keep control of the device and do not send the link or share backups, which contain the private order.
 
-5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Refresh the anonymous tab to show saved changes.
-6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores (new tab)** to show the current release names in slot order. The original sheet stays anonymous.
+5. On the private page, select a slot, enter a rating from 0 to 10 (for example, `8.5`) and choose **Score**. Review the slot and value, then **Save score**. Use **Clear score** to return a slot to **Not scored**, which is different from 0.0. Reopen the sheet in the native window or refresh its browser tab to show saved changes.
+6. To finish, choose **Reveal**, then **Reveal flight**. This permanently closes scoring, even for unscored glasses. Choose **Show revealed names and scores** to show the current release names in slot order. The original sheet stays anonymous.
+
+On flight setup and the private host page, use Tab then Enter on **Skip to content** to move to the main content. **Collection** and **Desktop settings** (**Owner session** in the browser preview) remain available during review. The same navigation is available on the infinity bottle and collectible set lists and details, but not on the anonymous sheet or the revealed results.
 
 If a change conflicts or you lose the response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
 
 ## Manage collectible sets
 
-Sign in on native desktop and choose **Collectible sets** from the owner session or collection. Use JavaScript to review and save changes.
+In **Collection**, open **Cellar menu** → **Collectible sets**. Use JavaScript to review and save changes.
 
 1. Enter a set name and one slot label per line, in order. Use 1–128 lines without blank lines. Names and individual labels can each use up to 512 UTF-8 bytes. Labels can repeat. Select **Review new set**, check the numbered list and choose **Confirm and save** or **Edit**.
 2. Open a saved set to check its completion count. Choose a slot and a bottle, then **Review link or replacement**. Check the location and bottle ID to distinguish purchases of the same release. Confirming replaces any previous link in that slot. Choose the bottle page first; switching pages clears the selection.
@@ -39,7 +45,7 @@ Each purchase can fill one slot per set, including finished bottles and bottles 
 
 ## Manage infinity bottles
 
-After signing in on native desktop, choose **Infinity bottles** from the owner session or collection. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
+In **Collection**, open **Cellar menu** → **Infinity bottles**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
 
 Open a saved blend to see its remaining volume, capacity, weighted ABV and revision. Composition shows what remains from each addition, in addition order. The ledger shows the newest additions and withdrawals first. Their page links work independently.
 
@@ -54,14 +60,16 @@ The blend and ledger are private and not available on the paired phone. Do not s
 
 ## View the collection dashboard
 
-After [signing in on native desktop](#desktop-sign-in-native-only), choose **View dashboard** on the owner session or collection page. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
+In **Collection**, open **Cellar menu** → **Dashboard**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
 
 - **Inventory:** Counts each physical bottle once. Acquisition costs are totals in each currency’s own minor units, with no conversion. A free bottle counts as a known zero; missing costs are counted separately. Mean US proof uses only bottles with a known strength, using the current shared release, and is rounded to two decimal places. With no known strengths, the mean is unavailable.
 - **Recent bottles:** Up to five entries, newest added first, not by purchase date. Bottle IDs distinguish purchases of the same release. Editing a bottle does not make it a new entry.
 - **Categories and distilleries:** Counts bottles in the top ten known groups for each breakdown. **Other** counts bottles in the remaining known groups, and **Unknown** counts bottles without that value. Distillery IDs distinguish matching names.
 - **Tastings:** Counts notes for those bottles. A rating of `0.0` is different from an unrated note. The table shows only ratings with at least one note, at their exact tenths. One note can count toward several flavor tags. The omitted flavor total counts tag occurrences outside the top ten, not separate notes.
 
-The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics). If the dashboard is unavailable, retry from the page or return to the owner session; no records were changed by the read.
+The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics).
+
+With the keyboard, Tab to **Skip to content** and press Enter to jump to the report. If the dashboard is unavailable, the same shortcut jumps to **Dashboard unavailable** and its **Try the dashboard again** link. **View collection** and **Owner session** are also available on that page. No records were changed by the read.
 
 ## Pair a phone (native preview)
 
@@ -123,13 +131,13 @@ This option appears in the paired manual draft only if the owner [enabled local 
 
 ## Add a sealed bottle
 
-1. Check the collection first. On a matching bottle, choose **Add another of this release** to reuse its catalog entry. Check the name, brand and Release ID against the card before saving. The new bottle does not inherit the old bottle’s capacity, purchase date, price, location or history. Retired releases do not offer this action. For a different release, choose **Add a sealed bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
-2. Enter the full capacity in whole mL (for example, `700`). Leave the optional brand or location empty if unknown; spaces alone are not valid. Leave the purchase date empty if unknown, or use `YYYY-MM-DD` (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each, not 512 characters; some characters use more than one byte.
+1. Check the collection first. On a matching bottle, open **More actions** and choose **Add another of this release** to reuse its catalog entry. Check the name, brand and Release ID against the card before saving. The new bottle does not inherit the old bottle’s capacity, purchase date, price, location or history. Retired releases do not offer this action. For a different release, choose **Add bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
+2. Enter the full capacity in whole mL (for example, `700`). The date, price, currency and location are grouped under **Optional purchase details**. Leave the optional brand or location empty if unknown; spaces alone are not valid. Leave the purchase date empty if unknown, or use `YYYY-MM-DD` (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each, not 512 characters; some characters use more than one byte.
 3. To record a price, enter whole minor units and select the currency (for USD 12.50, enter `1250` and select USD). Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**.
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. In either form, a warning appears beside the invalid field and puts focus on that field. Use the warning link to return to it. For an invalid name, brand or location containing a pasted invisible null character or broken character, clear and retype the affected value instead of pasting it again. Leave an optional field empty if you do not need it. Choose **Review bottle** again.
 5. Choose **Edit** to correct the draft or **Return to collection** to discard it. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
 
-Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
+The header links to **Collection** and **Desktop settings** (**Owner session** in the browser service) stay available while entering and reviewing either kind of bottle. Leaving before confirmation discards the draft. Confirming puts keyboard focus on **Saving…**. If you Tab to **Return to collection** while waiting, the status update does not pull focus back. A successful **Save and add next** still opens the new form.
 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
@@ -137,7 +145,7 @@ If the connection drops or you do not see confirmation, **do not add it again** 
 
 ## Add a wish
 
-1. On the desktop **Collection** page, choose **Add wish by name** to enter a draft name, even when the collection is empty. Or choose **Add wish for this release** on a card for an active catalog release and check its name, brand and Release ID. The wish refers to the shared release, not the individual bottle.
+1. On the desktop **Collection** page, open **Cellar menu** and choose **Add wish by name** to enter a draft name, even when the collection is empty. Or open **More actions** on a card for an active catalog release and choose **Add wish for this release**. Check its name, brand and Release ID. The wish refers to the shared release, not the individual bottle.
 2. Choose low, normal or high priority. Rarity, date, notes and target price are optional. For USD 12.50, enter `1250` minor units and select USD. Use `0` with a currency for a known zero price. For an unknown price, leave the amount blank and the currency **Unknown**. Changing currency does not convert the amount.
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
 4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
@@ -150,37 +158,45 @@ Keep the displayed wish ID. If the save is not confirmed, **do not resubmit**. A
 2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
 3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
 
+The top navigation keeps **Collection** and **Desktop settings** (**Owner session** in the browser service) available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Leaving before **Save tasting** discards the unsaved draft.
+
 If a save is not confirmed, keep the displayed tasting ID. **Do not resubmit.** The request may still complete even if you leave the page or sign out. Check [Tasting history](#view-tasting-history) on that bottle for the ID and the details you entered.
 
 ## View tasting history
 
 Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
-The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. To check for newly saved notes or refresh a changed bottle, choose **Return to collection** and reopen its history.
+The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes or refresh a changed bottle, choose **Collection** or **Return to collection** and reopen its history.
 
 A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
 ## Convert a wish to a sealed bottle
 
-1. In **Collection**, choose **View wishlist**. Check the wish ID and choose **Convert wish to a sealed bottle**. Already converted wishes and wishes for retired releases do not offer this action.
+1. In **Collection**, choose **Cellar menu** → **View wishlist**. Check the wish ID and choose **Convert wish to a sealed bottle**. Already converted wishes and wishes for retired releases do not offer this action.
 2. Check the name. A draft name creates a new release with that exact name. A catalog wish adds the bottle to the existing release. Enter the capacity in whole mL and any known purchase details. Leave unknown values blank. The target price and wish date are not used as the actual purchase price and date.
 3. Choose **Review bottle**. Use **Edit** to correct the details or **Return to collection** to cancel. **Save bottle** creates one full, sealed bottle and keeps the wish linked to it, even if you later archive the bottle.
 
-If confirmation fails or the response is lost, **do not resubmit**. Keep the wish ID. Choose **Return to collection**, then **View wishlist** and look for the linked bottle ID. A request can still finish after you leave the page. If the catalog changed, check the current release before reviewing a new purchase.
+If confirmation fails or the response is lost, **do not resubmit**. Keep the wish ID. Choose **Return to collection**, then **Cellar menu** → **View wishlist** and look for the linked bottle ID. A request can still finish after you leave the page. If the catalog changed, check the current release before reviewing a new purchase.
 
 ## View wishlist
 
 For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_REFERENCE.md#list-saved-wishes). Use the desktop view for prices, notes and references.
 
-From the signed-in desktop collection, choose **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
+From the signed-in desktop collection, choose **Cellar menu** → **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
+
+The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft. A confirmed wish save or conversion still reports its result if you switch away, but it does not scroll the inactive tab or window.
 
 A wish shows its draft name or the catalog release’s current name, brand and retirement status. Target prices are shown as exact minor units with the original currency: `JPY 0 minor units` is a known zero, not an unspecified price. A converted wish shows the linked bottle ID even if the bottle was later archived. References appear as plain text; Caskhead does not open them or fetch previews.
 
 If a save was interrupted, compare the wish ID before doing anything else. A save can still complete after the first read, so not seeing the ID is not a reason to resubmit. The wishlist is not available to paired phones. Collection CSV still does not include wishes; use a [full ZIP backup](BACKUP_RESTORE.md).
 
+## Navigate desktop editors
+
+In the shared release, tags and fields, purchase, contents and barcode editors, the top navigation stays available during editing and review. It’s also available when reviewing bottle archive or restore and release retirement or restore. Use Tab or Shift+Tab to reach **Skip to content**, then press Enter to focus the heading. Use **Collection** to return to your bottles or **Desktop settings** to manage the window. The browser service has **Owner session** instead. Leaving before confirming discards the unsaved draft. A save you already confirmed may still finish; check the saved state before trying again.
+
 ## If an editor cannot open
 
-**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus if you are still on the heading; otherwise focus stays where you moved it. If the session expired, restart Caskhead to sign in. Otherwise, choose **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
+**Edit purchase**, **Edit tags and fields** and **Edit shared release** check the selected record before showing the form. If the details cannot load, the form stays hidden. The message gets focus only if the tab is active and you haven't moved focus from the opening heading. If the session expired, restart Caskhead to sign in. Otherwise, choose **Collection** or **Return to collection** and check the current bottle and release IDs before opening the editor again. Opening an editor does not save changes.
 
 ## While a desktop catalog save is pending
 
@@ -200,7 +216,7 @@ If the release or purchase count changed, reopen it for a fresh review. If a sav
 2. Choose the format printed on the package: UPC-A (12 digits), UPC-E (8), EAN-8 (8) or EAN-13 (13). Eight digits do not tell you which format to use. Enter all the digits, including leading zeros, with no spaces or punctuation. Enter the package size on the label in whole mL, such as `750`, not the bottle's remaining amount.
 3. Choose **Review barcode** and check the release, format, digits and size. Choose **Edit barcode or size** to correct the draft, **Return to collection** to leave without sending it, or **Confirm save barcode** to save. If a linked error appears, correct the indicated field and review again.
 
-Warnings appear beside the invalid field. Confirmation focuses **Saving…**. You can Tab to **Return to collection** without the save status pulling focus back. If the server rejects the barcode, focus returns to **Barcode digits** with the warning beside it.
+Warnings appear beside the invalid field. Confirmation focuses **Saving…**. If the server rejects the barcode, the draft reopens with a linked warning beside **Barcode digits**. Focus returns to that field only if you’re still on **Saving…** in the active tab or window. If you’ve moved to **Return to collection** or the top navigation, the warning appears without taking focus.
 
 Saving the same barcode key, release and size again does not create a duplicate. A different release or size adds another choice rather than replacing an earlier one. This does not change any release details or purchases. The desktop form does not list or remove saved mappings. The paired phone can [look them up by code](#check-a-barcode).
 
@@ -213,11 +229,13 @@ Retiring a release stops new purchases against it and prevents edits to the shar
 1. On any linked bottle, choose **Retire shared release**. Check the name, brand and total purchases, including archived bottles and those outside your filters. Choose **Return to the collection** to cancel or **Confirm retirement** to proceed.
 2. To reverse it, find a linked bottle (select **Include archived bottles** and apply filters if necessary). Choose **Restore shared release**, check the details and choose **Confirm release restore**. Archived bottles stay archived.
 
-If Caskhead cannot check purchases when you open a review, confirmation stays disabled. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If the session expired, restart Caskhead to sign in.
+If Caskhead cannot check purchases when you open a review, confirmation stays disabled. The message gains focus only if the tab or window is active and you haven’t moved focus from the opening heading. If you see **Cannot check purchases** or **Release or purchase count changed**, choose **Return to the collection**, find the release again and review the current count. If the session expired, restart Caskhead to sign in.
 
 **Save not confirmed** is different: you chose to confirm, but the outcome is uncertain. Do not assume it failed or try again immediately; the save may still finish. Return to the collection and check the release before deciding whether to try again. **Restore shared release** means it is retired; **Retire shared release** means it is active. If necessary, [clear filters or include archived bottles](#finding-bottles) to find a linked bottle.
 
 ## Finding bottles
+
+**Add bottle** is next to the **Collection** heading. Open **Cellar menu** for the dashboard, wishlist, collector tools, CSV import and **Desktop settings** (**Owner session** in the browser service). **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
 
 Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
 
@@ -225,9 +243,9 @@ Two catalog entries can have the same name and brand. Compare the full **Release
 
 On the native private collection, each card shows a **Bottle ID** of 32 lowercase hexadecimal characters. Compare the entire ID to distinguish purchases even when release, status and location are identical. The ID is also included in the accessible names of purchase-specific card actions. It appears in the **Bottle photo** dialog and the selected bottle summary in **Tasting history**. Check it before acting on a purchase. The ID identifies a collection record, not a physical label: match the record to the actual bottle using your own trusted method. The name-or-brand search does not search bottle IDs.
 
-At the top of **Collection**, choose **Skip to results** to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
+At the top of **Collection**, press Tab to reveal **Skip to results** and use it to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
 
-Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Narrow the results by type, location, bottle status and an entire current tag together. Use Tab or Shift+Tab to move to **Search name or brand**, **Type**, **Location** and **Tag**; the page scrolls if needed to show the focused field. Press Enter in these fields to add a line break. Choose **Apply filters** to run the search. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
+Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Open **Advanced filters** to narrow by type, location, bottle status or a current tag, change sort order or include archived bottles. Use Tab or Shift+Tab to move to **Search name or brand**, **Type**, **Location** and **Tag**; the page scrolls if needed to show the focused field. Press Enter in these fields to add a line break. Choose **Apply filters** to run the search. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
 
 Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates last) or **Least remaining** (volume left). With a keyboard, Tab to the selected order and use the arrow keys to change it. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Line breaks matter: `Oak` followed by `Rye` on the next line matches a different tag from `OakRye`. Tag accepts up to 64 UTF-8 bytes. Search, Type and Location accept up to 512 UTF-8 bytes each. Each line break counts as one byte. Some characters use multiple bytes. If an entry is too long, contains only whitespace or has an invisible null or incomplete character, the applied scope and results stay unchanged. Select the linked error to return to that field. For invalid characters, clear and retype the affected value rather than pasting it again. The error stays until the entry is valid or you leave the field empty. Choose **Apply filters** again to update the results, or **Clear filters** to discard the draft.
 
@@ -258,17 +276,17 @@ A duplicate starts without tags or fields. Archiving and restoring keeps them. C
 
 To keep IDs, links, custom fields and history, use the [local JSON export](CLI_REFERENCE.md#export-the-collection-as-json). It includes archived purchases and **reveals blind flight assignments**, regardless of current filters. Keep the unencrypted file private. Photos are excluded. To move the collection, [initialize an empty destination and import the JSON file](CLI_REFERENCE.md#import-a-json-collection). This does not merge records or replace a collection.
 
-For recovery, use **Full backup** on the native **Owner session** page. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
+For recovery, use **Full backup** under **Desktop settings** or the browser service’s **Owner session**. [Download a private ZIP](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) of the whole collection, including photo history, instead of a filtered CSV.
 
 When you start a desktop CSV download, backup, CSV preview or import, focus moves to the progress message. If you move to another control while you wait, the reply won't take focus back. Check the result before trying again.
 
-In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. **Download CSV** exports **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If filters changed while Caskhead was preparing the file, reload and check them before requesting another download. If the session ended, sign in again first.
+In the native owner collection, choose **Apply filters** and check **Applied filters** and the results. Open **Print and export** and choose **Download CSV** to export **all matching bottles**, not just the current page. It uses the current data and applied sort order. Unapplied edits block the download. To include archived bottles, select **Include archived bottles** before applying. No matches means a header only. If filters changed while Caskhead was preparing the file, reload and check them before requesting another download. If the session ended, sign in again first.
 
 The download result reports a count of data records across all matching pages. The count excludes the header; it is not a count of physical lines, because a quoted record can contain line breaks. A result with more than 10,000 records still downloads in full, but shows a warning: CSV import accepts at most 10,000 data records. To prepare a smaller file, narrow the filters, choose **Apply filters**, check **Applied filters**, then start a new download. The count alone does not prove the file can be imported: import also limits the file to 64 MiB and each encoded record to 128 KiB, and checks fields and conflicts. See [format and limits](../architecture/DATA_PORTABILITY.md#read-only-preview) and [Desktop CSV import](#desktop-csv-import).
 
 If the download reports a busy transfer, wait for the other CSV preview, import, download or backup to finish. Check the applied filters and request the download again. It defaults to spreadsheet-safe CSV, even after a blocked raw request.
 
-Check your browser’s downloads for `caskhead.csv`. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
+In the Linux app, use **Save private export** to choose a private folder outside the data directory and a new filename. Check for `caskhead.csv` there or in your browser’s downloads. Keep it private: it includes costs, locations and release notes. Signing out does not delete it. The [CSV columns](../architecture/DATA_PORTABILITY.md) do not include photos, history or custom fields. CSV is not a backup.
 
 If export timed out, preparation took longer than five seconds. If the file was too large, it exceeded the 64 MiB limit. In either case, narrow the filters, choose **Apply filters**, then review **Applied filters** and the results before downloading again. The new file covers only that subset. A retry defaults to spreadsheet-safe CSV.
 
@@ -292,7 +310,9 @@ Make a [full backup](BACKUP_RESTORE.md#download-a-full-backup-native-desktop) fi
 
 If **Preview** or **Confirm import** reports a busy transfer, this attempt did not import anything. Wait for the other CSV transfer or backup to finish, then choose **Preview** again and review the duplicate policy before confirming. A busy message cannot tell you whether an earlier import succeeded. If you lost an earlier confirmation, check the collection as described below before deciding whether to import.
 
-On the native owner collection page, choose **Import CSV**, select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
+On the native owner collection page, open **Cellar menu** and choose **Import CSV**. At the top of the import page, **Collection** returns to your bottles and **Owner session** opens the session page. If you’re using the keyboard, activate the first link, **Skip to import**, to bypass those links; then Tab to **CSV file**.
+
+Select the file and choose **Preview**. Review the counts and record issues. Fix invalid rows, repeated bottle IDs within the file and conflicting release details before trying again. For IDs already in the collection, choose whether to reject the whole import or skip those records. Neither option overwrites existing purchases. The choice applies to the collection at confirmation time, including archived bottles.
 
 Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab.
 
@@ -307,12 +327,12 @@ The desktop request has a five-second deadline; the CSV limits remain 64 MiB per
 ## Print a catalog
 
 1. In the signed-in native desktop **Collection**, choose **Apply filters** and check **Applied filters** and the results. Select **Include archived bottles** and apply it if you want archived purchases included.
-2. Choose **Print catalog**. It uses the applied filters and sort order, not edits you haven’t applied. It lists one entry per matching bottle across all pages, so a release can appear more than once. If filters changed in another tab, return to the collection and check them before opening the print view again. If more than 10,000 bottles match, narrow the filters; Caskhead does not print a partial catalog.
+2. Open **Print and export** and choose **Print catalog**. It uses the applied filters and sort order, not edits you haven’t applied. It lists one entry per matching bottle across all pages, so a release can appear more than once. If filters changed in another tab, return to the collection and check them before opening the print view again. If more than 10,000 bottles match, narrow the filters; Caskhead does not print a partial catalog.
 3. Use your browser’s **Print** command. The preview lists release name, brand, type, and alcohol by volume only. Costs, notes, locations, and filter text aren’t included. Check the preview and turn off browser headers and footers if you don’t want the local URL or date on paper or in a PDF. Review the release text itself before sharing; the app cannot remove private details typed into a label field. Signing out does not erase copies you printed or saved.
 
 ## Bottle photos
 
-1. In the native collection, choose **Bottle photo** on the purchase you want. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
+1. In the native collection, open **More actions** on the purchase you want and choose **Bottle photo**. Check the name, capacity, location and full Bottle ID in the dialog. The dialog shows the current saved image or **No photo saved**. Archived bottles are read-only.
 2. Choose a still, non-interlaced PNG. Selecting a file does not upload it. Check the filename and the bottle, then choose **Save photo** or **Replace photo**. The image shown before saving is the existing photo, not a preview of your file.
 3. After **Photo saved**, check the image. Choose **Close** to return to that bottle. Reload the collection before making another change to it.
 
@@ -323,6 +343,7 @@ Saving focuses **Saving…**. If you move focus to **Close** while the upload or
 - For a size rejection (HTTP 413), resize the image locally and save a smaller PNG. The processed PNG can exceed 10 MiB even when the original fits.
 - For an invalid image (HTTP 422), re-export it locally as a still, non-interlaced PNG. Resizing alone may not fix the format.
 - In both cases, **Not saved** means the attempt did not replace your photo. Any image still visible is the previously saved photo, not the rejected file. Select the corrected file, check the bottle and filename, then choose **Save photo** or **Replace photo**. Nothing retries automatically.
+- If the dialog reports **Session expired**, it clears the selected file and any preview and does not retry. Restart Caskhead to sign in and check the bottle before uploading again. If the message starts with **Photo saved**, the save succeeded but the session ended before the photo could be checked.
 
 Closing the dialog discards the selected file and stops checking the photo in that dialog. It does not undo a save request already sent. If a save is interrupted or not confirmed, its outcome is unknown: **do not resend**. Reopen **Bottle photo** to check what is saved; a request may still finish after a check. If the bottle changed, reload the collection and review the purchase again.
 
