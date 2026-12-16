@@ -392,11 +392,15 @@ F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, chec
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
 
-### Download staging failure precedence
+### Failed download preparation
 
-F14, F16, N03 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). The [CSV loopback regressions](../tests/owner/csv_failed_staging.rs) pause a request after it acquires the shared transfer slot, then trigger a query failure in a disposable collection. They expect a redacted 500 with current filters, 409 after a filter reset, and 401 when sign-out follows the reset. They also check attachment metadata and a successful retry after the fixture is repaired in the first two cases. Run with `cargo test --locked --test owner csv_failed_staging::`.
+F14, F16, N03 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). The [CSV loopback tests](../tests/owner/csv_failed_staging.rs) pause the first database connection after admission and temporarily rename the tag table in a synthetic store. The [ZIP regression](../tests/owner/zip_failed_staging.rs) removes the photo table in a separate fixture. ZIP takes its own SQLite snapshot, so the test pauses the in-process router future while it awaits the ZIP task. A competing request returns 429 before the test resets filters or signs out over loopback.
 
-The [completion tests](../src/web/owner/export.rs) cover authorization and CSV filter precedence over 500 and 413, session refresh only on success, and the ZIP handler's 500/401 behavior and slot release after an invalid snapshot. Run with `cargo test --locked --lib web::owner::export::tests::`. These Rust regressions await execution on the integrated candidate; they are not browser, accessibility or platform qualification.
+With the tests wired on `295c8d3`, CSV returned 500 instead of 409 after reset and 500 instead of 401 after reset and sign-out. ZIP also returned 500 instead of 401 after sign-out. On `2e6a872`, `cargo test --locked --offline --lib web::owner::export::` passed four tests on Linux with Rust 1.98.1. These include [unit checks](../src/web/owner/export.rs) for the precedence of session and CSV version checks over 413 and 500, and for idle time updates only on successful preparation. These checks concern completed staging, not the handler timeout or a stream already in progress.
+
+On the same revision, `cargo test --locked --offline --test owner failed_staging:: -- --test-threads=2` passed all four tests on isolated Linux loopback. CSV returned 500 for a current selection, 409 after reset and 401 after reset and sign-out. After repairing the table, fresh downloads succeeded in both still-active sessions. ZIP returned 500 after reset and on retry, but 401 after sign-out. No failure returned an attachment.
+
+`TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 756 tests on Node 24.20.0, including simulated [safe and raw CSV](../tests/owner-filters.test.cjs) and [backup](../tests/owner-backup.test.cjs) sign-in guidance on 401. This is not browser or human accessibility qualification.
 
 ### Desktop download preparation focus
 
@@ -1121,6 +1125,8 @@ The isolated Linux drill on `87e58e7` also included two revisions of one photo. 
 After merging `8fe77d3`, on `b6300a9` the same two-revision WebKitGTK and CLI drill passed again with the same archive size. A separate browser session also passed the [busy photo retry](#busy-photo-transfers) through reload. The exact storage regression above and `cargo test --locked --offline --lib --test owner -- backup_download photo_busy::` passed (one plus four checks). `cargo test --locked --offline --test owner --test photos --test backup_cli --test backup_preview_cli --test restore` passed 121 tests. All-target Clippy with warnings denied, the locked offline build and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (496 tests) passed.
 
 ### Desktop download and confirmation
+
+See also [failed download preparation](#failed-download-preparation) for sign-out and filter reset during ZIP staging.
 
 [PR #57](https://github.com/sandmhan/caskhead/pull/57), `12bac7d0b0a6e9f425cf7694399cc70b208cabce` ([six CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49329582207)).
 

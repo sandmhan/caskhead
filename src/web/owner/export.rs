@@ -72,115 +72,6 @@ async fn csv_limit_rejects_the_whole_overflowing_record() {
     assert_eq!(stage.file.buffer(), b"x\r\n");
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::web::owner::{Access, COOKIE, Session};
-    use std::time::Duration;
-
-    fn active_owner() -> (Shared, HeaderMap, Instant) {
-        let last = Instant::now() - Duration::from_secs(60);
-        let session = "test-session";
-        let state = Arc::new(std::sync::Mutex::new(Access::Active(Session {
-            session: session.into(),
-            csrf: "test-csrf".into(),
-            start: last,
-            last,
-            filters: Default::default(),
-            filter_version: 1,
-            preview: None,
-        })));
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            header::COOKIE,
-            format!("{COOKIE}={session}").parse().unwrap(),
-        );
-        (state, headers, last)
-    }
-
-    #[test]
-    fn staging_error_rechecks_logout_before_csv_filter_version() {
-        let (state, headers, _) = active_owner();
-        *state.lock().unwrap() = Access::Closed;
-        for error in [INTERNAL, StatusCode::PAYLOAD_TOO_LARGE] {
-            for version in [None, Some(0)] {
-                assert_eq!(
-                    finish_staging::<()>(&state, &headers, version, Err(error)),
-                    Err(StatusCode::UNAUTHORIZED)
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn staging_error_checks_filter_version_only_for_csv_and_does_not_refresh() {
-        // Reset can leave the selection equal to the original while advancing its version.
-        let (state, headers, last) = active_owner();
-        for error in [INTERNAL, StatusCode::PAYLOAD_TOO_LARGE] {
-            for (version, expected) in [
-                (Some(0), StatusCode::CONFLICT),
-                (Some(1), error),
-                (None, error),
-            ] {
-                assert_eq!(
-                    finish_staging::<()>(&state, &headers, version, Err(error)),
-                    Err(expected)
-                );
-            }
-        }
-        let mut access = state.lock().unwrap();
-        let owner = authenticate(&mut access, &headers, Instant::now()).unwrap();
-        assert_eq!(owner.last, last);
-    }
-
-    #[tokio::test]
-    async fn backup_download_rechecks_logout_after_failed_staging() {
-        let dir = tempfile::tempdir().unwrap();
-        let pool = crate::storage::open(dir.path()).await.unwrap();
-        // The copied schema no longer matches the supported migrations.
-        sqlx::query("ALTER TABLE bottle_tag RENAME TO private_zip_tags")
-            .execute(&pool)
-            .await
-            .unwrap();
-        let slot = Slot::default();
-
-        for (logout, expected) in [(false, INTERNAL), (true, StatusCode::UNAUTHORIZED)] {
-            let (state, headers, _) = active_owner();
-            let mut pending = Box::pin(backup(
-                State(state.clone()),
-                Extension(pool.clone()),
-                Extension(slot.clone()),
-                headers,
-                "csrf=test-csrf&confirm=full".into(),
-            ));
-            // On this single-thread runtime, staging has been spawned but has not run.
-            std::future::poll_fn(|cx| {
-                assert!(pending.as_mut().poll(cx).is_pending());
-                assert!(slot.try_lock().is_err());
-                Poll::Ready(())
-            })
-            .await;
-            if logout {
-                *state.lock().unwrap() = Access::Closed;
-            }
-            assert!(matches!(pending.await, Err(status) if status == expected));
-            assert!(slot.try_lock().is_ok());
-        }
-        pool.close().await;
-    }
-
-    #[test]
-    fn successful_staging_still_refreshes_the_session() {
-        for version in [None, Some(1)] {
-            let (state, headers, last) = active_owner();
-            assert_eq!(finish_staging(&state, &headers, version, Ok(42)), Ok(42));
-            let mut access = state.lock().unwrap();
-            let owner = authenticate(&mut access, &headers, Instant::now()).unwrap();
-            assert!(owner.last > last);
-        }
-    }
-}
-
 struct Download {
     file: File,
     _slot: OwnedMutexGuard<()>,
@@ -348,4 +239,77 @@ pub(super) async fn download(
         body,
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::web::owner::{Access, COOKIE, Session};
+    use std::time::Duration;
+
+    fn active_owner() -> (Shared, HeaderMap, Instant) {
+        let last = Instant::now() - Duration::from_secs(60);
+        let session = "test-session";
+        let state = Arc::new(std::sync::Mutex::new(Access::Active(Session {
+            session: session.into(),
+            csrf: "test-csrf".into(),
+            start: last,
+            last,
+            filters: Default::default(),
+            filter_version: 1,
+            preview: None,
+        })));
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{COOKIE}={session}").parse().unwrap(),
+        );
+        (state, headers, last)
+    }
+
+    #[test]
+    fn staging_error_rechecks_logout_before_csv_filter_version() {
+        let (state, headers, _) = active_owner();
+        *state.lock().unwrap() = Access::Closed;
+        for error in [INTERNAL, StatusCode::PAYLOAD_TOO_LARGE] {
+            for version in [None, Some(0)] {
+                assert_eq!(
+                    finish_staging::<()>(&state, &headers, version, Err(error)),
+                    Err(StatusCode::UNAUTHORIZED)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn staging_error_checks_filter_version_only_for_csv_and_does_not_refresh() {
+        // Reset can leave the selection equal to the original while advancing its version.
+        let (state, headers, last) = active_owner();
+        for error in [INTERNAL, StatusCode::PAYLOAD_TOO_LARGE] {
+            for (version, expected) in [
+                (Some(0), StatusCode::CONFLICT),
+                (Some(1), error),
+                (None, error),
+            ] {
+                assert_eq!(
+                    finish_staging::<()>(&state, &headers, version, Err(error)),
+                    Err(expected)
+                );
+            }
+        }
+        let mut access = state.lock().unwrap();
+        let owner = authenticate(&mut access, &headers, Instant::now()).unwrap();
+        assert_eq!(owner.last, last);
+    }
+
+    #[test]
+    fn successful_staging_still_refreshes_the_session() {
+        for version in [None, Some(1)] {
+            let (state, headers, last) = active_owner();
+            assert_eq!(finish_staging(&state, &headers, version, Ok(42)), Ok(42));
+            let mut access = state.lock().unwrap();
+            let owner = authenticate(&mut access, &headers, Instant::now()).unwrap();
+            assert!(owner.last > last);
+        }
+    }
 }

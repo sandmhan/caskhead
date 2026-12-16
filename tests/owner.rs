@@ -97,6 +97,8 @@ mod wish;
 #[cfg(unix)]
 #[path = "owner/zip_cli.rs"]
 mod zip_cli;
+#[path = "owner/zip_failed_staging.rs"]
+mod zip_failed_staging;
 #[cfg(unix)]
 #[path = "owner/zip_reopen.rs"]
 mod zip_reopen;
