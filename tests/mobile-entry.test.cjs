@@ -14,7 +14,7 @@ const purchaseDateControls = ['purchased', 'purchased-hint', 'purchased-value'];
 const barcodeIds = ['barcode', 'barcode-hint', 'barcode-format', 'barcode-digits', 'barcode-check',
   'barcode-error', 'barcode-error-link', 'barcode-result'];
 const controls = [
-  'title', 'form', 'fields', 'error', 'error-link', 'result', 'review', 'review-title',
+  'title', 'jump', 'form', 'fields', 'error', 'error-link', 'result', 'review', 'review-title',
   ...fieldIds, ...fieldIds.map(field => `${field}-value`), 'edit', 'save', ...barcodeIds,
   'matches', 'choice', 'legend', 'reviewed-code', 'camera-file', 'camera-button', 'camera-result',
   'name-field', 'brand-field', 'matched-identity', 'matched-name', 'matched-brand',
@@ -145,8 +145,10 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   const scripts = ['price.js', ...(jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [])];
   scripts.push('mobile-entry.js');
   if (fetch) scripts.push('mobile-pair.js');
+  const view = Object.assign(new EventTarget(), {location: new URL('http://192.168.1.10:8080/'), fetch});
   const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
     document: {
+      location: view.location,
       get activeElement() { return state.focused; },
       hasFocus() { return state.documentFocused; },
       createElement(tag) {
@@ -158,7 +160,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         return id === 'phone-entry' ? state.mounted : elements[id] ?? null;
       },
     },
-    window: Object.assign(new EventTarget(), {location: {origin: 'http://192.168.1.10:8080'}, fetch}),
+    window: view,
     TextEncoder,
     AbortController,
     ArrayBuffer,
@@ -174,7 +176,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
       },
     },
   });
-  return {mount, state, pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
+  return {mount, state, view, pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
 function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = '', age = '', abv = '', purchased = ''} = {}) {
@@ -205,6 +207,11 @@ test('HTML contains only an inert template with named controls and live feedback
   assert.match(review, /<h3\b[^>]*id="phone-entry-review-title"[^>]*tabindex="-1"/);
   assert.match(html, /id="phone-entry-error"[^>]*role="alert"/);
   assert.match(html, /id="phone-entry-result"[^>]*role="status"/);
+});
+
+test('Jump to bottle details is a non-submit button immediately after the phone entry title', () => {
+  const html = asset('mobile-entry.html');
+  assert.match(html, /<h2\b[^>]*id="phone-entry-title"[^>]*>[^<]*<\/h2>\s*<button\b(?=[^>]*\bid="phone-entry-jump")(?=[^>]*\btype="button")[^>]*>Jump to bottle details<\/button>/);
 });
 
 function barcode(nodes) {
@@ -641,6 +648,48 @@ function pick(nodes, value) {
   nodes.choice.value = value;
   nodes.choice.fire('change');
 }
+
+test('Jump to bottle details follows the visible barcode decision without choosing or requesting anything', async () => {
+  const {mount, state} = setup();
+  let checks = 0;
+  const saves = [];
+  const save = draft => { saves.push(draft); return 201; };
+  const cleanup = mount(save, async () => ++checks === 1 ? matches(single, {...single, package_ml: 700}) : matches(single), save);
+  const {nodes} = state.mounted;
+  fill(nodes, {name: 'Manual rye', capacity: '375', purchased: '2024-02-29', location: 'Shelf A'});
+  await lookup(nodes);
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes.choice);
+  assert.equal(nodes.choice.selectedIndex, -1);
+  assert.equal(nodes.choice.getAttribute('aria-invalid'), null, 'jump is not validation');
+  assert.equal(nodes.review.hidden, true);
+
+  pick(nodes, '1');
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes.purchased);
+  assert.equal(nodes.purchased.readOnly, false);
+  assert.equal(nodes.capacity.readOnly, true);
+  assert.equal(nodes.capacity.value, '700');
+  assert.equal(nodes.purchased.value, '2024-02-29');
+  assert.equal(nodes.location.value, 'Shelf A');
+
+  pick(nodes, '');
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes.name);
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes.name.value, 'Manual rye');
+  assert.equal(nodes.capacity.value, '375');
+  assert.equal(checks, 1);
+
+  await lookup(nodes);
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes.purchased, 'a single automatic match also skips locked capacity');
+  assert.equal(nodes.choice.value, '0');
+  assert.equal(checks, 2);
+  assert.deepEqual(saves, []);
+  assert.equal(state.randomCalls, 0);
+  cleanup();
+});
 
 test('unknown leaves the manual draft editable and sends only the manual JSON on Save', async () => {
   const {mount, state} = setup();
@@ -1153,6 +1202,58 @@ const labelReply = {
   abv: [{value: 4625, source: '46.25%'}, {value: 6000, source: '60%'}],
   volume_ml: [{value: 700, source: '70 cl'}, {value: 750, source: '750 mL'}, {value: 750, source: '75 cl'}],
 };
+
+test('Jump to bottle details preserves the manual draft, image selections and review boundary', async () => {
+  const {mount, state, view} = setup({labelMarkup: true});
+  const requests = [];
+  const request = kind => async () => { requests.push(kind); return {status: 500}; };
+  const cleanup = mount(request('save'), request('lookup'), request('mapped save'), request('scan'), request('OCR'));
+  const {nodes} = state.mounted;
+  const scan = scanner(nodes);
+  const photo = label(nodes);
+  fill(nodes, {name: 'Manual rye', capacity: '0', location: 'Shelf A'});
+  // Leave an existing validation message and optional work for the jump to preserve.
+  assert.equal(nodes.form.fire('submit'), true);
+  assert.equal(state.focused, nodes.capacity);
+  scan.choose(png);
+  photo.choose(png);
+  const before = state.actions.length;
+  const url = view.location.href;
+  assert.equal(nodes.jump.hidden, false);
+
+  nodes.jump.fire('click');
+  await turn();
+
+  assert.equal(state.focused, nodes.name);
+  assert.deepEqual(state.actions.slice(before), [
+    ['focus', nodes.name.id, true], ['scroll', nodes.name.id, 'nearest'],
+  ]);
+  assert.equal(nodes['name-field'].hidden, false);
+  assert.equal(nodes.name.value, 'Manual rye');
+  assert.equal(nodes.capacity.value, '0');
+  assert.equal(nodes.location.value, 'Shelf A');
+  assert.equal(nodes.capacity.getAttribute('aria-invalid'), 'true');
+  assert.equal(nodes.barcode.hidden, false);
+  assert.equal(photo.panel.hidden, false);
+  assert.equal(scan.file.files[0], png);
+  assert.equal(photo.file.files[0], png);
+  assert.equal(view.location.href, url, 'jump does not navigate or add a fragment');
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(state.randomCalls, 0);
+
+  nodes.capacity.value = '375';
+  review(nodes);
+  assert.equal(nodes.jump.hidden, true);
+  nodes.jump.fire('click');
+  assert.equal(state.focused, nodes['review-title'], 'jump cannot leave review');
+  assert.equal(nodes.review.hidden, false);
+  nodes.edit.fire('click');
+  assert.equal(nodes.jump.hidden, false);
+  assert.equal(nodes.name.value, 'Manual rye');
+  assert.equal(nodes.capacity.value, '375');
+  assert.deepEqual(requests, []);
+  cleanup();
+});
 
 function noAction() { assert.fail('unexpected barcode lookup or save'); }
 
