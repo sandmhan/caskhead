@@ -5,6 +5,7 @@ import os
 import re
 import select
 import socket
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -66,6 +67,25 @@ def flight_return(origin, uri, previous):
     return page is not None and previous == uri.rsplit('/', 1)[0]
 
 
+def publish_private_export(staged, target):
+    fd = os.open(staged, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError('not a regular export')
+        # A default ACL can bypass umask. Restrict and verify before publication.
+        os.fchmod(fd, 0o600)
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o600:
+            raise OSError('export permissions not private')
+        # Link the checked inode, not a fresh lookup of the staged pathname.
+        descriptors = os.open('/proc/self/fd', os.O_PATH | os.O_DIRECTORY)
+        try:
+            os.link(str(fd), target, src_dir_fd=descriptors, follow_symlinks=True)
+        finally:
+            os.close(descriptors)
+    finally:
+        os.close(fd)
+
+
 def save_export(download, destination, notice):
     if destination is None:  # User cancelled the chooser.
         download.cancel()
@@ -93,7 +113,7 @@ def save_export(download, destination, notice):
         try:
             with staging:
                 if not failed:
-                    os.link(staged, target)
+                    publish_private_export(staged, target)
         except OSError:
             notice('Export not saved')
             return
