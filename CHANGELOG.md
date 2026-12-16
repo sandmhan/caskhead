@@ -186,6 +186,7 @@
 - Prevent intermittent “Text file busy” failures when the native launcher and OCR transport tests create and run temporary helpers in parallel.
 
 ### Security
+- The [Linux app](docs/user/USER_GUIDE.md#exporting-a-collection) saves new CSV exports and ZIP backups only with owner-only permissions (`0600`). It leaves existing files unchanged and refuses empty files or files whose size differs from the download. Browser-service downloads still use your browser’s settings.
 - The Linux window now [stops startup](docs/TRACEABILITY.md#lease-shutdown-during-native-startup) if the launcher does not send its record within three seconds or the session pipe is not live and anonymous. This does not time out an open collection.
 - Added regression checks for private Linux window relaunch, exclusion of session credentials from CSV and ZIP downloads, and confirmed phone entry after re-pairing. Session rules are unchanged.
 - Recheck the owner session before processing an uploaded photo and before reporting a processing error, so a completed transfer after sign-out does not proceed to PNG validation.
