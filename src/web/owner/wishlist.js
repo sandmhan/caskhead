@@ -97,8 +97,12 @@ function openWishlist() {
   function showPage(message, items, next, focusFrom) {
     wishes.replaceChildren(...items);
     status.textContent = message;
-    // Move focus before hiding Older, and only if the owner hasn't moved on.
-    if (focusFrom && document.activeElement === focusFrom) focusVisible(status);
+    // An inactive document can still report the heading or paging button as activeElement.
+    // Move focus before hiding Older, but only while the owner is still waiting here.
+    if (focusFrom && document.activeElement === focusFrom &&
+        document.hasFocus() && document.visibilityState === 'visible') {
+      focusVisible(status);
+    }
     cursor = next;
     older.hidden = cursor === undefined;
   }
