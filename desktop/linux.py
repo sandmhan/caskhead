@@ -21,6 +21,15 @@ def app_uri(origin, uri):
             and not any(part in ('.', '..') for part in tail.split('/')))
 
 
+def flight_return(origin, uri, previous):
+    # Only offer Back from a read-only display to its matching host page.
+    # Do not add generic navigation that could abandon a different draft.
+    if not app_uri(origin, uri):
+        return False
+    page = re.fullmatch(r'/owner/flights/[0-9a-f]{32}/(?:sheet|results)', uri[len(origin):])
+    return page is not None and previous == uri.rsplit('/', 1)[0]
+
+
 def run(origin, credential):
     import gi
     gi.require_version('Gtk', '3.0')
@@ -49,7 +58,13 @@ def run(origin, credential):
     settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
     settings.set_enable_webrtc(False)
     settings.set_javascript_can_open_windows_automatically(False)
-    window.add(view)
+    layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    back = Gtk.Button.new_with_mnemonic('_Back to private flight')
+    back.set_halign(Gtk.Align.START)
+    back.set_no_show_all(True)
+    layout.pack_start(back, False, False, 0)
+    layout.pack_start(view, True, True, 0)
+    window.add(layout)
     failed = False
     closing = False
     active_downloads = set()
@@ -113,6 +128,20 @@ def run(origin, credential):
         decision.ignore()
         return True
 
+    def can_return_to_flight():
+        previous = view.get_back_forward_list().get_back_item()
+        return flight_return(origin, view.get_uri(), previous.get_uri() if previous else None)
+
+    def load_changed(_view, event):
+        if event == WebKit2.LoadEvent.STARTED:
+            back.hide()
+        elif event == WebKit2.LoadEvent.FINISHED:
+            back.set_visible(can_return_to_flight())
+
+    def return_to_flight(_button):
+        if can_return_to_flight():
+            view.go_back()
+
     def download_started(_context, download):
         uri = download.get_request().get_uri()
         if download.get_web_view() != view or not (
@@ -154,7 +183,9 @@ def run(origin, credential):
     view.connect('permission-request', deny_permission)
     view.connect('context-menu', lambda *_: True)
     view.connect('decide-policy', decide)
+    view.connect('load-changed', load_changed)
     view.connect('web-process-terminated', web_process_terminated)
+    back.connect('clicked', return_to_flight)
     context.connect('download-started', download_started)
     window.connect('delete-event', on_close)
     window.connect('destroy', destroyed)

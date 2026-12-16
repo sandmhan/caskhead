@@ -1198,6 +1198,12 @@ In WebKitGTK 2.52.6 at 320 CSS px, the old controls joined lines and returned ze
 
 ## Desktop sign-in
 
+### Private Linux desktop adapter
+
+N01, N02, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). The [Linux adapter](../desktop/README.md) provisions the window over an inherited pipe, not through the legacy service login. In this candidate, `rustfmt --edition 2024 --check src/cli.rs src/desktop.rs src/lib.rs src/main.rs` passed. `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 831 tests on Node 24.20.0. The [form regressions](../tests/owner-signin-ux.test.cjs) check the distinct desktop and service destinations, one CSRF-only POST, denied and uncertain replies, and discarding a reply after leaving the form. The [navigation check](../tests/owner-cellar-shell.test.cjs) keeps the settings link in the cellar menu.
+
+The [Rust router and lifetime tests](../src/desktop/owner_tests.rs), [listener lease test](../src/desktop/window.rs), and [GTK/WebKit helper tests](../desktop/test_linux.py) were not run on this candidate. Package registration and a graphical launch with synthetic data are pending, along with offline request, close/reopen, flight navigation, export and accessibility checks. Phone pairing remains a separate explicit `serve --owner --lan` workflow; no new F05 evidence or platform qualification is claimed.
+
 ### Desktop sign-in file and collection landing
 
 N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). On `391a385`, `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 812 tests on Node.js 24.20.0, including 13 [sign-in regressions](../tests/owner-signin-ux.test.cjs). They check markup, local asset wiring, bounded file parsing, explicit code-only submission, single navigation, paste and error recovery, sign-out and clearing the code on page exit.

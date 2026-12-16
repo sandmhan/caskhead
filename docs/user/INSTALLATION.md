@@ -16,6 +16,10 @@ For repeat offline use, run `nix build .` while online, keep the resulting `resu
 
 Linux x86_64 has been exercised locally. The flake also defines Linux ARM64 and macOS ARM64 and Intel outputs. Evaluation alone is not a platform test. Intel Mac uses the last supported Nixpkgs series (26.05); security maintenance is due to end in 2026. Platform qualification remains open.
 
+### Private Linux desktop window (adapter preview)
+
+The [desktop command](CLI_REFERENCE.md#open-the-private-linux-desktop-window-adapter-preview) needs a build with a bundled GTK 3/WebKitGTK helper. The helper and app launcher are not yet registered in the Nix package. For the collection UI in this development build, use the [browser-based owner preview](USER_GUIDE.md#desktop-sign-in-native-only). Compose remains health-only.
+
 ### Optional Nix OCR build
 
 The default package still builds without OCR support and needs no OCR engine. To build the optional native OCR-enabled package, start in the checkout while online:

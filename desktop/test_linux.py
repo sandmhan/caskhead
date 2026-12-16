@@ -7,7 +7,7 @@ import subprocess
 import threading
 import unittest
 
-from linux import app_uri, launch_record
+from linux import app_uri, flight_return, launch_record
 
 
 class Policy(unittest.TestCase):
@@ -22,6 +22,18 @@ class Policy(unittest.TestCase):
                     'blob:' + origin + '/owner', origin + '/owner/../other',
                     origin + '/owner/%2e%2e/other', origin + '/owner/\nother'):
             self.assertFalse(app_uri(origin, uri), uri)
+
+    def test_flight_return_only_targets_the_matching_private_host_page(self):
+        origin = 'http://127.0.0.1:4567'
+        host = origin + '/owner/flights/' + 'a' * 32
+        for suffix in ('/sheet', '/results'):
+            self.assertTrue(flight_return(origin, host + suffix, host))
+        for uri, previous in ((host, host), (host + '/sheet', None),
+                              (host + '/sheet', origin + '/owner/new'),
+                              (host + '/sheet', origin + '/owner/flights/' + 'b' * 32),
+                              (host + '/sheet?x=1', host),
+                              (host + '/sheet', host.replace(':4567', ':4568'))):
+            self.assertFalse(flight_return(origin, uri, previous))
 
     def test_only_fixed_width_launch_record_is_accepted(self):
         self.assertEqual(launch_record(b'a' * 64 + b'\n'), 'a' * 64)

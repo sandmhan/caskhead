@@ -59,6 +59,8 @@ const LAUNCH: Duration = Duration::from_secs(300);
 const IDLE: Duration = Duration::from_secs(1800);
 const ABSOLUTE: Duration = Duration::from_secs(28800);
 const COOKIE: &str = "caskhead_owner";
+const DISCONNECTED_PATH: &str = "/owner/disconnected";
+const DISCONNECTED_PAGE: &str = include_str!("../desktop/disconnected.html");
 const ATTRS: &str = "Path=/owner; HttpOnly; SameSite=Strict";
 
 // No Debug, URL parameters or persisted sessions. Hex is safe in the cookie and hidden input.
@@ -238,14 +240,9 @@ fn owner_routes(
     let downloads = export::Slot::default();
     let pairing = sessions.is_some();
     let owner = if desktop {
-        // No HTTP grant, even from the exact Origin. The GET alias only handles
-        // the existing account form's legacy post-disconnect navigation.
-        Router::new()
-            .route("/owner/login", get(|| async { StatusCode::NOT_FOUND }))
-            .route(
-                "/owner/disconnected",
-                get(|| async { StatusCode::NOT_FOUND }),
-            )
+        // There is no HTTP grant or login route. The landing page contains
+        // no private data and must work after the cookie has been removed.
+        Router::new().route(DISCONNECTED_PATH, get(|| async { Html(DISCONNECTED_PAGE) }))
     } else {
         Router::new().route("/owner/login", get(login_page).post(login))
     };
@@ -487,14 +484,19 @@ struct OwnerGuard {
 }
 
 impl OwnerGuard {
-    fn admit(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
+    fn admit(&self, req: &Request) -> Result<(), StatusCode> {
         // In the desktop, private assets and method fallbacks also need proof.
         // The existing handlers still recheck session/CSRF at their boundaries.
         if let Some(state) = &self.desktop {
+            if req.uri().path() == DISCONNECTED_PATH
+                && (req.method() == Method::GET || req.method() == Method::HEAD)
+            {
+                return Ok(());
+            }
             let mut access = state
                 .lock()
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            authenticate(&mut access, headers, Instant::now())?;
+            authenticate(&mut access, req.headers(), Instant::now())?;
         }
         Ok(())
     }
@@ -538,7 +540,7 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         && unique(headers, header::CONTENT_TYPE) != Some(content_type)
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
-    } else if let Err(status) = policy.admit(headers) {
+    } else if let Err(status) = policy.admit(&req) {
         status.into_response()
     } else {
         let path = req.uri().path();
@@ -553,7 +555,7 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     // A history reload after logout is a full page navigation, not a form submission.
     if is_get && response.status() == StatusCode::UNAUTHORIZED {
         let page = if policy.desktop.is_some() {
-            include_str!("../desktop/disconnected.html")
+            DISCONNECTED_PAGE
         } else {
             include_str!("signed-out.html")
         };
@@ -664,7 +666,7 @@ async fn logout(State(state): State<Shared>, headers: HeaderMap, body: Bytes) ->
     *access = Access::Closed;
     let cookie = format!("{COOKIE}=; Max-Age=0; {ATTRS}");
     let destination = if desktop {
-        "/owner/disconnected"
+        DISCONNECTED_PATH
     } else {
         "/owner/login"
     };

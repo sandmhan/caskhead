@@ -4,6 +4,7 @@ const warning = document.querySelector('[role=alert]');
 const token = document.querySelector('#token');
 const picker = document.querySelector('#signin-file');
 const status = document.querySelector('#signin-status');
+const desktop = form.hasAttribute('data-desktop-disconnect');
 const launchPort = location.port || '80';
 const launchPattern = `owner-${launchPort}-*.txt`;
 const codeLength = 64;
@@ -93,7 +94,6 @@ if (token) {
   // As on private pages, do not restore an old view from the back/forward cache.
   // Reuse this script on login so it doesn't need another asset request.
   window.addEventListener('pagehide', () => {
-    left = true;
     selection++;
     form.reset();
     document.body?.replaceChildren();
@@ -102,6 +102,8 @@ if (token) {
     if (event.persisted) location.reload();
   });
 }
+
+window.addEventListener('pagehide', () => { left = true; });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -133,6 +135,10 @@ form.addEventListener('submit', async (event) => {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
     });
     if (left) return;
+    if (desktop && (response.type === 'opaqueredirect' || response.status === 401)) {
+      location.replace('/owner/disconnected');
+      return;
+    }
     if (response.type === 'opaqueredirect') {
       location.replace(token ? '/owner/collection' : '/owner/login');
       return;
@@ -141,11 +147,15 @@ form.addEventListener('submit', async (event) => {
       showError('That code did not work. Choose the newest file. If the code expired or was used, restart Caskhead for a fresh code.', token);
     } else if (token) {
       showError('Could not open your collection. Reload this page to check if you are signed in.');
+    } else if (desktop) {
+      warning.textContent = 'Could not disconnect. Close this window to end access.';
     } else {
       warning.textContent = 'Request denied. Check the code or restart Caskhead for a new sign-in.';
     }
   } catch {
-    if (!left) warning.textContent = 'Unable to confirm your session. Check that Caskhead is running, then reload.';
+    if (!left) warning.textContent = desktop
+      ? 'Could not confirm the disconnect. Close this window, then open Caskhead again if needed.'
+      : 'Unable to confirm your session. Check that Caskhead is running, then reload.';
   } finally {
     if (!left) {
       form.reset();

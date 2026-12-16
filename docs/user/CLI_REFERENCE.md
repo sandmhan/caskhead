@@ -22,6 +22,10 @@ For the [native phone preview](USER_GUIDE.md#pair-a-phone-native-preview), `--ow
 
 The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
 
+### Open the private Linux desktop window (adapter preview)
+
+`caskhead desktop [--data-dir PATH]` uses the same data directory precedence as `serve` and opens the collection directly in one app window. It requires a build with the bundled Linux helper; package registration is pending. A build without that helper exits 1 before opening storage; it does not open a browser. This command does not take `--owner`, `--port` or `--lan`. For phone pairing, use the separate service command described above.
+
 ### Enable the optional paired OCR API
 
 Normal barcode scanning and manual entry do not require OCR. A native binary built with the off-by-default `ocr` Cargo feature can expose the [paired label OCR API](../architecture/API_CONTRACTS.md#read-a-paired-label). See the [optional Nix OCR build](INSTALLATION.md#optional-nix-ocr-build) for a separate output and offline launch. Add **both** flags to the full native LAN opt-in:

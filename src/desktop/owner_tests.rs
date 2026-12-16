@@ -43,26 +43,21 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
             .to_string_lossy()
             .starts_with("owner-")
     }));
-    for path in [COLLECTION, "/owner", "/owner/login", "/owner/form.js"] {
+    for path in [COLLECTION, "/owner", "/owner/form.js"] {
         let reply = service.call(read(path, None)).await.unwrap();
         assert_eq!(reply.status(), StatusCode::UNAUTHORIZED);
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
     }
     for cookie in [None, Some(cookie.as_str())] {
-        let reply = service
-            .call(submit(
-                "/owner/login",
-                ORIGIN,
-                cookie,
-                "token=unused".into(),
-            ))
-            .await
-            .unwrap();
-        assert!(matches!(
-            reply.status(),
-            StatusCode::UNAUTHORIZED | StatusCode::METHOD_NOT_ALLOWED
-        ));
-        assert!(!reply.headers().contains_key(header::SET_COOKIE));
+        for request in [
+            read("/owner/login", cookie),
+            submit("/owner/login", ORIGIN, cookie, "token=unused".into()),
+            read("/owner/pair.js", cookie),
+        ] {
+            let reply = service.call(request).await.unwrap();
+            assert_eq!(reply.status(), StatusCode::NOT_FOUND);
+            assert!(!reply.headers().contains_key(header::SET_COOKIE));
+        }
     }
     let mut rebound = read(COLLECTION, Some(&cookie));
     rebound
@@ -109,21 +104,42 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
                 .contains_key(header::CONTENT_SECURITY_POLICY)
         );
         assert!(!reply.headers().contains_key(header::SET_COOKIE));
+        let body = to_bytes(reply.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(r#"<a href="/owner">Desktop settings</a>"#));
     }
     let logout = service
         .call(submit("/owner/logout", ORIGIN, Some(&cookie), valid))
         .await
         .unwrap();
     assert_eq!(logout.status(), StatusCode::SEE_OTHER);
-    assert_eq!(logout.headers()[header::LOCATION], "/owner/disconnected");
-    assert_eq!(
-        service
-            .call(read(COLLECTION, Some(&cookie)))
-            .await
+    assert_eq!(logout.headers()[header::LOCATION], DISCONNECTED_PATH);
+    assert!(
+        logout.headers()[header::SET_COOKIE]
+            .to_str()
             .unwrap()
-            .status(),
-        StatusCode::UNAUTHORIZED
+            .contains("Max-Age=0")
     );
+    for (path, cookie, expected) in [
+        (DISCONNECTED_PATH, None, StatusCode::OK),
+        (COLLECTION, Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
+        ("/owner", Some(cookie.as_str()), StatusCode::UNAUTHORIZED),
+    ] {
+        let reply = service.call(read(path, cookie)).await.unwrap();
+        assert_eq!(reply.status(), expected);
+        assert_eq!(reply.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(!reply.headers().contains_key(header::SET_COOKIE));
+        let body = to_bytes(reply.into_body(), 4096).await.unwrap();
+        assert_eq!(body.as_ref(), DISCONNECTED_PAGE.as_bytes());
+    }
+    let mut bad_host = read(DISCONNECTED_PATH, None);
+    bad_host
+        .headers_mut()
+        .insert(header::HOST, HeaderValue::from_static("localhost:8080"));
+    for request in [bad_host, read("/owner/disconnected?ignored=1", None)] {
+        let reply = service.call(request).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::BAD_REQUEST);
+    }
 
     let fresh = DesktopAccess::new().unwrap();
     let new_cookie = format!("{COOKIE}={}", fresh.credential());
