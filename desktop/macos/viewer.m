@@ -335,8 +335,11 @@ typedef NS_ENUM(NSUInteger, CHState) {
     const BOOL appMain = response.isForMainFrame && [self appURL:http.URL];
     if (_state == CHProbing) {
         const BOOL proxied = appMain && [http.URL isEqual:_collection] && http.statusCode == 401 && _proxy.sawAppResponse;
-        if (proxied)
+        if (proxied) {
             _state = CHProvisioning;
+            // Forget the probe before canceling it; its failure can arrive during the next load.
+            _bootstrap = nil;
+        }
         decision(WKNavigationResponsePolicyCancel);  // never render the probe
         if (proxied)
             dispatch_async(dispatch_get_main_queue(), ^{ [self provision]; });
@@ -348,9 +351,12 @@ typedef NS_ENUM(NSUInteger, CHState) {
     const BOOL attach = [http valueForHTTPHeaderField:@"Content-Disposition"].length != 0;
     const BOOL render = live && appMain && !attach && response.canShowMIMEType &&
                         [http.MIMEType isEqualToString:@"text/html"];
-    if (render && _state == CHLoading && (http.statusCode != 200 || ![http.URL isEqual:_collection])) {
-        decision(WKNavigationResponsePolicyCancel);
-        [self finish:EXIT_FAILURE];
+    if (_state == CHLoading && response.isForMainFrame) {
+        const BOOL valid = render && http.statusCode == 200 && [http.URL isEqual:_collection];
+        decision(valid ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
+        // Policy cancellation need not deliver a failure for the tracked navigation.
+        if (!valid)
+            [self finish:EXIT_FAILURE];
         return;
     }
     decision(render ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
@@ -363,7 +369,7 @@ typedef NS_ENUM(NSUInteger, CHState) {
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
-    if (_state == CHLoading && navigation == _bootstrap && [webView.URL isEqual:_collection]) {
+    if (_state == CHLoading && navigation && navigation == _bootstrap && [webView.URL isEqual:_collection]) {
         _state = CHReady;
         [self showWindow];
     }
@@ -371,9 +377,17 @@ typedef NS_ENUM(NSUInteger, CHState) {
         _back.hidden = ![self canReturnToFlight];
 }
 
-- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-    if (navigation == _bootstrap && (_state == CHProbing || _state == CHLoading))
+- (void)failBootstrapNavigation:(WKNavigation *)navigation {
+    if (navigation && navigation == _bootstrap && (_state == CHProbing || _state == CHLoading))
         [self finish:EXIT_FAILURE];
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    [self failBootstrapNavigation:navigation];
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    [self failBootstrapNavigation:navigation];
 }
 
 - (BOOL)canReturnToFlight {

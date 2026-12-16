@@ -416,6 +416,78 @@ class ExportChooser(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('CASKHEAD_TEST_LINUX_HELPER'), 'requires real WebKit helper and display')
 class WebKitSmoke(unittest.TestCase):
+    def test_stray_lease_byte_exits_without_renewal_or_replay(self):
+        helper = os.environ['CASKHEAD_TEST_LINUX_HELPER']
+        events = queue.Queue()
+        credential = 'e' * 64
+        cookie = 'caskhead_owner=' + credential
+
+        class App(http.server.BaseHTTPRequestHandler):
+            def respond(self, status, body=b'', content_type='text/html'):
+                self.send_response(status)
+                self.send_header('Content-Type', content_type)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                authenticated = self.headers.get('Cookie') == cookie
+                if not authenticated:
+                    events.put('unauthenticated request')
+                    self.respond(403)
+                elif self.path == '/owner/collection':
+                    events.put('collection')
+                    self.respond(200, b'<title>Synthetic collection</title><script src="/owner/test.js"></script>')
+                elif self.path == '/owner/test.js':
+                    events.put('script')
+                    self.respond(200, b'fetch("/owner/confirm", {method: "POST", mode: "same-origin",'
+                                 b' referrer: location.origin + "/", referrerPolicy: "same-origin",'
+                                 b' body: "confirm=synthetic"}).then(() => fetch("/owner/checkpoint"));',
+                                 'text/javascript')
+                elif self.path == '/owner/checkpoint':
+                    self.respond(200)
+                    events.put('checkpoint')
+                else:
+                    events.put('unexpected GET')
+                    self.respond(404)
+
+            def do_POST(self):
+                proof = (self.path == '/owner/confirm' and self.headers.get('Cookie') == cookie
+                         and self.headers.get('Origin') == origin
+                         and self.rfile.read(int(self.headers.get('Content-Length', '0'))) == b'confirm=synthetic')
+                events.put('post' if proof else 'bad post proof')
+                self.respond(204 if proof else 403)
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            origin = f'http://127.0.0.1:{app.server_port}'
+            thread = threading.Thread(target=app.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with subprocess.Popen([str(Path(helper))], stdin=subprocess.PIPE, stdout=app.socket) as process:
+                    try:
+                        process.stdin.write((credential + '\n').encode())
+                        process.stdin.flush()
+                        for event in ('collection', 'script', 'post', 'checkpoint'):
+                            self.assertEqual(events.get(timeout=15), event)
+                        # Keep the lease open: a byte is not a renewal or a new launch.
+                        process.stdin.write(b'x')
+                        process.stdin.flush()
+                        self.assertEqual(process.wait(timeout=5), 0)
+                        with self.assertRaises(queue.Empty):
+                            events.get(timeout=1)
+                    finally:
+                        process.stdin.close()
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait()
+            finally:
+                app.shutdown()
+                thread.join()
+
     def test_uses_private_cookie_and_does_not_follow_cross_origin_navigation(self):
         for destination in ('direct', 'redirect'):
             with self.subTest(destination=destination):

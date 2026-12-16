@@ -1608,6 +1608,17 @@ After review, the viewer checks for one proxy with failover disabled rather than
 
 Native qualification remains pending: a macOS SDK build and tests, a logged-in run with and without a monitored system proxy, close and quit behavior with a draft, and packaged persistence and session isolation. This preview does not implement file selection, private exports or printing on macOS or change LAN and phone behavior.
 
+### Native viewer bootstrap and lease termination
+
+N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). `86e2c3e9` combines `9d787299` (macOS response handling), `b52d2ba3` (macOS fixture) and `e42df9fc` (Linux fixture) with the session isolation regressions. The macOS viewer ends startup for a rejected authenticated main-frame response or a failure of the tracked bootstrap navigation. It clears the probe navigation before canceling it so a late probe callback cannot end the authenticated load. Linux viewer code is unchanged.
+
+- [macOS fixture](../desktop/macos/test_viewer.py) `Viewer.test_unexpected_authenticated_collection_response_exits_without_retry` expects a cookieless 401 probe followed by exactly one authenticated collection request. Wrong MIME and attachment responses must produce startup failure before the watchdog, with the lease still open and no follow-up request. Run the [macOS viewer suite](../desktop/macos/README.md#build-and-focused-tests) in a logged-in session; the valid-load case also checks that startup proceeds after probe cancellation.
+- [Linux fixture](../desktop/test_linux.py) `WebKitSmoke.test_stray_lease_byte_exits_without_renewal_or_replay` expects one authenticated synthetic POST and checkpoint, then a clean exit with no reload or replay after one stray lease byte while the writer is still open. Run the [live WebKitGTK suite](../desktop/README.md#verification); the offline policy groups do not include it.
+
+On x86_64 Linux, the joined change and its retest on `f3915d8d` (including `bc163f2f`) passed all 21 cases of `python3 -B desktop/test_linux.py -v`, none skipped, using the Nix-built WebKitGTK 2.54.3 helper in isolated Xvfb with loopback only. The viewer exited after the stray byte with the lease still open. The fixture saw one POST, then the checkpoint and no further request during the one-second observation after exit.
+
+All seven portable macOS C policy groups passed on Linux with warnings treated as errors. The new Python fixture accepted a synthetic helper that rejected both responses promptly and caught controls that retried or stalled. This checks the fixture, **not** the viewer. All five native macOS tests skipped here; an SDK build, WKWebView runs and platform qualification remain pending.
+
 ### Native window page zoom
 
 N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#203](https://github.com/sandmhan/caskhead/issues/203). Linux input `2bb5e40` binds Ctrl zoom shortcuts on the existing WebKitGTK view. The synthetic [PageZoom cases](../desktop/test_linux.py) check the GTK handler’s modifiers, keypad and main keys, steps, reset, bounds and propagation of unrelated shortcuts. macOS input `7d825c3` routes **View** menu actions and Command shortcuts to the existing WKWebView; the portable [C test](../desktop/macos/test_policy.c) checks zoom steps, reset and bounds, not AppKit routing. Neither viewer adds a preference, page script or server request for zoom.
