@@ -1,4 +1,32 @@
 /* Caskhead's single private AppKit window; never invoke as a standalone viewer. */
+#include <stdbool.h>
+
+typedef enum { CHBootstrapCancel, CHBootstrapAllow, CHBootstrapFail } CHBootstrapAction;
+
+static CHBootstrapAction ch_bootstrap_action(bool alreadyAllowed, bool mainFrame, bool exactCollection,
+                                             bool get, bool download) {
+    if (!mainFrame)
+        return CHBootstrapCancel;
+    return !alreadyAllowed && exactCollection && get && !download ? CHBootstrapAllow : CHBootstrapFail;
+}
+
+// Compile with -x c -DCH_TEST_BOOTSTRAP_ACTION -UNDEBUG to exercise the policy without an SDK.
+#ifdef CH_TEST_BOOTSTRAP_ACTION
+#include <assert.h>
+
+int main(void) {
+    // Already allowed, main frame, exact collection URL, GET, download.
+    assert(ch_bootstrap_action(false, true, true, true, false) == CHBootstrapAllow);
+    // A repeated main-frame action must fail, even if it asks for the original URL.
+    assert(ch_bootstrap_action(true, true, true, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(true, true, false, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, false, true, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, true, false, false) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, true, true, true, true) == CHBootstrapFail);
+    assert(ch_bootstrap_action(false, false, true, true, false) == CHBootstrapCancel);
+    return 0;
+}
+#else
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import <dispatch/dispatch.h>
@@ -34,7 +62,7 @@ typedef NS_ENUM(NSUInteger, CHState) {
     NSURL *_collection;
     NSString *_credential;
     CHState _state;
-    BOOL _probeActionAccepted;
+    BOOL _bootstrapActionAccepted;
     dispatch_source_t _lease;
     NSURL *_rulesDirectory;
     CHProxy *_proxy;
@@ -179,6 +207,8 @@ typedef NS_ENUM(NSUInteger, CHState) {
 }
 
 - (void)loadCollection {
+    // A new allowance is issued only for each of the two explicit loads.
+    _bootstrapActionAccepted = NO;
     NSURLRequest *request = [NSURLRequest requestWithURL:_collection cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                          timeoutInterval:10];
     _bootstrap = [_view loadRequest:request];
@@ -311,21 +341,26 @@ typedef NS_ENUM(NSUInteger, CHState) {
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decision {
     const BOOL mainFrame = action.targetFrame.isMainFrame;
-    const BOOL appURL = [self appURL:action.request.URL];
-    if (_state == CHProbing && !_probeActionAccepted && mainFrame && appURL &&
-        [action.request.URL isEqual:_collection] && [action.request.HTTPMethod isEqualToString:@"GET"]) {
-        _probeActionAccepted = YES;
-        decision(WKNavigationActionPolicyAllow);
+    const BOOL get = [action.request.HTTPMethod isEqualToString:@"GET"];
+    if (_state == CHProbing || _state == CHLoading) {
+        const BOOL exactCollection = [action.request.URL.absoluteString isEqualToString:_collection.absoluteString];
+        const CHBootstrapAction policy = ch_bootstrap_action(_bootstrapActionAccepted, mainFrame,
+                                                             exactCollection, get, action.shouldPerformDownload);
+        if (policy == CHBootstrapAllow)
+            _bootstrapActionAccepted = YES;
+        decision(policy == CHBootstrapAllow ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+        if (policy == CHBootstrapFail)
+            [self finish:EXIT_FAILURE];
         return;
     }
-    const BOOL live = _state == CHLoading || _state == CHReady;
-    if (live && mainFrame && appURL && !action.shouldPerformDownload &&
-        ([action.request.HTTPMethod isEqualToString:@"GET"] || [action.request.HTTPMethod isEqualToString:@"POST"])) {
+    const BOOL ready = _state == CHReady;
+    if (ready && mainFrame && [self appURL:action.request.URL] && !action.shouldPerformDownload &&
+        (get || [action.request.HTTPMethod isEqualToString:@"POST"])) {
         decision(WKNavigationActionPolicyAllow);
         return;
     }
     decision(WKNavigationActionPolicyCancel);
-    if (live && (action.shouldPerformDownload || [action.request.URL.scheme isEqualToString:@"blob"]))
+    if (ready && (action.shouldPerformDownload || [action.request.URL.scheme isEqualToString:@"blob"]))
         [self unavailable:@"Saving private exports is not available in this macOS viewer. No file was saved."];
 }
 
@@ -362,6 +397,13 @@ typedef NS_ENUM(NSUInteger, CHState) {
     decision(render ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
     if (live && appMain && attach)
         [self unavailable:@"Saving private exports is not available in this macOS viewer. No file was saved."];
+}
+
+- (void)webView:(WKWebView *)webView didReceiveServerRedirectForProvisionalNavigation:(WKNavigation *)navigation {
+    // Main-frame notification: WebKit can skip a second action decision for an
+    // identical request. Never let a same-URL redirect become a successful launch.
+    if (_state == CHProbing || _state == CHProvisioning || _state == CHLoading)
+        [self finish:EXIT_FAILURE];
 }
 
 - (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
@@ -523,3 +565,4 @@ int main(int argc, const char *argv[]) {
         return EXIT_FAILURE;
     }
 }
+#endif
