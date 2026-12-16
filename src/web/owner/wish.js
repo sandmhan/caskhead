@@ -216,7 +216,8 @@ function openEditor(button) {
     form.dataset.draftState = 'saving';
     result.textContent = `Saving… Wish ID: ${draft}`;
     focusVisible(result);
-    const keepId = `Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${draft}`;
+    const checkWish = `to check this wish ID: ${draft}`;
+    const keepId = `Do not resubmit. Use Return to collection, then View wishlist ${checkWish}`;
     let message = `Save not confirmed. ${keepId}`;
     let saved = false;
     try {
@@ -233,7 +234,11 @@ function openEditor(button) {
         message = `Wish saved. Wish ID: ${draft}`;
       } else if ([404, 409].includes(response.status)) {
         message = `The release changed, is unavailable, or this wish was already saved. ${keepId}`;
-      } else if (response.status === 401) message = `Session expired. Restart Caskhead to sign in. ${keepId}`;
+      } else if (response.status === 401) {
+        const recovery = document.documentElement?.dataset?.nativeRecovery;
+        const advice = recovery == null ? keepId : `Do not resubmit. After reopening, use View wishlist ${checkWish}`;
+        message = `${recovery ?? 'Session expired. Restart Caskhead to sign in.'} ${advice}`;
+      }
     } catch {
       // A missing response does not prove a failed write.
     }

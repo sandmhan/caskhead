@@ -5,7 +5,10 @@ const {resolve} = require('node:path');
 const {test} = require('node:test');
 const {runInNewContext} = require('node:vm');
 
-function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1) {
+const nativePage = {nativeDesktop: '',
+  nativeRecovery: 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.'};
+
+function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1, pageDataset = {}) {
   let focused, documentFocused = true, visibilityState = 'visible', focusEffects = 0;
   class Element extends EventTarget {
     constructor(tag, id) {
@@ -95,6 +98,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
     return button;
   });
   const document = {
+    documentElement: Object.assign(new Element('html'), {dataset: {...pageDataset}}),
     querySelector: selector => ({main, '[name=csrf]': {value: 'synthetic-csrf'}, '#tasting-editor': {content}})[selector],
     querySelectorAll: selector => selector === 'button[data-tasting]' ? buttons : [],
     createElement: tag => new Element(tag),
@@ -362,25 +366,35 @@ test('tag rows have unique labels, a 32-row cap, and predictable focus and error
   assert.equal(ui.requests.length, 0);
 });
 
-for (const [description, response, message] of [
+for (const [description, response, message, pageDataset] of [
   ['non-redirect success', async () => ({type: 'basic', status: 200}), /Save not confirmed.*Do not resubmit.*Keep this tasting ID/i],
   ['lost response', async () => { throw new Error('synthetic transport failure'); }, /Save not confirmed.*Do not resubmit.*Keep this tasting ID/i],
   ['stale or replayed draft', async () => ({status: 409}), /changed|already saved/i],
   ['missing bottle', async () => ({status: 404}), /unavailable/i],
-  ['expired session', async () => ({status: 401}), /Session expired/i],
+  ['expired browser session', async () => ({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
+  ['disconnected desktop', async () => ({status: 401}), nativePage.nativeRecovery, nativePage],
 ]) {
   test(`${description} reports recovery and does not offer a duplicate save`, async () => {
-    const ui = setup(response);
+    const ui = setup(response, 1, pageDataset);
     enter(ui.date, '2026-03-18');
     submit(ui);
+    const selection = ui.selected.textContent;
     ui.save.fire('click');
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
-    assert.match(ui.result.textContent, message);
-    if (description !== 'expired session') {
-      assert.ok(ui.result.textContent.includes(ui.buttons[1].dataset.draft));
+    const tastingId = ui.buttons[1].dataset.draft;
+    if (pageDataset) {
+      assert.equal(ui.result.textContent,
+        `${message} Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${tastingId}`);
+    } else if (typeof message === 'string') {
+      assert.equal(ui.result.textContent, message);
+    } else {
+      assert.match(ui.result.textContent, message);
+      assert.ok(ui.result.textContent.includes(tastingId));
       assert.match(ui.result.textContent, /Tasting history/);
     }
+    assert.equal(ui.selected.textContent, selection);
+    assert.equal(ui.review.hidden, false);
     assert.equal(ui.focus(), ui.result);
     assert.equal(ui.edit.disabled, true);
     assert.equal(ui.save.disabled, true);

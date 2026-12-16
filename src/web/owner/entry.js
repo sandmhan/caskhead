@@ -262,7 +262,8 @@ async function submit(addNext) {
       if (selected && [404, 409].includes(response.status)) {
         result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
       } else if (response.status === 401) {
-        result.textContent = 'Session expired. Restart Caskhead to sign in.';
+        result.textContent = document.documentElement?.dataset?.nativeRecovery ??
+          'Session expired. Restart Caskhead to sign in.';
       } else {
         result.textContent = uncertain;
       }

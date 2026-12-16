@@ -18,7 +18,7 @@ const maxSize = 64 * 1024 * 1024;
 const settle = () => new Promise(setImmediate);
 const template = () => readFileSync(join(root, 'src/web/owner/import.html'), 'utf8');
 
-function setup() {
+function setup(nativeRecovery) {
   const html = template();
   const script = readFileSync(join(root, 'src/web/owner/import.js'), 'utf8');
   let focused, pageFocused = true;
@@ -54,6 +54,7 @@ function setup() {
   const requests = [];
   runInNewContext(script, {
     document: {
+      documentElement: {dataset: nativeRecovery ? {nativeRecovery} : {}},
       get activeElement() { return focused; },
       hasFocus: () => pageFocused,
       getElementById: (id) => assertElement(elements, id),
@@ -607,6 +608,23 @@ test('a definite result for a different CSV does not resolve an earlier unconfir
     assert.equal(ui.get('confirm').disabled, true);
   }
   assert.equal(ui.requests.length, 6);
+});
+
+test('native import recovery distinguishes a failed preview from an uncertain save', async () => {
+  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+  const read = setup(recovery);
+  read.select(csv);
+  await reply(read.click('preview'), response(null, {status: 401}));
+  assert.equal(read.get('error').textContent, recovery);
+  assert.equal(read.dataset.draftState, 'dirty');
+  const ui = setup(recovery);
+  await preview(ui);
+  ui.choose('skip');
+  await reply(ui.click('confirm'), response(null, {status: 401}));
+  assert.equal(ui.get('error').textContent, `${recovery} Check the collection before trying again.`);
+  assert.equal(ui.dataset.draftState, 'uncertain');
+  assert.equal(ui.focused(), 'import-error');
+  assert.equal(ui.requests.length, 2);
 });
 
 test('a commit 401 cannot be treated as proof nothing was written', async () => {

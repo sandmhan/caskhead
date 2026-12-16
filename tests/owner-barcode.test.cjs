@@ -13,8 +13,11 @@ const revision = '9007199254740993';
 const name = '<img src=x> Synthetic\n  rye';
 const brand = 'Brand  & Co.';
 const origin = 'http://127.0.0.1:9876';
+const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const nativeDataset = {nativeDesktop: '', nativeRecovery};
+const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 
-function setup(reply = async () => ({type: 'opaqueredirect'})) {
+function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}) {
   let active, pageFocused = true;
   const actions = [], navigation = [];
   class Element extends EventTarget {
@@ -123,7 +126,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'})) {
     return dialog;
   };
   const document = Object.assign(new EventTarget(), {
-    documentElement: {hasAttribute: () => false},
+    documentElement: {dataset, hasAttribute: name => name === 'data-native-desktop' && 'nativeDesktop' in dataset},
     body,
     hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content},
@@ -443,10 +446,11 @@ test('a barcode rejection invalidates consent to leave a pending save', async ()
 });
 
 test('delayed save updates status without stealing focus and keeps the focused status or return visible', async () => {
-  for (const [reply, message] of [
+  for (const [reply, message, dataset] of [
     [{type: 'opaqueredirect'}, /mapping saved/i],
     [{status: 409}, /release changed/i],
-    [{status: 401}, /session expired/i],
+    [{status: 401}, browserRecovery],
+    [{status: 401}, nativeRecovery, nativeDataset],
     [{status: 200, ok: true}, /save not confirmed/i],
     [{status: 500}, /save not confirmed/i],
     [new Error('offline'), /save not confirmed/i],
@@ -454,7 +458,7 @@ test('delayed save updates status without stealing focus and keeps the focused s
     for (const target of ['result', 'returnLink', 'skip', 'collectionLink', 'ownerLink', 'heading']) {
       let resolveReply, rejectReply;
       const pending = new Promise((resolve, reject) => { resolveReply = resolve; rejectReply = reject; });
-      const ui = setup(() => pending);
+      const ui = setup(() => pending, dataset);
       fill(ui);
       ui.form.fire('submit');
       ui.save.fire('click');
@@ -464,7 +468,8 @@ test('delayed save updates status without stealing focus and keeps the focused s
       ui.actions.length = 0;
       if (reply instanceof Error) rejectReply(reply); else resolveReply(reply);
       await settled();
-      assert.match(ui.result.textContent, message);
+      if (typeof message === 'string') assert.equal(ui.result.textContent, message);
+      else assert.match(ui.result.textContent, message);
       assert.equal(ui.active(), ui[target]);
       const keepVisible = target === 'result' || target === 'returnLink';
       assert.deepEqual(ui.actions, keepVisible ? [['scroll', ui[target].id, 'nearest']] : []);
@@ -571,23 +576,27 @@ for (const detached of ['review', 'form']) {
   });
 }
 
-test('stale and uncertain replies focus recovery text without retrying', async () => {
-  for (const [reply, message] of [
-    [async () => ({status: 409}), /release changed or is unavailable/i],
-    [async () => ({status: 401}), /session expired/i],
-    [async () => { throw new Error('offline'); }, /save not confirmed/i],
-  ]) {
-    const ui = setup(reply);
+for (const [outcome, reply, message, dataset] of [
+  ['stale', async () => ({status: 409}), /release changed or is unavailable/i],
+  ['browser 401', async () => ({status: 401}), browserRecovery],
+  ['native 401', async () => ({status: 401}), nativeRecovery, nativeDataset],
+  ['lost', async () => { throw new Error('offline'); }, /save not confirmed/i],
+]) {
+  test(`barcode ${outcome} reply keeps recovery focused and departure guarded without retrying`, async () => {
+    const ui = setup(reply, dataset);
     fill(ui);
     ui.form.fire('submit');
     ui.save.fire('click');
     await settled();
-    assert.match(ui.result.textContent, message);
+    if (typeof message === 'string') assert.equal(ui.result.textContent, message);
+    else assert.match(ui.result.textContent, message);
     assert.equal(ui.active(), ui.result);
+    assert.equal(ui.target.textContent, `${name} · ${brand} · ${release}`);
     assert.equal(ui.activate(ui.returnLink), true);
     assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Leave page');
     ui.dialog().querySelector('#draft-links-keep').fire('click');
     ui.save.fire('click');
     assert.equal(ui.requests.length, 1);
-  }
-});
+    assert.deepEqual(ui.navigation, []);
+  });
+}

@@ -124,7 +124,8 @@ function openWishlist() {
       });
       if (!isLive()) return;
       if (response.status !== 200) {
-        const message = response.status === 401 ? 'Session expired. Restart Caskhead to sign in.' : cannotLoad;
+        const message = response.status === 401 ?
+          (document.documentElement?.dataset?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.') : cannotLoad;
         showPage(message, [], undefined, focusFrom);
         return;
       }

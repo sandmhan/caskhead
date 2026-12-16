@@ -185,6 +185,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     result.textContent = `Saving… Wish ID: ${wish}`;
     focusVisible(result);
     let message = 'Save not confirmed.';
+    let check = 'Use Return to collection, then View wishlist';
     let saved = false;
     try {
       const response = await fetch('/owner/wishlist/convert', {
@@ -197,9 +198,15 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
       });
       // The owner route redirects to the collection only after the transaction commits.
       saved = response.type === 'opaqueredirect';
-      if (response.status === 401) message = 'Session expired. Restart Caskhead to sign in.';
-      else if (response.status === 403) message = 'Save not authorized. Check your owner session.';
-      else if ([404, 409].includes(response.status)) message = 'The wish or release changed, is unavailable, or was already converted.';
+      const recovery = document.documentElement?.dataset?.nativeRecovery;
+      if (response.status === 401) {
+        message = recovery ?? 'Session expired. Restart Caskhead to sign in.';
+        if (recovery != null) check = 'After reopening, use View wishlist';
+      } else if (response.status === 403) {
+        message = recovery == null ? 'Save not authorized. Check your owner session.' : 'Save not authorized.';
+      } else if ([404, 409].includes(response.status)) {
+        message = 'The wish or release changed, is unavailable, or was already converted.';
+      }
     } catch {
       // A missing response does not prove that the write failed.
     }
@@ -208,7 +215,7 @@ function openEditor(main, {wish, name, brand, release, revision, catalog}) {
     else form.dataset.draftState = 'uncertain';
     if (saved) result.textContent = `Bottle saved. Wish ID: ${wish}`;
     else {
-      result.textContent = `${message} Do not resubmit. Use Return to collection, then View wishlist to check this wish ID: ${wish}`;
+      result.textContent = `${message} Do not resubmit. ${check} to check this wish ID: ${wish}`;
     }
     // Update the status even in the background, but only reveal it or its return link in the focused document.
     const active = document.activeElement;
