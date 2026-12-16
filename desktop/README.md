@@ -33,6 +33,8 @@ For real WebKit tests, set `CASKHEAD_TEST_LINUX_HELPER` to the absolute executab
 
 `WebKitSmoke.test_lease_eof_does_not_replay_interrupted_save_on_relaunch` holds the response to one authenticated synthetic POST until both viewers have exited. Relaunch on the same origin with a fresh proof must render the new collection without another POST; the fixture checks for extra requests through listener shutdown. This checks transport, not whether the write committed.
 
+`WebKitSmoke.test_concurrent_windows_keep_separate_proofs_and_leases` runs two helpers at once on distinct loopback ports. Each listener must see only its own proof. After both pages report ready, close the first lease and wait for clean exit. The surviving page must receive a new authenticated response before its own lease ends. Duplicate or unexpected requests fail the test, including during listener shutdown. See [concurrent window isolation](../docs/TRACEABILITY.md#concurrent-native-window-isolation) for the separate macOS and router checks.
+
 These tests do not open an export chooser. Follow the [Linux private window regression](../docs/development/TESTING_STRATEGY.md#linux-private-window-regression) to exercise that case. Do not disable the sandbox.
 
 On macOS 14 or later, `nix build .#desktop` must compile the helper and run the C policy tests. In a logged-in graphical test account, run the following from the checkout:
@@ -47,6 +49,8 @@ Do not count skipped cases. Check invalid descriptors, lease termination, an unr
 Run the [router tests](../src/desktop/owner_tests.rs) and [launcher tests](../src/desktop/window.rs) with `cargo test --locked --lib desktop`. The launcher fixtures check that a failing synthetic helper reports a generic error, releases its listener and is not relaunched. `cargo test --locked --lib close_reaps_stalled_startup_and_releases_listener_before_drop` exercises the close deadline with a synthetic helper that stays alive after EOF. `Window::close` must return a generic error and the port must be reusable while the `Window` is still alive. A signal-zero probe must see the helper before close and find no process afterward, before the test checks the cached exit status. This uses no graphical helper or running app server.
 
 `cargo test --locked --lib native_photo_lost_reply_requires_fresh_session_and_read_after_restart` exercises the native owner router without a viewer. It discards the response to a committed photo upload, revokes the old session, reopens the store and reads back the processed photo using fresh credentials. See [interrupted save traceability](../docs/TRACEABILITY.md#interrupted-native-save-across-leases) for the distinction between this and the graphical checks.
+
+`cargo test --locked --lib simultaneous_desktop_sessions_disconnect_independently` uses two separate routers against one temporary collection. Each must reject the other session’s cookie and CSRF token. Disconnecting one must revoke it without revoking the other. This checks router authorization, not window teardown.
 
 Test the packaged entry on a fresh private synthetic directory: confirm a write, disconnect, close and relaunch. Check that a separate HTTP client receives no session. Exercise draft cancellation, **Back to private flight** and, on Linux, private exports. Record [observations and outstanding qualification](../docs/TRACEABILITY.md#private-linux-desktop-adapter) separately from physical device and human accessibility evidence.
 
