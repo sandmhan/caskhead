@@ -33,6 +33,8 @@ On flight setup and the private host page, use Tab then Enter on **Skip to conte
 
 After **Draw and save flight**, focus moves to **Review before saving** while Caskhead waits. A confirmed save opens the private flight. If the draw is rejected or the save is unconfirmed, the page shows what to do next without pulling focus back from a navigation link or moving focus in an inactive window.
 
+The same applies to warnings after confirming a score, clearing a score or revealing a flight, and when saving infinity bottles or collectible sets. If you're still on the review heading in the active window, the warning receives focus. A confirmed success still reloads the host or opens the saved blend or set if you haven't left the page.
+
 If a score or reveal change conflicts or you lose its response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
 
 ## Manage collectible sets
