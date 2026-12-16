@@ -100,6 +100,26 @@ function pendingChange(action) {
   return {ui, respond, disconnect};
 }
 
+for (const [name, source, reviewId, buttons] of [
+  ['draw', 'flights.html', 'review', [
+    '<button type="button" id="edit">Edit choices</button>',
+    '<button type="button" id="confirm">Draw and save flight</button>',
+  ]],
+  ['host score, clear and reveal', 'flight_controls.rs', 'flight-review', [
+    '<button type="button" id="flight-edit">Edit</button>',
+    '<button type="button" id="flight-confirm" aria-describedby="flight-summary">Confirm</button>',
+  ]],
+]) {
+  test(`${name} review groups only Edit then confirmation for focus spacing`, () => {
+    const markup = readFileSync(`${__dirname}/../src/web/owner/${source}`, 'utf8').replaceAll('\\"', '"');
+    const review = markup.match(new RegExp(`<section id="${reviewId}"[^>]*>([\\s\\S]*?)</section>`));
+    assert.ok(review, 'missing review section');
+    const actions = review[1].match(/<\/p>\s*<div class="review-actions">([\s\S]*?)<\/div>\s*$/);
+    assert.ok(actions, 'missing review-actions wrapper after the summary');
+    assert.equal(actions[1].trim().replace(/>\s+</g, '><'), buttons.join(''));
+  });
+}
+
 test('owner CSS hides the recovery link until the script offers manual reload', () => {
   const css = readFileSync(`${__dirname}/../src/web/owner/collection.css`, 'utf8');
   // The owner stylesheet sets display on all links, overriding the browser's hidden default.

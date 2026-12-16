@@ -4,6 +4,15 @@ const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const script = readFileSync(require.resolve('../src/web/owner/infinity.js'), 'utf8');
 
+test('infinity review separates Edit from confirmation in keyboard order', () => {
+  const page = readFileSync(require.resolve('../src/web/owner/infinity.rs'), 'utf8');
+  const review = page.match(/<section id="review" hidden>([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(review, 'review starts hidden');
+  const actions = review.match(/<p class="purchase-values"><\/p>\s*<div class="review-actions">([\s\S]*?)<\/div>\s*$/)?.[1];
+  assert.ok(actions, 'the spacing wrapper sits after the review summary');
+  assert.match(actions, /^\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="confirm">Confirm and save<\/button>\s*$/);
+});
+
 function setup(action, nativeRecovery) {
   let active, focused = true, resolveFetch, rejectFetch;
   const calls = [], focusCalls = [], scrolls = [];
