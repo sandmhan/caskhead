@@ -173,13 +173,16 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
     // HTML drops one LF after each textarea start tag; supply it explicitly so
     // a leading LF in the applied filter survives parsing.
     format!(
-        r#"{applied}<form method="post" action="/owner/filters" autocomplete="off">
+        r#"{applied}<form method="post" action="/owner/filters" autocomplete="off" role="search" aria-label="Collection search">
 <input type="hidden" name="csrf" value="{csrf}">
-<fieldset><legend>Filter and sort</legend>
-<div class="fields">
-<div><label for="filter-search">Search name or brand</label>
-<textarea id="filter-search" name="search" rows="2" data-max-bytes="512">
+<fieldset class="cellar-filter"><legend>Filter and sort</legend>
+<div class="cellar-search"><label for="filter-search">Search name or brand</label>
+<textarea id="filter-search" name="search" rows="1" data-max-bytes="512">
 {}</textarea></div>
+<button type="submit">Apply filters</button>
+<details class="cellar-advanced">
+<summary>Advanced filters</summary>
+<div class="fields">
 <div><label for="filter-kind">Type</label>
 <textarea id="filter-kind" name="kind" rows="2" data-max-bytes="512">
 {}</textarea></div>
@@ -198,7 +201,8 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 <label><input type="radio" name="sort" value="remaining"{}> Least remaining</label>
 </fieldset>
 <label class="archive"><input type="checkbox" name="archived"{}> Include archived bottles</label>
-<button type="submit">Apply filters</button> <button type="submit" name="clear" formnovalidate>Clear filters</button>
+<button type="submit">Apply filters</button></details>
+<button type="submit" name="clear" formnovalidate>Clear filters</button>
 </fieldset>
 <p id="filter-progress" role="status" tabindex="-1"></p>
 <p id="filter-error" role="alert" tabindex="-1"></p></form>"#,

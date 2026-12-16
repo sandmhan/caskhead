@@ -3,7 +3,7 @@ use super::{Server, csrf_value};
 use serde_json::{Value, json};
 
 const COLLECTION: &str = "GET /owner/collection";
-const CARD: &str = r#"<li><div id="release-"#;
+const CARD: &str = r#"<li class="bottle-card"><div id="release-"#;
 
 /// Save North and South in an empty, signed-in collection, then edit North's release notes.
 /// Return the compact bottle IDs in entry order.

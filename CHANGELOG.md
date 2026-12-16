@@ -86,6 +86,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Browse bottle cards with tasting actions up front. Open **More actions** for bottle and release edits, **Advanced filters** for sorting and filters beyond search, and **Print and export** for catalog and CSV output. Native desktop and the phone pairing and entry flow share a local light and dark palette.
 - Choose the private launch file on the [desktop sign-in page](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) instead of copying its code. Only **Sign in** sends the code, and success opens the collection directly. Pasting is still available.
 - If a full backup times out or exceeds the browser’s download limit, the owner page now explains how to try a command-line backup and verify it.
 - Scan long CSV fields in blocks during preview and import. The desktop timeout is unchanged; check the collection before retrying an unconfirmed import.

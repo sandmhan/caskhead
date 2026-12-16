@@ -56,6 +56,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     append(child) { this.children.push(child); }
     replaceChildren() { this.children = []; this.textContent = ''; }
     focus() {
+      if (this.closest?.('details')?.open === false) return;
       focuses.push(this);
       if (document.activeElement === this) return;
       document.activeElement = this;
@@ -67,11 +68,15 @@ function setup({ rendered = {}, restored = {} } = {}) {
   const input = (name, value, props) => element({localName: 'input', name, value, defaultValue: value, ...props});
   const textarea = (name, label, maxBytes, fallback = '') => input(name, rendered[name] ?? fallback, {
     localName: 'textarea', id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
-    top: 100, height: 64, getBoundingClientRect: bounds,
+    top: 100, height: 64, getBoundingClientRect: bounds, closest: () => null,
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
   const tag = textarea('tag', 'Tag', '64', appliedTag);
+  const advanced = element({localName: 'details', open: true});
+  for (const field of [...textareas.slice(1), tag]) {
+    field.closest = selector => selector === 'details' ? advanced : null;
+  }
   for (const field of [...textareas, tag]) {
     if (Object.hasOwn(restored, field.name)) field.value = restored[field.name];
   }
@@ -187,7 +192,7 @@ function setup({ rendered = {}, restored = {} } = {}) {
     filters.fire('input', {target: input});
   }
   return {
-    document, window, filters, reload, tag, status, archived, fields, alert, progress, csv, raw, download, result, print,
+    document, window, filters, reload, tag, status, archived, fields, advanced, alert, progress, csv, raw, download, result, print,
     requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
@@ -280,6 +285,29 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(collection, /<button\b[^>]*id="csv-download"/);
   assert.match(collection, /<p\b[^>]*id="csv-result"[^>]*aria-live="polite"[^>]*tabindex="-1"/);
   assert.match(collection, /<p id="filter-reload" role="status" hidden>[^<]*<a href="\/owner\/collection">Reload the collection<\/a>/);
+});
+
+test('invalid advanced drafts reopen before focus on Apply and on error link activation', () => {
+  for (const name of ['kind', 'location', 'tag']) {
+    const ui = setup();
+    const field = ui.field(name);
+    ui.advanced.open = false;
+    field.value = ' ';
+    const focused = [];
+    const focus = field.focus.bind(field);
+    field.focus = () => { focused.push(ui.advanced.open); focus(); };
+    ui.apply();
+    assert.deepEqual(focused, [true]);
+    ui.advanced.open = false;
+    ui.alert.children[0].fire('click');
+    assert.deepEqual(focused, [true, true]);
+    assert.equal(ui.requests.length, 0);
+  }
+  const ui = setup();
+  ui.advanced.open = false;
+  ui.field('search').value = ' ';
+  ui.apply();
+  assert.equal(ui.advanced.open, false);
 });
 
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {
@@ -528,6 +556,24 @@ test('invalid submission and following the error link reveal Tag without moving 
   ui.apply(); // Revalidation with the field already in view should not scroll.
   ui.paint();
   assert.equal(ui.scrolls.length, 2);
+});
+
+test('an invalid advanced draft reopens closed filters on Apply and from its correction link', () => {
+  const ui = setup();
+  ui.editTag('x'.repeat(65));
+  ui.advanced.open = false;
+  ui.apply();
+  assert.equal(ui.advanced.open, true);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
+
+  ui.advanced.open = false;
+  const [link] = ui.alert.children;
+  link.focus();
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.advanced.open, true);
+  assert.equal(ui.document.activeElement, ui.tag);
+  assert.equal(ui.requests.length, 0);
 });
 
 test('does not scroll for visible or oversized textareas or pointer focus', () => {
