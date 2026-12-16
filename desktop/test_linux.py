@@ -776,6 +776,44 @@ fetch("/owner/storage-result", {headers: {"X-Storage-Result": result}});
                         if process.poll() is None:
                             process.kill()
 
+    def test_lease_eof_exits_during_stalled_initial_collection(self):
+        proof = secrets.token_hex(32)
+        requests = queue.Queue()
+        release = threading.Event()
+
+        class App(http.server.BaseHTTPRequestHandler):
+            timeout = 5
+
+            def parse_request(self):
+                if not super().parse_request():
+                    return False
+                authenticated = (self.command == 'GET' and self.path == '/owner/collection'
+                                 and self.headers.get_all('Cookie') == ['caskhead_owner=' + proof])
+                requests.put(authenticated)
+                # Do not send even response headers. Keep the connection open
+                # until after the viewer exits so it cannot render the page.
+                if not release.wait(timeout=10):
+                    requests.put('fixture released the stalled request early')
+                return False
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), App) as app:
+            thread = threading.Thread(target=app.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with self.viewer(app, proof):
+                    self.assertIs(requests.get(timeout=8), True, 'expected an authenticated collection GET')
+                # viewer closes the pipe and requires status 0 within five seconds.
+                # Also catch a retry or subresource already queued at exit.
+                with self.assertRaises(queue.Empty, msg='unexpected follow-up request or early response release'):
+                    requests.get(timeout=0.2)
+            finally:
+                release.set()
+                app.shutdown()
+                thread.join(timeout=1)
+
 
 if __name__ == '__main__':
     unittest.main()
