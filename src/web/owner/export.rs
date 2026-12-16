@@ -133,6 +133,42 @@ mod tests {
         assert_eq!(owner.last, last);
     }
 
+    #[tokio::test]
+    async fn backup_download_rechecks_logout_after_failed_staging() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        // The copied schema no longer matches the supported migrations.
+        sqlx::query("ALTER TABLE bottle_tag RENAME TO private_zip_tags")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let slot = Slot::default();
+
+        for (logout, expected) in [(false, INTERNAL), (true, StatusCode::UNAUTHORIZED)] {
+            let (state, headers, _) = active_owner();
+            let mut pending = Box::pin(backup(
+                State(state.clone()),
+                Extension(pool.clone()),
+                Extension(slot.clone()),
+                headers,
+                "csrf=test-csrf&confirm=full".into(),
+            ));
+            // On this single-thread runtime, staging has been spawned but has not run.
+            std::future::poll_fn(|cx| {
+                assert!(pending.as_mut().poll(cx).is_pending());
+                assert!(slot.try_lock().is_err());
+                Poll::Ready(())
+            })
+            .await;
+            if logout {
+                *state.lock().unwrap() = Access::Closed;
+            }
+            assert!(matches!(pending.await, Err(status) if status == expected));
+            assert!(slot.try_lock().is_ok());
+        }
+        pool.close().await;
+    }
+
     #[test]
     fn successful_staging_still_refreshes_the_session() {
         for version in [None, Some(1)] {

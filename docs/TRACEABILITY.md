@@ -392,6 +392,12 @@ F14, F16 — In a separate WebKitGTK 2.52.6 run on isolated Linux loopback, chec
 
 The [full backup](#desktop-backup) downloaded in that session included all 28 bottles, including the other location and an archived bottle. Checked the ZIP, manifest sizes and SHA-256 digests, SQLite integrity and foreign keys. The release, bottle, history and photo rows matched the live store, as did the PNG bytes. After shutdown, `caskhead restore FILE --preview` accepted the downloaded ZIP and left the database, PNG and archive byte-identical. This was scratch verification, not live replacement.
 
+### Download staging failure precedence
+
+F14, F16, N03 (partial) — [#8](https://github.com/sandmhan/caskhead/issues/8). The [CSV loopback regressions](../tests/owner/csv_failed_staging.rs) pause a request after it acquires the shared transfer slot, then trigger a query failure in a disposable collection. They expect a redacted 500 with current filters, 409 after a filter reset, and 401 when sign-out follows the reset. They also check attachment metadata and a successful retry after the fixture is repaired in the first two cases. Run with `cargo test --locked --test owner csv_failed_staging::`.
+
+The [completion tests](../src/web/owner/export.rs) cover authorization and CSV filter precedence over 500 and 413, session refresh only on success, and the ZIP handler's 500/401 behavior and slot release after an invalid snapshot. Run with `cargo test --locked --lib web::owner::export::tests::`. These Rust regressions await execution on the integrated candidate; they are not browser, accessibility or platform qualification.
+
 ### Desktop download preparation focus
 
 [PR #194](https://github.com/sandmhan/caskhead/pull/194), reviewed `04706a50021ad824c52109cc68f0cf9547599959` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49675342042)), integrated at `0fa6d8b`.

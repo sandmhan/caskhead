@@ -10,6 +10,8 @@ use tokio::{
 mod convert;
 #[path = "owner/csv_busy.rs"]
 mod csv_busy;
+#[path = "owner/csv_failed_staging.rs"]
+mod csv_failed_staging;
 #[path = "owner/dashboard.rs"]
 mod dashboard;
 #[path = "owner/drill_edits.rs"]
