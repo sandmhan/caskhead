@@ -146,7 +146,10 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     error, review, edit, save, ...inputs,
     ...(mode === 'shared' ? [] : [new Element('save-next')]),
     ...(mode === 'another' ? [new Element('selected-release-id')] : []),
-    ...(mode === 'shared' ? [new Element('release-reference')] : []),
+    ...(mode === 'shared' ? [new Element('release-reference'),
+      Object.assign(new Element('before-title'), {textContent: 'Current'}),
+      Object.assign(new Element('after-title'), {textContent: 'Proposed'}),
+    ] : []),
     ...['result', 'selected', 'selected-name', 'selected-brand', 'impact', 'confirm-impact', 'before', 'after'].map(id => new Element(id)),
   ].map(node => [node.id, node]));
   const content = {
@@ -1178,6 +1181,12 @@ test('Edit shared release: markup keeps release identity and a closed Source pur
   assert.match(html, /<\/h1>\s*<p>Selected release: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference"><summary>Source purchase<\/summary>\s*<p id="release-reference" class="purchase-values"><\/p>\s*<\/details>\s*<p id="impact" role="status"><\/p>\s*<form\b/);
 });
 
+test('Edit shared release: markup identifies both sides of the conflict review', () => {
+  const html = readFileSync(join(__dirname, '../src/web/owner/release.html'), 'utf8');
+  assert.match(html, /<h3 id="before-title">Current<\/h3>\s*<dl class="purchase-values" id="before"><\/dl>/);
+  assert.match(html, /<h3 id="after-title">Proposed<\/h3>\s*<dl class="purchase-values" id="after"><\/dl>/);
+});
+
 test('Edit shared release: same-name, same-brand releases keep the correct full ID visible through review and save', async () => {
   const identity = {...original, name: '  Twin <Rye>\nSecond line  ', brand: '  Bottle ID: literal & brand  '};
   for (const [index, id] of [releaseId, matchingReleaseId].entries()) {
@@ -1277,6 +1286,7 @@ for (const [failure, response, message, dataset] of [
   ['native 401', {status: 401}, nativeRecovery, nativeDataset],
   ['missing release', {status: 404}, /Release or purchase count changed/],
   ['stale release', {status: 409}, /Release or purchase count changed/],
+  ['native stale release', {status: 409}, 'Release or purchase count changed. Return to the collection and review again.', nativeDataset],
   ['server error', {status: 500}, /Cannot load/],
   ['network error', new Error('network'), /Cannot load/],
   ['invalid data', {status: 200, json: async () => ({...original, purchases: '0'})}, /Cannot load/],
@@ -1313,9 +1323,7 @@ for (const [failure, response, message, dataset] of [
   }
 }
 
-test('Edit shared release: Collection warns for edits, not toggling Source purchase', async () => {
-  const ui = setup('shared');
-  const {state, document, window, form, fields, nodes, returnLink} = ui;
+function guardReleaseDeparture({state, document, window, form, returnLink}) {
   const origin = 'http://localhost:8080', path = '/owner/collection';
   const keep = new EventTarget(), leave = new EventTarget(), title = {}, message = {};
   const dialog = Object.assign(new EventTarget(), {
@@ -1345,6 +1353,13 @@ test('Edit shared release: Collection warns for edits, not toggling Source purch
     Object.defineProperty(event, 'target', {value: returnLink});
     return !document.dispatchEvent(event);
   };
+  return {dialog, followCollection, keep, leave, title, message};
+}
+
+test('Edit shared release: Collection warns for edits, not toggling Source purchase', async () => {
+  const ui = setup('shared');
+  const {state, form, fields, nodes, returnLink} = ui;
+  const {dialog, followCollection, keep, leave, title} = guardReleaseDeparture(ui);
 
   assert.equal(fields.disabled, true);
   form.fire('input', nodes.name);
@@ -1380,8 +1395,51 @@ test('Edit shared release: Collection warns for edits, not toggling Source purch
 
   assert.equal(followCollection(), true);
   leave.dispatchEvent(new Event('click'));
-  assert.deepEqual(state.navigation, [origin + path]);
+  assert.deepEqual(state.navigation, [returnLink.href]);
   assert.equal(state.requests.length, 1, 'keeping or discarding never saves');
+});
+
+test('Edit shared release: native 409 keeps the stale snapshot and locked unsaved proposal guarded', async () => {
+  const snapshot = {...original, purchases: '37'};
+  const proposal = 'Unsaved <draft> notes';
+  const ui = setup('shared', () => ({status: 409}), snapshot, 1,
+    () => ({status: 200, json: async () => snapshot}), {nativeDesktop: ''});
+  const {state, nodes, form, fields, review, returnLink} = ui;
+  const {dialog, followCollection, keep, leave, title, message} = guardReleaseDeparture(ui);
+  await settle();
+  nodes.notes.value = proposal;
+  form.fire('submit');
+  const values = id => nodes[id].children.map(node => node.textContent);
+  const before = values('before'), after = values('after');
+  assert.ok(before.includes(snapshot.notes));
+  assert.ok(after.includes(proposal));
+
+  nodes.save.fire('click');
+  await settle();
+  assert.equal(nodes.result.textContent,
+    'Release or purchase count changed. Your proposal was not saved. Open a fresh Caskhead window on the same collection. Find the same Release ID and check the saved details and current purchase count.');
+  assert.equal(nodes['before-title'].textContent, 'Stale snapshot');
+  assert.equal(nodes['after-title'].textContent, 'Unsaved proposal');
+  assert.deepEqual(values('before'), before);
+  assert.deepEqual(values('after'), after);
+  assert.equal(nodes.selected.textContent, releaseIdentity(snapshot, matchingReleaseId).join(' · '));
+  assert.match(nodes['confirm-impact'].textContent, /^Purchases affected: 37\./);
+  assert.equal(form.dataset.draftState, 'dirty');
+  assert.equal(followCollection(), true, 'leaving the rejected proposal requires consent to discard it');
+  assert.equal(dialog.open, true);
+  assert.equal(title.textContent, 'Unsaved draft');
+  assert.match(message.textContent, /^Your changes have not been saved\./);
+  assert.equal(leave.textContent, 'Discard draft');
+  keep.dispatchEvent(new Event('click'));
+  assert.equal(state.focused, returnLink);
+  assert.equal(review.hidden, false);
+  assert.ok(fields.disabled && nodes.edit.disabled && nodes.save.disabled);
+  nodes.edit.fire('click');
+  nodes.save.fire('click');
+  form.fire('submit');
+  assert.deepEqual(values('after'), after);
+  assert.deepEqual(state.requests.map(({options}) => options.method), [undefined, 'POST']);
+  assert.deepEqual(state.navigation, []);
 });
 
 test('Edit shared release: change guards incomplete input before review', async () => {
@@ -1451,14 +1509,17 @@ test('Edit shared release: valid review and Edit keep the draft guarded without 
 
 for (const [outcome, response, message, draftState, dataset] of [
   ['success', saved, /^Release saved\./, undefined],
-  ['stale response', {status: 409}, /^Release or purchase count changed\./, 'uncertain'],
+  ['stale response', {status: 409}, 'Release or purchase count changed. Return to the collection and review again.', 'uncertain'],
+  ['native 409', {status: 409}, /Your proposal was not saved\./, 'dirty', nativeDataset],
+  ['native 404', {status: 404}, 'Release or purchase count changed. Return to the collection and review again.', 'uncertain', nativeDataset],
   ['network failure', new Error('network'), /^Save not confirmed\./, 'uncertain'],
+  ['native network failure', new Error('network'), /^Save not confirmed\./, 'uncertain', nativeDataset],
   ['nonredirect success status', {type: 'basic', status: 200}, /^Save not confirmed\./, 'uncertain'],
   ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
   ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
   ['rejected save', {status: 422}, /^Save not confirmed\./, 'uncertain'],
 ]) {
-  const destinations = ['success', 'stale response', 'network failure'].includes(outcome)
+  const destinations = ['success', 'stale response', 'native 409', 'network failure'].includes(outcome)
     ? ['status', 'Return', 'elsewhere', 'background tab', 'pagehide'] : ['Return'];
   for (const destination of destinations) {
     test(`Edit shared release: delayed save ${outcome} updates a live draft without moving focus (${destination})`, async () => {
@@ -1467,10 +1528,11 @@ for (const [outcome, response, message, draftState, dataset] of [
         finish = () => response instanceof Error ? reject(response) : resolve(response);
       });
       let stateAtPost;
-      const {state, nodes: {name, save, edit, result}, form, fields, review, heading, title, window, returnLink} = setup('shared', () => {
+      const {state, nodes, form, fields, review, heading, title, window, returnLink} = setup('shared', () => {
         stateAtPost = form.dataset.draftState;
         return pending;
       }, undefined, 0, undefined, dataset);
+      const {name, save, edit, result} = nodes;
       await settle();
       assert.equal(form.fire('submit'), true);
       assert.equal(state.requests.length, 1, 'review only reads');
@@ -1516,6 +1578,9 @@ for (const [outcome, response, message, draftState, dataset] of [
         form.fire('change', name);
         assert.equal(form.dataset.draftState, draftState, 'disabled edits cannot overwrite the settled state');
       }
+      const conflictReview = outcome === 'native 409' && destination !== 'pagehide';
+      assert.equal(nodes['before-title'].textContent, conflictReview ? 'Stale snapshot' : 'Current');
+      assert.equal(nodes['after-title'].textContent, conflictReview ? 'Unsaved proposal' : 'Proposed');
       assert.equal(state.focused, focused, 'a late reply must not move focus');
       assert.equal(state.focusCalls, focusCalls, 'do not refocus even when focus stayed on status');
       assert.deepEqual(state.scrolls, ['status', 'Return'].includes(destination) ? [[focused, {block: 'nearest'}]] : []);

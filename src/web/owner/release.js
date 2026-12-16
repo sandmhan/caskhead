@@ -173,7 +173,7 @@ async function openRelease(button) {
     form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
-    let confirmed = false;
+    let confirmed = false, nativeConflict = false;
     let message = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
     try {
       const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
@@ -184,14 +184,23 @@ async function openRelease(button) {
       // The owner route redirects only after the release change commits.
       confirmed = response.type === 'opaqueredirect';
       if (confirmed) message = 'Release saved. Return to the collection and clear filters if needed.';
-      else if ([404, 409].includes(response.status)) message = changed;
+      else if (response.status === 409 && document.documentElement?.hasAttribute?.('data-native-desktop')) {
+        nativeConflict = true;
+      } else if ([404, 409].includes(response.status)) message = changed;
       else if (response.status === 401) message = expired;
     } catch {
       // A missing response does not prove the write failed.
     }
     if (!live()) return;
     if (confirmed) delete form.dataset.draftState;
-    else form.dataset.draftState = 'uncertain';
+    else if (nativeConflict) {
+      form.dataset.draftState = 'dirty';
+      get('before-title').textContent = 'Stale snapshot';
+      get('after-title').textContent = 'Unsaved proposal';
+      message = 'Release or purchase count changed. Your proposal was not saved. ' +
+        'Open a fresh Caskhead window on the same collection. ' +
+        'Find the same Release ID and check the saved details and current purchase count.';
+    } else form.dataset.draftState = 'uncertain';
     result.textContent = message;
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
