@@ -108,7 +108,9 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
   const reference = new Element('details', 'release-reference');
   reference.append(new Element('summary', '', 'Release ID'),
     Object.assign(new Element('p', 'release-id'), {className: 'bottle-id'}));
-  content.append(new Element('h1', '', 'Tasting history'), new Element('strong', 'selected'), reference,
+  const selection = new Element('p');
+  selection.append(new Element('span', 'history-bottle-label', 'Selected bottle:'), new Element('strong', 'selected'));
+  content.append(new Element('h1', '', 'Tasting history'), selection, reference,
     new Element('p', 'history-status'), new Element('ol', 'history-notes'),
     Object.assign(new Element('button', 'older', 'Older notes'), {hidden: true}),
     new Element('a', 'return', 'Return to collection'));
@@ -123,15 +125,24 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
     get visibilityState() { return visibilityState; },
   };
   const window = new EventTarget();
+  const navigations = [];
+  const location = {
+    reload: () => { reloads++; navigations.push('reload'); },
+    assign: url => navigations.push(url),
+    replace: url => navigations.push(url),
+    set href(url) { navigations.push(url); },
+  };
+  Object.defineProperty(window, 'location', {get: () => location, set: url => navigations.push(url)});
+  window.open = url => navigations.push(url);
   const requests = [];
   const fetch = (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}));
   if (withHistoryGuard) {
     const guard = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8');
-    runInNewContext(guard, {document, window, location: {reload: () => { reloads++; }}});
+    runInNewContext(guard, {document, window, location});
   }
-  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, fetch, AbortController});
+  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, location, fetch, AbortController});
   const get = id => main.querySelector('#' + id);
-  return {main, title, button, second, unowned, requests, get, active: () => active,
+  return {main, title, button, second, unowned, requests, navigations, get, active: () => active,
     setWindowFocus(focused) {
       // An inactive WebKit window can still report the previously focused control.
       windowFocused = focused;
@@ -314,6 +325,7 @@ for (const [name, response, message, pageDataset] of [
   ['expired browser session', {status: 401}, 'Session expired. Restart Caskhead to sign in.'],
   ['disconnected desktop', {status: 401}, nativePage.nativeRecovery, nativePage],
   ['missing', {status: 404}, /bottle changed or unavailable/i],
+  ['missing desktop bottle', {status: 404}, /bottle changed or unavailable/i, nativePage],
   ['stale', {status: 409}, /bottle changed or unavailable/i],
   ['server error', {status: 500}, /cannot load/i],
   ['incomplete page', {status: 200, json: async () => ({notes: []})}, /cannot load/i],
@@ -328,6 +340,8 @@ for (const [name, response, message, pageDataset] of [
     const status = ui.get('history-status');
     if (typeof message === 'string') assert.equal(status.textContent, message);
     else assert.match(status.textContent, message);
+    assert.equal(ui.get('history-bottle-label').textContent, 'Selected bottle:');
+    assert.doesNotMatch(status.textContent, /fresh Caskhead window/i);
     assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
     assert.equal(ui.get('history-notes').children.length, 0);
     const older = ui.get('older');
@@ -339,6 +353,90 @@ for (const [name, response, message, pageDataset] of [
     assert.equal(status.scrollBlock, name === 'empty' ? undefined : 'nearest');
   });
 }
+
+function assertNativeConflict(ui) {
+  const status = ui.get('history-status');
+  assert.match(ui.get('history-bottle-label').textContent, /may be out of date/i);
+  assert.match(ui.get('selected').textContent, /700 of 700 mL remaining/);
+  assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
+  assert.match(status.textContent, /bottle changed/i);
+  assert.match(status.textContent, /fresh Caskhead window on the same collection/i);
+  assert.match(status.textContent, /Include archived bottles/);
+  assert.match(status.textContent, /same Bottle ID/);
+  assert.ok(!status.textContent.includes(bottle), 'do not announce the private ID in the live status');
+  assert.equal(ui.get('history-notes').children.length, 0);
+  assert.equal(ui.get('older').hidden, true);
+  assert.equal(ui.get('older').attributes.has('aria-disabled'), false);
+  assert.deepEqual(ui.navigations, []);
+}
+
+test('a native revision conflict on open marks the earlier bottle details and focuses private recovery guidance', async () => {
+  const ui = fixture({pageDataset: nativePage});
+  ui.button.click();
+  assertGet(ui.requests[0]);
+  assert.equal(ui.get('history-bottle-label').textContent, 'Selected bottle:');
+  let parsed = false;
+  ui.requests[0].resolve({status: 409, json: async () => { parsed = true; }});
+  await settle();
+  assert.equal(parsed, false);
+  assertNativeConflict(ui);
+  const status = ui.get('history-status');
+  assert.equal(ui.active(), status);
+  assert.equal(status.scrollBlock, 'nearest');
+  ui.get('older').click();
+  assert.equal(ui.requests.length, 1, 'no readback or retry after opening conflict');
+});
+
+for (const focus of ['pagination', 'return link', 'unfocused window', 'hidden document']) {
+  test(`a native revision conflict on the next page clears notes with focus on ${focus}`, async () => {
+    const ui = fixture({pageDataset: nativePage});
+    ui.button.click();
+    const first = sample(10, {notes: 'Private note from the earlier page'});
+    ui.requests[0].resolve(page([first], true));
+    await settle();
+    assert.match(ui.main.textContent, /Private note from the earlier page/);
+    assert.equal(ui.get('history-bottle-label').textContent, 'Selected bottle:');
+    const older = ui.get('older');
+    older.click();
+    assertGet(ui.requests[1], first.id);
+    if (focus === 'return link') ui.get('return').focus();
+    else if (focus === 'unfocused window') ui.setWindowFocus(false);
+    else if (focus === 'hidden document') ui.setVisibility('hidden');
+    const active = ui.active();
+    ui.requests[1].resolve({status: 409});
+    await settle();
+    assertNativeConflict(ui);
+    assert.doesNotMatch(ui.main.textContent, /Private note from the earlier page/);
+    const status = ui.get('history-status');
+    assert.equal(ui.active(), focus === 'pagination' ? status : active);
+    assert.equal(status.scrollBlock, focus === 'pagination' ? 'nearest' : undefined);
+    if (focus === 'unfocused window') ui.setWindowFocus(true);
+    else if (focus === 'hidden document') ui.setVisibility('visible');
+    await settle();
+    assert.equal(ui.active(), focus === 'pagination' ? status : active);
+    assert.equal(status.scrollBlock, focus === 'pagination' ? 'nearest' : undefined);
+    older.click();
+    assert.equal(ui.requests.length, 2, 'the outdated cursor cannot be replayed');
+    assert.deepEqual(ui.navigations, []);
+  });
+}
+
+test('browser revision conflict on the next page keeps existing feedback and clears notes', async () => {
+  const ui = fixture();
+  ui.button.click();
+  ui.requests[0].resolve(page([sample(10)], true));
+  await settle();
+  ui.get('older').click();
+  ui.requests[1].resolve({status: 409});
+  await settle();
+  assert.equal(ui.get('history-status').textContent, 'Bottle changed or unavailable. Return to the collection and check the current bottle.');
+  assert.equal(ui.get('history-bottle-label').textContent, 'Selected bottle:');
+  assert.equal(ui.get('history-notes').children.length, 0);
+  assert.equal(ui.get('older').hidden, true);
+  ui.get('older').click();
+  assert.equal(ui.requests.length, 2);
+  assert.deepEqual(ui.navigations, []);
+});
 
 for (const [name, reply, message, hidden] of [
   ['stale response', request => request.resolve({status: 409}), /bottle changed or unavailable/i],
@@ -438,6 +536,7 @@ for (const native of [false, true]) test(`${native ? 'desktop disconnection' : '
   await settle();
   if (native) assert.equal(status.textContent, nativePage.nativeRecovery);
   else assert.match(status.textContent, /session expired/i);
+  assert.equal(ui.get('history-bottle-label').textContent, 'Selected bottle:');
   assert.equal(ui.get('history-notes').children.length, 0);
   assert.equal(older.hidden, true);
   assert.equal(older.attributes.has('aria-disabled'), false);
