@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Linux CI; build from the committed tree, never mount the developer's ./data.
-set -euo pipefail
+set -Eeuo pipefail
+# Public job annotations must identify the failed check without echoing
+# commands, environment values, Docker diagnostics or temporary paths.
+trap 'printf "::error file=tests/compose-smoke.sh,line=%d::Compose smoke failed (exit %d)\n" "$LINENO" "$?" >&2' ERR
 tmp=$(mktemp -d)
 project="caskhead-${tmp##*.}"
 compose=(docker compose -p "${project,,}" -f "$tmp/compose.yaml")
