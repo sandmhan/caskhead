@@ -52,7 +52,7 @@ form[action="/owner/new"] #error,
 form[action="/owner/contents"] #contents-error,
 form[action="/owner/barcode"] #barcode-error,
 #purchase-error, #release-error, #metadata-error,
-#photo-close, #photo-status, #backup-result, #csv-result,
+#photo-close, #photo-status, #backup-result, #csv-result, #filter-error,
 #import-status, #import-error, #import-review-title { scroll-margin-block: 7px; }
 /* A delayed preview can move the focused return link to a fractional pixel at zoom. */
 #csv-import, #import-file, #import-review + a { scroll-margin-block: 8px; }
@@ -71,7 +71,7 @@ form[action="/owner/barcode"] #barcode-error a,
 .session #result + a[href="/owner/collection"],
 .session #barcode-result + a[href="/owner/collection"],
 #purchase-error a, #release-error a, #metadata-error a,
-#photo-error a, #filter-error a {
+#photo-error a, #filter-error a, #csv-result a, #photo-reload {
   box-sizing: border-box;
   max-width: 100%;
   padding: 0.5rem;
@@ -109,6 +109,7 @@ form[action="/owner/barcode"] #barcode-error a,
 .cellar-title h1 { margin: 0; }
 .cellar-add { padding: 0.5rem 1rem; font-weight: 700; color: var(--button-text); background: var(--accent); border-radius: 8px; text-decoration: none; }
 .cellar-add:hover { text-decoration: underline; }
+#backup-help > summary,
 .cellar-links > summary, .cellar-advanced > summary, .cellar-output > summary, .bottle-more > summary {
   cursor: pointer;
   min-block-size: 44px;

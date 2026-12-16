@@ -53,7 +53,7 @@ function setup({
     },
   };
   const elements = new Map(Array.from(html.matchAll(/<[^>]+\bid="([\w-]+)"[^>]*>/g), ([tag, id]) => [
-    `#${id}`, Object.assign(new Element(document), {checked: false, disabled: /\sdisabled\b/.test(tag)}),
+    `#${id}`, Object.assign(new Element(document), {checked: false, disabled: /\sdisabled\b/.test(tag), hidden: /\shidden\b/.test(tag)}),
   ]));
   const get = (selector) => elements.get(selector);
   const window = new Element(document);
@@ -292,9 +292,13 @@ for (const [status, reason] of [[413, 'size limit'], [408, 'timeout']]) {
   });
 }
 
-function assertNativeBackupRecovery(message) {
-  assert.doesNotMatch(message, /browser|server/i);
-  assert.match(message, /keep earlier backups/i);
+function assertNativeBackupRecovery(ui, status) {
+  assert.doesNotMatch(status, /browser|server|--data-dir/i);
+  assert.match(status, /keep earlier backups/i);
+  assert.match(status, /command-line backup/i);
+  assert.equal(ui.get('#backup-help').hidden, false);
+  const message = ui.html.match(/<details id="backup-help" hidden>([\s\S]+?)<\/details>/)[1];
+  assert.match(message, /<summary>Command-line backup<\/summary>/);
   assert.match(message, /close the app first if needed/i);
   assert.match(message, /caskhead backup --data-dir PATH --output NEW_ZIP/);
   assert.match(message, /same data directory as the app/i);
@@ -303,12 +307,12 @@ function assertNativeBackupRecovery(message) {
   assert.match(message, /verify.+caskhead restore NEW_ZIP --preview/i);
 }
 
-function assertNativeUncertainFailure(message) {
+function assertNativeUncertainFailure(ui, message) {
   assert.match(message, /no new backup was confirmed/i);
   assert.match(message, /preparation may still be running.*wait/i);
   assert.match(message, /check free space and original photos/i);
   assert.doesNotMatch(message, /timed out|size limit|64 MiB/i);
-  assertNativeBackupRecovery(message);
+  assertNativeBackupRecovery(ui, message);
 }
 
 test('native 408 explains the deadline, possible ongoing work, and waiting before a fresh attempt', async () => {
@@ -318,23 +322,28 @@ test('native 408 explains the deadline, possible ongoing work, and waiting befor
   assert.match(message, /preparation may still be running.*wait.*Desktop settings.*fresh confirmation/i);
   assert.match(message, /no .*ZIP was offered to save/i);
   assert.doesNotMatch(message, /64 MiB/i);
-  assertNativeBackupRecovery(message);
+  assertNativeBackupRecovery(ui, message);
+  ui.get('#backup-help').open = true;
   ui.start();
+  assert.equal(ui.get('#backup-help').hidden, true);
+  assert.equal(ui.get('#backup-help').open, false);
   assert.equal(ui.requests.length, 2, 'fresh consent allows a deliberate retry');
 });
 
 test('native 413 distinguishes the download cap from other limits and does not suggest filtering', async () => {
-  const message = await receiveBackupError(setup({nativeDesktop: true}), 413);
+  const ui = setup({nativeDesktop: true});
+  const message = await receiveBackupError(ui, 413);
   assert.match(message, /64 MiB download limit in Desktop settings/i);
   assert.match(message, /another request or archive limit/i);
   assert.match(message, /filters cannot shrink a full backup/i);
   assert.match(message, /no .*ZIP was offered to save/i);
   assert.doesNotMatch(message, /timed out/i);
-  assertNativeBackupRecovery(message);
+  assertNativeBackupRecovery(ui, message);
 });
 
 test('native 500 gives local recovery without claiming a backup or diagnosing the cause', async () => {
-  assertNativeUncertainFailure(await receiveBackupError(setup({nativeDesktop: true}), 500));
+  const ui = setup({nativeDesktop: true});
+  assertNativeUncertainFailure(ui, await receiveBackupError(ui, 500));
 });
 
 for (const failure of ['lost reply', 'invalid ZIP']) {
@@ -349,7 +358,7 @@ for (const failure of ['lost reply', 'invalid ZIP']) {
     else req.reply(response(zip.subarray(0, -1)));
     await settle();
 
-    assertNativeUncertainFailure(status.textContent);
+    assertNativeUncertainFailure(ui, status.textContent);
     assert.equal(ui.document.activeElement, elsewhere);
     assert.equal(status.focusCalls, focusCalls);
     assert.deepEqual(status.reveals, []);
@@ -359,7 +368,9 @@ for (const failure of ['lost reply', 'invalid ZIP']) {
 
 for (const nativeDesktop of [false, true]) {
   test(`${nativeDesktop ? 'native' : 'browser'} 429 tells the owner to wait, not to switch to the CLI or sign in`, async () => {
-    const message = await receiveBackupError(setup({nativeDesktop}), 429);
+    const ui = setup({nativeDesktop});
+    const message = await receiveBackupError(ui, 429);
+    if (nativeDesktop) assert.equal(ui.get('#backup-help').hidden, true);
     assert.match(message, /CSV import, CSV download or backup is still in progress.*wait/i);
     assert.doesNotMatch(message, /timed out|64 MiB|caskhead backup|session expired/i);
   });
