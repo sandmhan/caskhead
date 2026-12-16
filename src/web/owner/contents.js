@@ -27,15 +27,23 @@ function correct(button) {
   main.querySelector('h1').focus();
   let draft;
 
+  function revealError(input) {
+    input.focus({preventScroll: true});
+    error.scrollIntoView({block: 'nearest'});
+    // Keep the focused field visible if the wrapped warning and field don't fit together.
+    input.scrollIntoView({block: 'nearest'});
+  }
+
   function invalid(input, message) {
+    if (input.nextElementSibling !== error) input.after(error);
     const link = document.createElement('a');
     link.href = '#' + input.id;
     link.textContent = message;
-    link.addEventListener('click', event => { event.preventDefault(); input.focus(); });
+    link.addEventListener('click', event => { event.preventDefault(); revealError(input); });
     error.replaceChildren(link);
     input.setAttribute('aria-invalid', 'true');
     input.setAttribute('aria-describedby', error.id);
-    input.focus();
+    revealError(input);
   }
 
   function clearError() {
