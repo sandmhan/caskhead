@@ -22,22 +22,6 @@ for (const [file, id] of [['entry.html', 'result'], ['another.html', 'result'], 
   });
 }
 
-for (const [file, id, form] of [
-  ['entry.html', 'error', 'form[action="/owner/new"]'],
-  ['another.html', 'error', 'form[action="/owner/new"]'],
-  ['contents.html', 'contents-error', 'form'],
-  ['barcode.html', 'barcode-error', 'form'],
-]) {
-  test(`${file}: the linked validation warning and field have room for keyboard focus outlines`, () => {
-    const html = read(file);
-    assert.match(html, new RegExp(`<p id="${id}" role="alert"></p>`));
-    if (id === 'error') assert.match(html, /<form\b[^>]*\saction="\/owner\/new"/);
-    assert.match(declarations(`.session ${form} [aria-describedby~="${id}"]`), /scroll-margin-block:\s*7px;/);
-    const link = id === 'error' ? `.session ${form} #${id} a` : `#${id} a`;
-    assert.match(declarations(link), /outline-offset:\s*-3px;/);
-  });
-}
-
 test('transfer progress and results can receive focus with space for the outline', () => {
   assert.match(declarations('#import-review + a'), /scroll-margin-block:\s*7px;/);
   for (const [file, id] of [
@@ -48,6 +32,21 @@ test('transfer progress and results can receive focus with space for the outline
     assert.match(declarations(`#${id}`), /scroll-margin-block:\s*7px;/, id);
   }
 });
+
+for (const [template, action, id] of [
+  ['entry', 'new', 'error'], ['another', 'new', 'error'],
+  ['contents', 'contents', 'contents-error'], ['barcode', 'barcode', 'barcode-error'],
+]) {
+  test(`${template}: linked warnings and invalid controls have room for keyboard focus`, () => {
+    const html = read(`${template}.html`);
+    const form = `form[action="/owner/${action}"]`;
+    assert.ok(html.includes(`action="/owner/${action}"`));
+    assert.ok(html.includes(`<p id="${id}" role="alert"></p>`));
+    assert.match(declarations(`${form} [aria-invalid="true"]`), /scroll-margin-block:\s*8px;/);
+    assert.match(declarations(`${form} #${id}`), /scroll-margin-block:\s*7px;/);
+    assert.match(declarations(`${form} #${id} a`), /outline-offset:\s*-3px;/);
+  });
+}
 
 test('photo dialog: the initial Close control and save status have room for their outlines', () => {
   const html = read('photo.html');
