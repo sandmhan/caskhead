@@ -32,6 +32,16 @@ function revealCodeError() {
   token.scrollIntoView(options);
 }
 
+function showDisconnectError(message, waiting) {
+  warning.textContent = message;
+  if (!waiting || document.activeElement !== button ||
+      document.visibilityState !== 'visible' || !document.hasFocus()) return;
+  if (warning.getAttribute('tabindex') === null) warning.setAttribute('tabindex', '-1');
+  warning.style.scrollMarginBlock = '8px'; // Leave room for the focus outline at high zoom.
+  warning.focus({preventScroll: true});
+  warning.scrollIntoView({block: 'nearest', behavior: 'instant'});
+}
+
 async function readSignInFile(file) {
   // File is a local Blob. Check its byte size before allocating or decoding it.
   const name = new RegExp(`^owner-${launchPort}-[A-Za-z0-9]+\\.txt$`);
@@ -107,7 +117,7 @@ window.addEventListener('pagehide', () => { left = true; });
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (left || button.disabled) return;
+  if (left || button.disabled || (desktop && button.getAttribute('aria-disabled') === 'true')) return;
   let body;
   if (token) {
     clearFeedback();
@@ -123,7 +133,16 @@ form.addEventListener('submit', async (event) => {
   } else {
     body = new URLSearchParams(new FormData(form));
   }
-  button.disabled = true;
+  let waiting = desktop && document.activeElement === button;
+  const leaveSubmission = () => { waiting = false; };
+  if (desktop) {
+    // Native disabling can drop focus to the body. Guard duplicate submits
+    // without blurring the button or treating the body as a waiting user.
+    if (waiting) button.addEventListener('blur', leaveSubmission, {once: true});
+    button.setAttribute('aria-disabled', 'true');
+  } else {
+    button.disabled = true;
+  }
   try {
     // WebKit sends Origin: null for a POST with an empty referrer. Supply
     // only the public origin root, never the page URL. Leave the landing
@@ -148,18 +167,23 @@ form.addEventListener('submit', async (event) => {
     } else if (token) {
       showError('Could not open your collection. Reload this page to check if you are signed in.');
     } else if (desktop) {
-      warning.textContent = 'Could not disconnect. Close this window to end access.';
+      showDisconnectError('Could not disconnect. Close this window to end access.', waiting);
     } else {
       warning.textContent = 'Request denied. Check the code or restart Caskhead for a new sign-in.';
     }
   } catch {
-    if (!left) warning.textContent = desktop
-      ? 'Could not confirm the disconnect. Close this window, then open Caskhead again if needed.'
-      : 'Unable to confirm your session. Check that Caskhead is running, then reload.';
+    if (left) return;
+    if (desktop) {
+      showDisconnectError('Could not confirm the disconnect. Close this window, then open Caskhead again if needed.', waiting);
+    } else {
+      warning.textContent = 'Unable to confirm your session. Check that Caskhead is running, then reload.';
+    }
   } finally {
+    if (desktop) button.removeEventListener('blur', leaveSubmission);
     if (!left) {
       form.reset();
-      button.disabled = false;
+      if (desktop) button.removeAttribute('aria-disabled');
+      else button.disabled = false;
       if (token) {
         token.disabled = picker.disabled = false;
         if (token.getAttribute('aria-invalid') &&
