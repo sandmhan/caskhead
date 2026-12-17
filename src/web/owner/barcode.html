@@ -33,14 +33,14 @@
     <h2 id="barcode-confirm-heading" tabindex="-1">Confirm barcode mapping</h2>
     <p id="barcode-conflict-note" hidden>Proposed mapping (not saved)</p>
     <p id="barcode-proposed"></p>
-    <p id="barcode-unconfirmed-note" hidden>The collection does not list saved barcode mappings.
-      If you already have a phone paired to this collection, use <strong>Check barcode</strong> with the format and digits above.
-      On a matching choice, use <strong>Review bottle</strong> to compare the Release ID and package size without saving a bottle.
-      An exact match shows the mapping exists; no match does not prove the save failed.</p>
+    <p id="barcode-unconfirmed-note" hidden>Use <strong>Check saved mapping</strong> to see whether this exact mapping is stored.
+      This check does not save anything. A match does not prove this save succeeded, and no match does not prove it failed.</p>
     <div class="review-actions">
       <button type="button" id="barcode-edit">Edit barcode or size</button>
+      <button type="button" id="barcode-check" hidden>Check saved mapping</button>
       <button type="button" id="barcode-save">Confirm save barcode</button>
     </div>
+    <p id="barcode-check-result" role="status" tabindex="-1" hidden></p>
   </section>
   <p id="barcode-result" role="status" tabindex="-1"></p>
   <a href="/owner/collection">Return to collection</a>

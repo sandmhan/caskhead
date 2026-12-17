@@ -111,7 +111,9 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   const unconfirmedNote = Object.assign(el('p', 'barcode-unconfirmed-note'), {hidden: true});
   const edit = el('button', 'barcode-edit');
   const save = el('button', 'barcode-save');
-  review.replaceChildren(reviewHeading, conflictNote, proposed, unconfirmedNote, edit, save);
+  const check = Object.assign(el('button', 'barcode-check'), {hidden: true});
+  const checkResult = Object.assign(el('p', 'barcode-check-result'), {hidden: true});
+  review.replaceChildren(reviewHeading, conflictNote, proposed, unconfirmedNote, edit, check, save, checkResult);
   const result = el('p', 'barcode-result');
   const returnLink = anchor('return', '/owner/collection');
   content.replaceChildren(header, heading, target, form, review, result, returnLink);
@@ -148,21 +150,23 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
     return event.defaultPrevented;
   }
   const requests = [];
-  const fetch = async (...args) => { requests.push(args); return reply(); };
+  const fetch = async (...args) => { requests.push(args); return reply(...args); };
   const location = {
     origin, assign: path => navigation.push(path), replace: path => navigation.push(path),
     set href(path) { navigation.push(path); },
     reload: () => navigation.push('reload'),
   };
-  runInNewContext(read('barcode.js'), {document, location, fetch});
+  const window = new EventTarget();
+  runInNewContext(read('barcode.js'), {document, window, location, fetch});
   runInNewContext(read('draft-links.js'), {
-    document, window: new EventTarget(), location,
+    document, window, location,
     // The guard's own tests cover its mutation observer; these clicks inspect the live form.
     MutationObserver: class { observe() {} disconnect() {} },
   });
   button.fire('click');
   return {skip, collectionLink, ownerLink, heading, target, form, fields, format, digits, size, error, review,
-    reviewHeading, conflictNote, proposed, unconfirmedNote, edit, save, result, returnLink, requests, actions, navigation, activate,
+    reviewHeading, conflictNote, proposed, unconfirmedNote, edit, check, checkResult, save, result, returnLink,
+    requests, actions, navigation, activate, pagehide: () => window.dispatchEvent(new Event('pagehide')),
     dialog: () => body.querySelector('dialog'),
     active: () => active, background: () => { pageFocused = false; }, discard: () => main.replaceChildren(),
     detach: node => main.replaceChildren(...main.children.filter(child => child !== node))};
@@ -194,7 +198,11 @@ test('template has explicit formats, editable text inputs, and separate review a
   assert.doesNotMatch(html, /type="number"/);
   assert.match(html, /type="submit">Review barcode/);
   assert.match(html, /<section[^>]*id="barcode-review"[^>]*hidden/);
-  assert.match(html, /type="button" id="barcode-save"/);
+  assert.match(html, /<button type="button" id="barcode-check" hidden>Check saved mapping<\/button>\s*<button type="button" id="barcode-save"/);
+  assert.match(html, /<p id="barcode-check-result" role="status" tabindex="-1" hidden><\/p>/);
+  const recovery = html.match(/<p id="barcode-unconfirmed-note" hidden>([\s\S]*?)<\/p>/)?.[1];
+  assert.match(recovery, /Check saved mapping/);
+  assert.doesNotMatch(recovery, /phone|paired/i);
   assert.match(html, /choice/i);
   assert.match(html, /does not overwrite/i);
   assert.match(html, /cannot.*remove/i);
@@ -461,6 +469,252 @@ test('server validation returns to a guarded draft and correction requires revie
   assert.equal(ui.requests.length, 2);
   assert.equal(JSON.parse(ui.requests[1][1].body).digits, '00000116');
   assert.equal(ui.activate(ui.collectionLink), false, 'the confirmed correction no longer needs a prompt');
+});
+
+const readbackPath = '/owner/barcode/check';
+const readback = matched => ({status: 200, json: async () => ({matched})});
+const mapping = {csrf: 'test-csrf', release, format: 'UPC_E', digits: '00000116', package_ml: 4294967295};
+
+function expectCheck(request, expected = mapping) {
+  const [url, options] = request;
+  assert.equal(new URL(url, origin).href, origin + readbackPath);
+  assert.equal(options.method, 'POST');
+  assert.equal(options.mode, 'same-origin');
+  assert.equal(options.redirect, 'manual');
+  assert.equal(options.referrer, origin + '/');
+  assert.equal(options.referrerPolicy, 'same-origin');
+  assert.equal(options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(options.body), expected);
+}
+
+function assertPrivateStatus(ui) {
+  for (const value of [release, revision, name, brand, 'UPC-E', '00000116', '750', '4294967295', 'test-csrf']) {
+    for (const status of [ui.result, ui.checkResult]) {
+      assert.ok(!status.textContent.includes(value), `status omits ${value}`);
+    }
+  }
+}
+
+test('native readback before save is explicit, uses only the reviewed tuple, and leaves save separate', async () => {
+  const pending = Promise.withResolvers();
+  const ui = setup(url => new URL(url, origin).pathname === readbackPath
+    ? pending.promise : {type: 'opaqueredirect'}, nativeDataset);
+  assert.equal(ui.check.hidden, true);
+  ui.check.fire('click');
+  fill(ui, {format: 'UPC_E', size: '4294967295'});
+  ui.form.fire('submit');
+  assert.equal(ui.check.hidden, false);
+  assert.equal(ui.checkResult.hidden, false);
+  fill(ui, {digits: '00000123', size: '700'});
+  assert.equal(ui.requests.length, 0, 'editing and opening review never check or save');
+  ui.check.focus();
+  ui.check.fire('click');
+  ui.check.fire('click');
+  assert.equal(ui.check.getAttribute('aria-disabled'), 'true');
+  assert.equal(ui.requests.length, 1);
+  expectCheck(ui.requests[0]);
+  assert.equal(ui.form.dataset.draftState, 'dirty');
+  assert.equal(ui.active(), ui.check);
+  ui.returnLink.focus();
+  ui.actions.length = 0;
+  pending.resolve(readback(true));
+  await settled();
+  assert.equal(ui.checkResult.textContent, 'This mapping was present when checked.');
+  assertPrivateStatus(ui);
+  assert.equal(ui.result.textContent, '');
+  assert.equal(ui.check.getAttribute('aria-disabled'), null);
+  assert.equal(ui.active(), ui.returnLink);
+  assert.deepEqual(ui.actions, []);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.activate(ui.returnLink), true);
+  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+  ui.dialog().querySelector('#draft-links-keep').fire('click');
+  assert.equal(ui.requests.length, 1);
+  ui.save.fire('click');
+  await settled();
+  assert.equal(ui.check.hidden, true);
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.requests[1][0], origin + '/owner/barcode');
+  assert.deepEqual(JSON.parse(ui.requests[1][1].body), {...mapping, confirm: true, revision});
+});
+
+test('native readback after a lost save preserves the locked proposal and uncertain guard on match and absence', async () => {
+  const saveReply = Promise.withResolvers();
+  let matched = true;
+  const ui = setup(url => new URL(url, origin).pathname === readbackPath
+    ? readback(matched) : saveReply.promise, nativeDataset);
+  fill(ui, {format: 'UPC_E', size: '4294967295'});
+  ui.form.fire('submit');
+  const proposal = ui.proposed.textContent;
+  ui.save.fire('click');
+  assert.equal(ui.check.hidden, true);
+  ui.check.fire('click');
+  assert.equal(ui.requests.length, 1, 'pending save cannot be checked');
+  saveReply.reject(new Error('lost response'));
+  await settled();
+  assert.equal(ui.check.hidden, false);
+  assert.equal(ui.requests.length, 1, 'uncertainty does not start a check');
+  assert.equal(ui.unconfirmedNote.hidden, false);
+  const saveStatus = ui.result.textContent;
+  assert.match(saveStatus, /save not confirmed.*do not resubmit/i);
+  for (const [found, message] of [[true, /does not confirm this save/i], [false, /no exact mapping.*can change/i]]) {
+    matched = found;
+    ui.check.fire('click');
+    await settled();
+    expectCheck(ui.requests.at(-1));
+    assert.match(ui.checkResult.textContent, message);
+    assertPrivateStatus(ui);
+    assert.equal(ui.result.textContent, saveStatus);
+    assert.equal(ui.proposed.textContent, proposal);
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(ui.activate(ui.returnLink), true);
+    assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Leave page');
+    ui.dialog().querySelector('#draft-links-keep').fire('click');
+    ui.save.fire('click');
+    ui.edit.fire('click');
+  }
+  assert.equal(ui.review.hidden, false);
+  assert.deepEqual(ui.requests.map(([url]) => new URL(url, origin).pathname), ['/owner/barcode', readbackPath, readbackPath]);
+  assert.deepEqual(ui.navigation, []);
+});
+
+for (const status of [401, 409, 422]) {
+  test(`native save ${status} never enables readback on the rejected or disconnected review`, async () => {
+    const ui = setup(async () => ({status}), nativeDataset);
+    fill(ui, {digits: '00000117'});
+    ui.form.fire('submit');
+    ui.save.fire('click');
+    await settled();
+    assert.equal(ui.check.hidden, true);
+    ui.check.fire('click');
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+test('browser does not offer or send readback even on an unconfirmed save', async () => {
+  const ui = setup(async () => ({status: 408}));
+  fill(ui);
+  ui.form.fire('submit');
+  assert.equal(ui.check.hidden, true);
+  assert.equal(ui.checkResult.hidden, true);
+  ui.check.fire('click');
+  ui.save.fire('click');
+  await settled();
+  assert.equal(ui.check.hidden, true);
+  ui.check.fire('click');
+  assert.equal(ui.result.textContent, browserUnconfirmed);
+  assert.equal(ui.requests.length, 1);
+});
+
+for (const [label, reply, message] of [
+  ['422', () => ({status: 422}), /could not check.*format.*digits/i],
+  ['invalid JSON', () => ({status: 200, json: async () => { throw new Error(release); }}), /could not check/i],
+  ['nonboolean', () => ({status: 200, json: async () => ({matched: 'false'})}), /could not check/i],
+  ['unexpected fields', () => ({status: 200, json: async () => ({matched: true, release})}), /could not check/i],
+  ['network error', () => { throw new Error(release); }, /could not check/i],
+]) {
+  test(`native readback ${label} is not absence, a save, or an automatic retry`, async () => {
+    const ui = setup(reply, nativeDataset);
+    fill(ui);
+    ui.form.fire('submit');
+    const proposal = ui.proposed.textContent;
+    ui.check.fire('click');
+    await settled();
+    assert.match(ui.checkResult.textContent, message);
+    assertPrivateStatus(ui);
+    assert.equal(ui.result.textContent, '');
+    assert.equal(ui.check.hidden, false);
+    assert.equal(ui.check.getAttribute('aria-disabled'), null);
+    assert.equal(ui.form.dataset.draftState, 'dirty');
+    assert.equal(ui.proposed.textContent, proposal);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.requests.length, 1);
+  });
+}
+
+for (const afterSave of [false, true]) {
+  test(`native readback 401 hides the check without dropping the ${afterSave ? 'uncertain' : 'unsaved'} guard`, async () => {
+    const ui = setup(url => ({status: new URL(url, origin).pathname === readbackPath ? 401 : 408}), nativeDataset);
+    fill(ui);
+    ui.form.fire('submit');
+    if (afterSave) {
+      ui.save.fire('click');
+      await settled();
+    }
+    const saveStatus = ui.result.textContent;
+    ui.check.focus();
+    ui.check.fire('click');
+    await settled();
+    assert.equal(ui.check.hidden, true);
+    assert.equal(ui.checkResult.textContent, nativeRecovery);
+    assert.equal(ui.active(), ui.checkResult, 'focus is not stranded on the now hidden check');
+    assert.equal(ui.result.textContent, saveStatus);
+    assert.equal(ui.unconfirmedNote.hidden, true);
+    assert.equal(ui.form.dataset.draftState, afterSave ? 'uncertain' : 'dirty');
+    assert.equal(ui.activate(ui.returnLink), true);
+    ui.dialog().querySelector('#draft-links-keep').fire('click');
+    ui.check.fire('click');
+    ui.edit.fire('click');
+    ui.save.fire('click');
+    assert.equal(ui.requests.length, afterSave ? 2 : 1);
+  });
+}
+
+for (const superseded of ['new review', 'save', 'leave requested', 'pagehide', 'unmounted']) {
+  test(`native readback ignores a reply after ${superseded}, including after JSON parsing has started`, async () => {
+    const pending = Promise.withResolvers();
+    let parsing = false;
+    const ui = setup(url => new URL(url, origin).pathname === readbackPath
+      ? {status: 200, json: () => { parsing = true; return pending.promise; }} : {status: 408}, nativeDataset);
+    fill(ui);
+    ui.form.fire('submit');
+    ui.check.fire('click');
+    await settled();
+    assert.equal(parsing, true);
+    if (superseded === 'new review') {
+      ui.edit.fire('click');
+      fill(ui, {size: '700'});
+      ui.form.fire('submit');
+    } else if (superseded === 'save') {
+      ui.save.fire('click');
+      await settled();
+      assert.equal(ui.check.hidden, false, 'the newer uncertain review has its own check');
+    } else if (superseded === 'leave requested') {
+      // The native departure guard owns setting this marker before navigation.
+      ui.form.dataset.leaveRequested = 'true';
+    } else if (superseded === 'pagehide') ui.pagehide();
+    else ui.discard();
+    const status = ui.checkResult.textContent;
+    const ariaDisabled = ui.check.getAttribute('aria-disabled');
+    ui.actions.length = 0;
+    pending.resolve({matched: true});
+    await settled();
+    assert.equal(ui.checkResult.textContent, status);
+    assert.equal(ui.check.getAttribute('aria-disabled'), ariaDisabled);
+    assert.deepEqual(ui.actions, []);
+    assert.equal(ui.requests.length, superseded === 'save' ? 2 : 1);
+  });
+}
+
+test('an older readback cannot replace the result of a newer check for the same proposal', async () => {
+  const older = Promise.withResolvers(), newer = Promise.withResolvers();
+  const ui = setup(() => ui.requests.length === 1 ? older.promise : newer.promise, nativeDataset);
+  fill(ui);
+  ui.form.fire('submit');
+  ui.check.fire('click');
+  ui.edit.fire('click');
+  ui.form.fire('submit');
+  ui.check.fire('click');
+  older.resolve({status: 401});
+  await settled();
+  assert.equal(ui.check.hidden, false);
+  assert.equal(ui.check.getAttribute('aria-disabled'), 'true');
+  assert.match(ui.checkResult.textContent, /checking/i);
+  newer.resolve(readback(false));
+  await settled();
+  assert.match(ui.checkResult.textContent, /no exact mapping/i);
+  assert.equal(ui.check.getAttribute('aria-disabled'), null);
+  assert.equal(ui.requests.length, 2);
 });
 
 test('a barcode rejection invalidates consent to leave a pending save', async () => {
