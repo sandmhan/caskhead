@@ -233,28 +233,30 @@ edit.addEventListener('click', () => {
   fields.querySelector('input').focus();
 });
 
+function proposedBottleId() {
+  if (document.documentElement?.dataset.nativeDesktop === undefined) return;
+  // entry.rs emits lowercase UUIDv4 hex: release then bottle for a new
+  // release, or just bottle for an existing one. Show only the Bottle ID.
+  const token = draft.draft;
+  if (token?.length !== (selected ? 32 : 64)) return;
+  const bottle = token.slice(-32);
+  const uuid = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
+  if (uuid.test(bottle) && (selected || uuid.test(token.slice(0, 32)))) return bottle;
+}
+
+function setReadback(id = '') {
+  readbackId.textContent = id;
+  readback.hidden = !id;
+}
+
 function unconfirmed(status) {
   form.dataset.draftState = 'uncertain';
   const page = document.documentElement?.dataset;
   if (status === 401) {
     result.textContent = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
-    return;
-  }
-  if (page?.nativeDesktop !== undefined) {
-    // entry.rs emits lowercase UUIDv4 hex: release then bottle for a new
-    // release, or just bottle for an existing one. Show only the Bottle ID.
-    const token = draft.draft;
-    const bottle = token?.slice(-32);
-    const uuid = /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/;
-    if (token?.length === (selected ? 32 : 64) && uuid.test(bottle) &&
-        (selected || uuid.test(token.slice(0, 32)))) {
-      readbackId.textContent = bottle;
-      readback.hidden = false;
-      result.textContent = 'Save not confirmed. See the review before retrying.';
-      return;
-    }
-  }
-  if (selected && [404, 409].includes(status)) {
+  } else if (!readback.hidden) {
+    result.textContent = 'Save not confirmed. See the review for the proposed Bottle ID. Do not resubmit.';
+  } else if (selected && [404, 409].includes(status)) {
     result.textContent = 'The release changed, is unavailable, or this draft was saved already. Return to the collection and check before adding another bottle.';
   } else {
     result.textContent = 'Save not confirmed. Check the collection and clear filters before adding another bottle.';
@@ -267,6 +269,7 @@ async function submit(addNext) {
   // A previous rejected save may have outlived a blocked departure.
   delete form.dataset.leaveRequested;
   form.dataset.draftState = 'saving';
+  setReadback(proposedBottleId());
   result.textContent = 'Saving…';
   result.focus();
   let saved = false;
@@ -279,10 +282,12 @@ async function submit(addNext) {
     if (pageLeft) return;
     if (response.type === 'opaqueredirect') {
       saved = true;
+      setReadback();
       delete form.dataset.draftState;
       review.hidden = true;
       result.textContent = 'Bottle saved. Return to the collection and clear filters if needed.';
     } else if (response.status === 422) {
+      setReadback();
       form.dataset.draftState = 'dirty';
       edit.disabled = save.disabled = saveNext.disabled = false;
       result.textContent = 'Not saved. Edit the bottle and check each field.';
