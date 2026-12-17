@@ -109,6 +109,11 @@ async fn native_filtered_backup_restores_hidden_purchase_and_fresh_authority() {
         .unwrap();
     assert_eq!(backup.status(), StatusCode::OK);
     assert_eq!(backup.headers()[header::CONTENT_TYPE], "application/zip");
+    assert_eq!(
+        backup.headers()[header::CONTENT_DISPOSITION],
+        "attachment; filename=\"caskhead.zip\""
+    );
+    assert_eq!(backup.headers()[header::CACHE_CONTROL], "no-store");
     let zip = to_bytes(backup.into_body(), 2 * 1024 * 1024).await.unwrap();
     let scratch = tempfile::tempdir().unwrap();
     let archive = scratch.path().join("backup.zip");
@@ -161,6 +166,7 @@ async fn native_filtered_backup_restores_hidden_purchase_and_fresh_authority() {
     for id in [VISIBLE, HIDDEN] {
         assert!(html.contains(&format!("Bottle ID: {id}")));
     }
+    assert!(!html.contains(r#"id="applied-filters-label""#));
     let new_csrf = html
         .split_once("name=\"csrf\" value=\"")
         .unwrap()
@@ -183,6 +189,11 @@ async fn native_filtered_backup_restores_hidden_purchase_and_fresh_authority() {
     );
     let response = service.call(photo_read(new_csrf)).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(
+        response.headers()["x-caskhead-revision"],
+        saved.revision.to_string().as_str()
+    );
     let bytes = to_bytes(response.into_body(), crate::media::MAX_PHOTO_BYTES)
         .await
         .unwrap();

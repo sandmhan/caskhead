@@ -1,3 +1,4 @@
+//! Native router regression for per-window CSV scope and disconnect (#204, #8).
 use super::*;
 
 #[tokio::test]
@@ -62,11 +63,13 @@ async fn native_csv_scope_isolated_across_windows_and_disconnect() {
         .unwrap();
     assert_eq!(disconnected.status(), StatusCode::SEE_OTHER);
     assert_eq!(disconnected.headers()[header::LOCATION], DISCONNECTED_PATH);
-    let reply = first
-        .call(fresh.download(&first_cookie, true))
-        .await
-        .unwrap();
-    assert_refused(reply, StatusCode::UNAUTHORIZED).await;
+    for raw in [false, true] {
+        let reply = first
+            .call(fresh.download(&first_cookie, raw))
+            .await
+            .unwrap();
+        assert_refused(reply, StatusCode::UNAUTHORIZED).await;
+    }
     // Use the peer's original controls without reloading or applying its filters again.
     assert_csv(&peer, &peer_cookie, &retained, false, PEER, "Peer shelf").await;
 }
@@ -145,6 +148,8 @@ async fn assert_csv(
         reply.headers()[header::CONTENT_TYPE],
         "text/csv; charset=utf-8"
     );
+    assert_eq!(reply.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(reply.headers()["x-caskhead-csv-records"], "1");
     let (disposition, name) = if raw {
         (
             r#"attachment; filename="caskhead-raw.csv""#,
@@ -164,6 +169,7 @@ async fn assert_csv(
 
 async fn assert_refused(reply: Response, status: StatusCode) {
     assert_eq!(reply.status(), status);
+    assert_eq!(reply.headers()[header::CACHE_CONTROL], "no-store");
     assert!(!reply.headers().contains_key(header::CONTENT_DISPOSITION));
     assert!(!reply.headers().contains_key("x-caskhead-csv-records"));
     let body = to_bytes(reply.into_body(), BODY_LIMIT).await.unwrap();

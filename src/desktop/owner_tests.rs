@@ -6,6 +6,13 @@ use axum::{
 use hyper::service::Service;
 use hyper_util::service::TowerToHyperService;
 
+#[path = "native_csv.rs"]
+mod native_csv;
+#[path = "native_filters.rs"]
+mod native_filters;
+#[path = "native_restore.rs"]
+mod native_restore;
+
 const HOST: &str = "127.0.0.1:8080";
 const ORIGIN: &str = "http://127.0.0.1:8080";
 const COLLECTION: &str = "/owner/collection";
