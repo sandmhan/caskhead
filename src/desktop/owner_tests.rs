@@ -728,6 +728,36 @@ async fn native_exports_exclude_launcher_proof_and_csrf() {
 }
 
 #[tokio::test]
+async fn native_missing_flight_recovery_is_private_to_the_host_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let launch = DesktopAccess::new().unwrap();
+    let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
+    let cookie = format!("{COOKIE}={}", launch.credential());
+    let id = "00112233445546778899aabbccddeeff";
+    for suffix in ["/sheet", "/results", ""] {
+        let path = format!("/owner/flights/{id}{suffix}");
+        let denied = service.call(read(&path, None)).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+        let response = service.call(read(&path, Some(&cookie))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        if !suffix.is_empty() {
+            assert!(body.is_empty());
+            continue;
+        }
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(&format!("Flight ID: {id}")));
+        assert!(html.contains(r#"href="/owner/saved-flights""#));
+        assert!(html.contains(r#"href="/owner/collection""#));
+        assert!(html.contains("Do not resubmit"));
+        assert!(!html.contains("data-csrf"));
+        assert!(!html.contains("<form"));
+    }
+}
+
+#[tokio::test]
 async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
     const INDEX: &str = "/owner/saved-flights";
     const OLDER: &str = "/owner/saved-flights/00112233445546778899aabbccddeeff";
