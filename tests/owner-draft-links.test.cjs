@@ -573,6 +573,92 @@ for (const state of ['saving', 'uncertain']) {
   });
 }
 
+for (const id of ['flight', 'scoring']) {
+  for (const state of ['saving', 'uncertain']) {
+    test(`${state} native #${id} offers staying or leaving with exact-flight recovery guidance`, () => {
+      const flightId = 'ab'.repeat(16);
+      const savedFlights = '/owner/saved-flights';
+      const ui = setup(() => {
+        assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined,
+          'a pending reply must not override the chosen link before pagehide');
+      }, true, true);
+      const form = Object.assign(ui.form(state), {id});
+      form.dataset[id === 'flight' ? 'draft' : 'flight'] = flightId;
+      if (state === 'uncertain') {
+        assert.equal(ui.link(`/owner/flights/${flightId}`, {recovery: true}).activate(), false,
+          'the explicit check or reload remains direct');
+        assert.equal(ui.dialogs.length, 0);
+      }
+      const opener = ui.link(savedFlights);
+      for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+        assert.equal(opener.activate(), true);
+        const [dialog] = ui.dialogs;
+        assert.equal(dialog.title.textContent, 'Save not confirmed');
+        assert.equal(dialog.keep.textContent, 'Stay here');
+        assert.equal(dialog.leave.textContent, 'Leave page');
+        assert.equal(ui.document.activeElement, dialog.keep);
+        assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
+        assert.match(dialog.message.textContent, /Do not resubmit\./);
+        assert.match(dialog.message.textContent, /Note the Flight ID.*check Saved flights/i);
+        assert.doesNotMatch(dialog.message.textContent, /keep editing|try(?:ing)? again|retry|[0-9a-f]{32}/i);
+        dismiss(dialog);
+        assert.equal(ui.dialogs.length, 0);
+        assert.equal(ui.document.activeElement, opener.link);
+        assert.equal(form.dataset.draftState, state);
+        assert.equal(form.dataset.leaveRequested, undefined);
+        assert.deepEqual(ui.visits, []);
+      }
+      assert.equal(opener.activate({type: 'auxclick', button: 1}), true);
+      const [dialog] = ui.dialogs;
+      dialog.leave.click();
+      dialog.leave.click();
+      assert.deepEqual(ui.visits, [origin + savedFlights]);
+    });
+  }
+
+  test(`#${id} keeps existing browser save warnings and native editable draft warnings`, () => {
+    for (const [native, state] of [[false, 'saving'], [false, 'uncertain'], [true, 'dirty']]) {
+      const ui = setup(() => {}, native, true);
+      ui.form(state).id = id;
+      assert.equal(ui.link(settings).activate(), true);
+      const [dialog] = ui.dialogs;
+      const dirty = state === 'dirty';
+      assert.equal(dialog.keep.textContent, 'Keep editing');
+      assert.equal(dialog.leave.textContent, dirty ? 'Discard draft' : 'Leave page');
+      assert.equal(dialog.message.textContent, dirty
+        ? 'Your changes have not been saved. Leaving this page will discard the draft.'
+        : 'Leaving won’t cancel the save. It may have succeeded. Check the saved record before trying again.');
+    }
+  });
+
+  test(`native #${id} requires a fresh choice when a held reply changes the draft state`, () => {
+    for (const nextState of ['dirty', 'uncertain', undefined]) {
+      const ui = setup(() => {}, true, true);
+      const form = Object.assign(ui.form('saving'), {id});
+      const opener = ui.link(collection);
+      assert.equal(opener.activate(), true);
+      const [pending] = ui.dialogs;
+      if (nextState === undefined) delete form.dataset.draftState;
+      else form.dataset.draftState = nextState;
+      // A lost reply dismisses via the observer. In the other cases the
+      // button itself must recheck consent even before the observer runs.
+      if (nextState === 'uncertain') ui.flushChanges();
+      pending.leave.click();
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(form.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+      assert.equal(opener.activate(), nextState !== undefined);
+      if (nextState !== undefined) {
+        const [fresh] = ui.dialogs;
+        const dirty = nextState === 'dirty';
+        assert.equal(fresh.keep.textContent, dirty ? 'Keep editing' : 'Stay here');
+        assert.equal(fresh.leave.textContent, dirty ? 'Discard draft' : 'Leave page');
+      }
+    }
+  });
+}
+
 test('a native set rejection dismisses stale leave consent and allows editing again', () => {
   const ui = setup(() => {}, true, true);
   const form = Object.assign(ui.form('saving'), {id: 'set'});
