@@ -244,7 +244,12 @@ fn owner_routes(
     let owner = if desktop {
         // No login route, even for the exact Origin. The guard serves the
         // disconnected notice only after the window has lost its authority.
-        Router::new().route(DISCONNECTED_PATH, get(|| async { StatusCode::NOT_FOUND }))
+        Router::new()
+            .route(DISCONNECTED_PATH, get(|| async { StatusCode::NOT_FOUND }))
+            .route(
+                barcode::CHECK,
+                post(barcode::check).layer(DefaultBodyLimit::max(1024)),
+            )
     } else {
         Router::new().route("/owner/login", get(login_page).post(login))
     };
@@ -512,6 +517,7 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         | contents::PATH
         | archive::PATH
         | barcode::PATH
+        | barcode::CHECK
         | acquisition::PATH
         | release::PATH
         | release::RETIREMENT

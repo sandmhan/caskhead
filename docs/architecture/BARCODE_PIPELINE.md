@@ -38,7 +38,9 @@ A barcode is an identifier, not product metadata. There is no remote lookup. The
 
 ## Desktop barcode confirmation
 
-The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) sends the confirmed format, original digits, package size and selected release revision to [`POST /owner/barcode`](API_CONTRACTS.md). The handler validates the code and uses the schema 6 storage adapter's `save_mapping_at_revision` to check the current active release in the same write transaction as the insert. The stored choice contains the normalized key, release and size, not the original representation. The phone can look up the saved mapping by code. Listing and removal are not part of the desktop flow.
+The [native owner form](../user/USER_GUIDE.md#save-a-barcode-for-a-release) sends the confirmed format, original digits, package size and selected release revision to [`POST /owner/barcode`](API_CONTRACTS.md). The handler validates the code and uses the schema 6 storage adapter's `save_mapping_at_revision` to check the current active release in the same write transaction as the insert. The stored choice contains the normalized key, release and size, not the original representation.
+
+The private desktop can [check one reviewed mapping](API_CONTRACTS.md#check-a-saved-barcode-mapping) before saving or after an unconfirmed save. `mapping_exists` uses a single read of the exact GTIN-14, release ID and size, including retired releases. A match reports stored state, not the outcome of a particular save. The phone lookup remains active-only. Listing and removal are not part of the desktop flow.
 
 ## Confirm a mapped purchase
 

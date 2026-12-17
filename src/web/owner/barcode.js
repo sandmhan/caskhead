@@ -27,13 +27,20 @@ function editBarcode(button) {
   const unconfirmedNote = review.querySelector('#barcode-unconfirmed-note');
   const edit = review.querySelector('#barcode-edit');
   const save = review.querySelector('#barcode-save');
+  const check = review.querySelector('#barcode-check');
+  const checkResult = review.querySelector('#barcode-check-result');
   const result = main.querySelector('#barcode-result');
   const page = document.documentElement?.dataset;
   const native = page?.nativeDesktop !== undefined;
+  const recovery = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
+  let draft, invalidField, rejectedCode, pendingCheck, pageLeft;
+  if (native) {
+    checkResult.hidden = false;
+    window.addEventListener('pagehide', () => { pageLeft = true; }, {once: true});
+  }
   main.querySelector('h1').focus();
-  let draft, invalidField, rejectedCode;
   const live = () => form.isConnected && review.isConnected && result.isConnected &&
-    (!native || form.dataset.leaveRequested !== 'true');
+    (!native || (!pageLeft && form.dataset.leaveRequested !== 'true'));
 
   function clearError() {
     if (!invalidField) return;
@@ -105,12 +112,74 @@ function editBarcode(button) {
       `${selected} · ${label} ${draft.digits} · ${draft.package_ml} mL`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
+    if (native) check.hidden = false;
     const heading = review.querySelector('h2');
     heading.focus({preventScroll: true});
     heading.scrollIntoView({block: 'nearest'});
   });
 
+  function postJson(url, body) {
+    return fetch(url, {
+      method: 'POST', mode: 'same-origin', redirect: 'manual',
+      referrer: location.origin + '/', referrerPolicy: 'same-origin',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+    });
+  }
+
+  function resetCheck() {
+    pendingCheck = null;
+    check.hidden = true;
+    check.removeAttribute('aria-disabled');
+    checkResult.textContent = '';
+  }
+
+  check.addEventListener('click', async () => {
+    if (!native || !live() || review.hidden || check.hidden || !draft || pendingCheck) return;
+    const {csrf, release, format, digits, package_ml} = draft;
+    const request = {csrf, release, format, digits, package_ml};
+    pendingCheck = request;
+    // Keep keyboard focus on the button without allowing duplicate requests.
+    check.setAttribute('aria-disabled', 'true');
+    checkResult.textContent = 'Checking saved mapping…';
+    const current = () => live() && pendingCheck === request && check.isConnected && checkResult.isConnected;
+    let message = 'Could not check the saved mapping.';
+    try {
+      const response = await postJson('/owner/barcode/check', request);
+      if (!current()) return;
+      if (response.status === 401) {
+        const focused = document.hasFocus() && document.activeElement === check;
+        resetCheck();
+        edit.disabled = save.disabled = true;
+        unconfirmedNote.hidden = true;
+        checkResult.textContent = recovery;
+        if (focused) {
+          checkResult.focus({preventScroll: true});
+          checkResult.scrollIntoView({block: 'nearest'});
+        }
+        return;
+      } else if (response.status === 422) {
+        message += ' Check the reviewed format, digits and package size.';
+      } else if (response.status === 200) {
+        const data = await response.json();
+        if (typeof data?.matched === 'boolean' && Object.keys(data).length === 1) {
+          message = data.matched ? 'This mapping was present when checked.'
+            : 'No exact mapping was found when checked. That can change.';
+          if (data.matched && form.dataset.draftState === 'uncertain') {
+            message += ' That does not confirm this save.';
+          }
+        }
+      }
+    } catch {
+      // A failed or unreadable reply is not evidence of absence.
+    }
+    if (!current()) return;
+    pendingCheck = null;
+    check.removeAttribute('aria-disabled');
+    checkResult.textContent = message;
+  });
+
   function returnToEdit() {
+    resetCheck();
     review.hidden = true;
     fields.disabled = fields.hidden = false;
     edit.disabled = save.disabled = false;
@@ -125,12 +194,12 @@ function editBarcode(button) {
   function showUnconfirmed(status) {
     form.dataset.draftState = 'uncertain';
     if (status === 401) {
-      result.textContent = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
+      result.textContent = recovery;
     } else if (status === 409) {
       result.textContent = 'Release changed or is unavailable. Return to the collection to check the current release.';
     } else if (native) {
-      // Keep the locked proposal available for readback without announcing private values.
-      unconfirmedNote.hidden = false;
+      // Keep the locked proposal available for explicit readback without announcing private values.
+      check.hidden = unconfirmedNote.hidden = false;
       result.textContent = 'Save not confirmed. Do not resubmit. See the review for how to check.';
     } else {
       result.textContent = 'Save not confirmed. Return to the collection before deciding whether to try again.';
@@ -138,16 +207,13 @@ function editBarcode(button) {
   }
   save.addEventListener('click', async () => {
     if (!live() || save.disabled || review.hidden || !draft) return;
+    resetCheck();
     edit.disabled = save.disabled = true;
     form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
     try {
-      const response = await fetch(form.action, {
-        method: 'POST', mode: 'same-origin', redirect: 'manual',
-        referrer: location.origin + '/', referrerPolicy: 'same-origin',
-        headers: {'Content-Type': 'application/json'}, body: JSON.stringify(draft),
-      });
+      const response = await postJson(form.action, draft);
       if (!live()) return;
       if (response.type === 'opaqueredirect') {
         delete form.dataset.draftState;

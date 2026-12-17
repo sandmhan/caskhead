@@ -1,5 +1,5 @@
-//! Explicit owner confirmation of a barcode mapping; never edits a purchase or release.
-use super::{Reply, Shared, entry};
+//! Explicit owner save and read-only verification of an exact barcode mapping.
+use super::{Reply, Shared, entry, recheck};
 use crate::{
     domain::{
         Barcode, ReleaseId, Symbology,
@@ -19,6 +19,7 @@ use sqlx::SqlitePool;
 use std::num::NonZeroU32;
 
 pub(super) const PATH: &str = "/owner/barcode";
+pub(super) const CHECK: &str = "/owner/barcode/check";
 const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 
 pub(super) async fn script() -> impl IntoResponse {
@@ -50,18 +51,32 @@ fn confirmation(
     if !request.confirm {
         return Err(INVALID);
     }
-    let release_id = ReleaseId(entry::identifier(&request.release)?);
     let revision = entry::version(&request.revision)?;
-    let symbology = match request.format.as_str() {
+    let mapping = mapping(
+        &request.release,
+        &request.format,
+        &request.digits,
+        &request.package_ml,
+    )?;
+    Ok((mapping, revision))
+}
+
+fn mapping(
+    release: &str,
+    format: &str,
+    digits: &str,
+    package_ml: &serde_json::Number,
+) -> Result<CatalogMapping, StatusCode> {
+    let release_id = ReleaseId(entry::identifier(release)?);
+    let symbology = match format {
         "UPC_A" => Symbology::UpcA,
         "UPC_E" => Symbology::UpcE,
         "EAN_8" => Symbology::Ean8,
         "EAN_13" => Symbology::Ean13,
         _ => return Err(INVALID),
     };
-    let barcode = Barcode::new(symbology, &request.digits).map_err(|_| INVALID)?;
-    let package_ml = request
-        .package_ml
+    let barcode = Barcode::new(symbology, digits).map_err(|_| INVALID)?;
+    let package_ml = package_ml
         .as_u64()
         .and_then(|ml| u32::try_from(ml).ok())
         .and_then(NonZeroU32::new)
@@ -70,7 +85,7 @@ fn confirmation(
         release_id,
         package_ml,
     };
-    Ok((CatalogMapping { barcode, choice }, revision))
+    Ok(CatalogMapping { barcode, choice })
 }
 
 pub(super) async fn save(
@@ -89,6 +104,41 @@ pub(super) async fn save(
     Ok(Redirect::to("/owner/collection").into_response())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Lookup {
+    csrf: String,
+    release: String,
+    format: String,
+    digits: String,
+    package_ml: serde_json::Number,
+}
+
+/// Report whether the reviewed tuple is stored now, not whether a specific save succeeded.
+pub(super) async fn check(
+    State(state): State<Shared>,
+    Extension(pool): Extension<SqlitePool>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Reply {
+    let request = entry::owner_json(&state, &headers, &body, |r: &Lookup| &r.csrf)?;
+    let mapping = mapping(
+        &request.release,
+        &request.format,
+        &request.digits,
+        &request.package_ml,
+    )?;
+    let result = barcodes::mapping_exists(&pool, &mapping).await;
+    recheck(&state, &headers)?;
+    let matched = result.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let json = serde_json::json!({ "matched": matched });
+    Ok((
+        [(header::CONTENT_TYPE, "application/json")],
+        json.to_string(),
+    )
+        .into_response())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,9 +150,12 @@ mod tests {
 
     const VALID: &str = r#"{"csrf":"review-token","confirm":true,"release":"00112233445566778899aabbccddeeff","revision":"9007199254740993","format":"EAN_8","digits":"00000116","package_ml":750}"#;
 
-    fn admit(body: &str, cookie: &str) -> Result<(CatalogMapping, i64), StatusCode> {
+    const CHECK_BODY: &str = r#"{"csrf":"review-token","release":"00112233445566778899aabbccddeeff","format":"EAN_8","digits":"00000116","package_ml":750}"#;
+    const COOKIE: &str = "caskhead_owner=signed-in";
+
+    fn owner() -> Session {
         let now = Instant::now();
-        let state = Arc::new(Mutex::new(Access::Active(Session {
+        Session {
             session: "signed-in".into(),
             csrf: "review-token".into(),
             start: now,
@@ -110,10 +163,192 @@ mod tests {
             filters: Default::default(),
             filter_version: 0,
             preview: None,
-        })));
+        }
+    }
+
+    fn admit(body: &str, cookie: &str) -> Result<(CatalogMapping, i64), StatusCode> {
+        let state = Arc::new(Mutex::new(Access::Active(owner())));
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, cookie.parse().unwrap());
         confirmation(&state, &headers, body.as_bytes())
+    }
+
+    async fn seed_mapping(pool: &SqlitePool) {
+        sqlx::query("INSERT INTO release (id, name) VALUES (x'00112233445566778899aabbccddeeff', 'Synthetic')")
+            .execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO barcode (gtin14, release_id, package_ml) VALUES ('00000000000116', x'00112233445566778899aabbccddeeff', 750)")
+            .execute(pool).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn desktop_mapping_check_requires_owner_and_returns_only_exact_match() {
+        use axum::{body::Body, http::Request};
+        use hyper::service::Service;
+        use hyper_util::service::TowerToHyperService;
+
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        seed_mapping(&pool).await;
+        let router = |access, desktop| {
+            crate::web::owner::owner_routes(8080, &pool, None, Default::default(), access, desktop)
+        };
+        let desktop = TowerToHyperService::new(router(
+            Access::Desktop {
+                owner: owner(),
+                revoked: Default::default(),
+            },
+            true,
+        ));
+        let origin = "http://127.0.0.1:8080";
+        let post = |origin: &str, cookie: &str, body: String| {
+            Request::post("/owner/barcode/check")
+                .header(header::HOST, "127.0.0.1:8080")
+                .header(header::ORIGIN, origin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let browser = TowerToHyperService::new(router(Access::Active(owner()), false));
+        assert_eq!(
+            browser
+                .call(post(origin, COOKIE, CHECK_BODY.into()))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let mut wrong_type = post(origin, COOKIE, CHECK_BODY.into());
+        wrong_type
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, "text/plain".parse().unwrap());
+        let mut wrong_host = post(origin, COOKIE, CHECK_BODY.into());
+        wrong_host
+            .headers_mut()
+            .insert(header::HOST, "127.0.0.1:8081".parse().unwrap());
+        let mut with_query = post(origin, COOKIE, CHECK_BODY.into());
+        *with_query.uri_mut() = "/owner/barcode/check?package_ml=750".parse().unwrap();
+        let get = Request::get(CHECK)
+            .header(header::HOST, "127.0.0.1:8080")
+            .header(header::COOKIE, COOKIE)
+            .body(Body::empty())
+            .unwrap();
+        for (request, status) in [
+            (get, StatusCode::METHOD_NOT_ALLOWED),
+            (with_query, StatusCode::BAD_REQUEST),
+            (wrong_host, StatusCode::BAD_REQUEST),
+            (
+                post("http://wrong.invalid", COOKIE, CHECK_BODY.into()),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                post(origin, "caskhead_phone=signed-in", CHECK_BODY.into()),
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                post(origin, COOKIE, CHECK_BODY.replace("review-token", "wrong")),
+                StatusCode::FORBIDDEN,
+            ),
+            (wrong_type, StatusCode::UNSUPPORTED_MEDIA_TYPE),
+            (
+                post(origin, COOKIE, format!("{CHECK_BODY:<1025}")),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+        ] {
+            assert_eq!(desktop.call(request).await.unwrap().status(), status);
+        }
+        let malformed = [
+            CHECK_BODY.replace("\"format\"", "\"confirm\":true,\"format\""),
+            CHECK_BODY.replace("\"format\"", "\"revision\":\"1\",\"format\""),
+            CHECK_BODY.replace("750", "750,\"package_ml\":750"),
+            CHECK_BODY.replace(",\"package_ml\":750", ""),
+            CHECK_BODY.replace("750", "\"750\""),
+        ];
+        let invalid = [
+            CHECK_BODY.replace("00112233445566778899aabbccddeeff", "not-hex"),
+            CHECK_BODY.replace("EAN_8", "ean8"),
+            CHECK_BODY.replace("00000116", "00000117"),
+            CHECK_BODY.replace("750", "0"),
+            CHECK_BODY.replace("750", "750.5"),
+            CHECK_BODY.replace("750", "4294967296"),
+        ];
+        for (bodies, status) in [
+            (malformed.as_slice(), StatusCode::BAD_REQUEST),
+            (invalid.as_slice(), INVALID),
+        ] {
+            for body in bodies {
+                let response = desktop
+                    .call(post(origin, COOKIE, body.clone()))
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), status, "{body}");
+                assert!(
+                    axum::body::to_bytes(response.into_body(), 128)
+                        .await
+                        .unwrap()
+                        .is_empty()
+                );
+            }
+        }
+        for (body, matched) in [
+            (format!("{CHECK_BODY:<1024}"), true),
+            (CHECK_BODY.replace("EAN_8", "UPC_E"), false),
+            (CHECK_BODY.replace("750", "700"), false),
+        ] {
+            let response = desktop.call(post(origin, COOKIE, body)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            let body = axum::body::to_bytes(response.into_body(), 128)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+                serde_json::json!({ "matched": matched })
+            );
+        }
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn desktop_mapping_check_does_not_report_a_result_after_revocation() {
+        use std::{
+            future::{Future, poll_fn},
+            sync::atomic::{AtomicBool, Ordering},
+            task::Poll,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let writer = crate::storage::open(dir.path()).await.unwrap();
+        seed_mapping(&writer).await;
+        writer.close().await;
+        let pool = crate::storage::open_current_read_only(dir.path())
+            .await
+            .unwrap();
+        let connection = pool.acquire().await.unwrap();
+        let revoked = Arc::new(AtomicBool::new(false));
+        let state = Arc::new(Mutex::new(Access::Desktop {
+            owner: owner(),
+            revoked: revoked.clone(),
+        }));
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, COOKIE.parse().unwrap());
+        let mut pending = std::pin::pin!(check(
+            State(state),
+            Extension(pool.clone()),
+            headers,
+            Bytes::from_static(CHECK_BODY.as_bytes()),
+        ));
+        // The only connection is held, so the first poll admits the request without returning data.
+        poll_fn(|cx| {
+            assert!(pending.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        revoked.store(true, Ordering::Release);
+        drop(connection);
+        assert!(matches!(pending.await, Err(StatusCode::UNAUTHORIZED)));
+        pool.close().await;
     }
 
     #[tokio::test]
