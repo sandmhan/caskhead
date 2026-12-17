@@ -305,7 +305,13 @@ When you confirm tags and fields, shared release changes, retirement or restorat
 
 If the native app reports **Stale shared release review** after you confirm, your proposal was not saved. The old details and purchase count are marked as possibly out of date and the unsaved proposal stays visible, but you cannot save it from that review. To compare without discarding it, open another Caskhead window on the same collection. Find the same **Release ID** and check the saved details and current purchase count before making a fresh review. Clear filters or include archived bottles if you cannot find a linked bottle. In the stale review, **Return to collection** → **Discard draft** leaves without saving.
 
-If the editor cannot load the release, or the browser service reports that the release or purchase count changed, return to the collection and select it again. If a save is not confirmed, check what was saved before trying again; a lost reply does not mean rejection.
+If the editor cannot load the release, or the browser service reports that the release or purchase count changed, return to the collection and select it again. If a save is not confirmed in the browser service, check what was saved before trying again; a lost reply does not mean rejection.
+
+### If a native shared release save is not confirmed
+
+**Shared release save not confirmed** means the change may have been saved. The locked review keeps your proposal and full **Release ID** under **Selected release**, and labels the details and purchase count from when you opened the editor as possibly out of date. **Do not resubmit.** If you follow a collection or settings link while the save is pending or unconfirmed, **Stay here** or Escape keeps the review open and returns focus to the link. Note the Release ID before choosing **Leave page**; leaving does not cancel the save.
+
+Open a fresh Caskhead window on the same collection. Find a bottle with the exact **Release ID**, not just the same name or brand. Clear filters or include archived bottles if needed. On an active release, open **Edit shared release** to compare the saved details and purchase count without saving. If the proposal is not reflected on the first check, the original save may still finish. Check again without resubmitting. Caskhead does not retry the save.
 
 ## Save a barcode for a release
 

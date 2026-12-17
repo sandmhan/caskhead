@@ -1421,6 +1421,8 @@ function guardReleaseDeparture({state, document, window, form, returnLink}) {
       Object.hasOwn(form.dataset, 'draftState') ? [form] : [],
     body: {append(node) { node.isConnected = true; }},
   });
+  // The browser resolves the template's relative form action before the guard reads it.
+  form.action = new URL(form.action, origin).href;
   Object.assign(returnLink, {href: origin + path, closest: () => returnLink});
   returnLink.setAttribute('href', path);
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner/draft-links.js'), 'utf8'), {
@@ -1556,7 +1558,8 @@ test('Edit shared release: a lost native reply keeps the exact release and locke
   assert.equal(followCollection(), true, 'leaving an unconfirmed proposal requires consent');
   assert.equal(dialog.open, true);
   assert.equal(title.textContent, 'Save not confirmed');
-  assert.match(message.textContent, /^Leaving won’t cancel the save\. It may have succeeded\./);
+  assert.equal(keep.textContent, 'Stay here');
+  assert.equal(message.textContent, 'Leaving won’t cancel the save. It may have succeeded. Do not resubmit. Note the Release ID. Check the same collection.');
   assert.equal(leave.textContent, 'Leave page');
   keep.dispatchEvent(new Event('click'));
   assert.equal(state.focused, returnLink);
@@ -1577,12 +1580,14 @@ for (const outcome of ['native conflict', 'lost native reply']) {
     const reply = Promise.withResolvers();
     const ui = setup('shared', () => reply.promise, undefined, 0, undefined, nativeDataset);
     const {state, nodes, form, returnLink} = ui;
-    const {followCollection, leave} = guardReleaseDeparture(ui);
+    const {followCollection, keep, leave, message} = guardReleaseDeparture(ui);
     await settle();
     form.fire('submit');
     nodes.save.fire('click');
     returnLink.focus();
     assert.equal(followCollection(), true);
+    assert.equal(keep.textContent, 'Stay here');
+    assert.match(message.textContent, /Do not resubmit\. Note the Release ID\. Check the same collection\./);
     assert.equal(leave.textContent, 'Leave page');
     leave.dispatchEvent(new Event('click'));
     assert.equal(form.isConnected, true, 'pagehide has not run yet');
