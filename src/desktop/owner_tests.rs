@@ -8,6 +8,8 @@ use hyper_util::service::TowerToHyperService;
 
 #[path = "native_acquisition.rs"]
 mod native_acquisition;
+#[path = "native_archive.rs"]
+mod native_archive;
 #[path = "native_contents.rs"]
 mod native_contents;
 #[path = "native_csv.rs"]
@@ -22,6 +24,8 @@ mod native_metadata;
 mod native_release;
 #[path = "native_restore.rs"]
 mod native_restore;
+#[path = "native_retirement.rs"]
+mod native_retirement;
 
 const HOST: &str = "127.0.0.1:8080";
 const ORIGIN: &str = "http://127.0.0.1:8080";
