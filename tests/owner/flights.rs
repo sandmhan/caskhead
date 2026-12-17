@@ -24,8 +24,10 @@ async fn host_draws_once_and_disjoint_bottles_produce_identical_anonymous_sheets
     assert!(setup.contains(r#"<script defer src="/owner/draft-links.js"></script>"#));
     assert!(setup.contains(r#"<template id="draft-links-template">"#));
     assert!(!setup.contains("data-native-desktop"));
-    server.send(&sheet(A), &cookie, "", 404).await;
-    server.send(&host(A), &cookie, "", 404).await;
+    for route in [host(A), sheet(A), format!("{}/results", host(A))] {
+        let missing = server.send(&route, &cookie, "", 404).await;
+        assert!(missing.ends_with("\r\n\r\n"));
+    }
     server
         .send(&format!("{}?show=true", sheet(A)), &cookie, "", 400)
         .await;
