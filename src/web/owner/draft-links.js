@@ -74,7 +74,7 @@
       } else if (nativeDesktop && drafts.some(([form, state]) =>
         state !== 'dirty' && bottleEditors.some(path => form.action === location.origin + path))) {
         keep.textContent = 'Stay here';
-        check = 'Do not resubmit. Note the Bottle ID before leaving. Check the same bottle in a fresh Caskhead window on the same collection.';
+        check = 'Do not resubmit. Note the Bottle ID. Check the same collection.';
       } else if (nativeDesktop && drafts.some(([form, state]) =>
         state !== 'dirty' && form.action === location.origin + '/owner/infinity')) {
         keep.textContent = 'Stay here';

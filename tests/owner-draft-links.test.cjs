@@ -379,7 +379,8 @@ for (const editor of ['acquisition', 'contents', 'metadata']) {
         assert.equal(dialog.leave.textContent, 'Leave page');
         assert.equal(ui.document.activeElement, dialog.keep);
         assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
-        assert.match(dialog.message.textContent, /Do not resubmit\. Note the Bottle ID.*fresh Caskhead window on the same collection/i);
+        assert.ok(dialog.message.textContent.endsWith('Do not resubmit. Note the Bottle ID. Check the same collection.'));
+        assert.doesNotMatch(dialog.message.textContent, /try(?:ing)? again|retry|[0-9a-f]{32}/i);
         dismiss(dialog);
         assert.equal(ui.document.activeElement, opener.link);
         assert.equal(form.dataset.draftState, state);
