@@ -120,6 +120,9 @@ pub(super) async fn host(
     let id = identify(&state, &headers, &key)?;
     let result = labelled_order(&pool, id, Display::Host).await;
     let (csrf, desktop) = entry::page_session(&state, &headers)?;
+    if desktop && matches!(result, Err(StatusCode::NOT_FOUND)) {
+        return missing_readback(id.0, "Flight ID", super::saved_flights::PATH);
+    }
     let (flight, labels) = result?;
     Ok(Html(render(id, &flight, &labels, &csrf, desktop)).into_response())
 }

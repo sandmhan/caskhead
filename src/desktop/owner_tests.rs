@@ -95,11 +95,12 @@ async fn native_missing_collector_readback_keeps_navigation_without_retry() {
     let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
     let cookie = format!("{COOKIE}={}", launch.credential());
     let id = "00112233445546778899aabbccddeeff";
-    for (list, label) in [
-        ("/owner/infinity", "Infinity ID"),
-        ("/owner/sets", "Set ID"),
+    for (detail, list, label) in [
+        ("/owner/infinity", "/owner/infinity", "Infinity ID"),
+        ("/owner/sets", "/owner/sets", "Set ID"),
+        ("/owner/flights", "/owner/saved-flights", "Flight ID"),
     ] {
-        let path = format!("{list}/{id}");
+        let path = format!("{detail}/{id}");
         let denied = service.call(read(&path, None)).await.unwrap();
         assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
         let response = service.call(read(&path, Some(&cookie))).await.unwrap();
@@ -110,6 +111,7 @@ async fn native_missing_collector_readback_keeps_navigation_without_retry() {
         assert!(html.contains(&format!("{label}: {id}")));
         assert!(html.contains(&format!(r#"href="{list}""#)));
         assert!(html.contains(r#"href="/owner/collection""#));
+        assert!(html.contains("This does not prove the save failed"));
         assert!(html.contains("Do not resubmit"));
         assert!(!html.contains("data-csrf"));
         assert!(!html.contains("<form"));
@@ -761,6 +763,36 @@ async fn native_exports_exclude_launcher_proof_and_csrf() {
         "backup database should preserve the synthetic bottle"
     );
     copy.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn native_missing_flight_recovery_is_private_to_the_host_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let launch = DesktopAccess::new().unwrap();
+    let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
+    let cookie = format!("{COOKIE}={}", launch.credential());
+    let id = "00112233445546778899aabbccddeeff";
+    for suffix in ["/sheet", "/results", ""] {
+        let path = format!("/owner/flights/{id}{suffix}");
+        let denied = service.call(read(&path, None)).await.unwrap();
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+        let response = service.call(read(&path, Some(&cookie))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        if !suffix.is_empty() {
+            assert!(body.is_empty());
+            continue;
+        }
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(&format!("Flight ID: {id}")));
+        assert!(html.contains(r#"href="/owner/saved-flights""#));
+        assert!(html.contains(r#"href="/owner/collection""#));
+        assert!(html.contains("Do not resubmit"));
+        assert!(!html.contains("data-csrf"));
+        assert!(!html.contains("<form"));
+    }
 }
 
 #[tokio::test]
@@ -2316,4 +2348,136 @@ fn live_desktop_does_not_inherit_standalone_deadlines() {
     assert!(authenticate(&mut desktop, request.headers(), tomorrow).is_ok());
     drop(launch);
     assert!(authenticate(&mut desktop, request.headers(), tomorrow).is_err());
+}
+
+#[tokio::test]
+async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
+    const INDEX: &str = "/owner/saved-flights";
+    const SETUP: &str = "/owner/flights";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id, name) VALUES
+         (x'00000000000000000000000000000001', 'Synthetic North'),
+         (x'00000000000000000000000000000002', 'Synthetic South');
+         INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status, location) VALUES
+         (x'00000000000000000000000000000001', x'00000000000000000000000000000001', 700, 500, 'opened', 'North shelf'),
+         (x'00000000000000000000000000000002', x'00000000000000000000000000000002', 700, 400, 'opened', 'South shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service.call(read(SETUP, Some(&old_cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&page).unwrap();
+    assert!(html.contains(NATIVE_ROOT));
+    let value = |attribute| {
+        html.split_once(attribute)
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+    };
+    let csrf = value("data-csrf=\"");
+    let id = value("data-draft=\"");
+    let host = format!("{SETUP}/{id}");
+    let sheet = format!("{host}/sheet");
+    assert!(html.contains(&format!(r#"href="{host}">Check for this private flight"#)));
+    let request = Request::post(SETUP)
+        .header(header::HOST, HOST)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, &old_cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "csrf": csrf, "draft": id, "count": 2, "confirm": true,
+                "search": "", "kind": null, "location": null, "tag": null
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let saved = service.call(request).await.unwrap();
+    assert_eq!(saved.status(), StatusCode::CREATED);
+    // The server committed, but the successful response never reached the client.
+    drop(saved);
+    let order: Vec<(i64, String)> =
+        sqlx::query_as("SELECT slot, lower(hex(bottle_id)) FROM flight_item ORDER BY slot")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(order.len(), 2);
+    assert_eq!(order[0].0, 1);
+    assert_eq!(order[1].0, 2);
+    assert_ne!(order[0].1, order[1].1);
+    drop(first);
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let fresh = DesktopAccess::new().unwrap();
+    let cookie = format!("{COOKIE}={}", fresh.credential());
+    let service = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
+    for path in [INDEX, host.as_str(), sheet.as_str()] {
+        assert_eq!(
+            service
+                .call(read(path, Some(&old_cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let page = service.call(read(INDEX, Some(&cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert_eq!(html.matches(&format!("href=\"{host}\"")).count(), 1);
+    assert!(html.contains(&format!(">Open private flight {id}</a>")));
+    let page = service.call(read(&host, Some(&cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    for (slot, bottle) in &order {
+        let (name, location) = match bottle.as_str() {
+            "00000000000000000000000000000001" => ("Synthetic North", "North shelf"),
+            "00000000000000000000000000000002" => ("Synthetic South", "South shelf"),
+            _ => panic!("unexpected bottle in draw"),
+        };
+        assert!(html.contains(&format!("<tr><th scope=\"row\">{slot}</th><td class=\"purchase-values\">{name}<br><code>{bottle}</code></td><td class=\"purchase-values\">{location}</td></tr>")));
+    }
+    let page = service.call(read(&sheet, Some(&cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    for secret in [
+        id,
+        "Synthetic North",
+        "Synthetic South",
+        "North shelf",
+        "South shelf",
+        order[0].1.as_str(),
+        order[1].1.as_str(),
+        csrf,
+    ] {
+        assert!(!html.contains(secret));
+    }
+    assert_eq!(html.matches("Not scored</td>").count(), 2);
+    let after: Vec<(i64, String)> =
+        sqlx::query_as("SELECT slot, lower(hex(bottle_id)) FROM flight_item ORDER BY slot")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(after, order);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM flight")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
 }
