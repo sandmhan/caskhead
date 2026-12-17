@@ -37,8 +37,9 @@ async function purchase(button) {
   const date = get('purchased'), amount = get('amount'), currency = get('currency'), shelf = get('shelf');
   const review = get('review'), save = get('save'), edit = get('edit');
   const result = get('result'), error = get('purchase-error');
-  const expired = document.documentElement?.dataset?.nativeRecovery ??
-    'Session expired. Restart Caskhead to sign in.';
+  const page = document.documentElement?.dataset;
+  const nativeDesktop = page?.nativeDesktop !== undefined;
+  const expired = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   const options = {mode: 'same-origin', cache: 'no-store'};
   function loadFailed(message) {
@@ -190,7 +191,6 @@ async function purchase(button) {
     edit.disabled = save.disabled = true;
     result.textContent = 'Saving…';
     result.focus();
-    const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.';
     let response;
     try {
       response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
@@ -201,11 +201,12 @@ async function purchase(button) {
     } catch {
       // Without a reply we cannot tell whether the write committed.
     }
-    if (!form.isConnected) return;
+    // The native departure guard can accept Leave page before pagehide detaches the editor.
+    if (!form.isConnected || (nativeDesktop && form.dataset.leaveRequested === 'true')) return;
     if (response?.type === 'opaqueredirect') {
       delete form.dataset.draftState;
       result.textContent = 'Purchase saved. Return to the collection and clear filters if needed.';
-    } else if (response?.status === 409 && document.documentElement?.dataset?.nativeDesktop !== undefined) {
+    } else if (response?.status === 409 && nativeDesktop) {
       // A conflict rejected the write, but the proposed values still need departure protection.
       form.dataset.draftState = 'dirty';
       get('purchase-current-title').textContent = 'When opened (may be out of date)';
@@ -216,7 +217,13 @@ async function purchase(button) {
       form.dataset.draftState = 'uncertain';
       if ([404, 409].includes(response?.status)) result.textContent = changed;
       else if (response?.status === 401) result.textContent = expired;
-      else result.textContent = uncertain;
+      else if (nativeDesktop) {
+        get('purchase-current-title').textContent = 'When opened (may be out of date)';
+        result.textContent = 'Save not confirmed. It may have succeeded. Do not resubmit. Keep this review open. ' +
+          'Compare purchase details for the same Bottle ID in a fresh Caskhead window on the same collection.';
+      } else {
+        result.textContent = 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.';
+      }
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;

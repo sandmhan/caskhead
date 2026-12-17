@@ -415,7 +415,7 @@ for (const [name, response, message, dataset] of [
   ['native 401', {status: 401}, nativeRecovery, nativeDataset],
   ['unexpected success status', {status: 200}, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
   ['network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.'],
-  ['native network failure', null, 'Save not confirmed. Return to the collection, clear filters and check the purchase before editing again.', nativeDataset],
+  ['native network failure', null, 'Save not confirmed. It may have succeeded. Do not resubmit. Keep this review open. Compare purchase details for the same Bottle ID in a fresh Caskhead window on the same collection.', nativeDataset],
 ]) {
   for (const focusMoves of [true, false]) {
     test(`delayed purchase save ${name} ${focusMoves ? 'preserves Return focus' : 'keeps status focused'}`, async () => {
@@ -443,7 +443,8 @@ for (const [name, response, message, dataset] of [
       else rejectSave(new TypeError('offline'));
       await settle();
       assert.equal(ui.result.textContent, message);
-      assert.equal(ui.review.querySelector('h3').textContent, 'Current');
+      assert.equal(ui.review.querySelector('h3').textContent,
+        name === 'native network failure' ? 'When opened (may be out of date)' : 'Current');
       assert.equal(ui.form.dataset.draftState, name === 'success' ? undefined : 'uncertain');
       assert.equal(ui.active(), focusMoves ? ui.returnLink : ui.result);
       assert.equal(ui.focusCount(), focusCount, 'settlement never calls focus');
@@ -461,8 +462,12 @@ for (const [name, response, message, dataset] of [
   }
 }
 
-for (const moveFocus of [false, true]) {
-  test(`native stale save labels the earlier snapshot with ${moveFocus ? 'Return' : 'status'} focused`, async () => {
+for (const [outcome, status, moveFocus] of [
+  ['stale', 409, false], ['stale', 409, true],
+  ['lost', null, false], ['lost', null, true],
+  ['timed out', 408, false], ['unexpected 200', 200, true],
+]) {
+  test(`native ${outcome} purchase save keeps a locked review with ${moveFocus ? 'Return' : 'status'} focused`, async () => {
     const original = {purchase_date: '2024-02-29', cost_minor: '4900', currency: 'USD', location: 'Old shelf'};
     const draft = {purchase_date: '2025-03-01', cost_minor: '1250', currency: 'USD', location: 'Proposed <shelf>'};
     const reply = Promise.withResolvers();
@@ -480,11 +485,22 @@ for (const moveFocus of [false, true]) {
     if (moveFocus) focusTarget.focus();
     const focusCount = ui.focusCount();
 
-    reply.resolve({status: 409});
+    if (status === null) reply.reject(new TypeError('offline'));
+    else reply.resolve({status});
     await settle();
 
     assert.match(current.textContent, /when opened.*may be out of date/i);
-    assert.equal(proposed.textContent, 'Proposed (not saved)');
+    if (status === 409) {
+      assert.equal(proposed.textContent, 'Proposed (not saved)');
+      assert.match(ui.result.textContent, /not saved/i);
+      assert.equal(ui.form.dataset.draftState, 'dirty', 'departure treats a rejected proposal as an unsaved draft');
+    } else {
+      assert.equal(proposed.textContent, 'Proposed');
+      assert.match(ui.result.textContent, /^Save not confirmed\. It may have succeeded\./);
+      assert.match(ui.result.textContent, /do not resubmit/i);
+      assert.doesNotMatch(ui.result.textContent, /not saved|failed|return to the collection/i);
+      assert.equal(ui.form.dataset.draftState, 'uncertain', 'departure still guards the unconfirmed write');
+    }
     const reviewedValues = id => ui.get(id).querySelectorAll('dd').map(value => value.textContent);
     const originalValues = [original.purchase_date, '$49.00', original.location];
     const proposedValues = [draft.purchase_date, '$12.50', draft.location];
@@ -492,12 +508,10 @@ for (const moveFocus of [false, true]) {
     assert.deepEqual(reviewedValues('after'), proposedValues);
     assert.equal(ui.review.hidden, false);
     assert.equal(ui.get('selected').textContent, identity(secondPurchase));
-    assert.match(ui.result.textContent, /not saved/i);
     assert.match(ui.result.textContent, /keep this review open.*same Bottle ID.*fresh Caskhead window.*same collection/i);
     for (const value of [...originalValues, ...proposedValues, secondPurchase.bottle, 'csrf-token', secondPurchase.revision]) {
       assert.ok(!ui.result.textContent.includes(value), 'the status does not repeat private values');
     }
-    assert.equal(ui.form.dataset.draftState, 'dirty', 'leave-page protection remains for a confirmed unsaved draft');
     assert.equal(ui.active(), focusTarget);
     assert.equal(ui.focusCount(), focusCount);
     assert.equal(ui.result.scrollCount ?? 0, moveFocus ? 0 : 1);
@@ -559,18 +573,23 @@ test('delayed purchase save does not scroll an unfocused document', async () => 
   assert.equal(ui.result.scrollCount, undefined);
 });
 
-for (const [name, settleReply, dataset] of [
+for (const [name, settleReply, dataset, beforePagehide] of [
   ['confirmed', reply => reply.resolve({type: 'opaqueredirect'})],
   ['lost', reply => reply.reject(new TypeError('offline'))],
   ['native stale', reply => reply.resolve({status: 409}), nativeDataset],
+  ['native lost', reply => reply.reject(new TypeError('offline')), nativeDataset],
+  ['native lost after Leave page', reply => reply.reject(new TypeError('offline')), nativeDataset, true],
 ]) {
-  test(`delayed ${name} purchase save does not update the editor after page exit`, async () => {
+  test(`delayed ${name} purchase save does not update the departing editor`, async () => {
     const reply = Promise.withResolvers();
     const ui = await open(unknownPurchase, () => reply.promise, dataset);
     ui.form.fire('submit');
     ui.get('save').fire('click');
     const stateAtExit = ui.form.dataset.draftState;
-    ui.window.dispatchEvent(new Event('pagehide'));
+    if (beforePagehide) {
+      // The shared departure guard sets this when the owner chooses Leave page.
+      ui.form.dataset.leaveRequested = 'true';
+    } else ui.window.dispatchEvent(new Event('pagehide'));
     const focusCount = ui.focusCount();
     settleReply(reply);
     await settle();
