@@ -118,6 +118,7 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
       '#review #edit:disabled': document.lockedEdit,
       '#collector-content': collector ? {contains: link => link.insideCollector} : null,
       '#barcode-review #barcode-edit:disabled': barcodeEdit.disabled ? barcodeEdit : null,
+      '#barcode-check[aria-disabled="true"]': document.checkingMapping,
     })[selector],
     querySelectorAll: selector => {
       const selectors = selector.split(', ');
@@ -577,6 +578,21 @@ test('a path prefix alone does not trigger native bottle guidance', () => {
   }
 });
 
+test('discard preempts a late native mapping check before navigation, not browser editing', () => {
+  for (const native of [true, false]) {
+    let marker;
+    const ui = setup(() => { marker = form.dataset.leaveRequested; }, native);
+    ui.document.checkingMapping = {};
+    const form = Object.assign(ui.form('dirty'), {action: origin + '/owner/barcode'});
+    const link = ui.link(collection);
+    assert.equal(link.activate(), true);
+    assert.equal(form.dataset.leaveRequested, undefined);
+    ui.dialogs[0].leave.click();
+    assert.deepEqual(ui.visits, [origin + collection]);
+    assert.equal(marker, native ? 'true' : undefined);
+  }
+});
+
 test('only an explicit discard navigates, once, to the captured destination', () => {
   for (const href of [collection, settings, origin + settings]) {
     const ui = setup();
@@ -743,7 +759,7 @@ test('tasting keeps browser save warnings and native editable draft warnings', (
 });
 
 for (const state of ['saving', 'uncertain']) {
-  test(`${state} native barcode departure offers staying, no resubmit and optional verification`, () => {
+  test(`${state} native barcode departure keeps the identifiers available for private verification`, () => {
     const ui = setup(() => {}, true);
     const form = ui.form(state);
     form.action = origin + '/owner/barcode';
@@ -754,8 +770,8 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(dialog.title.textContent, 'Save not confirmed');
     assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
     assert.match(dialog.message.textContent, /Do not resubmit\./);
-    assert.match(dialog.message.textContent, /You can check the code on a paired phone\./);
-    assert.doesNotMatch(dialog.message.textContent, /check the collection|trying again/i);
+    assert.match(dialog.message.textContent, /Note the Release ID, code and size\./);
+    assert.doesNotMatch(dialog.message.textContent, /check the collection|trying again|phone/i);
     assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
     assert.equal(dialog.leave.textContent, 'Leave page');
     assert.equal(ui.document.activeElement, dialog.keep);
