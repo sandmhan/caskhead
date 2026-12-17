@@ -143,6 +143,7 @@ function correct(button) {
         result.textContent = document.documentElement?.dataset?.nativeRecovery ??
           'Session expired. Restart Caskhead to sign in.';
       } else if (document.documentElement?.dataset?.nativeDesktop !== undefined) {
+        main.querySelector('#contents-bottle-label').textContent = 'When opened (may be out of date):';
         result.textContent = 'Save not confirmed. Do not resubmit. Keep this review open and compare the same Bottle ID in a fresh Caskhead window on the same collection.';
       } else {
         result.textContent = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';

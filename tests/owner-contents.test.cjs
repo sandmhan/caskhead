@@ -496,6 +496,7 @@ for (const [outcome, respond] of [
     respond(reply);
     await settle();
     assert.equal(ui.result.textContent, nativeUncertain);
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'When opened (may be out of date):');
     assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.equal(current.textContent, identityFor(bottleIds[0]));
     assert.equal(current.closest('#result'), null);
@@ -552,7 +553,7 @@ for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
     await settle();
     assert.equal(ui.result.textContent, message);
     assert.equal(ui.review.querySelector('h2').textContent, message === stale ? 'Proposed contents (not saved)' : 'Confirm correction');
-    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, message === stale ? 'When opened (may be out of date):' : 'Current bottle:');
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, [stale, nativeUncertain].includes(message) ? 'When opened (may be out of date):' : 'Current bottle:');
     if (draftState) assert.equal(ui.form.dataset.draftState, draftState);
     else assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
     assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');
