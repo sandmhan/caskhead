@@ -87,7 +87,8 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
   const readback = Object.assign(new Element('div', 'tasting-readback'), {hidden: true});
-  readback.append(new Element('code', 'tasting-readback-id'));
+  readback.append(new Element('code', 'tasting-readback-bottle'), new Element('code', 'tasting-readback-id'),
+    Object.assign(new Element('p', 'tasting-readback-help'), {hidden: true}));
   review.append(reviewHeading, after, edit, save, readback);
   const result = new Element('p', 'result'), returnLink = new Element('a', 'return');
   const nav = new Element('nav');
@@ -422,6 +423,7 @@ for (const [description, response, message] of [
     submit(ui);
     const selection = ui.selected.textContent;
     ui.save.fire('click');
+    assert.equal(ui.get('tasting-readback').hidden, true, 'no native ID display while saving in the browser');
     await settle();
     assert.equal(ui.form.dataset.draftState, 'uncertain');
     const tastingId = ui.buttons[1].dataset.draft;
@@ -455,7 +457,11 @@ for (const [description, respond, status] of [
 ]) {
   test(`native ${description} keeps the exact proposed tasting ID in the locked review, not the status`, async () => {
     let complete, reject;
-    const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }), 1, nativePage);
+    let atSend;
+    const ui = setup(() => {
+      atSend = {hidden: readback.hidden, tasting: id.textContent, bottle: bottleId.textContent};
+      return new Promise((resolve, fail) => { complete = resolve; reject = fail; });
+    }, 1, nativePage);
     enter(ui.date, '2026-03-18');
     enter(ui.get('notes'), 'Synthetic reviewed notes');
     submit(ui);
@@ -463,16 +469,22 @@ for (const [description, respond, status] of [
     const values = reviewValues(ui);
     const readback = ui.review.querySelector('#tasting-readback');
     const id = readback.querySelector('#tasting-readback-id');
+    const bottleId = readback.querySelector('#tasting-readback-bottle');
+    const help = readback.querySelector('#tasting-readback-help');
+    assert.equal(readback.hidden, true, 'do not show a proposal before Save tasting');
     ui.save.fire('click');
-    assert.equal(readback.hidden, true, 'do not display recovery while saving');
-    assert.equal(id.textContent, '');
+    const {draft, bottle} = JSON.parse(ui.requests[0].options.body);
+    assert.deepEqual(atSend, {hidden: false, tasting: draft, bottle}, 'show both submitted IDs before dispatch');
+    assert.equal(help.hidden, true, 'do not show uncertainty guidance while saving');
+    assert.equal(ui.result.textContent, 'Saving…');
     assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.edit.disabled, true);
+    assert.equal(ui.save.disabled, true);
     assert.equal(ui.focus(), ui.result);
     const effects = ui.focusEffects();
     respond(complete, reject);
     await settle();
-
-    const {draft, bottle} = JSON.parse(ui.requests[0].options.body);
     assert.match(ui.result.textContent, status);
     assert.ok(!ui.result.textContent.includes(draft), 'do not announce the proposed tasting ID');
     assert.ok(!ui.result.textContent.includes(bottle), 'do not announce the selected Bottle ID');
@@ -481,7 +493,9 @@ for (const [description, respond, status] of [
     assert.match(draft, /^[a-f0-9]{32}$/);
     assert.equal(draft, ui.buttons[1].dataset.draft);
     assert.equal(id.textContent, draft);
+    assert.equal(bottleId.textContent, bottle);
     assert.equal(readback.hidden, false);
+    assert.equal(help.hidden, false, 'show manual history guidance for the unconfirmed save');
     assert.equal(ui.get('selected-label').textContent, 'Bottle when opened (may be out of date):');
     assert.equal(ui.selected.textContent, selection);
     assert.deepEqual(reviewValues(ui), values);
@@ -518,6 +532,8 @@ checkBothModes('a delayed tasting save does not take focus from cellar navigatio
   assert.equal(ui.result.textContent, 'Tasting saved.');
   assert.equal(ui.get('tasting-readback').hidden, true);
   assert.equal(ui.get('tasting-readback-id').textContent, '');
+  assert.equal(ui.get('tasting-readback-bottle').textContent, '');
+  assert.equal(ui.get('tasting-readback-help').hidden, true);
   assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
   assert.ok(ui.focus() === ui.collectionLink, 'leave focus on the collection link');
   assert.equal(ui.collectionLink.scrolled, false);
@@ -568,26 +584,36 @@ for (const target of ['result', 'returnLink']) {
 }
 
 for (const outcome of ['saved', 'lost']) {
-  checkBothModes(`leaving during a save suppresses late ${outcome} updates and focus`, async page => {
-    let complete, reject;
-    const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }), 1, page);
-    enter(ui.date, '2026-03-18');
-    submit(ui);
-    ui.save.fire('click');
-    assert.equal(ui.requests.length, 1);
-    const pending = ui.result.textContent;
-    ui.collectionLink.focus();
-    ui.window.dispatchEvent(new Event('pagehide'));
-    if (outcome === 'saved') complete({type: 'opaqueredirect'});
-    else reject(new Error('synthetic lost response'));
-    await settle();
-    assert.equal(ui.result.textContent, pending);
-    assert.equal(ui.get('tasting-readback').hidden, true);
-    assert.equal(ui.get('tasting-readback-id').textContent, '');
-    assert.equal(ui.get('selected-label').textContent, 'Selected bottle:');
-    assert.ok(ui.focus() === ui.collectionLink, 'no late focus change');
-    assert.equal(ui.collectionLink.scrolled, false);
-    ui.save.fire('click');
-    assert.equal(ui.requests.length, 1);
-  });
+  for (const departure of ['pagehide', 'Leave page before pagehide']) {
+    checkBothModes(`${departure} suppresses late ${outcome} updates and scroll`, async page => {
+      let complete, reject;
+      const ui = setup(() => new Promise((resolve, fail) => { complete = resolve; reject = fail; }), 1, page);
+      enter(ui.date, '2026-03-18');
+      submit(ui);
+      ui.save.fire('click');
+      assert.equal(ui.requests.length, 1);
+      const review = () => ({
+        hidden: ui.get('tasting-readback').hidden,
+        tasting: ui.get('tasting-readback-id').textContent,
+        bottle: ui.get('tasting-readback-bottle').textContent,
+        helpHidden: ui.get('tasting-readback-help').hidden,
+        label: ui.get('selected-label').textContent,
+      });
+      const pendingReview = review();
+      ui.returnLink.focus(); // Normally the reply would keep this focused link in view.
+      const effects = ui.focusEffects();
+      if (departure === 'pagehide') ui.window.dispatchEvent(new Event('pagehide'));
+      else ui.form.dataset.leaveRequested = 'true'; // Shared link guard sets this before navigating.
+      if (outcome === 'saved') complete({type: 'opaqueredirect'});
+      else reject(new Error('synthetic lost response'));
+      await settle();
+      assert.equal(ui.form.dataset.draftState, 'saving');
+      assert.equal(ui.result.textContent, 'Saving…');
+      assert.deepEqual(review(), pendingReview);
+      assert.equal(ui.focus(), ui.returnLink);
+      assert.equal(ui.focusEffects(), effects, 'no late focus or scroll');
+      ui.save.fire('click');
+      assert.equal(ui.requests.length, 1);
+    });
+  }
 }
