@@ -396,7 +396,8 @@ test('exact Bottle ID rejects malformed drafts and preserves its hint when corre
   const field = ui.field('bottle_id');
   ui.advanced.open = false;
   for (const invalid of [exactBottleId.slice(1), exactBottleId.toUpperCase(),
-    `${exactBottleId}0`, ` ${exactBottleId.slice(1)}`, `${exactBottleId.slice(1)}\n`,
+    `${exactBottleId}0`, ` ${exactBottleId}`, `${exactBottleId}\n`, 'x'.repeat(32),
+    ` ${exactBottleId.slice(1)}`, `${exactBottleId.slice(1)}\n`,
     `${exactBottleId.slice(0, -1)}g`, `${exactBottleId.slice(0, -1)}０`]) {
     ui.editFilter('bottle_id', invalid);
     ui.apply();
@@ -406,10 +407,11 @@ test('exact Bottle ID rejects malformed drafts and preserves its hint when corre
     assert.equal(ui.document.activeElement, field);
     assert.equal(field.getAttribute('aria-invalid'), 'true');
     assert.equal(field.getAttribute('aria-describedby'), `${bottleIdHint} ${ui.alert.id}`);
+    assert.ok(!ui.alert.textContent.includes(invalid));
   }
   const [link] = ui.alert.children;
   assert.equal(link.href, '#filter-bottle-id');
-  assert.match(link.textContent, /^Bottle ID:.*32 lowercase hex digits/);
+  assert.match(link.textContent, /^Bottle ID:.*32 lowercase hexadecimal characters \(0–9 and a–f\)/);
   ui.advanced.open = false;
   ui.advanced.fire('toggle');
   assert.equal(ui.alert.previousElementSibling, ui.progress);
@@ -421,6 +423,7 @@ test('exact Bottle ID rejects malformed drafts and preserves its hint when corre
   assert.equal(field.getAttribute('aria-describedby'), bottleIdHint);
   assert.equal(ui.alert.textContent, '');
   assert.equal(ui.requests.length, 0);
+  assertCsvBlocked(ui);
   ui.apply();
   assert.equal(ui.requests.length, 1);
   assertPost(ui.requests[0], {csrf, search: '', kind: '', location: '', tag: appliedTag,

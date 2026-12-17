@@ -128,7 +128,7 @@ function textError(input) {
   const limit = Number(input.dataset.maxBytes);
   if (input.name === 'bottle_id') {
     if (value && (value.length !== limit || /[^0-9a-f]/.test(value))) {
-      return `${label}: enter exactly ${limit} lowercase hex digits or leave blank.`;
+      return `${label}: enter all ${limit} lowercase hexadecimal characters (0–9 and a–f) or leave blank.`;
     }
     return;
   }

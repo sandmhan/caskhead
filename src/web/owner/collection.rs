@@ -361,12 +361,13 @@ fn render(
 fn empty_guidance(query: &CollectionQuery, native_files_unavailable: bool) -> &'static str {
     if query.page > 1 {
         r#"<p>Return to the first page to see the current results. <a href="/owner/collection">First page</a></p>"#
+    } else if query.bottle_id.is_some() {
+        "<p>No bottles match these filters. Check the Bottle ID, clear other filters and include archived bottles. A pending save may still finish. Do not resubmit.</p>"
     } else if !query.search.is_empty()
         || query.status.is_some()
         || query.kind.is_some()
         || query.location.is_some()
         || query.tag.is_some()
-        || query.bottle_id.is_some()
     {
         "<p>No bottles match these filters. Broaden your search or choose Clear filters above.</p>"
     } else {
@@ -415,6 +416,14 @@ mod tests {
                 },
                 "No bottles match these filters.",
                 "Clear filters",
+            ),
+            (
+                CollectionQuery {
+                    bottle_id: Some(BottleId([1; 16])),
+                    ..Default::default()
+                },
+                "Check the Bottle ID",
+                "A pending save may still finish. Do not resubmit.",
             ),
             (
                 CollectionQuery {
