@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const script = readFileSync(require.resolve('../src/web/owner/flights.js'), 'utf8');
+const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 
 function setup(status, deferred = false, nativeRecovery) {
   const calls = [];
@@ -79,14 +80,13 @@ function setup(status, deferred = false, nativeRecovery) {
 }
 
 test('session responses preserve browser wording or show native recovery and distinct denial', async () => {
-  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
   for (const native of [false, true]) for (const status of [401, 403]) {
-    const app = setup(status, false, native ? recovery : undefined);
+    const app = setup(status, false, native ? desktopRecovery : undefined);
     app.review();
     await app.confirm();
     const message = app.nodes['#problem'].textContent;
     if (native) {
-      assert.equal(message.includes(recovery), status === 401);
+      assert.equal(message.includes(desktopRecovery), status === 401);
       assert.match(message, /check.*flight/i);
       if (status === 403) assert.match(message, /not authorized/i);
     } else assert.equal(message, 'Session no longer valid. Sign in again before checking this flight.');
@@ -221,8 +221,14 @@ test('delayed rejection and uncertain replies update the page without stealing n
   }
 });
 
-test('a delayed 422 keeps the draft editable and needs a new explicit review and confirmation', async () => {
-  const app = setup(422, true);
+for (const recovery of [undefined, desktopRecovery]) {
+  test(`${recovery ? 'native' : 'browser'} delayed 422 keeps the draft editable and needs a new explicit review and confirmation`, async () => {
+    const app = setup(422, true, recovery);
+    await checkCorrection(app);
+  });
+}
+
+async function checkCorrection(app) {
   app.review();
   const result = app.confirm();
   app.moveFocus('navigation');
@@ -232,6 +238,10 @@ test('a delayed 422 keeps the draft editable and needs a new explicit review and
   assert.equal(app.form.dataset.draftState, 'dirty');
   assert.equal(app.fields.location.value, '<Top>');
   assert.equal(app.nodes['#flight'].hidden, false);
+  assert.equal(app.nodes['#review'].hidden, true);
+  assert.equal(app.nodes['#edit'].disabled, false);
+  assert.equal(app.nodes['#confirm'].disabled, false);
+  assert.equal(app.focus(), 'navigation');
   assert.equal(app.calls.length, 1);
   app.fields.location.value = 'Shelf';
   app.review();
@@ -243,7 +253,7 @@ test('a delayed 422 keeps the draft editable and needs a new explicit review and
   app.resolve(201);
   await second;
   assert.equal(app.location.next, app.host);
-});
+}
 
 test('waiting user receives corrective focus, but a background tab does not', async () => {
   for (const status of [422, 409, 0]) {
@@ -267,17 +277,20 @@ test('waiting user receives corrective focus, but a background tab does not', as
 });
 
 test('pagehide discards late replies, including confirmed success', async () => {
-  for (const status of [201, 422, 409, 0]) {
-    const app = setup(status, true);
+  for (const recovery of [undefined, desktopRecovery]) for (const status of [201, 422, 401, 409, 0]) {
+    const app = setup(status, true, recovery);
     app.review();
     const result = app.confirm();
+    const summary = app.nodes.p.textContent;
     app.leave();
     if (status) app.resolve(status); else app.reject();
     await result;
     assert.equal(app.location.next, undefined);
     assert.equal(app.form.dataset.draftState, 'saving');
     assert.equal(app.nodes['#progress'].textContent, 'Saving flight…');
+    assert.equal(app.nodes['#problem'].textContent, '');
     assert.equal(app.nodes['#review'].hidden, false);
+    assert.equal(app.nodes.p.textContent, summary);
     assert.equal(app.nodes['#check'].hidden, true);
     assert.equal(app.focus(), '#flight-review-title');
     const repeated = app.confirm();
@@ -286,16 +299,68 @@ test('pagehide discards late replies, including confirmed success', async () => 
   }
 });
 
-test('lost response or conflict never redraws and offers the original private flight', async () => {
+test('browser recovery hides the review and offers the original private flight without redrawing', async () => {
   for (const status of [0, 409, 500, 401, 403]) {
     const app = setup(status);
     app.review();
+    assert.doesNotMatch(app.nodes.p.textContent, /Proposed Flight ID/);
     await app.confirm();
     app.review();
     await app.confirm();
     assert.equal(app.calls.length, 1);
     assert.equal(app.location.next, undefined);
+    assert.equal(app.nodes['#review'].hidden, true);
     assert.equal(app.nodes['#check'].hidden, false);
+    assert.equal(app.nodes.a.href, app.host);
     assert.equal(app.focus(), '#problem');
   }
 });
+
+for (const status of [0, 401, 403, 409, 500]) {
+  test(`native ${status || 'lost reply'} keeps the exact proposed Flight ID and filters in a locked review`, async () => {
+    const app = setup(status, true, desktopRecovery);
+    Object.assign(app.fields, {
+      count: {valueAsNumber: 3}, search: {value: 'A & B'}, kind: {value: 'Rye'}, tag: {value: 'Favorites'},
+    });
+    app.review();
+    assert.equal(app.calls.length, 0);
+    const result = app.confirm();
+    const expectedFocus = status === 409 ? 'navigation' : status === 500 ? '#flight-review-title' : '#problem';
+    if (status === 409) app.moveFocus('navigation');
+    if (status === 500) app.background();
+    const beforeReply = [app.focusCalls.length, app.reveals.length];
+    app.fields.location.value = 'Not reviewed';
+    if (status) app.resolve(status); else app.reject();
+    await result;
+
+    const { draft: id, location } = JSON.parse(app.calls[0].options.body);
+    assert.equal(id, app.host.split('/').at(-1));
+    assert.equal(location, '<Top>');
+    assert.equal(app.nodes['#review'].hidden, false);
+    const summary = app.nodes.p.textContent.split('\n');
+    for (const line of ['Glasses: 3', 'Name or brand contains: "A & B"', 'Type: "Rye"',
+      'Location: "<Top>"', 'Tag: "Favorites"', `Proposed Flight ID: ${id}`]) {
+      assert.ok(summary.includes(line), `missing review line: ${line}`);
+    }
+    const problem = app.nodes['#problem'].textContent;
+    assert.equal(problem.includes(id), false);
+    assert.equal(app.nodes['#progress'].textContent, '');
+    assert.match(problem, /do not resubmit/i);
+    assert.match(problem, /check Saved flights for that exact ID in the same collection/i);
+    assert.match(problem, /no match does not prove the save failed/i);
+    if (status === 401) assert.match(problem, /note .*Flight ID before closing/i);
+    assert.equal(app.nodes['#check'].hidden, status === 401);
+    assert.equal(app.nodes.a.href, app.host);
+    assert.equal(app.focus(), expectedFocus);
+    if (expectedFocus !== '#problem') assert.deepEqual([app.focusCalls.length, app.reveals.length], beforeReply);
+    assert.equal(app.form.dataset.draftState, 'uncertain');
+    assert.equal(app.nodes['#edit'].disabled, true);
+    assert.equal(app.nodes['#confirm'].disabled, true);
+    app.nodes['#edit'].click();
+    app.review();
+    await app.confirm();
+    assert.equal(app.form.hidden, true);
+    assert.equal(app.calls.length, 1);
+    assert.equal(app.location.next, undefined);
+  });
+}

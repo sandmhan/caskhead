@@ -6,6 +6,7 @@ const save = document.querySelector('#confirm');
 const problem = document.querySelector('#problem');
 const progress = document.querySelector('#progress');
 const check = document.querySelector('#check');
+const nativeRecovery = document.documentElement?.dataset?.nativeRecovery;
 const filters = { search: 'Name or brand contains', kind: 'Type', location: 'Location', tag: 'Tag' };
 let pending = null;
 let locked = false;
@@ -45,6 +46,8 @@ form.addEventListener('submit', event => {
     draft[key] = value || (key === 'search' ? '' : null);
     lines.push(`${label}: ${value ? JSON.stringify(value) : 'Any'}`);
   }
+  // The review shows the exact POST ID without putting it in a live message.
+  if (nativeRecovery) lines.push(`Proposed Flight ID: ${id}`);
   pending = draft;
   form.dataset.draftState = 'dirty';
   problem.textContent = '';
@@ -98,16 +101,19 @@ save.addEventListener('click', async () => {
     return;
   }
   form.dataset.draftState = 'uncertain';
-  review.hidden = true;
-  const nativeRecovery = document.documentElement?.dataset?.nativeRecovery;
+  review.hidden = !nativeRecovery;
   check.hidden = status === 401 && Boolean(nativeRecovery);
-  if (check.hidden) {
-    problem.textContent = `${nativeRecovery} After reopening, check Saved flights before starting another draw.`;
-  } else if ((status === 401 || status === 403) && !nativeRecovery) {
+  if (nativeRecovery) {
+    const reason = status === 401 ? nativeRecovery
+      : status === 403 ? 'This change was not authorized.' : 'Save not confirmed.';
+    const guidance = status === 401
+      ? 'Note the proposed Flight ID before closing. After reopening, check Saved flights'
+      : 'Note the proposed Flight ID. Check Saved flights';
+    problem.textContent = `${reason} Do not resubmit. ${guidance} for that exact ID in the same collection. No match does not prove the save failed.`;
+  } else if (status === 401 || status === 403) {
     problem.textContent = 'Session no longer valid. Sign in again before checking this flight.';
   } else {
-    const reason = status === 403 ? 'This change was not authorized.' : 'Save not confirmed.';
-    problem.textContent = `${reason} Check for this flight before starting another draw.`;
+    problem.textContent = 'Save not confirmed. Check for this flight before starting another draw.';
   }
   if (waiting) problem.focus();
 });

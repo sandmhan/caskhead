@@ -152,6 +152,12 @@ At 320 CSS px and 200% zoom in both themes, repeat with focus on **Saving…**, 
 
 Hold a confirmed write and open the warning. A 422 or lost reply should invalidate the open warning and return focus to the link; a fresh prompt should offer **Discard draft** after a 422 or **Leave page** with saved-record guidance after a lost reply. In a separate run, choose **Leave page** and deliver success before `pagehide`: the selected destination must win over the automatic reload or redirect. Read back the saved change and verify one POST per confirmation and no retry. In both themes at 200%, check the warning text and both button outlines fit.
 
+#### Native flight save recovery
+
+**Procedure only; native and human verification pending.** See [candidate evidence](../TRACEABILITY.md#native-flight-save-recovery). In both themes at 320 CSS px and 200% zoom, hold a confirmed draw and a private score change on separate synthetic flights. Tab to a guarded link. **Stay here** and Escape should return focus to that link without clearing the review. The proposed or saved Flight ID should stay readable in the review, not in the live message. If the reply arrives while the warning is open, check that obsolete consent is dismissed. If **Leave page** is chosen before success arrives, the chosen destination must win.
+
+Withhold a successful draw reply and reopen the same collection. Match the exact ID under **Saved flights** and compare the original order; verify one POST and no redraw. In a run with no committed draw, **Check for this private flight** should offer the saved list without submitting. In a separate 401 run the in-window check or reload should be hidden; note the ID before closing. Check that the anonymous sheet never shows the Flight ID or private pouring order. Record visible focus, wrapping and actual speech separately.
+
 #### Native collectible set recovery
 
 **Procedure only; native and human verification pending.** See [candidate preparation checks](../TRACEABILITY.md#native-collectible-set-save-recovery). In both themes at 320 CSS px and 200% zoom, use synthetic sets with the same name and different IDs. Test new set creation, linking, and clearing a link separately.
