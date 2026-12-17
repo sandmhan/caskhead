@@ -115,6 +115,7 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
       '#draft-links-template': templateAvailable
         ? {content: {querySelector: () => ({cloneNode: cloneDialog})}} : null,
       'base[target]': base,
+      '#review #edit:disabled': document.lockedEdit,
       '#collector-content': collector ? {contains: link => link.insideCollector} : null,
       '#barcode-review #barcode-edit:disabled': barcodeEdit.disabled ? barcodeEdit : null,
     })[selector],
@@ -984,12 +985,34 @@ test('shared release keeps browser save warnings and native editable draft warni
   }
 });
 
+for (const editor of ['acquisition', 'contents', 'metadata', 'release']) {
+  test(`native ${editor} locked conflict keeps the proposal without promising edits`, () => {
+    const ui = setup(() => {}, true);
+    const form = ui.form('dirty');
+    form.action = `${origin}/owner/${editor}`;
+    ui.document.lockedEdit = {disabled: true};
+    const opener = ui.link(collection);
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Stay here');
+    assert.equal(dialog.leave.textContent, 'Discard draft');
+    assert.equal(dialog.title.textContent, 'Unsaved draft');
+    assert.match(dialog.message.textContent, /not been saved/);
+    assert.doesNotMatch(dialog.message.textContent, /may have succeeded/);
+    dialog.keep.click();
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, 'dirty');
+    assert.deepEqual(ui.visits, []);
+  });
+}
+
 test('native shared release 409 invalidates pending leave consent and still offers draft discard', () => {
   const ui = setup(() => {}, true);
   const form = Object.assign(ui.form('saving'), {action: origin + '/owner/release'});
   const opener = ui.link(settings);
   assert.equal(opener.activate(), true);
   const [pending] = ui.dialogs;
+  ui.document.lockedEdit = {disabled: true};
   form.dataset.draftState = 'dirty'; // A native 409 leaves a locked, rejected proposal.
   ui.flushChanges();
   pending.leave.click();
@@ -1000,7 +1023,7 @@ test('native shared release 409 invalidates pending leave consent and still offe
   assert.equal(opener.activate(), true);
   const [rejected] = ui.dialogs;
   assert.equal(rejected.title.textContent, 'Unsaved draft');
-  assert.equal(rejected.keep.textContent, 'Keep editing');
+  assert.equal(rejected.keep.textContent, 'Stay here');
   assert.equal(rejected.leave.textContent, 'Discard draft');
   assert.doesNotMatch(rejected.message.textContent, /may have succeeded|Do not resubmit/);
 });
