@@ -1780,6 +1780,16 @@ After integration of [#252](https://github.com/sandmhan/caskhead/pull/252), `87a
 
 Separately, the packaged Linux desktop at `946d5c68` ran twice concurrently on one synthetic collection in loopback-only Xvfb. Unauthenticated clients received 401 on both ports. AT-SPI disconnected the second window while the first held an unsaved release name and capacity. Both fields remained intact, with zero purchases before explicit confirmation and exactly one sealed 700 mL bottle after relaunch. This is not macOS, physical desktop or human accessibility qualification.
 
+### Native inventory filters, CSV scope and ZIP recovery
+
+F02, F03, F14, F16, N03 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), [#7](https://github.com/sandmhan/caskhead/issues/7), [#8](https://github.com/sandmhan/caskhead/issues/8). Prepared on `c46c1c92` from `e9944c6d` (filters and restart), `5c216eee` (CSV scope) and `95bd3f86` (ZIP restore). The three synthetic cases are registered under the [native owner tests](../src/desktop/owner_tests.rs):
+
+- [Collection filters](../src/desktop/native_filters.rs) combine search, location and tag with least-remaining order across two pages, check that a peer window still sees its default selection, and reopen the same store to exercise fresh defaults, old cookie and CSRF rejection, reapply, empty results and clear.
+- [CSV](../src/desktop/native_csv.rs) checks exact purchase membership and the safe and raw forms of formula-leading text. Changing the local selection makes old controls return 409 in both modes; disconnect makes either mode return 401 without an attachment. The peer’s original controls remain usable.
+- [ZIP](../src/desktop/native_restore.rs) starts from a filtered collection, removes the synthetic source after download, verifies a scratch restore and checks both purchases, the hidden purchase’s typed metadata and PNG bytes, and access with fresh rather than old credentials.
+
+On Linux at `560f966f` after merging `af519c14`, `cargo test --locked --offline --lib --test owner` passed 494 library tests (including one from each linked module) and 116 owner tests with only loopback available. `cargo fmt --check`, `cargo clippy --locked --offline --all-targets -- -D warnings` and `TZ=Pacific/Honolulu node --test tests/*.test.cjs` (1,698 passed) also succeeded. These router cases use a simulated origin, not a viewer or native save chooser. They do not change production behavior or establish installed desktop, macOS, human accessibility, replacement or power-loss qualification.
+
 ### Private macOS viewer preparation
 
 N01, N02, N03 (preparation only) — [#204](https://github.com/sandmhan/caskhead/issues/204). Input `3fe9706bed19ffb1603bb36f17876b31c7425a08` adds the [WKWebView helper and qualification runbook](../desktop/macos/README.md). The helper uses the same inherited socket and lease as the Linux launcher. Its [synthetic tests](../desktop/macos/test_viewer.py) check that a cookieless 401 probe precedes the authenticated load and an unexpected probe status exits without sending an owner cookie. They also cover destination restrictions, same-origin POST and lease teardown. These are test cases, not macOS observations.
