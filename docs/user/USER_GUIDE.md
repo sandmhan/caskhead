@@ -267,7 +267,7 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 If you see **Desktop disconnected** in the native app, note any IDs shown in the review before closing the window and reopening Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, [find the exact blend and check its ledger](#if-a-native-infinity-save-is-not-confirmed), or reopen the [exact flight](#if-a-native-flight-save-is-not-confirmed) or [exact set](#if-a-native-set-save-is-not-confirmed). For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
 
-If checking a new blend or set shows **Record not found**, note the ID and choose **check the saved list**. No match yet does not prove the save failed. Do not resubmit.
+If checking a new flight, blend or set shows **Record not found**, note the ID and choose **check the saved list**. No match yet does not prove the save failed. Do not resubmit.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 
