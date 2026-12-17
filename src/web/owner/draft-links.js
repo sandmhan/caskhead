@@ -3,7 +3,8 @@
 
   const paths = ['/owner/collection', '/owner'];
   // Both new-release and existing-release entry forms submit to /owner/new.
-  const bottleWritePaths = ['/owner/new', '/owner/acquisition', '/owner/contents', '/owner/metadata'];
+  const bottleEditors = ['/owner/acquisition', '/owner/contents', '/owner/metadata'];
+  const bottleWritePaths = ['/owner/new', ...bottleEditors];
   let active;
 
   function destination(link) {
@@ -122,11 +123,15 @@
     } else if (csvState) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
-      // A native barcode conflict leaves a dirty review locked; a 422 reopens editing.
-      if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/barcode') &&
-          document.querySelector('#barcode-review #barcode-edit:disabled')) {
-        keep.textContent = 'Stay here';
-      }
+      // A conflict locks the proposal for comparison; a barcode 422 reopens editing.
+      if (nativeDesktop && drafts.some(([form]) => {
+        if (form.action === location.origin + '/owner/barcode') {
+          return document.querySelector('#barcode-review #barcode-edit:disabled');
+        }
+        return (form.action === location.origin + '/owner/release' ||
+          bottleEditors.some(path => form.action === location.origin + path)) &&
+          document.querySelector('#review #edit:disabled');
+      })) keep.textContent = 'Stay here';
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
     }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
