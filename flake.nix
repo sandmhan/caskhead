@@ -149,15 +149,32 @@
       devShells = forSystems systems (
         pkgs: _: {
           default = pkgs.mkShell {
-            packages = with pkgs; [
-              cargo
-              rustc
-              rustfmt
-              clippy
-              sqlite
-              curl
-              nixfmt
-            ];
+            # Keep local checks and read-only CI jobs on the same toolchain.
+            packages =
+              with pkgs;
+              [
+                cargo
+                rustc
+                rustfmt
+                clippy
+                sqlite
+                curl
+                nixfmt
+                bashInteractive
+                git
+                jq
+                nodejs
+                python3
+                shellcheck
+                docker-client
+                docker-compose
+                docker-buildx
+              ]
+              ++ lib.optionals stdenv.hostPlatform.isLinux [
+                # Private network and bind-mount smoke tests.
+                iproute2
+                util-linuxMinimal
+              ];
           };
         }
       );

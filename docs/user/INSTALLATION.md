@@ -59,22 +59,30 @@ Replace the example address with your computer's own private IPv4 address. Provi
 
 ## Development
 
-`nix develop` provides Cargo, Rust, a C compiler, rustfmt, Clippy, SQLite CLI, curl and nixfmt. See [CI checks](../development/CI_CD.md) and the [Cargo alternative](../../README.md#try-the-health-check).
+From the checkout with Git and Nix installed, enter `nix develop --no-update-lock-file`. The locked shell supplies Rust, Cargo, a C compiler, rustfmt, Clippy, SQLite CLI, curl, nixfmt, Bash, Git, jq, Node.js, Python, ShellCheck and the Docker client with Compose and Buildx. Linux also gets the namespace and network tools for the isolated smoke tests. The shell does not install a Docker daemon or grant access to one. Graphical testing still needs a desktop session; use the [desktop package](#linux-desktop) for the native window, not a plain Cargo build.
+
+```sh
+cargo fmt --all -- --check
+cargo test --locked
+node --test tests/*.test.cjs
+docker compose -f compose.yaml config
+```
+
+The first Cargo build needs access to the locked crates. The last command checks the Compose configuration without starting a container. See [CI checks](../development/CI_CD.md) and the [Cargo alternative](../../README.md#try-the-health-check).
 
 ## Docker Compose
 
 Use a current Docker installation (Engine 28+ with standard bridge networking and Compose v2 or newer) and a fresh Git checkout. Use Linux containers on Docker Desktop. These development instructions target Linux; macOS and Windows Docker Desktop checks are still pending. Use synthetic data only.
 
-From the checkout, as a regular Linux user with access to Docker:
+This starts a **health service only**, not the native app, owner UI or phone pairing. Use a trusted checkout as a regular Linux user with access to a local Docker Engine, Buildx and Compose with `up --wait`. The script needs Bash, GNU coreutils and curl. The development shell supplies the client tools if you use Nix; Nix is not required for Docker.
 
 ```sh
-mkdir -m 700 data
-export CASKHEAD_UID="$(id -u)" CASKHEAD_GID="$(id -g)"
-docker compose up --build
+./bootstrap-docker.sh
+docker compose -f compose.yaml ps
 ```
 
-Create `data` only once. Compose requires that directory and mounts it at `/data`. On Linux with standard Docker, the exported IDs let the container write as the directory owner. Repeat the export in each new shell if your IDs differ from the defaults (`1000:1000`). Never set the user to root or grant everyone write access. For Docker Desktop, share the checkout with Docker, create a private `data` folder and use the defaults if the mount is writable. If startup reports a permissions error, check directory ownership, sharing settings and any daemon user mapping before retrying.
+The launcher creates `./data` if absent and checks that it is private (mode `700`), writable, owned by you and not a symlink. It passes your user and group IDs to Compose for the `/data` bind mount. It builds and starts in the background, waits for health and prints `ok` after checking the loopback response. If startup fails, check `docker compose -f compose.yaml ps`, ownership, sharing settings and daemon user mapping. Never set the user to root or grant everyone write access. For a manual Docker Desktop trial, share the checkout, create a private `data` folder and use `docker compose -f compose.yaml up --build` with the defaults (`1000:1000`) if the mount is writable; the Linux script does not check Desktop file permissions.
 
 The first build needs internet access. Check `docker compose ps` for `healthy` and open http://127.0.0.1:8080/healthz for `ok`. If port 8080 is occupied, stop the conflicting development instance or use native `serve --port 0` instead. Do **not** change the mapping to a public address, use host networking or attach other containers to this network. There is no LAN mode.
 
-Stop with Ctrl+C or `docker compose down`. To restart offline from the same directory with the built image still present, run `docker compose up --no-build --pull never`. The SQLite database stays in `./data` even when containers are removed. Keep that directory when replacing the checkout; deleting the checkout also deletes its data. Never run two instances against it. [Back up before upgrades](BACKUP_RESTORE.md).
+Stop with `docker compose -f compose.yaml down`. To restart offline from the same directory with the built image still present, run `./bootstrap-docker.sh --no-build` on Linux or `docker compose -f compose.yaml up --no-build --pull never` manually. The SQLite database stays in `./data` even when containers are removed. Keep that directory when replacing the checkout; deleting the checkout also deletes its data. Never run two instances against it. [Back up before upgrades](BACKUP_RESTORE.md).
