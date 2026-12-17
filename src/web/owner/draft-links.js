@@ -110,7 +110,7 @@
       } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
         state !== 'dirty' && form.action === location.origin + '/owner/barcode')) {
         keep.textContent = 'Stay here';
-        check = 'Do not resubmit. You can check the code on a paired phone.';
+        check = 'Do not resubmit. Note the Release ID, code and size.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') &&
@@ -168,10 +168,14 @@
         dismiss();
         return;
       }
-      // A save can settle before pagehide. The chosen link takes priority
-      // over any automatic navigation from that pending request.
+      // A save or a native mapping check can settle before pagehide.
+      // The chosen link takes priority over a late reply.
       for (const [form, state] of drafts) {
-        if (state === 'saving') form.dataset.leaveRequested = 'true';
+        const checkingMapping = nativeDesktop && form.action === location.origin + '/owner/barcode' &&
+          document.querySelector('#barcode-check[aria-disabled="true"]');
+        if (state === 'saving' || checkingMapping) {
+          form.dataset.leaveRequested = 'true';
+        }
       }
       dismiss(false);
       location.assign(url);

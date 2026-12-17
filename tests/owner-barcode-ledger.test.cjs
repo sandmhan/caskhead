@@ -36,11 +36,11 @@ test('optional verification is hidden until needed and stays with the proposal o
   const note = review?.match(/<p id="barcode-proposed"><\/p>\s*<p id="barcode-unconfirmed-note" hidden>([\s\S]*?)<\/p>/)?.[1];
   assert.ok(note, 'the review contains the initially hidden readback instructions after the proposal');
   assert.doesNotMatch(note, /<(?:a|button|form|input)\b|aria-live|role="status"/);
-  assert.match(note, /collection does not list saved barcode mappings/i);
-  assert.match(note, /already have a phone paired to this collection/i);
-  assert.match(note, /Check barcode.*format and digits/s);
-  assert.match(note, /Review bottle.*Release ID and package size/s);
-  assert.match(note, /without saving a bottle/i);
-  assert.match(note, /exact match shows the mapping exists/i);
-  assert.match(note, /no match does not prove the save failed/i);
+  assert.match(note, /Check saved mapping.*this exact mapping is stored/s);
+  assert.match(note, /does not save anything/i);
+  assert.match(note, /match does not prove this save succeeded/i);
+  assert.match(note, /no match does not prove it failed/i);
+  assert.doesNotMatch(note, /phone/i);
+  assert.match(review, /<button type="button" id="barcode-check" hidden>Check saved mapping<\/button>/);
+  assert.match(review, /<p id="barcode-check-result" role="status" tabindex="-1" hidden><\/p>/);
 });

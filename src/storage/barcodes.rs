@@ -91,6 +91,26 @@ async fn save(
     Ok(())
 }
 
+/// Check one normalized GTIN-14, release ID and package size without writing.
+/// A stored mapping is a match even if its release is retired. This reports
+/// existence, not whether the mapping is available for entry or how it was saved.
+pub(crate) async fn mapping_exists(
+    pool: &SqlitePool,
+    mapping: &CatalogMapping,
+) -> Result<bool, Error> {
+    let matched = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+            SELECT 1 FROM barcode WHERE gtin14 = ? AND release_id = ? AND package_ml = ?
+        )",
+    )
+    .bind(mapping.barcode.gtin14())
+    .bind(mapping.choice.release_id.0)
+    .bind(i64::from(mapping.choice.package_ml.get()))
+    .fetch_one(pool)
+    .await?;
+    Ok(matched)
+}
+
 /// Look up a validated scan without writing anything. Only active releases
 /// from one database read are considered. If there are more than 256 choices,
 /// return [`Error::TooManyChoices`] instead of classifying a partial result.
@@ -169,4 +189,73 @@ fn package_volume(volume: i64) -> Result<NonZeroU32, Error> {
         .ok()
         .and_then(NonZeroU32::new)
         .ok_or(Error::InvalidPackageVolume)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::Symbology;
+
+    #[tokio::test]
+    async fn mapping_exists_is_exact_and_includes_retired_releases() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::storage::open(dir.path()).await.unwrap();
+        let first = ReleaseId([1; 16]);
+        let second = ReleaseId([2; 16]);
+        for id in [first, second] {
+            sqlx::query("INSERT INTO release (id, name) VALUES (?, 'Synthetic')")
+                .bind(id.0)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let mut saved = CatalogMapping {
+            barcode: Barcode::new(Symbology::UpcA, "012000003455").unwrap(),
+            choice: CatalogChoice {
+                release_id: first,
+                package_ml: NonZeroU32::new(750).unwrap(),
+            },
+        };
+        assert!(!mapping_exists(&pool, &saved).await.unwrap());
+        save_mapping(&pool, &saved).await.unwrap();
+        assert!(mapping_exists(&pool, &saved).await.unwrap());
+        sqlx::query(
+            "UPDATE release SET archive_at=CURRENT_TIMESTAMP, revision=revision+1 WHERE id = ?",
+        )
+        .bind(first.0)
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+
+        // A read-only connection must work even after retirement and reopening.
+        let pool = crate::storage::open_current_read_only(dir.path())
+            .await
+            .unwrap();
+        saved.barcode = Barcode::new(Symbology::UpcE, "01234505").unwrap();
+        assert!(
+            entry_choices(&pool, &saved.barcode)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(mapping_exists(&pool, &saved).await.unwrap());
+        let other_code = Barcode::new(Symbology::Ean8, "00000116").unwrap();
+        for (barcode, release_id, ml) in [
+            (other_code, first, 750),
+            (saved.barcode.clone(), second, 750),
+            (saved.barcode.clone(), first, 700),
+            (saved.barcode.clone(), ReleaseId([3; 16]), 750),
+        ] {
+            let candidate = CatalogMapping {
+                barcode,
+                choice: CatalogChoice {
+                    release_id,
+                    package_ml: NonZeroU32::new(ml).unwrap(),
+                },
+            };
+            assert!(!mapping_exists(&pool, &candidate).await.unwrap());
+        }
+        pool.close().await;
+    }
 }

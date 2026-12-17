@@ -53,7 +53,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /owner/acquisition | Native owner only. Confirm replacement of purchase details for one active bottle. Success: 303 `/owner/collection`. |
 | POST /owner/archive | Native owner only. Confirm archiving or restoring one bottle. Success: 303 `/owner/collection`. Public static script `/owner/archive.js`. |
 | POST /owner/contents | Native owner only. Confirm a correction to one active bottle. Success: 303 `/owner/collection`. Public static script `/owner/contents.js`. |
-| POST /owner/barcode | Native owner only. Confirm a barcode mapping for the reviewed active release and package size. Success: 303 `/owner/collection`. Public static script `/owner/barcode.js`. |
+| POST /owner/barcode | Native owner service or private desktop. Confirm a barcode mapping for the reviewed active release and package size. Success: 303 `/owner/collection`. Public static script `/owner/barcode.js` on `serve --owner`. |
+| POST /owner/barcode/check | [Private desktop only](#check-a-saved-barcode-mapping). Check one exact mapping without writing. |
 | POST /owner/tastings | Native owner only. Confirm one dated note for the selected bottle. Success: 303 `/owner/collection`. Static script `/owner/tasting.js`. |
 | POST /owner/wishlist | [Native owner only](#save-a-wish). Confirm one new private wish. Success: 303 `/owner/collection`. Static script `/owner/wish.js`. |
 | POST /owner/wishlist/convert | [Native owner only](#convert-a-wish). Confirm one sealed purchase for a saved wish. Success: 303 `/owner/collection`. Static script `/owner/convert.js`. |
@@ -185,6 +186,14 @@ To check a photo, GET with one `X-Caskhead-Csrf` and one `X-Caskhead-Bottle` as 
 To upload a photo, send one each of `X-Caskhead-Csrf` (current form token), `X-Caskhead-Bottle` (32 hex digits, no separators) and `X-Caskhead-Revision` (current positive decimal i64, no leading zeros). Example target: bottle `4216a803f80e46b18b70f45356a22103`, revision `1`. No multipart, filename or Content-Encoding. Missing or repeated target headers: 400. Missing bottle: 404. Stale or archived: 409. [Raster limits](decisions/0007-photo-validation.md) or body over 10 MiB: 413. Wrong media type or encoding: 415. Invalid PNG, ID or revision: 422. Busy: 429. The [upload handler](../../src/web/owner/photo.rs) returns 429 before attempting the write. The owner may explicitly retry with the same target and revision; a concurrent edit can still cause a conflict. A 429 on the subsequent GET says nothing about the outcome of the POST. A timeout or lost response does not establish rollback; verify the current revision and photo before retrying.
 
 Both photo routes require a current owner session (401 otherwise). After a complete, in-limit upload body is read, sign-out or expiry returns 401 before PNG preparation. If the session ends during preparation, the handler returns 401 instead of attempting a write or reporting a preparation error. A failed preparation does not refresh the session’s idle timer. A sign-out during the confirmation GET does not undo a successful POST.
+
+### Check a saved barcode mapping
+
+`POST /owner/barcode/check` is available only on the private desktop listener, not on the browser owner service or the paired phone listener. Send one `application/json` object of at most 1024 bytes with exactly `csrf`, `release`, `format`, `digits` and `package_ml`, in the same formats as for barcode save. No `confirm` or `revision`, query string or absolute request target. Require the canonical Host, matching Origin and current window cookie. The handler checks the session and CSRF before reading storage and checks the session again before responding.
+
+Success is `200 application/json` with only `{"matched":true}` or `{"matched":false}` and `Cache-Control: no-store`. This reports whether the normalized GTIN-14, release ID and package size were stored together when checked, even if the release is retired. It does not prove which save wrote the row, guarantee that a pending write failed, or report whether the mapping is available for phone entry. There are no writes or automatic retries.
+
+Invalid Host, target or JSON shape (including duplicate, missing, unexpected or mistyped fields): 400. Missing, stale or revoked window session: 401. Wrong Origin or CSRF: 403. Wrong method with a valid session: 405. Request deadline: 408. Oversized body: 413. Wrong media type: 415. Invalid field value: 422. Storage failure: 500. Errors do not return mapping data.
 
 ### Save a wish
 
