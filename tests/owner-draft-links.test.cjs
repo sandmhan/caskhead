@@ -585,7 +585,8 @@ for (const editor of ['acquisition', 'metadata', 'contents']) {
       assert.equal(dialog.keep.textContent, 'Stay here');
       assert.equal(ui.document.activeElement, dialog.keep);
       assert.equal(dialog.leave.textContent, 'Leave page');
-      assert.match(dialog.message.textContent, /may have succeeded.*Do not resubmit.*Bottle ID.*same collection/);
+      assert.match(dialog.message.textContent, /may have succeeded.*Do not resubmit.*Note the Bottle ID.*same collection/);
+      assert.ok(dialog.message.textContent.endsWith('Note the Bottle ID. Check the same collection.'));
       assert.doesNotMatch(dialog.message.textContent, /try(?:ing)? again|retry|[0-9a-f]{32}/i);
       dialog.keep.click();
       assert.equal(ui.document.activeElement, opener.link);
