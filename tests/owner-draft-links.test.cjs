@@ -360,6 +360,55 @@ test('native rejected wish reviews can be kept open but cannot be edited or resu
   }
 });
 
+for (const editor of ['acquisition', 'contents', 'metadata']) {
+  const path = `/owner/${editor}`;
+  test(`${editor} uses its real form action for native exact-Bottle-ID departure guidance`, () => {
+    assert.ok(read(`owner/${editor}.html`).includes(`action="${path}"`));
+    for (const state of ['saving', 'uncertain']) {
+      const ui = setup(() => {
+        assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+      }, true);
+      const form = ui.form(state);
+      form.action = origin + path;
+      const opener = ui.link(state === 'saving' ? settings : collection);
+      for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+        assert.equal(opener.activate(), true);
+        const [dialog] = ui.dialogs;
+        assert.equal(dialog.title.textContent, 'Save not confirmed');
+        assert.equal(dialog.keep.textContent, 'Stay here');
+        assert.equal(dialog.leave.textContent, 'Leave page');
+        assert.equal(ui.document.activeElement, dialog.keep);
+        assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
+        assert.match(dialog.message.textContent, /Do not resubmit\. Note the Bottle ID.*fresh Caskhead window on the same collection/i);
+        dismiss(dialog);
+        assert.equal(ui.document.activeElement, opener.link);
+        assert.equal(form.dataset.draftState, state);
+        assert.equal(form.dataset.leaveRequested, undefined);
+        assert.deepEqual(ui.visits, []);
+      }
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      dialog.leave.click();
+      dialog.leave.click();
+      assert.deepEqual(ui.visits, [opener.link.href]);
+    }
+  });
+
+  test(`${editor} preserves browser departure and native unsaved-draft prompts`, () => {
+    for (const [native, state] of [[false, 'saving'], [false, 'uncertain'], [true, 'dirty']]) {
+      const ui = setup(() => {}, native);
+      ui.form(state).action = origin + path;
+      assert.equal(ui.link(collection).activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.keep.textContent, 'Keep editing');
+      assert.equal(dialog.leave.textContent, state === 'dirty' ? 'Discard draft' : 'Leave page');
+      assert.equal(dialog.message.textContent, state === 'dirty'
+        ? 'Your changes have not been saved. Leaving this page will discard the draft.'
+        : 'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.');
+    }
+  });
+}
+
 test('only an explicit discard navigates, once, to the captured destination', () => {
   for (const href of [collection, settings, origin + settings]) {
     const ui = setup();

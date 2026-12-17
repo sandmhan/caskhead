@@ -514,23 +514,29 @@ for (const [outcome, respond] of [
   });
 }
 
-test('a native contents conflict cannot update the review after the draft guard confirms leaving', async () => {
-  const {ui, reply} = beginSave(nativeDataset);
-  ui.returnLink.focus();
-  // The shared link guard sets this before navigating, while the form is still connected.
-  ui.form.dataset.leaveRequested = 'true';
-  assert.equal(ui.form.isConnected, true);
-  ui.navigation.length = 0;
+for (const [outcome, respond] of [
+  ['conflict', reply => reply.resolve({status: 409})],
+  ['lost reply', reply => reply.reject(new Error('lost reply'))],
+]) {
+  test(`native contents ${outcome} cannot update the review after the draft guard confirms leaving`, async () => {
+    const {ui, reply} = beginSave(nativeDataset);
+    ui.returnLink.focus();
+    // The shared link guard sets this before navigating, while the form is still connected.
+    ui.form.dataset.leaveRequested = 'true';
+    assert.equal(ui.form.isConnected, true);
+    ui.navigation.length = 0;
 
-  reply.resolve({status: 409});
-  await settle();
-  assert.equal(ui.result.textContent, 'Saving…');
-  assert.equal(ui.review.querySelector('h2').textContent, 'Confirm correction');
-  assert.equal(ui.form.dataset.draftState, 'saving');
-  assert.equal(ui.active(), ui.returnLink);
-  assert.deepEqual(ui.navigation, []);
-  assert.equal(ui.requests.length, 1);
-});
+    respond(reply);
+    await settle();
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.review.querySelector('h2').textContent, 'Confirm correction');
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'Current bottle:');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.active(), ui.returnLink);
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}
 
 for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
   ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved, null],

@@ -122,6 +122,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- If a native [bottle edit save is unconfirmed](docs/user/USER_GUIDE.md#if-a-native-bottle-edit-save-is-not-confirmed), the purchase, contents, or tags and fields review stays open with the Bottle ID and proposal. Check the same bottle in a fresh window without resubmitting.
 - Native [flight reviews](docs/user/USER_GUIDE.md#if-a-native-flight-save-is-not-confirmed) keep the Flight ID visible after an unconfirmed save so you can check the exact flight without drawing or saving again. **Stay here** keeps the locked review; a missing readback links to **Saved flights**.
 - The native app keeps the exact ID visible when a [blend](docs/user/USER_GUIDE.md#if-a-native-infinity-save-is-not-confirmed) or [collectible set](docs/user/USER_GUIDE.md#if-a-native-set-save-is-not-confirmed) save is unconfirmed. If the check finds no match, you can return to the saved list instead of getting a blank window.
 - The Linux app keeps an [unconfirmed CSV import warning](docs/user/USER_GUIDE.md#desktop-csv-import) visible through later previews. Leaving the page does not cancel an import already sent; check saved details before importing again.

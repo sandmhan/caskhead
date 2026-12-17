@@ -279,7 +279,7 @@ In **Edit purchase**, **Edit contents** and **Edit tags and fields**, compare th
 
 On review screens for bottle entry, purchase, contents, tags and fields, tasting, wish entry and wish conversion, the buttons move onto another line if space is tight. Tab still reaches **Edit** before the save buttons. On both bottle entry forms, the **Save and add next** hint stays below the buttons.
 
-In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft warning](#leaving-a-desktop-draft) also covers **Return to collection**. Adding or removing a tag or field counts as an edit. Leaving discards unsaved changes. A save you already confirmed may still finish; check the saved state before trying again.
+In **Edit purchase**, **Edit contents** and **Edit tags and fields**, the [draft warning](#leaving-a-desktop-draft) also covers **Return to collection**. Adding or removing a tag or field counts as an edit. Leaving discards unsaved changes. A save you already confirmed may still finish; follow the [native recovery steps](#if-a-native-bottle-edit-save-is-not-confirmed) if the app cannot confirm it.
 
 ## If an editor cannot open
 
@@ -291,7 +291,15 @@ If the Caskhead app says your changes were not saved because the bottle changed 
 
 Open a fresh Caskhead window with the same collection and find the same **Bottle ID**, not just the same release name. Clear filters or include archived bottles if needed. If the bottle is active, open **Edit purchase** or **Edit tags and fields** to check the saved values before making a fresh review.
 
-Note your proposal before leaving. **Keep editing** keeps the old review open; **Discard draft** removes it. The draft does not carry over to the new window. If the save result is unconfirmed instead, check the saved state before trying again; the write may have finished.
+Note your proposal before leaving. **Keep editing** keeps the old review open; **Discard draft** removes it. The draft does not carry over to the new window. An [unconfirmed save](#if-a-native-bottle-edit-save-is-not-confirmed) is different: it may have succeeded.
+
+## If a native bottle edit save is not confirmed
+
+If **Edit purchase**, **Edit contents** or **Edit tags and fields** shows **Save not confirmed**, do not resubmit. The save may already have succeeded or may still finish. The locked review keeps the **Bottle ID** and your proposal visible and labels the earlier values **When opened (may be out of date)**.
+
+Keep that review open and open a fresh Caskhead window on the same collection. Find the exact **Bottle ID**, not another purchase of the same release. Clear filters or include archived bottles if needed. For an active bottle, open the matching editor to compare the saved values without saving again. If the bottle is archived, check its status on the card; the editors are unavailable. A first check that doesn’t show the proposed values does not prove the save failed.
+
+While saving or after an unconfirmed result, **Stay here** or Escape keeps the review open and returns focus to the link. **Leave page** follows the link without canceling or retrying the save. Note the Bottle ID before leaving.
 
 ## While a desktop catalog save is pending
 
@@ -373,7 +381,7 @@ If an **Apply filters** or **Clear filters** request succeeds after you open an 
 1. Choose **Edit tags and fields** on an active bottle. Check its size and location. Only that purchase will change.
 2. Choose **Add tag** or **Add field** for each new row. Match the number in each label to the row and its **Remove** button. Removing a row leaves the other numbers unchanged while you edit. These numbers are not part of the saved data. Keep up to 32 tags and 32 fields. Tags and field names can each use 64 UTF-8 bytes. Spaces at the ends are trimmed. `Gift` and `gift` become one tag, `gift`. Field names are case-sensitive and must be unique.
 3. Choose **text** for values like `001` (up to 1024 UTF-8 bytes), **integer** for a signed whole number without leading zeros, or **flag** for `true` or `false`. Remove unwanted rows rather than leaving them blank. Adding a row focuses its first field. Removing one focuses the next row in that list, or the corresponding **Add** button if there is no next row.
-4. Choose **Review changes**. If an entry is invalid, its field gets focus and the warning appears directly below it. Use the warning link to return to the field. For a null or incomplete character, clear and retype the affected tag, field name or text value. Correct the entry or remove the row, then review again. Compare the current and proposed sets, then **Edit**, **Save changes** or **Return to collection** without saving. Saving with no rows clears both lists. If a tag filter hides the bottle, clear filters. If the result is uncertain, reopen the editor to check the saved values before making another change.
+4. Choose **Review changes**. If an entry is invalid, its field gets focus and the warning appears directly below it. Use the warning link to return to the field. For a null or incomplete character, clear and retype the affected tag, field name or text value. Correct the entry or remove the row, then review again. Compare the current and proposed sets, then **Edit**, **Save changes** or **Return to collection** without saving. Saving with no rows clears both lists. If a tag filter hides the bottle, clear filters. If the result is uncertain, reopen the editor to check the saved values before making another change. In the native app, follow the [Bottle ID recovery steps](#if-a-native-bottle-edit-save-is-not-confirmed).
 
 After a JSON import, editing just a tag preserves the stored types, values and line endings of untouched fields. The browser displays CR, CRLF and LF as line breaks. If you change the displayed text of a field, the editor saves its line breaks as LF.
 
@@ -497,7 +505,7 @@ If Caskhead instead says the bottle changed or is unavailable, or if you are che
 1. Choose **Edit purchase** on an active bottle. Check the name, size and location to distinguish purchases. Only this editor loads the saved price. If the bottle changed, return to the collection and select it again.
 2. Enter a real date as `YYYY-MM-DD`, the price with its currency, and a location (up to 512 UTF-8 bytes). USD amounts open in dollars and cents. For USD 12.50, enter `12.50` and select USD. Use a decimal point and at most two digits after it; no dollar sign, commas or leading zeros. For other currencies, enter whole minor units (for JPY 500, enter `500` and select JPY). Clear the amount before switching currencies. Use `0` with a currency for a free bottle. For unknown price, clear the amount and choose **Unknown**. Clearing the date or location removes that value. If a pasted location looks empty but triggers a warning, select all the text in that field and delete it. Spaces and line breaks alone are not a location.
 3. Choose **Review changes**. If a field is invalid, it gets focus and a warning appears directly below it. For a price warning, check both amount and currency: the link points to the field that still needs attention. Correct it and review again. Compare the current and proposed details. Choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm once.
-4. A new location or date can move the bottle out of the current filter or page. If the save was interrupted, clear filters and open **Edit purchase** again to check what was saved before trying another change. Earlier prices and locations remain in the bottle’s private history.
+4. A new location or date can move the bottle out of the current filter or page. If the save was interrupted, check the same bottle before making another change. In the native app, follow the [Bottle ID recovery steps](#if-a-native-bottle-edit-save-is-not-confirmed); in the browser service, clear filters and reopen **Edit purchase**. Earlier prices and locations remain in the bottle’s private history.
 
 ## Bottle contents
 
@@ -506,7 +514,7 @@ If Caskhead instead says the bottle changed or is unavailable, or if you are che
 3. Choose **Review changes**. A warning appears beside the invalid capacity or remaining amount; use its link to return to that field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the native app reports **Proposed contents (not saved)** after you confirm, your correction was not saved. The proposed amounts stay visible, but you cannot save them from that review. Open another Caskhead window on the same collection to check the current contents for the same **Bottle ID**, without losing your proposal. Clear filters or include archived bottles if needed. In the stale review, **Return to collection** → **Discard draft** leaves without saving.
 
-For other failures, return to the collection and check before making another edit. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
+For **Save not confirmed** in the native app, follow the [Bottle ID recovery steps](#if-a-native-bottle-edit-save-is-not-confirmed). For other failures or in the browser service, follow the status message to check the current bottle before editing again. Clear filters if the bottle no longer matches. Do not resend an uncertain save.
 
 The operations below describe the library, not CLI commands. Startup upgrades older supported databases to [schema 12](../architecture/decisions/0002-sqlite-upgrades.md#schema-12-private-collectible-sets) and keeps a [rollback snapshot](BACKUP_RESTORE.md) of the previous database. Bottle history retains previous prices and locations, including after archiving. Keep the data directory private.
 
