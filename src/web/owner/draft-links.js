@@ -70,6 +70,9 @@
       if (nativeWish || nativeConversion) {
         const ids = nativeConversion ? 'Wish ID and proposed Bottle ID' : 'Wish ID';
         check = `Do not resubmit. Note the ${ids}. Check View wishlist in a fresh Caskhead window on the same collection.`;
+      } else if (nativeDesktop && drafts.some(([form, state]) => form.id === 'set' && state !== 'dirty')) {
+        keep.textContent = 'Stay here';
+        check = 'Do not resubmit. Note the Set ID and check the saved set.';
       } else if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
