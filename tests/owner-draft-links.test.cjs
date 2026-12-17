@@ -67,6 +67,7 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
   const document = new EventTarget();
   const window = new EventTarget();
   const forms = [], dialogs = [], visits = [], observers = new Set();
+  const barcodeEdit = {disabled: false};
   let templateAvailable = true;
   let base;
 
@@ -116,6 +117,8 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
       'base[target]': base,
       '#review #edit:disabled': document.lockedEdit,
       '#collector-content': collector ? {contains: link => link.insideCollector} : null,
+      '#barcode-review #barcode-edit:disabled': barcodeEdit.disabled ? barcodeEdit : null,
+      '#barcode-check[aria-disabled="true"]': document.checkingMapping,
     })[selector],
     querySelectorAll: selector => {
       const selectors = selector.split(', ');
@@ -137,7 +140,7 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
     get sessionStorage() { assert.fail('the link guard must not use storage'); },
   });
   return {
-    document, dialogs, visits, forms, observers,
+    document, dialogs, visits, forms, observers, barcodeEdit,
     form(state) {
       const form = {
         dataset: {draftState: state},
@@ -575,6 +578,21 @@ test('a path prefix alone does not trigger native bottle guidance', () => {
   }
 });
 
+test('discard preempts a late native mapping check before navigation, not browser editing', () => {
+  for (const native of [true, false]) {
+    let marker;
+    const ui = setup(() => { marker = form.dataset.leaveRequested; }, native);
+    ui.document.checkingMapping = {};
+    const form = Object.assign(ui.form('dirty'), {action: origin + '/owner/barcode'});
+    const link = ui.link(collection);
+    assert.equal(link.activate(), true);
+    assert.equal(form.dataset.leaveRequested, undefined);
+    ui.dialogs[0].leave.click();
+    assert.deepEqual(ui.visits, [origin + collection]);
+    assert.equal(marker, native ? 'true' : undefined);
+  }
+});
+
 test('only an explicit discard navigates, once, to the captured destination', () => {
   for (const href of [collection, settings, origin + settings]) {
     const ui = setup();
@@ -593,6 +611,65 @@ test('only an explicit discard navigates, once, to the captured destination', ()
   }
 });
 
+for (const [status, keepLabel] of [[409, 'Stay here'], [422, 'Keep editing']]) {
+  test(`native barcode ${status} replaces pending departure consent with ${keepLabel} or Discard draft`, () => {
+    for (const observerRan of [false, true]) {
+      const ui = setup(() => {}, true);
+      const form = Object.assign(ui.form('saving'), {action: origin + '/owner/barcode'});
+      ui.barcodeEdit.disabled = true;
+      const opener = ui.link(collection);
+      assert.equal(opener.activate(), true);
+      const [pending] = ui.dialogs;
+      assert.equal(pending.keep.textContent, 'Stay here');
+      assert.equal(pending.leave.textContent, 'Leave page');
+
+      // The native conflict retains the locked edit button; a 422 re-enables it.
+      ui.barcodeEdit.disabled = status === 409;
+      form.dataset.draftState = 'dirty';
+      if (observerRan) ui.flushChanges();
+      assert.equal(ui.dialogs.length, observerRan ? 0 : 1);
+      pending.leave.click();
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.deepEqual(ui.visits, []);
+
+      for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+        assert.equal(opener.activate(), true);
+        const [draft] = ui.dialogs;
+        assert.equal(draft.title.textContent, 'Unsaved draft');
+        assert.equal(draft.keep.textContent, keepLabel);
+        assert.equal(draft.leave.textContent, 'Discard draft');
+        assert.match(draft.message.textContent, /have not been saved/);
+        assert.equal(ui.document.activeElement, draft.keep);
+        dismiss(draft);
+        assert.equal(ui.dialogs.length, 0);
+        assert.equal(ui.document.activeElement, opener.link);
+        assert.equal(form.dataset.draftState, 'dirty');
+        assert.equal(ui.barcodeEdit.disabled, status === 409);
+        assert.equal(form.dataset.leaveRequested, undefined);
+        assert.deepEqual(ui.visits, []);
+      }
+      assert.equal(opener.activate(), true);
+      const [draft] = ui.dialogs;
+      draft.leave.click();
+      draft.leave.click();
+      assert.deepEqual(ui.visits, [opener.link.href]);
+      assert.equal(form.dataset.leaveRequested, undefined);
+    }
+  });
+}
+
+test('a disabled barcode edit control does not change browser or unrelated native dirty prompts', () => {
+  for (const [native, path] of [[false, '/owner/barcode'], [true, '/owner/barcode-extra']]) {
+    const ui = setup(() => {}, native);
+    ui.form('dirty').action = origin + path;
+    ui.barcodeEdit.disabled = true;
+    assert.equal(ui.link(settings).activate(), true);
+    assert.equal(ui.dialogs[0].keep.textContent, 'Keep editing');
+    assert.equal(ui.dialogs[0].leave.textContent, 'Discard draft');
+  }
+});
+
 for (const state of ['saving', 'uncertain']) {
   test(`${state} directs native tasting verification to history without suggesting another save`, () => {
     const ui = setup(() => {}, true);
@@ -608,18 +685,19 @@ for (const state of ['saving', 'uncertain']) {
     assert.deepEqual(ui.visits, []);
   });
 
-  test(`${state} native barcode departure offers staying, no resubmit and optional verification`, () => {
+  test(`${state} native barcode departure keeps the identifiers available for private verification`, () => {
     const ui = setup(() => {}, true);
     const form = ui.form(state);
     form.action = origin + '/owner/barcode';
+    ui.barcodeEdit.disabled = true;
     const opener = ui.link(collection);
     assert.equal(opener.activate(), true);
     const [dialog] = ui.dialogs;
     assert.equal(dialog.title.textContent, 'Save not confirmed');
     assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
     assert.match(dialog.message.textContent, /Do not resubmit\./);
-    assert.match(dialog.message.textContent, /Note the mapping details before leaving\./);
-    assert.doesNotMatch(dialog.message.textContent, /paired phone|check the collection|trying again/i);
+    assert.match(dialog.message.textContent, /Note the Release ID, code and size\./);
+    assert.doesNotMatch(dialog.message.textContent, /check the collection|trying again|phone/i);
     assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
     assert.equal(dialog.leave.textContent, 'Leave page');
     assert.equal(ui.document.activeElement, dialog.keep);
@@ -632,12 +710,13 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(opener.activate(), true);
     ui.dialogs[0].leave.click();
     assert.deepEqual(ui.visits, [origin + collection], 'leaving does not require a paired phone');
-    assert.equal(form.dataset.leaveRequested, 'true');
+    assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
   });
 
   test(`${state} keeps the browser barcode departure prompt unchanged`, () => {
     const ui = setup();
     ui.form(state).action = origin + '/owner/barcode';
+    ui.barcodeEdit.disabled = true;
     assert.equal(ui.link(collection).activate(), true);
     const [dialog] = ui.dialogs;
     assert.equal(dialog.keep.textContent, 'Keep editing');

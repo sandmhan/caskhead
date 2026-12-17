@@ -31,13 +31,16 @@ test('barcode review retains a labelled focus target and dedicated return after 
   assert.match(html, /<\/section>\s*<p id="barcode-result" role="status" tabindex="-1"><\/p>\s*<a href="\/owner\/collection">Return to collection<\/a>/);
 });
 
-test('readback guidance stays with the proposal outside the live status', () => {
+test('optional verification is hidden until needed and stays with the proposal outside the live status', () => {
   const review = html.match(/<section id="barcode-review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
   const note = review?.match(/<p id="barcode-proposed"><\/p>\s*<p id="barcode-unconfirmed-note" hidden>([\s\S]*?)<\/p>/)?.[1];
   assert.ok(note, 'the review contains the initially hidden readback instructions after the proposal');
-  assert.doesNotMatch(note, /<(?:a|button|form|input)\b|aria-live|role="status"|phone/i);
-  assert.match(note, /Check saved mapping.*exact mapping is stored/s);
+  assert.doesNotMatch(note, /<(?:a|button|form|input)\b|aria-live|role="status"/);
+  assert.match(note, /Check saved mapping.*this exact mapping is stored/s);
   assert.match(note, /does not save anything/i);
-  assert.match(note, /a match does not prove this save succeeded/i);
+  assert.match(note, /match does not prove this save succeeded/i);
   assert.match(note, /no match does not prove it failed/i);
+  assert.doesNotMatch(note, /phone/i);
+  assert.match(review, /<button type="button" id="barcode-check" hidden>Check saved mapping<\/button>/);
+  assert.match(review, /<p id="barcode-check-result" role="status" tabindex="-1" hidden><\/p>/);
 });

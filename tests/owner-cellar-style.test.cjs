@@ -56,11 +56,14 @@ test('the primary add action, search and native disclosures are wired to cellar 
 });
 
 test('shared and barcode reviews separate Edit from confirmation even when the actions wrap', () => {
-  for (const [page, order] of [['release', ['edit', 'save']],
-    ['barcode', ['barcode-edit', 'barcode-check', 'barcode-save']]]) {
+  for (const [page, ids] of [
+    ['release', ['edit', 'save']],
+    ['barcode', ['barcode-edit', 'barcode-check', 'barcode-save']],
+  ]) {
     const actions = web(`owner/${page}.html`).match(/<div class="review-actions">([\s\S]*?)<\/div>/);
     assert.ok(actions, page);
-    assert.deepEqual([...actions[1].matchAll(/<button\b[^>]*\bid="([^"]+)"/g)].map(match => match[1]), order, page);
+    assert.deepEqual([...actions[1].matchAll(/<button\b[^>]*\bid="([^"]+)"/g)].map(match => match[1]),
+      ids);
   }
   assert.match(css, /\.review-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*gap:\s*0\.75rem/);
   assert.match(css, /\.review-actions > button\s*\{[^}]*scroll-margin-block:\s*8px/);

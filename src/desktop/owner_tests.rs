@@ -20,6 +20,8 @@ mod native_entry;
 mod native_filters;
 #[path = "native_lookup.rs"]
 mod native_lookup;
+#[path = "native_mapping.rs"]
+mod native_mapping;
 #[path = "native_metadata.rs"]
 mod native_metadata;
 #[path = "native_release.rs"]

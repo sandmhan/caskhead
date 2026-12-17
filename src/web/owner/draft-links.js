@@ -68,7 +68,6 @@
 
     const nativeWish = nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/wishlist');
     const nativeConversion = nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/wishlist/convert');
-    const isNativeBarcode = form => nativeDesktop && form.action === location.origin + '/owner/barcode';
     // Even a definitively rejected wishlist review remains locked.
     if (nativeWish || nativeConversion) keep.textContent = 'Stay here';
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
@@ -108,9 +107,10 @@
         check = 'Do not resubmit. Note the Release ID. Check the same collection.';
       } else if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
-      } else if (drafts.some(([form, state]) => state !== 'dirty' && isNativeBarcode(form))) {
+      } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
+        state !== 'dirty' && form.action === location.origin + '/owner/barcode')) {
         keep.textContent = 'Stay here';
-        check = 'Do not resubmit. Note the mapping details before leaving.';
+        check = 'Do not resubmit. Note the Release ID, code and size.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') &&
@@ -123,10 +123,15 @@
     } else if (csvState) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
-      // A revision conflict preserves the proposal for comparison but locks Edit.
-      if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/release' ||
+      // A conflict locks the proposal for comparison; a barcode 422 reopens editing.
+      if (nativeDesktop && drafts.some(([form]) => {
+        if (form.action === location.origin + '/owner/barcode') {
+          return document.querySelector('#barcode-review #barcode-edit:disabled');
+        }
+        return (form.action === location.origin + '/owner/release' ||
           bottleEditors.some(path => form.action === location.origin + path)) &&
-          document.querySelector('#review #edit:disabled')) keep.textContent = 'Stay here';
+          document.querySelector('#review #edit:disabled');
+      })) keep.textContent = 'Stay here';
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
     }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
@@ -163,10 +168,14 @@
         dismiss();
         return;
       }
-      // A save (or native barcode check) can settle before pagehide.
-      // The chosen link takes priority over that pending request.
+      // A save or a native mapping check can settle before pagehide.
+      // The chosen link takes priority over a late reply.
       for (const [form, state] of drafts) {
-        if (state === 'saving' || isNativeBarcode(form)) form.dataset.leaveRequested = 'true';
+        const checkingMapping = nativeDesktop && form.action === location.origin + '/owner/barcode' &&
+          document.querySelector('#barcode-check[aria-disabled="true"]');
+        if (state === 'saving' || checkingMapping) {
+          form.dataset.leaveRequested = 'true';
+        }
       }
       dismiss(false);
       location.assign(url);
