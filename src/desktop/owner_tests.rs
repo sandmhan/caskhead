@@ -18,6 +18,8 @@ mod native_csv;
 mod native_entry;
 #[path = "native_filters.rs"]
 mod native_filters;
+#[path = "native_mapping.rs"]
+mod native_mapping;
 #[path = "native_metadata.rs"]
 mod native_metadata;
 #[path = "native_release.rs"]

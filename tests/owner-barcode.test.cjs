@@ -49,6 +49,11 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
     focus(options) { active = this; actions.push(['focus', this.id, {...options}]); }
     scrollIntoView(options) { actions.push(['scroll', this.id, options.block]); }
     querySelector(selector) {
+      if (selector === '#barcode-review #barcode-edit:disabled') {
+        const review = this.id === 'barcode-review' ? this : this.querySelector('#barcode-review');
+        const edit = review?.querySelector('#barcode-edit');
+        return edit?.disabled ? edit : null;
+      }
       for (const child of this.children) {
         if (selector === child.tag || selector === '#' + child.id) return child;
         const nested = child.querySelector(selector);
@@ -109,7 +114,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   const conflictNote = Object.assign(el('p', 'barcode-conflict-note'), {hidden: true});
   const proposed = el('p', 'barcode-proposed');
   const unconfirmedNote = Object.assign(el('p', 'barcode-unconfirmed-note'), {hidden: true});
-  const edit = el('button', 'barcode-edit');
+  const edit = Object.assign(el('button', 'barcode-edit'), {disabled: false});
   const save = el('button', 'barcode-save');
   review.replaceChildren(reviewHeading, conflictNote, proposed, unconfirmedNote, edit, save);
   const result = el('p', 'barcode-result');
@@ -121,6 +126,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
   dialogTemplate.cloneNode = () => {
     const dialog = el('dialog');
     const keep = el('button', 'draft-links-keep');
+    keep.textContent = 'Keep editing'; // Default from draft-links.html.
     dialog.replaceChildren(el('h2', 'draft-links-title'), el('p', 'draft-links-message'),
       keep, el('button', 'draft-links-leave'));
     dialog.showModal = () => { dialog.open = true; keep.focus(); };
@@ -133,7 +139,7 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), dataset = {}, sel
     body,
     hasFocus: () => pageFocused,
     querySelector: selector => ({'[name=csrf]': {value: 'test-csrf'}, main, '#barcode-form': {content},
-      '#draft-links-template': {content: dialogContent}})[selector],
+      '#draft-links-template': {content: dialogContent}})[selector] ?? body.querySelector(selector),
     querySelectorAll: selector => {
       if (selector === 'form[data-draft-state], main[data-draft-state]') return form.isConnected && 'draftState' in form.dataset ? [form] : [];
       return selector === 'button[data-barcode]' ? [button] : [];
@@ -463,29 +469,45 @@ test('server validation returns to a guarded draft and correction requires revie
   assert.equal(ui.activate(ui.collectionLink), false, 'the confirmed correction no longer needs a prompt');
 });
 
-test('a barcode rejection invalidates consent to leave a pending save', async () => {
-  const pending = Promise.withResolvers();
-  const ui = setup(() => pending.promise);
-  fill(ui, {digits: '00000117'});
-  ui.form.fire('submit');
-  ui.save.fire('click');
-  assert.equal(ui.activate(ui.returnLink), true);
-  const staleLeave = ui.dialog().querySelector('#draft-links-leave');
-  assert.equal(staleLeave.textContent, 'Leave page');
+for (const dataset of [undefined, nativeDataset]) {
+  test(`${dataset ? 'native' : 'browser'} barcode 422 invalidates leave consent and keeps the draft editable`, async () => {
+    const pending = Promise.withResolvers();
+    const ui = setup(() => pending.promise, dataset);
+    fill(ui, {digits: '00000117'});
+    ui.form.fire('submit');
+    ui.save.fire('click');
+    assert.equal(ui.activate(ui.returnLink), true);
+    const pendingKeep = ui.dialog().querySelector('#draft-links-keep');
+    const staleLeave = ui.dialog().querySelector('#draft-links-leave');
+    assert.equal(staleLeave.textContent, 'Leave page');
 
-  pending.resolve({status: 422});
-  await settled();
-  linked(ui, ui.digits, /check digit/i);
-  // If the observer has not run yet, the button must still recheck consent.
-  staleLeave.fire('click');
-  assert.equal(ui.dialog(), null);
-  assert.equal(ui.active(), ui.returnLink);
-  assert.deepEqual(ui.navigation, []);
-  assert.equal(ui.digits.value, '00000117');
-  assert.equal(ui.requests.length, 1);
-  assert.equal(ui.activate(ui.returnLink), true);
-  assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
-});
+    pending.resolve({status: 422});
+    await settled();
+    linked(ui, ui.digits, /check digit/i);
+    assert.equal(ui.active(), pendingKeep, 'the delayed field warning does not steal dialog focus');
+    // If the observer has not run yet, the button must still recheck consent.
+    staleLeave.fire('click');
+    assert.equal(ui.dialog(), null);
+    assert.equal(ui.active(), ui.returnLink);
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.digits.value, '00000117');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.activate(ui.returnLink), true);
+    const keep = ui.dialog().querySelector('#draft-links-keep');
+    assert.equal(keep.textContent, 'Keep editing');
+    assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+    assert.equal(ui.active(), keep);
+    keep.fire('click');
+    assert.equal(ui.dialog(), null);
+    assert.equal(ui.active(), ui.returnLink);
+    assert.equal(ui.review.hidden, true);
+    assert.equal(ui.fields.disabled, false);
+    assert.equal(ui.digits.value, '00000117');
+    ui.save.fire('click');
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}
 
 test('native barcode conflict template labels the rejected proposal without changing the save status target', () => {
   const html = read('barcode.html');
@@ -537,24 +559,43 @@ test('native barcode conflict retains the locked, unsaved proposal and gives pri
   assert.equal(ui.requests.length, 1);
 });
 
-test('native barcode conflict invalidates consent to leave a pending save', async () => {
+test('native barcode 409 invalidates leave consent and offers Stay here for the locked draft', async () => {
   const pending = Promise.withResolvers();
   const ui = setup(() => pending.promise, nativeDataset);
   fill(ui);
   ui.form.fire('submit');
+  const proposal = ui.proposed.textContent;
   ui.save.fire('click');
   assert.equal(ui.activate(ui.returnLink), true);
+  const pendingKeep = ui.dialog().querySelector('#draft-links-keep');
   const staleLeave = ui.dialog().querySelector('#draft-links-leave');
   assert.equal(staleLeave.textContent, 'Leave page');
+
   pending.resolve({status: 409});
   await settled();
+  assert.equal(ui.active(), pendingKeep, 'the delayed conflict does not steal dialog focus');
   staleLeave.fire('click');
   assert.equal(ui.dialog(), null);
   assert.equal(ui.active(), ui.returnLink);
   assert.deepEqual(ui.navigation, []);
   assert.equal(ui.requests.length, 1);
   assert.equal(ui.activate(ui.returnLink), true);
+  const keep = ui.dialog().querySelector('#draft-links-keep');
   assert.equal(ui.dialog().querySelector('#draft-links-leave').textContent, 'Discard draft');
+  assert.equal(keep.textContent, 'Stay here');
+  assert.equal(ui.active(), keep);
+  keep.fire('click');
+  assert.equal(ui.dialog(), null);
+  assert.equal(ui.active(), ui.returnLink);
+  ui.edit.fire('click');
+  ui.save.fire('click');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.conflictNote.hidden, false);
+  assert.equal(ui.edit.disabled, true);
+  assert.equal(ui.save.disabled, true);
+  assert.equal(ui.proposed.textContent, proposal);
+  assert.deepEqual(ui.navigation, []);
+  assert.equal(ui.requests.length, 1);
 });
 
 test('native lost reply preserves the exact proposal for private readback without resubmitting', async () => {

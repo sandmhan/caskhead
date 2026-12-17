@@ -123,10 +123,15 @@
     } else if (csvState) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
-      // A revision conflict preserves the proposal for comparison but locks Edit.
-      if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/release' ||
+      // A conflict locks the proposal for comparison; a barcode 422 reopens editing.
+      if (nativeDesktop && drafts.some(([form]) => {
+        if (form.action === location.origin + '/owner/barcode') {
+          return document.querySelector('#barcode-review #barcode-edit:disabled');
+        }
+        return (form.action === location.origin + '/owner/release' ||
           bottleEditors.some(path => form.action === location.origin + path)) &&
-          document.querySelector('#review #edit:disabled')) keep.textContent = 'Stay here';
+          document.querySelector('#review #edit:disabled');
+      })) keep.textContent = 'Stay here';
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
     }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
