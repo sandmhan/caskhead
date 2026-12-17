@@ -573,6 +573,39 @@ for (const state of ['saving', 'uncertain']) {
   });
 }
 
+for (const editor of ['acquisition', 'metadata', 'contents']) {
+  test(`native ${editor} protects a locked review without suggesting another save`, () => {
+    for (const state of ['saving', 'uncertain']) {
+      const ui = setup(() => {}, true);
+      const form = ui.form(state);
+      form.action = `${origin}/owner/${editor}`;
+      const opener = ui.link(collection);
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.keep.textContent, 'Stay here');
+      assert.equal(ui.document.activeElement, dialog.keep);
+      assert.equal(dialog.leave.textContent, 'Leave page');
+      assert.match(dialog.message.textContent, /may have succeeded.*Do not resubmit.*Bottle ID.*same collection/);
+      assert.doesNotMatch(dialog.message.textContent, /try(?:ing)? again|retry|[0-9a-f]{32}/i);
+      dialog.keep.click();
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(form.dataset.draftState, state);
+      assert.deepEqual(ui.visits, []);
+      assert.equal(opener.activate(), true);
+      ui.dialogs[0].leave.click();
+      assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+      assert.deepEqual(ui.visits, [origin + collection]);
+    }
+    for (const [native, state] of [[true, 'dirty'], [false, 'uncertain']]) {
+      const ui = setup(() => {}, native);
+      ui.form(state).action = `${origin}/owner/${editor}`;
+      assert.equal(ui.link(collection).activate(), true);
+      assert.equal(ui.dialogs[0].keep.textContent, 'Keep editing');
+      assert.doesNotMatch(ui.dialogs[0].message.textContent, /Bottle ID/);
+    }
+  });
+}
+
 for (const id of ['flight', 'scoring']) {
   for (const state of ['saving', 'uncertain']) {
     test(`${state} native #${id} offers staying or leaving with exact-flight recovery guidance`, () => {
