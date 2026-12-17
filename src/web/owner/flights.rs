@@ -37,6 +37,19 @@ pub(super) async fn setup(State(state): State<Shared>, headers: HeaderMap) -> Re
     Ok(Html(document("Set up a blind flight", &form, desktop)).into_response())
 }
 
+// An explicit check can race a pending creation. A bare 404 strands the native
+// window, which has no browser controls. Keep the status and offer only reads.
+pub(super) fn missing_readback(id: [u8; 16], label: &'static str, list: &'static str) -> Reply {
+    let id = u128::from_be_bytes(id);
+    let body = format!(
+        r#"<p class="purchase-values">{label}: {id:032x}</p>
+<p>No match yet. This does not prove the save failed. Do not resubmit.</p>
+<p>Note the ID and <a href="{list}">check the saved list</a> in the same collection.</p>"#
+    );
+    let page = document("Record not found", &body, true);
+    Ok((StatusCode::NOT_FOUND, Html(page)).into_response())
+}
+
 // Only private collector tools use this shell; the flight displays have their own documents.
 pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
     let owner_label = if desktop {

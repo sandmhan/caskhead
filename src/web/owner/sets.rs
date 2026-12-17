@@ -235,6 +235,9 @@ pub(super) async fn detail(
     let number = page(&params)?;
     let result = read(&pool, id, number).await;
     let (csrf, desktop) = entry::page_session(&state, &headers)?;
+    if desktop && number == 1 && matches!(result, Err(MISSING)) {
+        return super::flights::missing_readback(id.0, "Set ID", PATH);
+    }
     let Detail {
         set,
         linked,

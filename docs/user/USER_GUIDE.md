@@ -60,6 +60,12 @@ In **Collection**, open **Cellar menu** → **Collectible sets**. Use JavaScript
 
 Each purchase can fill one slot per set, including finished bottles and bottles from retired releases. Archiving a bottle keeps the link but stops it counting until restored. If a save conflicts or is uncertain, choose **Check saved set** and inspect the slots before making another change. No automatic retry. Paired phones and the CLI cannot edit sets.
 
+### If a native set save is not confirmed
+
+Do not resubmit. Note the full **Proposed Set ID** for a new set or **Saved Set ID** for a slot change. It stays in the review, not in the save warning. While the save is pending or unconfirmed, **Stay here** or Escape preserves the locked review and returns focus to the link you used. **Leave page** follows that link without canceling or retrying the save.
+
+Use **Check saved set** when available to open the exact set without saving again. If the desktop disconnected, note the ID before closing and reopen Caskhead with the same collection. Find the exact ID under **Saved sets** in **Cellar menu** → **Collectible sets**; use **Next sets** if needed. Sets can share a name. For a slot change, compare the saved slot and bottle with what you reviewed. If you cannot find the proposed ID, that alone does not prove the save failed.
+
 ## Manage infinity bottles
 
 In **Collection**, open **Cellar menu** → **Infinity bottles**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
@@ -74,6 +80,12 @@ Source names and strengths are recorded at addition time. Renaming a release or 
 Saved pours cannot be edited. If the blend or source changed, or you lose the response, do not submit again. Choose **Check saved ledger**, then check the source bottle in the collection before deciding whether another pour is needed.
 
 The blend and ledger are private and not available on the paired phone. Do not share your signed-in browser or full collection backups.
+
+### If a native infinity save is not confirmed
+
+The review shows the **Proposed Infinity ID** for a new blend and the **Saved Infinity ID** for an addition or withdrawal. “Saved” identifies the existing blend; it does not confirm the pour. Note the exact ID from the review before leaving. If the departure warning is open, choose **Stay here** or press Escape to return to the page without losing the review. **Leave page** does not cancel the save. Do not resubmit it.
+
+Use **Check saved ledger** if available, or reopen Caskhead with the same collection and go to **Infinity bottles**. Match the exact ID in the saved list, not the name. For a new blend, check whether that exact blend exists. For a pour, inspect the ledger for the reviewed change; for an addition, also check the source bottle by its Bottle ID and compare its remaining volume. A missing blend or entry does not prove the save failed. These checks do not send another pour.
 
 ## View the collection dashboard
 
@@ -243,11 +255,13 @@ In the native window, modifier-clicking or middle-clicking these links also asks
 
 After you confirm a CSV import, bottle archive or restore, or shared release retirement or restore, the links also warn you if the save is pending or unconfirmed. Opening an archive, restore or retirement review alone does not prompt.
 
-While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. For a pending or unconfirmed native barcode save, **Stay here** keeps the locked review and returns focus to the link. **Leave page** does not require a paired phone. See [how to check an unconfirmed mapping](#if-a-barcode-save-is-not-confirmed). If invalid barcode input reopened the editor, or the native app kept a rejected mapping in review, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
+While a save is pending or its result is unconfirmed, choose **Leave page** to continue. Leaving does not cancel a request already sent. Check the saved state before trying again. For collector changes, reopen the saved flight, blend ledger or set; the shelf cards do not show those changes. For pending or unconfirmed native blend and barcode saves, **Stay here** keeps the locked review and returns focus to the link. [Note the Infinity ID before leaving a blend review](#if-a-native-infinity-save-is-not-confirmed). You can [check a barcode mapping on an already paired phone](#if-a-barcode-save-is-not-confirmed), but a phone is not needed to leave. If invalid barcode input reopened the editor, or the native app kept a rejected mapping in review, leaving asks whether to discard that draft instead. The prompt does not cover browser Back, reload, closing a tab or window, or opening links in another tab. It does not save or recover drafts.
 
 ### If the desktop disconnects
 
-If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+If you see **Desktop disconnected** in the native app, note any IDs shown in the review before closing the window and reopening Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, [find the exact blend and check its ledger](#if-a-native-infinity-save-is-not-confirmed), or reopen the [saved flight](#reopen-a-saved-flight) or [exact set](#if-a-native-set-save-is-not-confirmed). For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+
+If checking a new blend or set shows **Record not found**, note the ID and choose **check the saved list**. No match yet does not prove the save failed. Do not resubmit.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 
