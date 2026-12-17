@@ -168,6 +168,9 @@ pub(super) async fn detail(
     let sources = page(&params, "sources")?;
     let result = read(&pool, id, ledger, sources).await;
     let (csrf, desktop) = entry::page_session(&state, &headers)?;
+    if desktop && matches!(result, Err(MISSING)) {
+        return super::flights::missing_readback(id, "Infinity ID", "/owner/infinity");
+    }
     let Detail {
         stored,
         entries,

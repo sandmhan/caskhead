@@ -11,6 +11,9 @@ function setup(form) {
   const confirm = get('confirm');
   const check = get('check');
   const heading = review.querySelector('h2');
+  const summary = review.querySelector('p');
+  const page = document.documentElement?.dataset;
+  const native = page?.nativeDesktop !== undefined;
   let draft, trigger, invalid;
   let locked = false;
   let left = false;
@@ -54,7 +57,7 @@ function setup(form) {
       if (!/^[0-9]+$/.test(input.value) || ml < 1 || ml > 4294967295) {
         return report(input, 'Enter a whole number of milliliters between 1 and 4294967295.');
       }
-      let summary;
+      let description;
       if (creating) {
         const field = form.elements.namedItem('name');
         const name = field.value;
@@ -62,7 +65,7 @@ function setup(form) {
           return report(field, 'Enter a name of up to 512 UTF-8 bytes.');
         }
         draft = {action, name, capacity_ml: ml};
-        summary = `Create an empty infinity bottle named ${name} with capacity ${ml} mL.`;
+        description = `Create an empty infinity bottle named ${name} with capacity ${ml} mL.`;
       } else if (action === 'add') {
         const source = form.querySelector('input[name=source]:checked');
         if (!source) return report(form.querySelector('input[name=source]'), 'Choose an opened bottle.');
@@ -72,15 +75,18 @@ function setup(form) {
         }
         draft = {action, revision, volume_ml: ml, source: source.value,
           bottle_revision: bottleRevision, release_revision: releaseRevision};
-        summary = `Deduct ${ml} mL from this bottle and add it to the blend: ${source.labels[0].textContent.trim()}`;
+        description = `Deduct ${ml} mL from this bottle and add it to the blend: ${source.labels[0].textContent.trim()}`;
       } else if (action === 'withdraw') {
         if (ml > Number(form.dataset.volume)) return report(input, 'Withdrawal exceeds the volume in the blend.');
         draft = {action, revision, volume_ml: ml};
-        summary = `Withdraw ${ml} mL from this blend. No source bottle will be credited.`;
+        description = `Withdraw ${ml} mL from this blend. No source bottle will be credited.`;
       } else return;
       trigger = button;
       form.dataset.draftState = 'dirty';
-      review.querySelector('p').textContent = summary;
+      // Keep the exact POST target in the review, not in the live feedback.
+      summary.textContent = native
+        ? `${description}\n${creating ? 'Proposed' : 'Saved'} Infinity ID: ${infinity}`
+        : description;
       form.hidden = true;
       review.hidden = false;
       focus(heading);
@@ -136,18 +142,24 @@ function setup(form) {
       problem.textContent = 'Change rejected. Check the draft and blend limits before reviewing again.';
     } else {
       form.dataset.draftState = 'uncertain';
-      let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
+      let message = native ? 'Save not confirmed.' : 'Save not confirmed. The change may have been saved. Do not resubmit.';
       if (status === 409) message = 'The blend or source changed, or the bottle was already created.';
       else if (status === 404) message = 'The blend or source was not found.';
       else if (status === 401 || status === 403) {
-        message = status === 403 && document.documentElement?.dataset?.nativeRecovery
+        message = status === 403 && page?.nativeRecovery
           ? 'This change was not authorized.' : 'Check your owner session.';
       }
-      const disconnected = status === 401 && document.documentElement?.dataset?.nativeRecovery;
+      const disconnected = status === 401 && page?.nativeRecovery;
       check.hidden = Boolean(disconnected);
-      problem.textContent = disconnected
+      if (native) {
+        summary.textContent += '\n\nNote the ID before leaving. If you reopen Caskhead, use the same collection. In Infinity bottles, match the ID, not the name, and check the saved ledger.';
+        if (draft.action === 'add') summary.textContent += ' Also check the source bottle.';
+        summary.textContent += ' A missing blend or ledger entry does not prove the save failed.';
+      }
+      const feedback = disconnected
         ? `${disconnected} After reopening, check the saved ledger first.`
-        : `${message} Check the saved ledger first.`;
+        : native ? message : `${message} Check the saved ledger first.`;
+      problem.textContent = native ? `${feedback} Do not resubmit. See the review.` : feedback;
     }
     if (waiting) focus(problem);
   });

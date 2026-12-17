@@ -13,7 +13,22 @@ test('infinity review separates Edit from confirmation in keyboard order', () =>
   assert.match(actions, /^\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="confirm">Confirm and save<\/button>\s*$/);
 });
 
-function setup(action, nativeRecovery) {
+test('infinity forms wire the exact review and readback IDs outside live feedback', () => {
+  const page = readFileSync(require.resolve('../src/web/owner/infinity.rs'), 'utf8');
+  for (const id of ['draft', 'key']) {
+    assert.match(page, new RegExp(`<form\\b[^>]*action="/owner/infinity"[^>]*id="blend"[^>]*data-infinity="\\{${id}\\}"`));
+  }
+  assert.match(page, /body\.push_str\(&controls\(&draft\)\);/);
+  assert.match(page, /body\.push_str\(&controls\(key\)\);/);
+  assert.match(page, /<\/section>\s*<p role="alert"[^>]* id="problem"><\/p><p role="status" id="progress"><\/p>/);
+  assert.match(page, /<p hidden id="check"><a href="\/owner\/infinity\/\{id\}">Check saved ledger<\/a>/);
+  assert.match(page, /href="\/owner\/infinity\/\{id:032x\}">\{\} · \{\} mL capacity · \{id:032x\}<\/a>/);
+});
+
+const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
+const blendIds = ['00112233445546778899aabbccddeeff', 'ffeeddccbbaa49888766554433221100'];
+
+function setup(action, nativeRecovery, infinity = blendIds[0]) {
   let active, focused = true, resolveFetch, rejectFetch;
   const calls = [], focusCalls = [], scrolls = [];
   const window = new EventTarget();
@@ -27,7 +42,7 @@ function setup(action, nativeRecovery) {
   }
   const nodes = Object.fromEntries(['blend', 'problem', 'progress', 'review', 'edit', 'confirm', 'check', 'heading', 'summary', 'link', 'navigation'].map(id => [id, new Element(id)]));
   const form = nodes.blend, review = nodes.review;
-  form.dataset = {csrf: 'fixture', infinity: 'blend-id', revision: '2', space: '500', volume: '300'};
+  form.dataset = {csrf: 'fixture', infinity, revision: '2', space: '500', volume: '300'};
   const fields = {name: {value: 'Example'}, capacity_ml: {value: '700'}, volume_ml: {value: '100'}};
   const source = {value: 'source-id', dataset: {bottleRevision: '3', releaseRevision: '4', remaining: '200'}, labels: [{textContent: ' Source '}]};
   form.elements = {namedItem: name => fields[name]};
@@ -45,9 +60,10 @@ function setup(action, nativeRecovery) {
   });
   review.querySelector = selector => selector === 'h2' ? nodes.heading : nodes.summary;
   nodes.check.hidden = true;
-  nodes.link.href = '/owner/infinity/blend-id';
+  nodes.link.href = `/owner/infinity/${infinity}`;
   nodes.check.querySelector = () => nodes.link;
-  const document = {documentElement: {dataset: nativeRecovery === undefined ? {} : {nativeRecovery}}, querySelector: () => form, getElementById: id => nodes[id], get activeElement() { return active; }, hasFocus: () => focused};
+  const dataset = nativeRecovery === undefined ? {} : {nativeDesktop: '', nativeRecovery};
+  const document = {documentElement: {dataset}, querySelector: () => form, getElementById: id => nodes[id], get activeElement() { return active; }, hasFocus: () => focused};
   const location = {origin: 'http://localhost', replace(url) { this.next = url; }};
   vm.runInNewContext(script, {document, window, location, TextEncoder, fetch(path, options) {
     calls.push({path, options});
@@ -63,19 +79,71 @@ function setup(action, nativeRecovery) {
   };
 }
 
+for (const action of ['create', 'add', 'withdraw']) {
+  test(`${action}: native review keeps the exact Infinity ID for an unconfirmed save`, async () => {
+    for (const [index, infinity] of blendIds.entries()) {
+      const ui = setup(action, desktopRecovery, infinity);
+      const {blend, review, summary, confirm, edit, progress, problem, check, link} = ui.nodes;
+      ui.fields.name.value = 'Same <blend> & Batch';
+      const label = action === 'create' ? 'Proposed Infinity ID' : 'Saved Infinity ID';
+      const idLine = `${label}: ${infinity}`;
+      ui.button.click();
+      assert.ok(summary.textContent.includes(idLine), 'ID can be noted before leaving a pending save');
+      assert.equal(ui.calls.length, 0);
+      confirm.click();
+      assert.equal(JSON.parse(ui.calls[0].options.body).infinity, infinity);
+      assert.equal(progress.textContent, 'Saving…');
+      ui.finish(index === 0 ? 0 : 408);
+      await ui.settle();
+      assert.ok(summary.textContent.includes(idLine));
+      assert.ok(!summary.textContent.includes(blendIds[1 - index]), 'the other blend ID is absent');
+      if (action === 'create') assert.match(summary.textContent, /Same <blend> & Batch/);
+      assert.match(summary.textContent, /same collection.*match.*ID/i);
+      assert.match(summary.textContent, /does not prove the save failed/i);
+      if (action === 'add') assert.match(summary.textContent, /check the source bottle/i);
+      assert.equal(problem.textContent, 'Save not confirmed. Do not resubmit. See the review.');
+      assert.equal(progress.textContent, '');
+      assert.equal(blend.hidden, true);
+      assert.equal(review.hidden, false);
+      assert.equal(confirm.disabled, true);
+      assert.equal(edit.disabled, true);
+      assert.equal(blend.dataset.draftState, 'uncertain');
+      assert.equal(check.hidden, false);
+      assert.equal(link.href, `/owner/infinity/${infinity}`);
+      edit.click();
+      confirm.click();
+      assert.equal(ui.calls.length, 1, 'no automatic readback, retry or second confirmation');
+      assert.equal(ui.location.next, undefined);
+    }
+  });
+}
+
+test('browser lost reply keeps the existing message and review', async () => {
+  const ui = setup('create');
+  ui.start();
+  const summary = ui.nodes.summary.textContent;
+  ui.finish(0);
+  await ui.settle();
+  assert.equal(summary, 'Create an empty infinity bottle named Example with capacity 700 mL.');
+  assert.equal(ui.nodes.summary.textContent, summary);
+  assert.equal(ui.nodes.problem.textContent, 'Save not confirmed. The change may have been saved. Do not resubmit. Check the saved ledger first.');
+  assert.equal(ui.nodes.check.hidden, false);
+});
+
 test('session failures preserve browser wording and native denial with ledger check', async () => {
-  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
   for (const native of [false, true]) for (const status of [401, 403]) {
-    const ui = setup('add', native ? recovery : undefined);
+    const ui = setup('add', native ? desktopRecovery : undefined);
     ui.start();
     ui.finish(status);
     await ui.settle();
     const message = ui.nodes.problem.textContent;
     if (native) {
-      assert.equal(message.includes(recovery), status === 401);
+      assert.equal(message.includes(desktopRecovery), status === 401);
       if (status === 403) assert.match(message, /not authorized/i);
+      assert.match(message, /do not resubmit/i);
+      assert.ok(!message.includes(blendIds[0]));
+      assert.ok(ui.nodes.summary.textContent.includes(`Saved Infinity ID: ${blendIds[0]}`));
     } else assert.equal(message, 'Check your owner session. Check the saved ledger first.');
-    assert.match(message, /check the saved ledger first/i);
     assert.equal(ui.nodes.blend.dataset.draftState, 'uncertain');
     assert.equal(ui.nodes.check.hidden, native && status === 401);
     if (native && status === 401) assert.match(message, /after reopening.*check the saved ledger/i);
@@ -122,24 +190,26 @@ for (const action of ['create', 'add', 'withdraw']) {
     assert.equal(changed.nodes.blend.dataset.draftState, 'dirty');
   });
   test(`${action}: confirmed leave wins over late successful save`, async () => {
-    const ui = setup(action);
-    ui.start();
-    ui.nodes.blend.dataset.leaveRequested = 'true';
-    ui.nodes.navigation.focus();
-    ui.finish(action === 'create' ? 201 : 204);
-    await ui.settle();
-    assert.equal(ui.nodes.blend.dataset.draftState, undefined);
-    assert.equal(ui.location.next, undefined);
-    assert.equal(ui.nodes.progress.textContent, 'Blend saved.');
-    assert.equal(ui.nodes.check.hidden, false, 'manual readback is available if navigation stalls');
-    assert.equal(ui.active(), ui.nodes.navigation);
-    ui.nodes.confirm.click();
-    assert.equal(ui.calls.length, 1);
+    for (const recovery of [undefined, desktopRecovery]) {
+      const ui = setup(action, recovery);
+      ui.start();
+      ui.nodes.blend.dataset.leaveRequested = 'true';
+      ui.nodes.navigation.focus();
+      ui.finish(action === 'create' ? 201 : 204);
+      await ui.settle();
+      assert.equal(ui.nodes.blend.dataset.draftState, undefined);
+      assert.equal(ui.location.next, undefined);
+      assert.equal(ui.nodes.progress.textContent, 'Blend saved.');
+      assert.equal(ui.nodes.check.hidden, false, 'manual readback is available if navigation stalls');
+      assert.equal(ui.active(), ui.nodes.navigation);
+      ui.nodes.confirm.click();
+      assert.equal(ui.calls.length, 1);
+    }
   });
   for (const [status, message] of failures) {
     test(`${action}: delayed ${status || 'lost reply'} only focuses an active waiting owner`, async () => {
-      for (const destination of ['waiting', 'navigation', 'background']) {
-        const ui = setup(action);
+      for (const recovery of [undefined, desktopRecovery]) for (const destination of ['waiting', 'navigation', 'background']) {
+        const ui = setup(action, recovery);
         ui.start();
         assert.equal(ui.active(), ui.nodes.heading);
         assert.equal(ui.calls.length, 1);
@@ -148,7 +218,7 @@ for (const action of ['create', 'add', 'withdraw']) {
         const before = [ui.focusCalls.length, ui.scrolls.length];
         ui.finish(status);
         await ui.settle();
-        assert.match(ui.nodes.problem.textContent, message);
+        assert.match(ui.nodes.problem.textContent, recovery && !status ? /Save not confirmed\. Do not resubmit/ : message);
         assert.equal(ui.nodes.progress.textContent, '');
         if (destination === 'waiting') {
           assert.equal(ui.active(), ui.nodes.problem);
@@ -166,9 +236,10 @@ for (const action of ['create', 'add', 'withdraw']) {
     });
   }
   test(`${action}: pagehide ignores all late replies including success`, async () => {
-    for (const status of [action === 'create' ? 201 : 204, 422, 409, 0]) {
-      const ui = setup(action);
+    for (const recovery of [undefined, desktopRecovery]) for (const status of [action === 'create' ? 201 : 204, 422, 409, 0]) {
+      const ui = setup(action, recovery);
       ui.start();
+      const summary = ui.nodes.summary.textContent;
       ui.leave();
       const before = [ui.focusCalls.length, ui.scrolls.length];
       ui.finish(status);
@@ -177,6 +248,7 @@ for (const action of ['create', 'add', 'withdraw']) {
       assert.equal(ui.nodes.progress.textContent, 'Saving…');
       assert.equal(ui.nodes.problem.textContent, '');
       assert.equal(ui.nodes.review.hidden, false);
+      assert.equal(ui.nodes.summary.textContent, summary);
       assert.equal(ui.nodes.check.hidden, true);
       assert.deepEqual([ui.focusCalls.length, ui.scrolls.length], before);
       ui.nodes.confirm.click();
@@ -223,19 +295,26 @@ test('pagehide blocks confirmation even before an infinity save is pending', () 
 });
 
 test('422 preserves the draft; a fresh confirmation is not bound by earlier leave consent', async () => {
-  const ui = setup('add');
-  ui.start();
-  ui.nodes.blend.dataset.leaveRequested = 'true';
-  ui.finish(422);
-  await ui.settle();
-  assert.equal(ui.fields.volume_ml.value, '100');
-  ui.fields.volume_ml.value = '120';
-  ui.button.click();
-  assert.equal(ui.calls.length, 1);
-  ui.nodes.confirm.click();
-  assert.equal(ui.calls.length, 2);
-  assert.equal(JSON.parse(ui.calls[1].options.body).volume_ml, 120);
-  ui.finish(204);
-  await ui.settle();
-  assert.equal(ui.location.next, ui.nodes.link.href);
+  for (const recovery of [undefined, desktopRecovery]) {
+    const ui = setup('add', recovery);
+    ui.start();
+    ui.nodes.blend.dataset.leaveRequested = 'true';
+    ui.finish(422);
+    await ui.settle();
+    assert.equal(ui.nodes.review.hidden, true);
+    assert.equal(ui.nodes.blend.hidden, false);
+    assert.equal(ui.nodes.check.hidden, true);
+    assert.match(ui.nodes.problem.textContent, /Change rejected/);
+    assert.equal(ui.fields.volume_ml.value, '100');
+    ui.fields.volume_ml.value = '120';
+    ui.button.click();
+    assert.equal(ui.calls.length, 1);
+    assert.match(ui.nodes.summary.textContent, /Deduct 120 mL/);
+    ui.nodes.confirm.click();
+    assert.equal(ui.calls.length, 2);
+    assert.equal(JSON.parse(ui.calls[1].options.body).volume_ml, 120);
+    ui.finish(204);
+    await ui.settle();
+    assert.equal(ui.location.next, ui.nodes.link.href);
+  }
 });
