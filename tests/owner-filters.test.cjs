@@ -11,6 +11,8 @@ const history = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8'
 const origin = 'http://localhost:8080';
 const csrf = 'a'.repeat(64);
 const appliedTag = 'Oak\nRye';
+const exactBottleId = '00112233445546778899aabbccddeeff';
+const bottleIdHint = 'filter-bottle-id-hint';
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const settle = () => new Promise(setImmediate);
 const multilineFilters = [
@@ -121,14 +123,17 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
     localName: 'textarea', id: `filter-${name}`, dataset: {maxBytes}, labels: [{textContent: label}],
     top: 100, height: 64, getBoundingClientRect: bounds, closest: () => null,
   });
-  const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
-  const [search] = textareas;
   const tag = textarea('tag', 'Tag', '64', appliedTag);
+  const bottleId = textarea('bottle_id', 'Bottle ID', '32');
+  bottleId.id = 'filter-bottle-id';
+  bottleId.setAttribute('aria-describedby', bottleIdHint);
+  const textareas = [...multilineFilters.map(([name, label]) => textarea(name, label, '512')), tag, bottleId];
+  const [search, ...advancedFields] = textareas;
   const advanced = element({localName: 'details', open: true});
-  for (const field of [...textareas.slice(1), tag]) {
+  for (const field of advancedFields) {
     field.closest = selector => selector === 'details' ? advanced : null;
   }
-  for (const field of [...textareas, tag]) {
+  for (const field of textareas) {
     if (Object.hasOwn(restored, field.name)) field.value = restored[field.name];
   }
   const status = element({localName: 'select', name: 'status', options: [
@@ -139,7 +144,7 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   const byName = input('sort', 'name', {type: 'radio', checked: false, defaultChecked: false});
   const archived = input('archived', 'on', {type: 'checkbox', checked: true, defaultChecked: true});
   const csrfInput = input('csrf', csrf);
-  const inputs = [csrfInput, ...textareas, tag, status, newest, byName, archived];
+  const inputs = [csrfInput, ...textareas, status, newest, byName, archived];
   const fields = element({localName: 'fieldset'});
   const alert = element({id: 'filter-error', tabIndex: -1, getBoundingClientRect() {
     // Model an inline warning whose layout follows the previous textarea.
@@ -165,7 +170,7 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
     })),
   });
   // The renderer puts each textarea in its own wrapper inside the fieldset.
-  for (const field of [...textareas, tag]) {
+  for (const field of textareas) {
     const wrapper = element({localName: 'div'});
     wrapper.append(field);
     (field === search ? fields : advanced).append(wrapper);
@@ -293,7 +298,7 @@ function assertPost(request, payload) {
   assert.equal(request.options.referrer, `${origin}/`);
   assert.equal(request.options.referrerPolicy, 'same-origin');
   assert.equal(request.options.headers['Content-Type'], 'application/json');
-  assert.deepEqual(JSON.parse(request.options.body), payload);
+  assert.deepEqual(JSON.parse(request.options.body), payload.clear ? payload : {bottle_id: '', ...payload});
 }
 
 function assertCleared({tag, alert}, field = tag) {
@@ -337,7 +342,13 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(tag[1], /\sname="tag"(?=[\s>])/);
   assert.match(tag[1], /\sdata-max-bytes="64"(?=[\s>])/);
   assert.doesNotMatch(tag[1], /\bmaxlength\b/i);
-  assert.equal(form.match(/<textarea\b/g).length, 4);
+  assert.equal(form.match(/<textarea\b/g).length, 5);
+  const advanced = form.match(/<summary>Advanced filters<\/summary>([\s\S]*?)<\/details>/)?.[1];
+  const bottleId = advanced?.match(/<label for="filter-bottle-id">Bottle ID<\/label>\s*<div id="filter-bottle-id-hint">[^<]*32 lowercase hex digits[^<]*<\/div>\s*(<textarea id="filter-bottle-id" name="bottle_id"[^>]*>)/);
+  assert.ok(bottleId, 'Advanced filters labels and explains the exact ID field');
+  assert.match(bottleId[1], /\sdata-max-bytes="32"(?=[\s>])/);
+  assert.match(bottleId[1], /\saria-describedby="filter-bottle-id-hint"(?=[\s>])/);
+  assert.doesNotMatch(bottleId[1], /\bmaxlength\b/i);
   for (const [name, label] of multilineFilters) {
     const field = form.match(new RegExp(`<label for="filter-${name}">${label}</label>\\s*(<textarea id="filter-${name}" name="${name}"[^>]*>)[^<]*</textarea>`));
     assert.ok(field, `${label} labels a textarea`);
@@ -378,6 +389,64 @@ test('invalid advanced drafts reopen before focus on Apply and on error link act
   ui.field('search').value = ' ';
   ui.apply();
   assert.equal(ui.advanced.open, false);
+});
+
+test('exact Bottle ID rejects malformed drafts and preserves its hint when correcting', async () => {
+  const ui = setup({nativeDesktop: true});
+  const field = ui.field('bottle_id');
+  ui.advanced.open = false;
+  for (const invalid of [exactBottleId.slice(1), exactBottleId.toUpperCase(),
+    `${exactBottleId}0`, ` ${exactBottleId}`, `${exactBottleId}\n`, 'x'.repeat(32),
+    ` ${exactBottleId.slice(1)}`, `${exactBottleId.slice(1)}\n`,
+    `${exactBottleId.slice(0, -1)}g`, `${exactBottleId.slice(0, -1)}０`]) {
+    ui.editFilter('bottle_id', invalid);
+    ui.apply();
+    assert.equal(ui.requests.length, 0, `must not POST ${JSON.stringify(invalid)}`);
+    assert.equal(field.value, invalid, 'do not normalize or truncate the draft');
+    assert.equal(ui.advanced.open, true);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), `${bottleIdHint} ${ui.alert.id}`);
+    assert.ok(!ui.alert.textContent.includes(invalid));
+  }
+  const [link] = ui.alert.children;
+  assert.equal(link.href, '#filter-bottle-id');
+  assert.match(link.textContent, /^Bottle ID:.*32 lowercase hexadecimal characters \(0–9 and a–f\)/);
+  ui.advanced.open = false;
+  ui.advanced.fire('toggle');
+  assert.equal(ui.alert.previousElementSibling, ui.progress);
+  assert.equal(link.fire('click').defaultPrevented, true);
+  assert.equal(ui.advanced.open, true);
+  assert.equal(ui.document.activeElement, field);
+  ui.editFilter('bottle_id', exactBottleId);
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  assert.equal(field.getAttribute('aria-describedby'), bottleIdHint);
+  assert.equal(ui.alert.textContent, '');
+  assert.equal(ui.requests.length, 0);
+  assertCsvBlocked(ui);
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, search: '', kind: '', location: '', tag: appliedTag,
+    bottle_id: exactBottleId, status: 'sealed', sort: 'newest', archived: true});
+  ui.requests[0].reply({type: 'opaqueredirect'});
+  await settle();
+  assert.deepEqual(ui.navigations, ['/owner/collection']);
+});
+
+test('CSV blocks an unapplied Bottle ID and Clear sends only the reset', () => {
+  const ui = setup({rendered: {bottle_id: exactBottleId}, restored: {bottle_id: ''}});
+  assertCsvBlocked(ui);
+  ui.editFilter('bottle_id', exactBottleId);
+  ui.download.fire('click');
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.requests[0].url, '/owner/export.csv');
+  assert.equal(ui.requests[0].options.headers['X-Caskhead-Filters'], '17');
+  const fresh = setup({restored: {bottle_id: 'invalid'}});
+  fresh.apply();
+  fresh.apply('clear');
+  assert.equal(fresh.field('bottle_id').getAttribute('aria-describedby'), bottleIdHint);
+  assert.equal(fresh.requests.length, 1);
+  assertPost(fresh.requests[0], {csrf, clear: true});
 });
 
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {

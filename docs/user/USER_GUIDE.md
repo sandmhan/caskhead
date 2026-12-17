@@ -182,7 +182,7 @@ The header links to **Collection** and **Desktop settings** (**Owner session** i
 
 Each bottle starts sealed and full. Your previous filters still apply when you return to the collection. The collection list omits the saved price and date; open [**Edit purchase**](#purchase-details) to check them.
 
-In the native app, both bottle forms show the **proposed Bottle ID** in the locked review as soon as you confirm the save. If you follow a collection or settings link while the save is pending or unconfirmed, choose **Stay here** to keep the review open and note the ID. **Leave page** does not cancel the save. If the connection drops or you do not see confirmation, **do not submit again**. Open a fresh Caskhead window on the same collection. Clear filters, then under **Advanced filters** select **Include archived bottles** and **Apply filters**. Check the full ID on the bottle cards, including later pages. You can search by release name or brand to narrow the list, but the search does not match Bottle IDs. Two bottles of the same release have different Bottle IDs. Check **Edit purchase** if you need to verify the saved date or price.
+In the native app, both bottle forms show the **proposed Bottle ID** in the locked review as soon as you confirm the save. If you follow a collection or settings link while the save is pending or unconfirmed, choose **Stay here** to keep the review open and note the ID. **Leave page** does not cancel the save. If the connection drops or you do not see confirmation, **do not submit again**. Open a fresh Caskhead window on the same collection and [filter by the proposed Bottle ID](#find-an-exact-bottle-id), with archived bottles included. Compare the full ID on the result card, then use **Edit purchase** on an active match if you need to verify the saved date or price.
 
 If no ID is shown (for example, in the browser preview), check the release and purchase details in the collection. Not finding the bottle on the first check does not prove the save failed: a request already sent may still finish after you leave or sign out. If the release changed, check the current release before starting a fresh draft. Reloading discards an unsaved draft.
 
@@ -213,7 +213,7 @@ If you choose **Collection**, **Return to collection** or **Desktop settings** w
 
 **Do not resubmit.** The request may still complete after you leave the page.
 
-Reopen Caskhead with the same collection. Find the same Bottle ID, not just the same release name. If the bottle may have been archived, select **Include archived bottles** under **Advanced filters** and choose **Apply filters**. Open [Tasting history](#view-tasting-history) for that bottle and compare the full tasting ID and observations, paging to older notes if needed. Not seeing the ID is not a reason to resubmit; the original request may not have finished.
+Reopen Caskhead with the same collection and [filter by the exact Bottle ID](#find-an-exact-bottle-id), not the release name. Include archived bottles if needed. Open [Tasting history](#view-tasting-history) for that bottle and compare the full tasting ID and observations, paging to older notes if needed. Not seeing the ID is not a reason to resubmit; the original request may not have finished.
 
 In the separate browser service, keep the tasting ID from the status message when shown and check the same bottle’s history.
 
@@ -301,7 +301,7 @@ Note your proposal before leaving. **Stay here** keeps the locked review open fo
 
 If **Edit purchase**, **Edit contents** or **Edit tags and fields** shows **Save not confirmed**, do not resubmit. The save may already have succeeded or may still finish. The locked review keeps the **Bottle ID** and your proposal visible and labels the earlier values **When opened (may be out of date)**.
 
-Keep that review open and open a fresh Caskhead window on the same collection. Find the exact **Bottle ID**, not another purchase of the same release. Clear filters or include archived bottles if needed. For an active bottle, open the matching editor to compare the saved values without saving again. If the bottle is archived, check its status on the card; the editors are unavailable. A first check that doesn’t show the proposed values does not prove the save failed.
+Keep that review open and open a fresh Caskhead window on the same collection. [Filter by the exact Bottle ID](#find-an-exact-bottle-id), not the release name. Include archived bottles if needed. For an active bottle, open the matching editor to compare the saved values without saving again. If the bottle is archived, check its status on the card; the editors are unavailable. A first check that doesn’t show the proposed values does not prove the save failed.
 
 While saving or after an unconfirmed result, **Stay here** or Escape keeps the review open and returns focus to the link. **Leave page** follows the link without canceling or retrying the save. Note the Bottle ID before leaving.
 
@@ -370,7 +370,7 @@ On the native private collection, each card shows a **Bottle ID** of 32 lowercas
 
 At the top of **Collection**, press Tab to reveal **Skip to results** and use it to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
 
-Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Open **Advanced filters** to narrow by type, location, bottle status or a current tag, change sort order or include archived bottles. Use Tab or Shift+Tab to move to **Search name or brand**, **Type**, **Location** and **Tag**; the page scrolls if needed to show the focused field. Press Enter in these fields to add a line break. Choose **Apply filters** to run the search. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
+Search for part of a release name or brand. `%` and `_` are ordinary characters, not wildcards. Open **Advanced filters** to narrow by type, location, bottle status, a current tag or [exact Bottle ID](#find-an-exact-bottle-id), change sort order or include archived bottles. Use Tab or Shift+Tab to move to **Search name or brand**, **Type**, **Location** and **Tag**; the page scrolls if needed to show the focused field. Press Enter in these fields to add a line break. Choose **Apply filters** to run the search. Text matches ignore capitalization for ASCII letters only. Archived bottles are hidden unless requested. Retiring a release does not hide the bottles you own.
 
 Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates last) or **Least remaining** (volume left). With a keyboard, Tab to the selected order and use the arrow keys to change it. Ties use bottle ID. Choose **Apply filters** to see up to 25 matches per page. For example, enter a storage location and choose **Opened** to find open bottles there. Use exact type and location names. Leave unused fields empty. Line breaks matter: `Oak` followed by `Rye` on the next line matches a different tag from `OakRye`. Tag accepts up to 64 UTF-8 bytes. Search, Type and Location accept up to 512 UTF-8 bytes each. Each line break counts as one byte. Some characters use multiple bytes. If an entry is too long, contains only whitespace or has an invisible null or incomplete character, the applied scope and results stay unchanged. Focus moves to the invalid field, with a linked warning just below it. Tab to the link and activate it to return to the field. For invalid characters, clear and retype the affected value rather than pasting it again. The error stays until the entry is valid or you leave the field empty. Choose **Apply filters** again to update the results, or **Clear filters** to discard the draft.
 
@@ -387,6 +387,14 @@ The collection list omits prices and notes. The [library operation](../../src/ap
 While the request is pending, **Apply filters** moves focus to **Applying filters…** and **Clear filters** moves it to **Clearing filters…**. You can still tab to other collection actions. If the request fails, the form keeps what you typed. Focus moves to the error only if you’re still on the progress message in the active tab. If Caskhead can’t confirm the change, choose **Reload collection** in the desktop app or reload the browser tab. This discards unapplied edits without applying or clearing filters again. Check **Applied filters** and the results before trying again. If the app reports **Desktop disconnected**, close and reopen it instead.
 
 If an **Apply filters** or **Clear filters** request succeeds after you open an editor or the **Bottle photo** dialog, it won’t reload the page and discard your work. When you return from an editor, the collection uses the updated filters. If you see a notice by **Results** after closing the photo dialog, choose **Reload the collection** there to see the updated results.
+
+### Find an exact Bottle ID
+
+In **Collection**, open **Advanced filters** and enter the full **Bottle ID** shown on the card or save review: 32 lowercase hexadecimal characters (`0`–`9`, `a`–`f`), including any leading zeros. Do not use a Release ID, spaces or hyphens. Use **Include archived bottles** if the purchase might be archived, then choose **Apply filters**. Other filters still apply. If you want to check by ID alone, clear any other applied filters first.
+
+Compare **Applied filters** and the full ID on the result card. An invalid draft leaves the previous results unchanged and focuses **Bottle ID** with a correction link. **Clear filters** removes the ID along with the other filters. The ID selection stays in the private session, not in the page URL. CSV downloads, where available, use the same applied filter.
+
+For an unconfirmed save, this check does not replay the write. No match does not prove the save failed; it may still finish.
 
 ## Tags and custom fields
 
@@ -508,7 +516,7 @@ Keep the entire data directory private, including `photos/`. A missing or change
 
 For archive, restore, [purchase details](#purchase-details) and [contents](#bottle-contents), confirmation moves focus to **Saving…**. You can Tab to the return link while waiting; the result won’t move focus back. Returning does not cancel a request already sent.
 
-If the native app reports **Archive rejected** or **Restore rejected**, that confirmation did not save. **Save not confirmed** means it may have saved. The native review keeps the earlier purchase details, including its Bottle ID, for comparison and does not retry. Open a fresh Caskhead window on the same collection, select **Include archived bottles**, choose **Apply filters**, and check the archive status of the same **Bottle ID** before making another change. Clear any other filters that hide the purchase.
+If the native app reports **Archive rejected** or **Restore rejected**, that confirmation did not save. **Save not confirmed** means it may have saved. The native review keeps the earlier purchase details, including its Bottle ID, for comparison and does not retry. Open a fresh Caskhead window on the same collection, [filter by the exact Bottle ID](#find-an-exact-bottle-id) with archived bottles included, and check the archive status before making another change.
 
 If Caskhead instead says the bottle changed or is unavailable, or if you are checking an unconfirmed save in the browser service, return to the collection and include archived bottles to check the current state.
 

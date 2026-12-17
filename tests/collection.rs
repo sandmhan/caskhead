@@ -117,6 +117,111 @@ async fn combine_filters_clear_and_include_archived_after_restart() {
 }
 
 #[tokio::test]
+async fn exact_bottle_id_readback_combines_filters() {
+    let (_dir, pool) = setup().await;
+    let labels = BottleMetadata::new(vec!["Gift".into()], vec![]).unwrap();
+    for n in [3, 4] {
+        change_bottle(&pool, id(n), 1, BottleChange::Metadata(labels.clone()))
+            .await
+            .unwrap();
+    }
+    let mut query = CollectionQuery {
+        search: "50%_".into(),
+        kind: Some("rye".into()),
+        location: Some("a".into()),
+        tag: Some(" GIFT ".into()),
+        status: Some(BottleStatus::Opened),
+        ..Default::default()
+    };
+    // The two purchases share a release and match every filter except the ID.
+    check(&pool, &query, &[3, 4], false).await;
+    query.bottle_id = Some(id(4));
+    let page = collection(&pool, &query).await.unwrap();
+    let [item] = page.items.as_slice() else {
+        panic!("expected one purchase, got {:?}", page.items);
+    };
+    assert!(!page.has_more);
+    assert_eq!(item.bottle.id, id(4));
+    assert_eq!(
+        item.bottle.acquisition.purchase_date.as_deref(),
+        Some("2024-01-02")
+    );
+    assert_eq!(item.bottle.contents.remaining_ml(), 200);
+
+    for mismatch in [
+        CollectionQuery {
+            search: "ash".into(),
+            ..query.clone()
+        },
+        CollectionQuery {
+            kind: Some("malt".into()),
+            ..query.clone()
+        },
+        CollectionQuery {
+            location: Some("b".into()),
+            ..query.clone()
+        },
+        CollectionQuery {
+            tag: Some("rare".into()),
+            ..query.clone()
+        },
+        CollectionQuery {
+            status: Some(BottleStatus::Sealed),
+            ..query.clone()
+        },
+    ] {
+        let page = collection(&pool, &mismatch).await.unwrap();
+        assert!(page.items.is_empty() && !page.has_more, "{mismatch:?}");
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn exact_bottle_id_csv_preserves_scope_and_archive_opt_in() {
+    let (_dir, pool) = setup().await;
+    for (n, include_archived, location, expected) in [
+        (4, false, "a", Some("8816a803-f80e-46b1-8b70-f45356a22104")),
+        (4, false, "b", None),
+        (6, false, "a", None),
+        (6, true, "a", Some("8816a803-f80e-46b1-8b70-f45356a22106")),
+        (99, true, "a", None),
+    ] {
+        let mut query = CollectionQuery {
+            bottle_id: Some(id(n)),
+            status: Some(BottleStatus::Opened),
+            location: Some(location.into()),
+            include_archived,
+            page_size: 1,
+            ..Default::default()
+        };
+        let expected_ids = [n];
+        let expected_items = if expected.is_some() {
+            &expected_ids[..]
+        } else {
+            &[]
+        };
+        check(&pool, &query, expected_items, false).await;
+        query.page = 2;
+        check(&pool, &query, &[], false).await;
+
+        // CSV ignores the page but must use the same exact filter and archive flag.
+        for mode in [CsvMode::default(), CsvMode::Raw] {
+            let mut output = Vec::new();
+            export_csv(&pool, &query, mode, &mut output).await.unwrap();
+            let mut reader = csv::Reader::from_reader(output.as_slice());
+            assert_eq!(reader.headers().unwrap().get(0), Some("bottle_id"));
+            let rows = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
+            assert_eq!(
+                rows.iter().map(|row| &row[0]).collect::<Vec<_>>(),
+                expected.as_slice(),
+                "{query:?}, {mode:?}"
+            );
+        }
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
 async fn tag_filter_uses_current_set_before_paging() {
     let (dir, pool) = setup().await;
     let labels = BottleMetadata::new(vec!["Gift".into(), "rare".into()], vec![]).unwrap();

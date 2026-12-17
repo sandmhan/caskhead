@@ -70,6 +70,7 @@ impl Browse {
             kind: options.kind,
             location: options.location,
             tag: options.tag,
+            bottle_id: None,
             status: options.status.map(BottleStatus::from),
             include_archived: options.include_archived,
             sort: options
@@ -222,6 +223,7 @@ mod tests {
                     kind: Some("Single Malt".into()),
                     location: Some("Shelf A\nUpper".into()),
                     tag: Some("  Current Tag  ".into()),
+                    bottle_id: None,
                     status: Some(BottleStatus::Opened),
                     include_archived: true,
                     sort: CollectionSort::PurchaseNewest,

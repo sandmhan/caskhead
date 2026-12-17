@@ -1,6 +1,6 @@
-//! Session-only filters: keep search terms out of browser history and URLs.
-use super::{Reply, Shared, authenticate, collection::text};
-use crate::domain::{BottleStatus, CollectionQuery, CollectionSort};
+//! Session-only filters: keep search terms and exact bottle IDs out of URLs.
+use super::{Reply, Shared, authenticate, collection::text, entry};
+use crate::domain::{BottleId, BottleStatus, CollectionQuery, CollectionSort};
 use axum::{
     body::Bytes,
     extract::State,
@@ -33,6 +33,8 @@ enum Form {
         kind: String,
         location: String,
         tag: String,
+        #[serde(default)]
+        bottle_id: String,
         status: String,
         sort: String,
         archived: bool,
@@ -55,6 +57,7 @@ impl Form {
             kind,
             location,
             tag,
+            bottle_id,
             status,
             sort,
             archived,
@@ -78,6 +81,11 @@ impl Form {
             kind: optional(kind),
             location: optional(location),
             tag: optional(tag),
+            bottle_id: match bottle_id.as_str() {
+                "" => None,
+                value if value.bytes().any(|b| b.is_ascii_uppercase()) => return Err(invalid),
+                value => Some(BottleId(entry::identifier(value)?)),
+            },
             status: match status.as_str() {
                 "" => None,
                 "opened" => Some(BottleStatus::Opened),
@@ -125,7 +133,7 @@ fn checked(on: bool) -> &'static str {
     if on { " checked" } else { "" }
 }
 
-fn applied_filters(query: &CollectionQuery) -> String {
+fn applied_filters(query: &CollectionQuery, bottle_id: &str) -> String {
     let status = query.status.map(|status| match status {
         BottleStatus::Sealed => "Sealed",
         BottleStatus::Opened => "Opened",
@@ -142,6 +150,7 @@ fn applied_filters(query: &CollectionQuery) -> String {
         ("Type", query.kind.as_deref()),
         ("Location", query.location.as_deref()),
         ("Tag", query.tag.as_deref()),
+        ("Bottle ID", Some(bottle_id)),
         ("Status", status),
         ("Sort", sort),
     ] {
@@ -168,7 +177,10 @@ fn applied_filters(query: &CollectionQuery) -> String {
 
 /// Render the applied query used for these results, independently of form drafts.
 pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
-    let applied = applied_filters(query);
+    let bottle_id = query.bottle_id.map_or_else(String::new, |id| {
+        format!("{:032x}", u128::from_be_bytes(id.0))
+    });
+    let applied = applied_filters(query, &bottle_id);
     let tag = text(query.tag.as_deref().unwrap_or_default());
     // HTML drops one LF after each textarea start tag; supply it explicitly so
     // a leading LF in the applied filter survives parsing.
@@ -191,6 +203,10 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 {}</textarea></div>
 <div><label for="filter-tag">Tag</label><textarea id="filter-tag" name="tag" data-max-bytes="64" rows="2">
 {tag}</textarea></div>
+<div><label for="filter-bottle-id">Bottle ID</label>
+<div id="filter-bottle-id-hint">Enter the exact full Bottle ID (32 lowercase hex digits). Select Include archived bottles to find an archived bottle.</div>
+<textarea id="filter-bottle-id" name="bottle_id" rows="1" data-max-bytes="32" aria-describedby="filter-bottle-id-hint" spellcheck="false">
+{bottle_id}</textarea></div>
 <label>Status<select name="status">
 <option value=""{}>Any status</option><option value="sealed"{}>Sealed</option>
 <option value="opened"{}>Opened</option><option value="finished"{}>Finished</option></select></label>
@@ -223,6 +239,143 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BOTTLE_ID: &str = "0001a2b3c4d5e6f708192a3b4c5d6e7f";
+
+    fn apply_body(extra: &str) -> String {
+        format!(
+            r#"{{"csrf":"test","search":"Sample","kind":"Rye","location":"Shelf","tag":"Gift","status":"opened","sort":"remaining","archived":true{extra}}}"#
+        )
+    }
+
+    fn submitted_query(body: &str, csrf: &str) -> Result<CollectionQuery, StatusCode> {
+        serde_json::from_str::<Form>(body)
+            .map_err(|_| StatusCode::BAD_REQUEST)?
+            .query(csrf)
+    }
+
+    #[test]
+    fn bottle_id_apply_is_optional_and_combines_with_other_filters() {
+        let omitted = submitted_query(&apply_body(""), "test").unwrap();
+        assert_eq!(omitted.bottle_id, None);
+        assert_eq!(
+            submitted_query(&apply_body(r#", "bottle_id":"""#), "test"),
+            Ok(omitted.clone())
+        );
+        assert_eq!(
+            submitted_query(
+                &apply_body(&format!(r#", "bottle_id":"{BOTTLE_ID}""#)),
+                "test"
+            ),
+            Ok(CollectionQuery {
+                bottle_id: Some(BottleId(
+                    0x0001a2b3c4d5e6f708192a3b4c5d6e7fu128.to_be_bytes()
+                )),
+                ..omitted
+            })
+        );
+        let zero = submitted_query(
+            &apply_body(r#", "bottle_id":"00000000000000000000000000000000""#),
+            "test",
+        )
+        .unwrap();
+        assert_eq!(zero.bottle_id, Some(BottleId([0; 16])));
+    }
+
+    #[test]
+    fn bottle_id_rejects_inexact_values_without_trimming() {
+        for id in [
+            BOTTLE_ID[1..].to_owned(),
+            BOTTLE_ID.to_ascii_uppercase(),
+            format!("{BOTTLE_ID}0"),
+            format!(" {BOTTLE_ID}"),
+            format!("{BOTTLE_ID}\n"),
+            format!("{}g", &BOTTLE_ID[..31]),
+            "0001a2b3-c4d5-e6f7-0819-2a3b4c5d6e7f".into(),
+            " ".into(),
+        ] {
+            let encoded = serde_json::to_string(&id).unwrap();
+            assert_eq!(
+                submitted_query(&apply_body(&format!(r#", "bottle_id":{encoded}"#)), "test"),
+                Err(StatusCode::UNPROCESSABLE_ENTITY),
+                "accepted {id:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bottle_id_keeps_clear_and_apply_strict_and_csrf_checked() {
+        for extra in [
+            r#", "bottle_id":null"#,
+            r#", "bottle_id":123"#,
+            r#", "bottle_id":"", "bottle_id":"""#,
+            r#", "bottle_id":"", "clear":true"#,
+            r#", "bottle_id":"", "unknown":"""#,
+        ] {
+            assert_eq!(
+                submitted_query(&apply_body(extra), "test"),
+                Err(StatusCode::BAD_REQUEST),
+                "accepted {extra}"
+            );
+        }
+        assert_eq!(
+            submitted_query(r#"{"csrf":"test","clear":true,"bottle_id":""}"#, "test"),
+            Err(StatusCode::BAD_REQUEST)
+        );
+        assert_eq!(
+            submitted_query(&apply_body(r#", "bottle_id":"bad""#), "wrong"),
+            Err(StatusCode::FORBIDDEN)
+        );
+        assert_eq!(
+            submitted_query(r#"{"csrf":"test","clear":true}"#, "test"),
+            Ok(CollectionQuery::default())
+        );
+    }
+
+    #[test]
+    fn bottle_id_control_in_advanced_filters_shows_exact_applied_id() {
+        for id in [None, Some(BottleId([0; 16]))] {
+            let html = controls(
+                &CollectionQuery {
+                    bottle_id: id,
+                    ..Default::default()
+                },
+                "test",
+            );
+            let (_, advanced) = html
+                .split_once("<summary>Advanced filters</summary>")
+                .unwrap();
+            let (advanced, _) = advanced.split_once("</details>").unwrap();
+            assert!(advanced.contains(r#"<label for="filter-bottle-id">Bottle ID</label>"#));
+            assert!(advanced.contains("exact full Bottle ID"));
+            assert!(advanced.contains("Include archived bottles to find an archived bottle"));
+            let (_, field) = advanced
+                .split_once(r#"<textarea id="filter-bottle-id" name="bottle_id" "#)
+                .unwrap();
+            let (attributes, value) = field.split_once('>').unwrap();
+            assert!(attributes.contains(r#"rows="1""#));
+            assert!(attributes.contains(r#"data-max-bytes="32""#));
+            assert!(attributes.contains(r#"aria-describedby="filter-bottle-id-hint""#));
+            assert!(!attributes.contains("maxlength"));
+            let expected = if id.is_some() {
+                "00000000000000000000000000000000"
+            } else {
+                ""
+            };
+            assert_eq!(
+                value.split_once("</textarea>").unwrap().0,
+                format!("\n{expected}")
+            );
+            if id.is_some() {
+                assert_eq!(
+                    chips(&html),
+                    format!(r#"<li class="filter-chip">Bottle ID: {expected}</li>"#)
+                );
+            } else {
+                assert!(!html.contains("Applied filters"));
+            }
+        }
+    }
 
     #[test]
     fn filter_feedback_is_focusable_and_outside_disabled_controls() {
@@ -327,6 +480,7 @@ mod tests {
             kind: kind.into(),
             location: location.into(),
             tag: tag.into(),
+            bottle_id: String::new(),
             status: "".into(),
             sort: "name".into(),
             archived: false,
@@ -408,6 +562,7 @@ mod tests {
             kind: Some("Rye".into()),
             location: Some("Shelf 2".into()),
             tag: Some("Gift".into()),
+            bottle_id: Some(BottleId([0xab; 16])),
             status: Some(BottleStatus::Opened),
             sort: CollectionSort::RemainingLeast,
             include_archived: true,
@@ -424,6 +579,7 @@ mod tests {
                 r#"<li class="filter-chip">Type: Rye</li>"#,
                 r#"<li class="filter-chip">Location: Shelf 2</li>"#,
                 r#"<li class="filter-chip">Tag: Gift</li>"#,
+                r#"<li class="filter-chip">Bottle ID: abababababababababababababababab</li>"#,
                 r#"<li class="filter-chip">Status: Opened</li>"#,
                 r#"<li class="filter-chip">Sort: Least remaining</li>"#,
                 r#"<li class="filter-chip">Include archived bottles</li>"#,

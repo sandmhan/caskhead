@@ -1,4 +1,4 @@
-use super::{Bottle, BottleStatus, valid_text};
+use super::{Bottle, BottleId, BottleStatus, valid_text};
 
 /// Collection sort keys. Equal values always sort by ascending bottle UUID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,8 @@ pub struct CollectionQuery {
     pub location: Option<String>,
     /// Entire current tag, trimmed and ASCII case-insensitive (64 UTF-8 bytes).
     pub tag: Option<String>,
+    /// Exact purchase ID, independent of the release label and archive flag.
+    pub bottle_id: Option<BottleId>,
     /// Physical state, independent of archive status.
     pub status: Option<BottleStatus>,
     /// Include archived bottles. Retired releases never hide owned bottles.
@@ -42,6 +44,7 @@ impl Default for CollectionQuery {
             kind: None,
             location: None,
             tag: None,
+            bottle_id: None,
             status: None,
             include_archived: false,
             sort: CollectionSort::Name,
