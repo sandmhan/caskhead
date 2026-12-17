@@ -102,6 +102,12 @@ From the focused review heading, Tab to **Edit** (or **Edit choices**) and then 
 
 Record actual keyboard, scroll and speech observations separately using the [evidence record](#evidence-record). See the [Node simulations](../TRACEABILITY.md#delayed-host-blend-and-set-saves); they do not establish browser behavior or speech.
 
+### Native infinity save recovery
+
+**Procedure only; not run for this candidate.** Repeat the delayed blend checks in the native window using synthetic blends with the same name but different IDs. At 320 CSS px and at 200% zoom with that effective width, in both themes, check that the exact proposed or saved Infinity ID remains readable during a held save and after a lost reply. It should be available through screen-reader reading commands but absent from the live warning. Repeat with focus on **Collection** and with the window inactive; the reply should not take focus.
+
+While pending and again after a lost reply, open a departure warning from **Collection** or an ordinary saved record link. Check that **Stay here** receives initial focus; activate it or press Escape and verify that link focus and the locked review are preserved. Choose **Leave page** during a held reply on a separate run. Release the reply and verify the chosen destination wins. Reopen the same collection and [match the exact ID](../user/USER_GUIDE.md#if-a-native-infinity-save-is-not-confirmed); for a committed addition, inspect the ledger and source balance. Verify one POST for the confirmation and none for readback. Record rendered focus and actual speech separately using the [evidence record](#evidence-record). See [candidate traceability](../TRACEABILITY.md#native-infinity-save-recovery).
+
 ## Desktop draft departure regression
 
 **Procedure only; browser and human verification pending.** Use the private [desktop setup](#setup) with synthetic bottles and wishes. Repeat in the private window and the owner browser service, including both themes and 200% zoom at an effective width of 320 CSS px.
@@ -145,6 +151,14 @@ At 320 CSS px and 200% zoom in both themes, repeat with focus on **Saving…**, 
 **Human verification pending.** See [automated coverage](../TRACEABILITY.md#collector-draft-departure). Repeat the guarded Collection and settings link checks above on flight setup and private scoring (score, clear and reveal), infinity creation and ledger edits (add and withdraw), and set creation and slot edits (link and unlink). Check that **Skip to content** still works without discarding a review. Check that paging and opening records in the same window warn before discarding edits. In the native window, check **Show anonymous score sheet** with an unsaved score. A sheet opening in a separate browser tab should not prompt. Neither the anonymous sheet nor revealed results should load the guard. Explicit recovery links should still work without a prompt.
 
 Hold a confirmed write and open the warning. A 422 or lost reply should invalidate the open warning and return focus to the link; a fresh prompt should offer **Discard draft** after a 422 or **Leave page** with saved-record guidance after a lost reply. In a separate run, choose **Leave page** and deliver success before `pagehide`: the selected destination must win over the automatic reload or redirect. Read back the saved change and verify one POST per confirmation and no retry. In both themes at 200%, check the warning text and both button outlines fit.
+
+#### Native collectible set recovery
+
+**Procedure only; native and human verification pending.** See [candidate preparation checks](../TRACEABILITY.md#native-collectible-set-save-recovery). In both themes at 320 CSS px and 200% zoom, use synthetic sets with the same name and different IDs. Test new set creation, linking, and clearing a link separately.
+
+1. Confirm once and hold the reply. Follow **Collection** or **All sets** (on a saved set) with the keyboard. Verify **Stay here** receives visible focus, both actions and their outlines fit, and **Stay here** and Escape return focus to the link while preserving the review. Deliver a lost reply while the warning is open: it should dismiss without navigating, and reopening it should require fresh consent. Choosing **Leave page** while a save is pending must reach the requested destination even if success arrives just before the old page unloads.
+2. Suppress a reply after the write commits. Verify the full **Proposed Set ID** for a new set or **Saved Set ID** for a slot change remains readable in the locked review, not in the warning. **Check saved set** should open that exact set without prompting or posting. On a separate run, deliver a 401: the check link should be hidden and the warning should tell you to note the ID before reopening. Reopen with the same collection, find the exact ID under **Saved sets**, and compare the saved slots and bottle IDs. Check for one POST per confirmation, no retries, and no readback until you choose to check.
+3. Compare with a 422, which reopens an editable draft, and with the separate browser service, which retains **Keep editing** on pending or unconfirmed departure. Record keyboard focus, wrapping, and actual screen-reader speech separately using the [evidence record](#evidence-record).
 
 ### Desktop disconnection recovery
 
