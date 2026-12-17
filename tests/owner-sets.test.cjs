@@ -7,6 +7,7 @@ const {runInNewContext} = require('node:vm');
 const source = readFileSync(`${__dirname}/../src/web/owner/sets.js`, 'utf8');
 const set = 'ab'.repeat(16), bottle = 'cd'.repeat(16), csrf = 'ef'.repeat(32);
 const revision = '9007199254740993';
+const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 
 test('set review groups Edit and confirmation in order for focus spacing', () => {
   const markup = readFileSync(`${__dirname}/../src/web/owner/sets.rs`, 'utf8');
@@ -15,7 +16,7 @@ test('set review groups Edit and confirmation in order for focus spacing', () =>
     'new set and set details share the review controls');
 });
 
-function editor(action = 'link', nativeRecovery) {
+function editor(action = 'link', nativeRecovery, setId = set) {
   const controls = {}, focusCalls = [], scrollCalls = [];
   let activeElement, pageFocused = true;
   for (const id of ['set', 'create', 'link', 'unlink', 'edit', 'confirm', 'review', 'heading',
@@ -32,7 +33,7 @@ function editor(action = 'link', nativeRecovery) {
   const fields = {name: {value: 'Tasting set'}, labels: {value: 'First pour\nSecond pour'}};
   const choices = {'input[name=position]:checked': slot, 'input[name=bottle]:checked': target};
   const buttons = action === 'unlink' ? [controls.unlink, controls.link] : [controls[action]];
-  Object.assign(controls.set, {isConnected: true, dataset: action === 'create' ? {set, csrf} : {set, csrf, revision},
+  Object.assign(controls.set, {isConnected: true, dataset: action === 'create' ? {set: setId, csrf} : {set: setId, csrf, revision},
     elements: {namedItem: name => fields[name]}, querySelector: selector => choices[selector],
     querySelectorAll: () => buttons});
   const summary = {};
@@ -46,11 +47,12 @@ function editor(action = 'link', nativeRecovery) {
       if (hidden && activeElement === controls.heading) activeElement = undefined;
     },
   });
-  const href = `/owner/sets/${set}`;
+  const href = `/owner/sets/${setId}`;
   Object.assign(controls.check, {hidden: true, querySelector: () => ({href})});
   const requests = [], navigations = [];
   const location = {origin: 'http://127.0.0.1:8080', replace: url => navigations.push(url)};
-  const document = {documentElement: {dataset: nativeRecovery === undefined ? {} : {nativeRecovery}}, querySelector: () => controls.set, getElementById: id => controls[id],
+  const dataset = nativeRecovery === undefined ? {} : {nativeDesktop: '', nativeRecovery};
+  const document = {documentElement: {dataset}, querySelector: () => controls.set, getElementById: id => controls[id],
     get activeElement() { return activeElement; }, hasFocus: () => pageFocused};
   const window = new EventTarget();
   const fetch = (url, options) => new Promise((resolve, reject) => {
@@ -105,7 +107,6 @@ test('lost link response offers manual readback and does not allow another write
 });
 
 test('session failures preserve browser wording and native denial with set check', async () => {
-  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
   for (const native of [false, true]) for (const status of [401, 403]) {
     const app = editor('link', native ? recovery : undefined);
     startSave(app, 'link');
@@ -149,6 +150,87 @@ async function deliver(request, status) {
   else request.resolve({status});
   await new Promise(setImmediate);
 }
+
+test('unconfirmed same-name native set proposals keep their exact IDs for manual readback', async () => {
+  for (const [id, status] of [['00000000000040008000000000000001', undefined],
+    ['00000000000040008000000000000002', 408]]) {
+    const app = editor('create', recovery, id);
+    const {click, controls, summary, requests, navigations, fields} = app;
+    startSave(app, 'create');
+    const reviewed = summary.textContent;
+    assert.ok(reviewed.includes(fields.name.value));
+    assert.ok(reviewed.endsWith(`Proposed Set ID: ${id}`));
+    assert.equal(JSON.parse(requests[0].options.body).set, id);
+    await deliver(requests[0], status);
+    assert.equal(summary.textContent, reviewed);
+    assert.equal(controls.review.hidden, false);
+    assert.equal(controls.set.dataset.draftState, 'uncertain');
+    assert.equal(controls.check.hidden, false);
+    const message = controls.problem.textContent;
+    assert.match(message, /Do not resubmit/);
+    assert.match(message, /Set ID.*Saved sets.*same collection/i);
+    assert.match(message, /No match does not prove failure/i);
+    assert.ok(!message.includes(id) && !message.includes(fields.name.value));
+    assert.equal(controls.progress.textContent, '');
+    assert.equal(app.focused(), controls.problem);
+    assert.ok(controls.confirm.disabled && controls.edit.disabled);
+    click('edit');
+    click('confirm');
+    assert.equal(requests.length, 1);
+    assert.deepEqual(navigations, []);
+  }
+});
+
+test('native 401 retains the proposed Set ID and directs readback after reopening', async () => {
+  const app = editor('create', recovery);
+  const {controls, summary, requests, navigations} = app;
+  startSave(app, 'create');
+  await deliver(requests[0], 401);
+  assert.ok(summary.textContent.endsWith(`Proposed Set ID: ${set}`));
+  const message = controls.problem.textContent;
+  assert.ok(message.startsWith(recovery));
+  assert.match(message, /Note the Set ID before closing.*after reopening.*saved set by ID.*same collection/i);
+  assert.ok(!message.includes(set));
+  assert.equal(controls.review.hidden, false);
+  assert.equal(controls.check.hidden, true);
+  assert.deepEqual(navigations, []);
+  app.click('confirm');
+  assert.equal(requests.length, 1);
+});
+
+test('native slot review identifies the saved set without putting its ID in a warning', async () => {
+  const app = editor('link', recovery);
+  const {controls, summary, requests} = app;
+  startSave(app, 'link');
+  await deliver(requests[0]);
+  assert.ok(summary.textContent.endsWith(`Saved Set ID: ${set}`));
+  assert.match(controls.problem.textContent, /check the slots.*same collection/i);
+  assert.ok(!controls.problem.textContent.includes(set));
+});
+
+test('native creation confirmed before departure keeps the saved Set ID outside the status', async () => {
+  const app = editor('create', recovery);
+  const {controls, summary, requests, navigations} = app;
+  startSave(app, 'create');
+  controls.collection.focus();
+  controls.set.dataset.leaveRequested = 'true';
+  await deliver(requests[0], 201);
+  assert.ok(summary.textContent.endsWith(`Saved Set ID: ${set}`));
+  assert.equal(controls.progress.textContent, 'Set saved.');
+  assert.equal(controls.check.hidden, false);
+  assert.equal(app.focused(), controls.collection);
+  assert.deepEqual(navigations, []);
+});
+
+test('browser new set does not gain the native ID or change its lost-reply guidance', async () => {
+  const app = editor('create');
+  const {controls, summary, requests} = app;
+  startSave(app, 'create');
+  await deliver(requests[0]);
+  assert.equal(summary.textContent, 'Create Tasting set with these slots:\n1. First pour\n2. Second pour');
+  assert.equal(controls.problem.textContent,
+    'Save not confirmed. The change may have been saved. Do not resubmit. Check the saved set first.');
+});
 
 for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]]) {
   test(`${action}: a field edit marks an untouched form dirty without sending a request`, () => {
@@ -255,10 +337,12 @@ for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]
 
   for (const exit of ['pagehide', 'detached form']) {
     test(`${action}: ${exit} discards all late replies, including success`, async () => {
-      for (const status of [success, ...failureReplies.map(reply => reply.status)]) {
-        const app = editor(action);
-        const {controls, requests, navigations, focusCalls, scrollCalls} = app;
+      for (const nativeRecovery of [undefined, recovery]) for (const status of [success,
+        ...failureReplies.map(reply => reply.status), 401]) {
+        const app = editor(action, nativeRecovery);
+        const {controls, summary, requests, navigations, focusCalls, scrollCalls} = app;
         startSave(app, action);
+        const reviewed = summary.textContent;
         controls.collection.focus();
         const focusCount = focusCalls.length, scrollCount = scrollCalls.length;
         if (exit === 'pagehide') app.leave();
@@ -267,6 +351,7 @@ for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]
         assert.equal(controls.set.dataset.draftState, 'saving');
         assert.equal(controls.progress.textContent, 'Saving…');
         assert.equal(controls.problem.textContent, '');
+        assert.equal(summary.textContent, reviewed);
         assert.equal(controls.check.hidden, true);
         assert.equal(controls.review.hidden, false);
         assert.equal(controls.set.hidden, true);
@@ -283,18 +368,24 @@ for (const [action, success] of [['create', 201], ['link', 204], ['unlink', 204]
 }
 
 test('a corrected 422 requires a new confirmation and is not bound by earlier leave consent', async () => {
-  const app = editor('create');
-  const {click, controls, fields, requests, navigations, href} = app;
-  startSave(app, 'create');
-  controls.set.dataset.leaveRequested = 'true';
-  await deliver(requests[0], 422);
-  fields.labels.value = 'Corrected first pour';
-  controls.set.dispatchEvent(new Event('input'));
-  click('create');
-  assert.equal(requests.length, 1);
-  click('confirm');
-  assert.equal(requests.length, 2);
-  assert.deepEqual(JSON.parse(requests[1].options.body).labels, ['Corrected first pour']);
-  await deliver(requests[1], 201);
-  assert.deepEqual(navigations, [href]);
+  for (const nativeRecovery of [undefined, recovery]) {
+    const app = editor('create', nativeRecovery);
+    const {click, controls, fields, requests, navigations, href} = app;
+    startSave(app, 'create');
+    controls.set.dataset.leaveRequested = 'true';
+    await deliver(requests[0], 422);
+    assert.equal(controls.review.hidden, true);
+    fields.labels.value = 'Corrected first pour';
+    controls.set.dispatchEvent(new Event('input'));
+    click('create');
+    assert.equal(requests.length, 1);
+    click('confirm');
+    assert.equal(requests.length, 2);
+    const corrected = JSON.parse(requests[1].options.body);
+    assert.deepEqual(corrected.labels, ['Corrected first pour']);
+    assert.equal(corrected.set, set);
+    if (nativeRecovery) assert.ok(app.summary.textContent.endsWith(`Proposed Set ID: ${set}`));
+    await deliver(requests[1], 201);
+    assert.deepEqual(navigations, [href]);
+  }
 });
