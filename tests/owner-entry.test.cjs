@@ -1421,6 +1421,8 @@ function guardReleaseDeparture({state, document, window, form, returnLink}) {
       Object.hasOwn(form.dataset, 'draftState') ? [form] : [],
     body: {append(node) { node.isConnected = true; }},
   });
+  // The browser resolves the template's relative form action before the guard reads it.
+  form.action = new URL(form.action, origin).href;
   Object.assign(returnLink, {href: origin + path, closest: () => returnLink});
   returnLink.setAttribute('href', path);
   runInNewContext(readFileSync(join(__dirname, '../src/web/owner/draft-links.js'), 'utf8'), {
@@ -1526,30 +1528,84 @@ test('Edit shared release: native 409 keeps the stale snapshot and locked unsave
   assert.deepEqual(state.navigation, []);
 });
 
-test('Edit shared release: a native conflict settling after Leave page does not update the departing review', async () => {
-  const reply = Promise.withResolvers();
-  const ui = setup('shared', () => reply.promise, undefined, 0, undefined, nativeDataset);
-  const {state, nodes, form, returnLink} = ui;
-  const {followCollection, leave} = guardReleaseDeparture(ui);
+test('Edit shared release: a lost native reply keeps the exact release and locked proposal for comparison', async () => {
+  const snapshot = {...original, purchases: '37'};
+  const proposal = 'Proposed <draft> notes';
+  const ui = setup('shared', () => { throw new Error('reply lost'); }, snapshot, 1,
+    () => ({status: 200, json: async () => snapshot}), nativeDataset);
+  const {state, nodes, form, fields, review, heading, returnLink} = ui;
+  const {dialog, followCollection, keep, leave, title, message} = guardReleaseDeparture(ui);
   await settle();
+  nodes.notes.value = proposal;
   form.fire('submit');
-  nodes.save.fire('click');
-  returnLink.focus();
-  assert.equal(followCollection(), true);
-  assert.equal(leave.textContent, 'Leave page');
-  leave.dispatchEvent(new Event('click'));
-  assert.equal(form.isConnected, true, 'pagehide has not run yet');
-  state.scrolls.length = 0;
+  const describe = id => nodes[id].children.map(node => node.textContent);
+  const before = describe('before'), after = describe('after');
+  assert.ok(before.includes(snapshot.notes));
+  assert.ok(after.includes(proposal));
 
-  reply.resolve({status: 409});
+  nodes.save.fire('click');
   await settle();
-  assert.equal(nodes.result.textContent, 'Saving…');
-  assert.equal(nodes['before-title'].textContent, 'Current');
-  assert.equal(form.dataset.draftState, 'saving');
-  assert.deepEqual(state.scrolls, []);
-  assert.deepEqual(state.navigation, [returnLink.href]);
+  assert.equal(nodes.result.textContent, 'Save not confirmed. It may have succeeded. Keep this review open. Do not resubmit. ' +
+    'Check the saved details and purchase count for the same Release ID in a fresh Caskhead window on the same collection.');
+  assert.equal(nodes.selected.textContent, releaseIdentity(snapshot, matchingReleaseId).join(' · '));
+  assert.deepEqual(describe('before'), before);
+  assert.deepEqual(describe('after'), after);
+  assert.equal(heading.textContent, 'Shared release save not confirmed');
+  assert.equal(heading.getAttribute('aria-describedby'), 'confirm-impact');
+  assert.equal(nodes.impact.hidden, true, 'hide the old live purchase count');
+  assert.equal(nodes['confirm-impact'].textContent, 'Purchases when opened: 37 (may be out of date).');
+  assert.equal(form.dataset.draftState, 'uncertain');
+  assert.equal(followCollection(), true, 'leaving an unconfirmed proposal requires consent');
+  assert.equal(dialog.open, true);
+  assert.equal(title.textContent, 'Save not confirmed');
+  assert.equal(keep.textContent, 'Stay here');
+  assert.equal(message.textContent, 'Leaving won’t cancel the save. It may have succeeded. Do not resubmit. Note the Release ID. Check the same collection.');
+  assert.equal(leave.textContent, 'Leave page');
+  keep.dispatchEvent(new Event('click'));
+  assert.equal(state.focused, returnLink);
+  assert.equal(review.hidden, false);
+  assert.ok(fields.disabled && nodes.edit.disabled && nodes.save.disabled);
+  nodes.edit.fire('click');
+  nodes.save.fire('click');
+  form.fire('submit');
+  assert.equal(review.hidden, false);
+  assert.deepEqual(describe('after'), after);
   assert.deepEqual(state.requests.map(({options}) => options.method), [undefined, 'POST']);
+  assert.equal(JSON.parse(state.requests[1].options.body).release, matchingReleaseId);
+  assert.deepEqual(state.navigation, [], 'checking another window is manual');
 });
+
+for (const outcome of ['native conflict', 'lost native reply']) {
+  test(`Edit shared release: ${outcome} settling after Leave page does not update the departing review`, async () => {
+    const reply = Promise.withResolvers();
+    const ui = setup('shared', () => reply.promise, undefined, 0, undefined, nativeDataset);
+    const {state, nodes, form, returnLink} = ui;
+    const {followCollection, keep, leave, message} = guardReleaseDeparture(ui);
+    await settle();
+    form.fire('submit');
+    nodes.save.fire('click');
+    returnLink.focus();
+    assert.equal(followCollection(), true);
+    assert.equal(keep.textContent, 'Stay here');
+    assert.match(message.textContent, /Do not resubmit\. Note the Release ID\. Check the same collection\./);
+    assert.equal(leave.textContent, 'Leave page');
+    leave.dispatchEvent(new Event('click'));
+    assert.equal(form.isConnected, true, 'pagehide has not run yet');
+    state.scrolls.length = 0;
+
+    if (outcome === 'native conflict') reply.resolve({status: 409});
+    else reply.reject(new Error('reply lost'));
+    await settle();
+    assert.equal(nodes.result.textContent, 'Saving…');
+    assert.equal(nodes['before-title'].textContent, 'Current');
+    assert.equal(nodes['after-title'].textContent, 'Proposed');
+    assert.equal(nodes.impact.hidden, false);
+    assert.equal(form.dataset.draftState, 'saving');
+    assert.deepEqual(state.scrolls, []);
+    assert.deepEqual(state.navigation, [returnLink.href]);
+    assert.deepEqual(state.requests.map(({options}) => options.method), [undefined, 'POST']);
+  });
+}
 
 test('Edit shared release: change guards incomplete input before review', async () => {
   const {state, form, nodes, review} = setup('shared');
@@ -1616,20 +1672,25 @@ test('Edit shared release: valid review and Edit keep the draft guarded without 
   assert.equal(state.requests.length, 1);
 });
 
+const browserReleaseUnconfirmed = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
+const nativeReleaseUnconfirmed = /^Save not confirmed\..*Do not resubmit\. .*same Release ID in a fresh Caskhead window on the same collection\.$/;
 for (const [outcome, response, message, draftState, dataset] of [
   ['success', saved, /^Release saved\./, undefined],
+  ['native success', saved, /^Release saved\./, undefined, nativeDataset],
   ['stale response', {status: 409}, 'Release or purchase count changed. Return to the collection and review again.', 'uncertain'],
   ['native 409', {status: 409}, /Your proposal was not saved\./, 'dirty', nativeDataset],
   ['native 404', {status: 404}, 'Release or purchase count changed. Return to the collection and review again.', 'uncertain', nativeDataset],
-  ['native timeout', {status: 408}, /^Save not confirmed\./, 'uncertain', nativeDataset],
-  ['network failure', new Error('network'), /^Save not confirmed\./, 'uncertain'],
-  ['native network failure', new Error('network'), /^Save not confirmed\./, 'uncertain', nativeDataset],
-  ['nonredirect success status', {type: 'basic', status: 200}, /^Save not confirmed\./, 'uncertain'],
+  ['native timeout', {status: 408}, nativeReleaseUnconfirmed, 'uncertain', nativeDataset],
+  ['native server error', {status: 500}, nativeReleaseUnconfirmed, 'uncertain', nativeDataset],
+  ['network failure', new Error('network'), browserReleaseUnconfirmed, 'uncertain'],
+  ['native network failure', new Error('network'), nativeReleaseUnconfirmed, 'uncertain', nativeDataset],
+  ['nonredirect success status', {type: 'basic', status: 200}, browserReleaseUnconfirmed, 'uncertain'],
+  ['native nonredirect success status', {type: 'basic', status: 200}, nativeReleaseUnconfirmed, 'uncertain', nativeDataset],
   ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
   ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
-  ['rejected save', {status: 422}, /^Save not confirmed\./, 'uncertain'],
+  ['rejected save', {status: 422}, browserReleaseUnconfirmed, 'uncertain'],
 ]) {
-  const destinations = ['success', 'stale response', 'native 409', 'network failure'].includes(outcome)
+  const destinations = ['success', 'stale response', 'native 409', 'network failure', 'native network failure'].includes(outcome)
     ? ['status', 'Return', 'elsewhere', 'background tab', 'pagehide'] : ['Return'];
   for (const destination of destinations) {
     test(`Edit shared release: delayed save ${outcome} updates a live draft without moving focus (${destination})`, async () => {
@@ -1689,8 +1750,11 @@ for (const [outcome, response, message, draftState, dataset] of [
         assert.equal(form.dataset.draftState, draftState, 'disabled edits cannot overwrite the settled state');
       }
       const conflictReview = outcome === 'native 409' && destination !== 'pagehide';
-      assert.equal(nodes['before-title'].textContent, conflictReview ? 'When opened (may be out of date)' : 'Current');
-      assert.equal(nodes['after-title'].textContent, conflictReview ? 'Proposed (not saved)' : 'Proposed');
+      const uncertainReview = message === nativeReleaseUnconfirmed && destination !== 'pagehide';
+      assert.equal(nodes['before-title'].textContent,
+        conflictReview || uncertainReview ? 'When opened (may be out of date)' : 'Current');
+      assert.equal(nodes['after-title'].textContent,
+        conflictReview ? 'Proposed (not saved)' : uncertainReview ? 'Proposed (save not confirmed)' : 'Proposed');
       assert.equal(state.focused, focused, 'a late reply must not move focus');
       assert.equal(state.focusCalls, focusCalls, 'do not refocus even when focus stayed on status');
       assert.deepEqual(state.scrolls, ['status', 'Return'].includes(destination) ? [[focused, {block: 'nearest'}]] : []);

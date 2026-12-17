@@ -709,6 +709,75 @@ for (const id of ['flight', 'scoring']) {
   });
 }
 
+for (const state of ['saving', 'uncertain']) {
+  test(`${state} native shared release offers staying or leaving with Release ID guidance`, () => {
+    const ui = setup(() => {
+      assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+    }, true);
+    const form = Object.assign(ui.form(state), {action: origin + '/owner/release'});
+    const opener = ui.link(collection);
+    for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.title.textContent, 'Save not confirmed');
+      assert.equal(dialog.keep.textContent, 'Stay here');
+      assert.equal(dialog.leave.textContent, 'Leave page');
+      assert.equal(ui.document.activeElement, dialog.keep);
+      assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
+      assert.match(dialog.message.textContent, /Do not resubmit\. Note the Release ID\. Check the same collection\./);
+      assert.doesNotMatch(dialog.message.textContent, /trying again|retry/i);
+      dismiss(dialog);
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(form.dataset.draftState, state);
+      assert.equal(form.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+    }
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    dialog.leave.click();
+    dialog.leave.click();
+    assert.equal(ui.dialogs.length, 0);
+    assert.deepEqual(ui.visits, [origin + collection]);
+  });
+}
+
+test('shared release keeps browser save warnings and native editable draft warnings', () => {
+  for (const [native, state] of [[false, 'saving'], [false, 'uncertain'], [true, 'dirty']]) {
+    const ui = setup(() => {}, native);
+    ui.form(state).action = origin + '/owner/release';
+    assert.equal(ui.link(settings).activate(), true);
+    const [dialog] = ui.dialogs;
+    const dirty = state === 'dirty';
+    assert.equal(dialog.keep.textContent, 'Keep editing');
+    assert.equal(dialog.leave.textContent, dirty ? 'Discard draft' : 'Leave page');
+    assert.equal(dialog.message.textContent, dirty
+      ? 'Your changes have not been saved. Leaving this page will discard the draft.'
+      : 'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.');
+  }
+});
+
+test('native shared release 409 invalidates pending leave consent and still offers draft discard', () => {
+  const ui = setup(() => {}, true);
+  const form = Object.assign(ui.form('saving'), {action: origin + '/owner/release'});
+  const opener = ui.link(settings);
+  assert.equal(opener.activate(), true);
+  const [pending] = ui.dialogs;
+  form.dataset.draftState = 'dirty'; // A native 409 leaves a locked, rejected proposal.
+  ui.flushChanges();
+  pending.leave.click();
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.document.activeElement, opener.link);
+  assert.equal(form.dataset.leaveRequested, undefined);
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate(), true);
+  const [rejected] = ui.dialogs;
+  assert.equal(rejected.title.textContent, 'Unsaved draft');
+  assert.equal(rejected.keep.textContent, 'Keep editing');
+  assert.equal(rejected.leave.textContent, 'Discard draft');
+  assert.doesNotMatch(rejected.message.textContent, /may have succeeded|Do not resubmit/);
+});
+
 test('a native set rejection dismisses stale leave consent and allows editing again', () => {
   const ui = setup(() => {}, true, true);
   const form = Object.assign(ui.form('saving'), {id: 'set'});

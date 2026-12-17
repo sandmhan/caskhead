@@ -86,6 +86,10 @@
         state !== 'dirty' && (form.id === 'flight' || form.id === 'scoring'))) {
         keep.textContent = 'Stay here';
         check = 'Do not resubmit. Note the Flight ID and check Saved flights.';
+      } else if (nativeDesktop && drafts.some(([form, state]) =>
+        state !== 'dirty' && form.action === location.origin + '/owner/release')) {
+        keep.textContent = 'Stay here';
+        check = 'Do not resubmit. Note the Release ID. Check the same collection.';
       } else if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
