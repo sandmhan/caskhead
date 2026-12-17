@@ -50,6 +50,7 @@ async function openEditor(button) {
   const review = get('review'), edit = get('edit'), save = get('save');
   const error = get('metadata-error'), result = get('result');
   const page = document.documentElement?.dataset;
+  const native = page?.nativeDesktop !== undefined;
   const expired = page?.nativeRecovery ?? 'Session expired. Restart Caskhead to sign in.';
   const changed = 'Bottle changed or unavailable. Return to the collection and check the current bottle.';
   function loadFailed(message) {
@@ -261,7 +262,6 @@ async function openEditor(button) {
     save.disabled = edit.disabled = true;
     result.textContent = 'Saving…';
     result.focus();
-    const uncertain = 'Save not confirmed. Return to the collection, clear filters and check the bottle before editing again.';
     let response;
     try {
       response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
@@ -272,11 +272,12 @@ async function openEditor(button) {
     } catch {
       // Without a reply we cannot tell whether the write committed.
     }
-    if (!form.isConnected) return;
+    // The shared link guard records an explicit departure before pagehide.
+    if (!form.isConnected || (native && form.dataset.leaveRequested === 'true')) return;
     if (response?.type === 'opaqueredirect') {
       delete form.dataset.draftState;
       result.textContent = 'Tags and fields saved. Return to the collection and clear filters if needed.';
-    } else if (response?.status === 409 && page?.nativeDesktop !== undefined) {
+    } else if (response?.status === 409 && native) {
       // The server rejected this save. Keep the draft guarded without implying it may have committed.
       form.dataset.draftState = 'dirty';
       get('metadata-before-title').textContent = 'When opened (may be out of date)';
@@ -287,7 +288,13 @@ async function openEditor(button) {
       form.dataset.draftState = 'uncertain';
       if ([404, 409].includes(response?.status)) result.textContent = changed;
       else if (response?.status === 401) result.textContent = expired;
-      else result.textContent = uncertain;
+      else if (native) {
+        get('metadata-before-title').textContent = 'When opened (may be out of date)';
+        result.textContent = 'Save not confirmed. Do not resubmit. Keep this review open. ' +
+          'In a fresh Caskhead window on the same collection, compare tags and fields for the same Bottle ID.';
+      } else {
+        result.textContent = 'Save not confirmed. Return to the collection, clear filters and check the bottle before editing again.';
+      }
     }
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;

@@ -335,7 +335,7 @@ for (const [outcome, complete, message, dataset, state] of [
   ['browser 401', ({finish}) => finish({status: 401}), browserRecovery],
   ['native 401', ({finish}) => finish({status: 401}), nativeRecovery, nativeDataset],
   ['server error', ({finish}) => finish({status: 500}), /Save not confirmed/],
-  ['native timeout', ({finish}) => finish({status: 408}), /Save not confirmed/, nativeDataset],
+  ['native timeout', ({finish}) => finish({status: 408}), /Save not confirmed.*do not resubmit.*fresh Caskhead window.*same collection.*same Bottle ID/i, nativeDataset],
   ['network failure', ({fail}) => fail(new Error('network')), /Save not confirmed.*check the bottle before editing again/],
 ]) {
   for (const moveToReturn of [false, true]) {
@@ -355,7 +355,8 @@ for (const [outcome, complete, message, dataset, state] of [
       else assert.match(result.textContent, message);
       assert.equal(ui.form.dataset.draftState, outcome === 'success' ? undefined : state ?? 'uncertain');
       if (state !== 'dirty') {
-        assert.equal(ui.get('metadata-before-title').textContent, 'Current');
+        assert.equal(ui.get('metadata-before-title').textContent,
+          outcome === 'native timeout' ? 'When opened (may be out of date)' : 'Current');
         assert.equal(ui.get('metadata-after-title').textContent, 'Proposed');
       }
       assert.ok(ui.active() === target, 'the reply must not move focus');
@@ -426,6 +427,81 @@ test('native metadata conflict retains a rejected draft and guides checking the 
   });
 });
 
+for (const [outcome, post] of [
+  ['lost reply', async () => { throw new Error('network'); }],
+  ['ambiguous server reply', async () => ({status: 500})],
+]) {
+  test(`native metadata ${outcome} retains a locked proposal for exact Bottle ID comparison`, async () => {
+    const bottle = '00000000000000000000000000000002';
+    const release = '00000000000000000000000000000003';
+    const cards = ['00000000000000000000000000000001', bottle].map(id => ({
+      bottle: id, parts: ['Same name', `Bottle ID: ${id}`], release: `Release ID: ${release}`,
+    }));
+    const original = {tags: ['oak'], fields: [['Batch', 'text', '001']]};
+    const ui = setup(original, undefined, post, nativeDataset, cards);
+    const url = ui.location.href;
+    ui.buttons[1].fire('click');
+    await settle();
+    const tag = inputs(ui.tags.children[0])[0];
+    tag.value = 'rye'; tag.fire('input');
+    const field = inputs(ui.fields.children[0])[2];
+    field.value = '002'; field.fire('input');
+    ui.form.fire('submit');
+    assertOnlyLoad(ui);
+    ui.get('save').fire('click');
+    await settle();
+
+    const message = ui.get('result').textContent;
+    assert.match(message, /^Save not confirmed\. Do not resubmit\./);
+    assert.match(message, /keep this review open.*fresh Caskhead window.*same collection.*same Bottle ID/i);
+    assert.doesNotMatch(message, /fail|not saved|rejected|return to the collection/i);
+    for (const value of [bottle, release, 'oak', 'rye', '001', '002', 'csrf-token', '9007199254740993']) {
+      assert.ok(!message.includes(value), 'the live status does not repeat private values');
+    }
+    assert.equal(ui.get('selected').textContent, `Same name · Bottle ID: ${bottle}`);
+    assert.equal(ui.get('selected').isConnected, true);
+    const summary = id => ui.get(id).children.map(el => el.textContent);
+    assert.deepEqual(summary('before'), ['Tag', 'oak', 'Batch (text)', '001']);
+    assert.deepEqual(summary('after'), ['Tag', 'rye', 'Batch (text)', '002']);
+    assert.equal(ui.get('metadata-before-title').textContent, 'When opened (may be out of date)');
+    assert.equal(ui.get('metadata-after-title').textContent, 'Proposed');
+    assert.equal(ui.form.dataset.draftState, 'uncertain', 'retain the unconfirmed departure warning');
+    assert.equal(ui.editor.hidden, true);
+    assert.equal(ui.editor.disabled, true);
+    for (const id of ['edit', 'save']) {
+      const button = ui.get(id);
+      assert.equal(button.disabled, true);
+      button.fire('click');
+    }
+    ui.form.fire('submit');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.location.href, url);
+    assert.deepEqual(ui.requests.map(({url, options}) => [url, options.method ?? 'GET']),
+      [['/owner/metadata', 'GET'], ['/owner/metadata', 'POST']]);
+    assert.deepEqual(JSON.parse(ui.requests[1].options.body), {
+      tags: ['rye'], fields: [['Batch', 'text', '002']],
+      csrf: 'csrf-token', bottle, revision: '9007199254740993', confirm: true,
+    });
+  });
+}
+
+test('a lost native metadata reply cannot update the review after choosing Leave page but before pagehide', async () => {
+  const {ui, result, back, fail} = await startDelayedSave(nativeDataset);
+  back.focus();
+  const focusCount = ui.focusCount();
+  ui.form.dataset.leaveRequested = 'true'; // The shared draft link guard sets this before navigating.
+  fail(new Error('network'));
+  await settle();
+  assert.equal(result.isConnected, true, 'navigation has not yet removed the review');
+  assert.equal(result.textContent, 'Saving…');
+  assert.equal(ui.get('metadata-before-title').textContent, 'Current');
+  assert.equal(ui.form.dataset.draftState, 'saving');
+  assert.equal(ui.active(), back);
+  assert.equal(ui.focusCount(), focusCount);
+  assert.equal(back.scrollBlock, undefined);
+  assert.deepEqual(ui.requests.map(({options}) => options.method ?? 'GET'), ['GET', 'POST']);
+});
+
 for (const destination of ['unrelated controls', 'a background tab', 'a discarded editor']) {
   test(`a delayed metadata reply does not scroll or focus ${destination}`, async () => {
     const {ui, result, back, finish} = await startDelayedSave();
@@ -449,6 +525,7 @@ for (const destination of ['unrelated controls', 'a background tab', 'a discarde
 
 for (const [outcome, settleReply, dataset] of [
   ['lost reply', ({fail}) => fail(new Error('network'))],
+  ['lost native reply', ({fail}) => fail(new Error('network')), nativeDataset],
   ['native conflict', ({finish}) => finish({status: 409}), nativeDataset],
 ]) {
   test(`a metadata ${outcome} after exit does not update the discarded editor`, async () => {
