@@ -416,37 +416,48 @@ for (const [view, path] of bottleForms) {
 }
 
 for (const view of bottleEntryViews) {
-  test(`${view} requires fresh departure consent after a late native 422`, () => {
-    for (const observerRan of [false, true]) {
-      const ui = setup(() => {}, true);
-      const form = ui.form('saving');
-      form.action = origin + '/owner/new';
-      const opener = ui.link(collection);
-      assert.equal(opener.activate(), true);
-      const [pending] = ui.dialogs;
-      assert.equal(pending.keep.textContent, 'Stay here');
-      assert.equal(pending.leave.textContent, 'Leave page');
+  for (const [reply, state, title, keep, leave] of [
+    ['a 422 rejection', 'dirty', 'Unsaved draft', 'Keep editing', 'Discard draft'],
+    ['an unconfirmed reply', 'uncertain', 'Save not confirmed', 'Stay here', 'Leave page'],
+    ['a confirmed save', undefined],
+  ]) {
+    test(`${view} invalidates pending departure consent after ${reply}`, () => {
+      for (const observerRan of [false, true]) {
+        const ui = setup(() => {}, true);
+        const form = ui.form('saving');
+        form.action = origin + '/owner/new';
+        const opener = ui.link(collection);
+        assert.equal(opener.activate(), true);
+        const [pending] = ui.dialogs;
+        assert.equal(pending.keep.textContent, 'Stay here');
+        assert.equal(pending.leave.textContent, 'Leave page');
 
-      // entry.js marks the form dirty when it receives a 422 response.
-      form.dataset.draftState = 'dirty';
-      if (observerRan) ui.flushChanges();
-      assert.equal(ui.dialogs.length, observerRan ? 0 : 1);
-      pending.leave.click();
-      assert.equal(ui.dialogs.length, 0);
-      assert.equal(ui.document.activeElement, opener.link);
-      assert.equal(form.dataset.leaveRequested, undefined);
-      assert.deepEqual(ui.visits, []);
+        // Model the shared entry script's state change when the save settles.
+        if (state === undefined) delete form.dataset.draftState;
+        else form.dataset.draftState = state;
+        if (observerRan) ui.flushChanges();
+        assert.equal(ui.dialogs.length, observerRan ? 0 : 1);
+        pending.leave.click();
+        assert.equal(ui.dialogs.length, 0);
+        assert.equal(ui.document.activeElement, opener.link);
+        assert.equal(form.dataset.leaveRequested, undefined);
+        assert.deepEqual(ui.visits, []);
 
-      assert.equal(opener.activate(), true);
-      const [rejected] = ui.dialogs;
-      assert.equal(rejected.title.textContent, 'Unsaved draft');
-      assert.equal(rejected.keep.textContent, 'Keep editing');
-      assert.equal(rejected.leave.textContent, 'Discard draft');
-      rejected.leave.click();
-      assert.deepEqual(ui.visits, [origin + collection]);
-      assert.equal(form.dataset.leaveRequested, undefined);
-    }
-  });
+        assert.equal(opener.activate(), state !== undefined);
+        if (state === undefined) {
+          assert.equal(ui.dialogs.length, 0, 'confirmed saves do not prompt again');
+        } else {
+          const [current] = ui.dialogs;
+          assert.equal(current.title.textContent, title);
+          assert.equal(current.keep.textContent, keep);
+          assert.equal(current.leave.textContent, leave);
+          current.leave.click();
+          assert.deepEqual(ui.visits, [origin + collection]);
+          assert.equal(form.dataset.leaveRequested, undefined);
+        }
+      }
+    });
+  }
 }
 
 test('a path prefix alone does not trigger native bottle guidance', () => {

@@ -767,17 +767,24 @@ for (const mode of ['new', 'another']) {
   testEntrySave('Leave page wins over Save and add next even before pagehide', async (dataset, expectedId) => {
     const reply = Promise.withResolvers();
     const ui = setup(mode, () => reply.promise, undefined, 0, undefined, dataset);
+    const {followCollection, keep, leave, message} = guardOwnerDeparture(ui);
     fillBottle(ui);
     ui.form.fire('submit');
     ui.nodes['save-next'].fire('click');
     assert.equal(ui.form.dataset.draftState, 'saving');
     assertReadback(ui, expectedId);
-    // The link guard signals synchronously before it assigns the chosen URL.
-    ui.form.dataset.leaveRequested = 'true';
+    assert.equal(followCollection(), true);
+    assert.equal(keep.textContent, expectedId ? 'Stay here' : 'Keep editing');
+    assert.equal(leave.textContent, 'Leave page');
+    if (expectedId) assert.match(message.textContent, /Do not resubmit\. Note the Bottle ID\./);
+    assertReadback(ui, expectedId);
+    leave.dispatchEvent(new Event('click'));
+    assert.equal(ui.form.dataset.leaveRequested, 'true');
+    assert.equal(ui.form.isConnected, true, 'pagehide has not run yet');
     reply.resolve(saved);
     await settle();
     assertReadback(ui);
-    assert.deepEqual(ui.state.navigation, []);
+    assert.deepEqual(ui.state.navigation, [ui.returnLink.href]);
     assert.match(ui.nodes.result.textContent, /^Bottle saved\./);
     assertSaveLocked(ui, 1);
   });
@@ -1424,9 +1431,11 @@ for (const [failure, response, message, dataset] of [
   }
 }
 
-function guardReleaseDeparture({state, document, window, form, returnLink}) {
+function guardOwnerDeparture({state, document, window, form, returnLink}) {
   const origin = 'http://localhost:8080', path = '/owner/collection';
+  form.action = new URL(form.action, origin).href;
   const keep = new EventTarget(), leave = new EventTarget(), title = {}, message = {};
+  keep.textContent = 'Keep editing';
   const dialog = Object.assign(new EventTarget(), {
     querySelector: selector => ({
       '#draft-links-keep': keep, '#draft-links-leave': leave,
@@ -1436,9 +1445,10 @@ function guardReleaseDeparture({state, document, window, form, returnLink}) {
     close() { this.open = false; },
     remove() { this.open = this.isConnected = false; },
   });
+  const select = document.querySelector;
   Object.assign(document, {
     querySelector: selector => selector === '#draft-links-template'
-      ? {content: {querySelector: () => ({cloneNode: () => dialog})}} : null,
+      ? {content: {querySelector: () => ({cloneNode: () => dialog})}} : select(selector),
     querySelectorAll: selector => selector === 'form[data-draft-state], main[data-draft-state]' && form.isConnected &&
       Object.hasOwn(form.dataset, 'draftState') ? [form] : [],
     body: {append(node) { node.isConnected = true; }},
@@ -1460,7 +1470,7 @@ function guardReleaseDeparture({state, document, window, form, returnLink}) {
 test('Edit shared release: Collection warns for edits, not toggling Source purchase', async () => {
   const ui = setup('shared');
   const {state, form, fields, nodes, returnLink} = ui;
-  const {dialog, followCollection, keep, leave, title} = guardReleaseDeparture(ui);
+  const {dialog, followCollection, keep, leave, title} = guardOwnerDeparture(ui);
 
   assert.equal(fields.disabled, true);
   form.fire('input', nodes.name);
@@ -1506,7 +1516,7 @@ test('Edit shared release: native 409 keeps the stale snapshot and locked unsave
   const ui = setup('shared', () => ({status: 409}), snapshot, 1,
     () => ({status: 200, json: async () => snapshot}), {nativeDesktop: ''});
   const {state, nodes, form, fields, review, returnLink} = ui;
-  const {dialog, followCollection, keep, leave, title, message} = guardReleaseDeparture(ui);
+  const {dialog, followCollection, keep, leave, title, message} = guardOwnerDeparture(ui);
   await settle();
   nodes.notes.value = proposal;
   form.fire('submit');
@@ -1552,7 +1562,7 @@ test('Edit shared release: a native conflict settling after Leave page does not 
   const reply = Promise.withResolvers();
   const ui = setup('shared', () => reply.promise, undefined, 0, undefined, nativeDataset);
   const {state, nodes, form, returnLink} = ui;
-  const {followCollection, leave} = guardReleaseDeparture(ui);
+  const {followCollection, leave} = guardOwnerDeparture(ui);
   await settle();
   form.fire('submit');
   nodes.save.fire('click');

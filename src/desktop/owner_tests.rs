@@ -8,6 +8,8 @@ use hyper_util::service::TowerToHyperService;
 
 #[path = "native_csv.rs"]
 mod native_csv;
+#[path = "native_entry.rs"]
+mod native_entry;
 #[path = "native_filters.rs"]
 mod native_filters;
 #[path = "native_restore.rs"]
