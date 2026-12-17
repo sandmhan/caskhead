@@ -7,7 +7,8 @@
   const picker = get('file'), preview = get('preview'), confirm = get('confirm');
   const review = get('review'), policy = get('policy'), issues = get('issues');
   const reject = get('reject'), skip = get('skip');
-  const status = get('status'), error = get('error');
+  const status = get('status'), error = get('error'), unconfirmed = get('unconfirmed');
+  const nativeDesktop = document.documentElement.hasAttribute('data-native-desktop');
   const pickerHelp = picker.getAttribute('aria-describedby');
   const maxSize = 64 * 1024 * 1024;
   const maxRecords = 10000;
@@ -117,6 +118,8 @@
       feedback('All bottle IDs already exist in the collection. ' +
         'This does not prove that an earlier import succeeded or that the stored fields match this file. ' +
         'You can return to the collection without confirming another import.');
+    } else if (nativeDesktop && dataset.draftState === 'uncertain') {
+      feedback('Preview ready. This preview made no changes.');
     } else {
       feedback('Preview ready. Choose a duplicate policy to continue.');
     }
@@ -211,6 +214,12 @@
           const state = current() && !earlierUnconfirmed ? commitState : 'uncertain';
           if (state) dataset.draftState = state;
           else delete dataset.draftState;
+          // Keep this warning separate from feedback about the current request.
+          if (nativeDesktop && state === 'uncertain' && unconfirmed.hidden) {
+            unconfirmed.hidden = false;
+            get('review-title').setAttribute('aria-describedby', unconfirmed.id);
+            confirm.setAttribute('aria-describedby', unconfirmed.id);
+          }
         }
         controls();
       }

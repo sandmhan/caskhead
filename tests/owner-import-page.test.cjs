@@ -95,6 +95,17 @@ test('review exposes live feedback, labeled counts and ordered issues', () => {
   assert.match(issues, /The header is record 1\. A record can span multiple lines\./);
 });
 
+test('the private import page has a hidden, separate warning before the preview result', () => {
+  const html = markup();
+  const [, content] = element(html, 'main', 'csv-import');
+  const [warning, message] = element(content, 'p', 'import-unconfirmed');
+  assert.match(warning, /\shidden(?:\s|>)/);
+  assert.doesNotMatch(warning, /\s(?:role|aria-live|tabindex)=/);
+  assert.match(message.replace(/<\/?strong>/g, ''),
+    /Earlier import not confirmed\. Check saved details in the collection before importing again\./);
+  assert.match(content, /<\/div>\s*<p id="import-status"[^>]*><\/p>\s*<p id="import-error"[^>]*><\/p>\s*<p id="import-unconfirmed"[^>]*>[^]*?<\/p>\s*<section id="import-review"/);
+});
+
 test('duplicate choices name existing bottles and leave confirmation disabled by default', () => {
   const [, content] = element(markup(), 'section', 'import-review');
   const [policy, choices] = element(content, 'fieldset', 'import-policy');
