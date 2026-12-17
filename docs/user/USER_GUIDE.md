@@ -207,9 +207,11 @@ If you switch tabs or windows while a tasting saves, the result appears when you
 
 ### If a tasting save is not confirmed
 
-If you follow a link while a tasting save is pending or unconfirmed in the native app, choose **Stay here** or press Escape to keep the locked review open. Wait for the result if the save is still pending. **Leave page** does not cancel the save.
+In the native app, choosing **Save tasting** locks the review and shows the full **Bottle ID** and **Proposed Tasting ID** while **Saving…** is displayed. The IDs stay in the review if the save is not confirmed. The bottle details are from when you opened the form and may be out of date.
 
-**Do not resubmit.** The request may still complete after you leave the page. In the native app, the review stays open with **Edit** and **Save tasting** disabled. Note the **Proposed Tasting ID** in the review and the full **Bottle ID** before closing the window. The bottle details are from when you opened the form and may be out of date.
+If you choose **Collection**, **Return to collection** or **Desktop settings** while saving or after an unconfirmed result, choose **Stay here** or press Escape to keep the locked review open. Wait for the result if the save is still pending, or note both IDs before leaving. **Leave page** does not cancel the save. If the result arrives while the warning is open, the warning closes; follow the link again if you still want to leave.
+
+**Do not resubmit.** The request may still complete after you leave the page.
 
 Reopen Caskhead with the same collection and [filter by the exact Bottle ID](#find-an-exact-bottle-id), not the release name. Include archived bottles if needed. Open [Tasting history](#view-tasting-history) for that bottle and compare the full tasting ID and observations, paging to older notes if needed. Not seeing the ID is not a reason to resubmit; the original request may not have finished.
 

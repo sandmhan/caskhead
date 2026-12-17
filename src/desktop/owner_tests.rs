@@ -32,6 +32,8 @@ mod native_release;
 mod native_restore;
 #[path = "native_retirement.rs"]
 mod native_retirement;
+#[path = "native_tasting.rs"]
+mod native_tasting;
 
 const HOST: &str = "127.0.0.1:8080";
 const ORIGIN: &str = "http://127.0.0.1:8080";
