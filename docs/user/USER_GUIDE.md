@@ -368,7 +368,9 @@ Under **Sort by**, choose **Release name**, **Newest purchase** (unknown dates l
 
 **Clear filters** removes the summary and returns to the first unarchived page in name order, even when nothing matched. If the collection times out or is unavailable, choose **Try the first page**.
 
-Tabs in the same session share filters. Page links use the current filters, not the ones in effect when the links were created. If you apply, reapply or clear filters in another tab while the page loads, you may see **Collection filters changed**. Choose **Try the first page** and check **Applied filters** and the results. Reload older tabs to see the latest selection. Signing out or restarting clears the filters. If you sign out while the page loads, you’ll need to sign in again instead.
+Separate native windows each have their own filters, even when they open the same collection. A fresh launch starts with default filters; it does not change saved bottles or another open window’s selection.
+
+In the separate browser service, tabs in the same session share filters. Page links use the current filters, not the ones in effect when the links were created. If you apply, reapply or clear filters in another tab while the page loads, you may see **Collection filters changed**. Choose **Try the first page** and check **Applied filters** and the results. Reload older tabs to see the latest selection. Signing out or restarting clears the filters. If you sign out while the page loads, you’ll need to sign in again instead.
 
 The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
 
@@ -413,7 +415,7 @@ For a local file without a browser, [command-line export](CLI_REFERENCE.md#expor
 
 The normal `caskhead.csv` download is spreadsheet-safe: it prefixes formula-like text with an apostrophe, so it does not preserve that text exactly. **Never open raw CSV in a spreadsheet:** formulas could run. Only for a machine transfer requiring exact text, first settle and apply the filters, check **Applied filters** and the results, then select **Raw text for machine import only** and choose **Download raw CSV** for `caskhead-raw.csv`.
 
-Raw consent is for one download attempt. It resets on any filter edit, any **Apply filters** or **Clear filters** attempt, and any download attempt, including blocked attempts. For the next raw download, settle the filters and select raw again. If another tab changed the applied filters, reload this tab and check the current scope before selecting raw again; do not rely on the older selection. If the response does not match the requested format or mode, Caskhead shows an error and does not offer a file to save. A retry uses spreadsheet-safe mode unless you select raw again.
+Raw consent is for one download attempt. It resets on any filter edit, any **Apply filters** or **Clear filters** attempt, and any download attempt, including blocked attempts. For the next raw download, settle the filters and select raw again. If the applied filters in this session changed since the page loaded, reload the collection and check the current scope before selecting raw again; do not rely on the older selection. A separate native window’s filter changes do not change this window’s CSV scope. If the response does not match the requested format or mode, Caskhead shows an error and does not offer a file to save. A retry uses spreadsheet-safe mode unless you select raw again.
 
 Choose `CsvMode::SpreadsheetSafe` (the default) for spreadsheets. It prefixes formula-like text with an apostrophe. Import columns as text to preserve leading zeros and long numbers. **Never open `CsvMode::Raw` output in a spreadsheet:** cell contents could run as formulas. Use raw only for machine transfer when exact text is required. If the export fails or is interrupted, discard the incomplete file.
 
