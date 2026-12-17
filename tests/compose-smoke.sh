@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 git archive HEAD | tar -x -C "$tmp"
-mkdir -m 700 "$tmp/data"
+test ! -e "$tmp/data"
 export CASKHEAD_UID CASKHEAD_GID
 CASKHEAD_UID=$(id -u)
 CASKHEAD_GID=$(id -g)
@@ -49,7 +49,10 @@ started=1
 # Never export the decoder test image or run it with user data.
 docker buildx build --builder default --target decoder-test --output=type=cacheonly "$tmp"
 start_and_stop() {
-    "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 60
+    # Use the archived launcher twice with the image built above. Its project
+    # must match the isolated project used for build, inspection and cleanup.
+    COMPOSE_PROJECT_NAME="${project,,}" "$tmp/bootstrap-docker.sh" --no-build
+    test "$(stat -c '%a:%u' "$tmp/data")" = "700:$CASKHEAD_UID"
     local cid
     cid=$("${compose[@]}" ps -q caskhead)
     docker inspect "$cid" | jq -e --arg user "$CASKHEAD_UID:$CASKHEAD_GID" '

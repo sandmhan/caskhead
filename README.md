@@ -70,12 +70,10 @@ If port 8080 is busy, append `--port 0` and use the new printed URL. See [instal
 The supplied **Docker Compose** setup runs the loopback health endpoint, **not** the owner UI. On Linux with Docker Engine 28+ and Compose v2, run as a regular user with Docker access:
 
 ```sh
-mkdir -p -m 700 data
-export CASKHEAD_UID="$(id -u)" CASKHEAD_GID="$(id -g)"
-docker compose up --build
+./bootstrap-docker.sh
 ```
 
-Open [http://127.0.0.1:8080/healthz](http://127.0.0.1:8080/healthz) and expect `ok`. Stop with Ctrl+C or `docker compose down`; the database stays in `./data`.
+The script needs Bash, GNU coreutils and curl. It builds the image, starts the service in the background and checks [http://127.0.0.1:8080/healthz](http://127.0.0.1:8080/healthz) for `ok`. It creates `./data` for your account or requires an existing private directory (mode `700`, not a symlink). Stop with `docker compose -f compose.yaml down`; the database stays in `./data`. Run `./bootstrap-docker.sh --no-build` to restart from the same local image without building or pulling.
 
 For the same health check without Docker, run `nix run . -- serve` or, with current stable Rust, Cargo and a C compiler, `cargo run --locked -- serve`. Native `serve` only enables collection access when you add `--owner`.
 
