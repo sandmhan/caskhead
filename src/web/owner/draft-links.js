@@ -3,7 +3,8 @@
 
   const paths = ['/owner/collection', '/owner'];
   // Both new-release and existing-release entry forms submit to /owner/new.
-  const bottleWritePaths = ['/owner/new', '/owner/acquisition', '/owner/contents', '/owner/metadata'];
+  const bottleEditors = ['/owner/acquisition', '/owner/contents', '/owner/metadata'];
+  const bottleWritePaths = ['/owner/new', ...bottleEditors];
   let active;
 
   function destination(link) {
@@ -26,6 +27,15 @@
     return Array.from(document.querySelectorAll('form[data-draft-state], main[data-draft-state]'),
       form => [form, form.dataset.draftState])
       .filter(([, state]) => state === 'dirty' || state === 'saving' || state === 'uncertain');
+  }
+
+  function statusReviewIdLabel(drafts) {
+    // Archive and retirement replace the collection main instead of opening a form.
+    for (const [root, state] of drafts) {
+      if (root.localName !== 'main' || (state !== 'saving' && state !== 'uncertain')) continue;
+      if (root.querySelector('#confirm-archive')) return 'Bottle ID';
+      if (root.querySelector('#confirm-retirement')) return 'Release ID';
+    }
   }
 
   function guardClick(event) {
@@ -69,7 +79,11 @@
     } else if (saveUnconfirmed) {
       // Collection cards do not show collector changes or saved barcode mappings.
       let check = 'Check the collection before trying again.';
-      if (nativeWish || nativeConversion) {
+      const statusIdLabel = nativeDesktop && statusReviewIdLabel(drafts);
+      if (statusIdLabel) {
+        keep.textContent = 'Stay here';
+        check = `Do not resubmit. Note the ${statusIdLabel}. Check the same collection.`;
+      } else if (nativeWish || nativeConversion) {
         const ids = nativeConversion ? 'Wish ID and proposed Bottle ID' : 'Wish ID';
         check = `Do not resubmit. Note the ${ids}. Check View wishlist in a fresh Caskhead window on the same collection.`;
       } else if (nativeDesktop && drafts.some(([form, state]) =>
@@ -109,6 +123,10 @@
     } else if (csvState) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
+      // A revision conflict preserves the proposal for comparison but locks Edit.
+      if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/release' ||
+          bottleEditors.some(path => form.action === location.origin + path)) &&
+          document.querySelector('#review #edit:disabled')) keep.textContent = 'Stay here';
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
     }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';

@@ -114,13 +114,14 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
       '#draft-links-template': templateAvailable
         ? {content: {querySelector: () => ({cloneNode: cloneDialog})}} : null,
       'base[target]': base,
+      '#review #edit:disabled': document.lockedEdit,
       '#collector-content': collector ? {contains: link => link.insideCollector} : null,
     })[selector],
     querySelectorAll: selector => {
       const selectors = selector.split(', ');
       assert.ok(selectors.includes('form[data-draft-state]'));
       return forms.filter(form => 'draftState' in form.dataset &&
-        selectors.includes(`${form.tag ?? 'form'}[data-draft-state]`));
+        selectors.includes(`${form.localName}[data-draft-state]`));
     },
     body: {append(dialog) { dialogs.push(dialog); dialog.isConnected = true; }},
   });
@@ -137,7 +138,15 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
   });
   return {
     document, dialogs, visits, forms, observers,
-    form(state) { const form = {dataset: {draftState: state}}; forms.push(form); return form; },
+    form(state) {
+      const form = {
+        dataset: {draftState: state},
+        get localName() { return this.tag ?? 'form'; },
+        querySelector: () => null,
+      };
+      forms.push(form);
+      return form;
+    },
     flushChanges() { for (const observer of [...observers]) observer.callback(); },
     pagehide() { window.dispatchEvent(new Event('pagehide')); },
     noTemplate() { templateAvailable = false; },
@@ -249,6 +258,99 @@ test('a collection main re-prompts after a lost save reply and signals departure
   ui.dialogs[0].leave.click();
   assert.deepEqual(ui.visits, [origin + collection]);
 });
+
+for (const [review, idLabel] of [['archive', 'Bottle ID'], ['retirement', 'Release ID']]) {
+  const recordId = 'ab'.repeat(16);
+  const confirmSelector = `#confirm-${review}`;
+  function statusReview(ui, state) {
+    const confirm = {disabled: state === 'saving' || state === 'uncertain'};
+    return Object.assign(ui.form(state), {
+      tag: 'main',
+      textContent: `${idLabel}: ${recordId}`,
+      querySelector: selector => selector === confirmSelector ? confirm : null,
+    });
+  }
+
+  test(`native ${review} status writes offer staying or leaving with ${idLabel} guidance`, () => {
+    assert.ok(read(`owner/${review}.html`).includes(`id="${confirmSelector.slice(1)}"`));
+    for (const state of ['saving', 'uncertain']) {
+      const ui = setup(() => {
+        assert.equal(main.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+      }, true);
+      const main = statusReview(ui, state);
+      const opener = ui.link(state === 'saving' ? settings : collection);
+      for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+        assert.equal(opener.activate(), true);
+        const [dialog] = ui.dialogs;
+        assert.equal(dialog.title.textContent, 'Save not confirmed');
+        assert.equal(dialog.keep.textContent, 'Stay here');
+        assert.equal(dialog.leave.textContent, 'Leave page');
+        assert.equal(ui.document.activeElement, dialog.keep);
+        assert.equal(dialog.message.textContent, 'Leaving won’t cancel the save. It may have succeeded. ' +
+          `Do not resubmit. Note the ${idLabel}. Check the same collection.`);
+        dismiss(dialog);
+        assert.equal(ui.dialogs.length, 0);
+        assert.equal(ui.document.activeElement, opener.link);
+        assert.equal(main.dataset.draftState, state);
+        assert.equal(main.dataset.leaveRequested, undefined);
+        assert.equal(main.querySelector(confirmSelector).disabled, true);
+        assert.deepEqual(ui.visits, []);
+      }
+      assert.equal(opener.activate({type: 'auxclick', button: 1}), true);
+      const [dialog] = ui.dialogs;
+      dialog.leave.click();
+      dialog.leave.click();
+      assert.deepEqual(ui.visits, [opener.link.href]);
+    }
+  });
+
+  test(`${review} keeps browser warnings and only specializes a tracked native main`, () => {
+    for (const state of ['saving', 'uncertain']) {
+      const ui = setup();
+      statusReview(ui, state);
+      const opener = ui.link(collection);
+      assert.equal(opener.activate({ctrlKey: true}), false);
+      assert.equal(opener.activate({type: 'auxclick', button: 1}), false);
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.keep.textContent, 'Keep editing');
+      assert.equal(dialog.leave.textContent, 'Leave page');
+      assert.equal(dialog.message.textContent,
+        'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.');
+    }
+    const ui = setup(() => {}, true);
+    statusReview(ui, undefined); // Merely opening the review is not a write.
+    const opener = ui.link(collection);
+    assert.equal(opener.activate(), false);
+    statusReview(ui, 'saving').tag = 'form'; // A different draft root is not a status review.
+    assert.equal(opener.activate(), true);
+    assert.equal(ui.dialogs[0].keep.textContent, 'Keep editing');
+  });
+
+  test(`native ${review} late replies invalidate pending leave consent`, () => {
+    for (const nextState of ['uncertain', undefined]) {
+      const ui = setup(() => {}, true);
+      const main = statusReview(ui, 'saving');
+      const opener = ui.link(collection);
+      assert.equal(opener.activate(), true);
+      const [pending] = ui.dialogs;
+      if (nextState === 'uncertain') {
+        main.dataset.draftState = nextState;
+        ui.flushChanges();
+      } else {
+        delete main.dataset.draftState;
+        // A definitive reply also invalidates consent before the observer runs.
+      }
+      pending.leave.click();
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(main.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+      assert.equal(opener.activate(), nextState === 'uncertain');
+      if (nextState === 'uncertain') assert.equal(ui.dialogs[0].keep.textContent, 'Stay here');
+    }
+  });
+}
 
 test('a native save conflict replaces pending consent with an unsaved-draft warning', () => {
   const ui = setup(() => {}, true);
@@ -820,12 +922,34 @@ test('shared release keeps browser save warnings and native editable draft warni
   }
 });
 
+for (const editor of ['acquisition', 'contents', 'metadata', 'release']) {
+  test(`native ${editor} locked conflict keeps the proposal without promising edits`, () => {
+    const ui = setup(() => {}, true);
+    const form = ui.form('dirty');
+    form.action = `${origin}/owner/${editor}`;
+    ui.document.lockedEdit = {disabled: true};
+    const opener = ui.link(collection);
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Stay here');
+    assert.equal(dialog.leave.textContent, 'Discard draft');
+    assert.equal(dialog.title.textContent, 'Unsaved draft');
+    assert.match(dialog.message.textContent, /not been saved/);
+    assert.doesNotMatch(dialog.message.textContent, /may have succeeded/);
+    dialog.keep.click();
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, 'dirty');
+    assert.deepEqual(ui.visits, []);
+  });
+}
+
 test('native shared release 409 invalidates pending leave consent and still offers draft discard', () => {
   const ui = setup(() => {}, true);
   const form = Object.assign(ui.form('saving'), {action: origin + '/owner/release'});
   const opener = ui.link(settings);
   assert.equal(opener.activate(), true);
   const [pending] = ui.dialogs;
+  ui.document.lockedEdit = {disabled: true};
   form.dataset.draftState = 'dirty'; // A native 409 leaves a locked, rejected proposal.
   ui.flushChanges();
   pending.leave.click();
@@ -836,7 +960,7 @@ test('native shared release 409 invalidates pending leave consent and still offe
   assert.equal(opener.activate(), true);
   const [rejected] = ui.dialogs;
   assert.equal(rejected.title.textContent, 'Unsaved draft');
-  assert.equal(rejected.keep.textContent, 'Keep editing');
+  assert.equal(rejected.keep.textContent, 'Stay here');
   assert.equal(rejected.leave.textContent, 'Discard draft');
   assert.doesNotMatch(rejected.message.textContent, /may have succeeded|Do not resubmit/);
 });
