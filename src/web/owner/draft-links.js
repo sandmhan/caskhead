@@ -28,6 +28,15 @@
       .filter(([, state]) => state === 'dirty' || state === 'saving' || state === 'uncertain');
   }
 
+  function statusReviewIdLabel(drafts) {
+    // Archive and retirement replace the collection main instead of opening a form.
+    for (const [root, state] of drafts) {
+      if (root.localName !== 'main' || (state !== 'saving' && state !== 'uncertain')) continue;
+      if (root.querySelector('#confirm-archive')) return 'Bottle ID';
+      if (root.querySelector('#confirm-retirement')) return 'Release ID';
+    }
+  }
+
   function guardClick(event) {
     if (event.defaultPrevented) return;
     // The single-window desktop can redirect new-window gestures back into this view.
@@ -69,7 +78,11 @@
     } else if (saveUnconfirmed) {
       // Collection cards do not show collector changes or saved barcode mappings.
       let check = 'Check the collection before trying again.';
-      if (nativeWish || nativeConversion) {
+      const statusIdLabel = nativeDesktop && statusReviewIdLabel(drafts);
+      if (statusIdLabel) {
+        keep.textContent = 'Stay here';
+        check = `Do not resubmit. Note the ${statusIdLabel}. Check the same collection.`;
+      } else if (nativeWish || nativeConversion) {
         const ids = nativeConversion ? 'Wish ID and proposed Bottle ID' : 'Wish ID';
         check = `Do not resubmit. Note the ${ids}. Check View wishlist in a fresh Caskhead window on the same collection.`;
       } else if (nativeDesktop && drafts.some(([form, state]) =>
