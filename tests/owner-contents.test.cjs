@@ -415,6 +415,7 @@ test('correcting Remaining via Status or Capacity never refocuses, scrolls or sa
 const saved = 'Changes saved. Return to the collection and clear filters if needed.';
 const changed = 'Bottle changed or unavailable. Return to the collection to check the current bottle.';
 const uncertain = 'Save not confirmed. Return to the collection and clear filters to check before editing again.';
+const nativeUncertain = 'Save not confirmed. Do not resubmit. Keep this review open and compare the same Bottle ID in a fresh Caskhead window on the same collection.';
 const stale = 'This bottle changed or was archived. Your changes were not saved. Keep this review open. Check the same Bottle ID in a fresh Caskhead window on the same collection.';
 
 function beginSave(dataset, prepare = () => {}) {
@@ -482,23 +483,60 @@ test('native 409 keeps a stale, unsaved contents review protected without replay
   assert.deepEqual(ui.navigation, [['scroll', 'result', {block: 'nearest'}]]);
 });
 
-test('a native contents conflict cannot update the review after the draft guard confirms leaving', async () => {
-  const {ui, reply} = beginSave(nativeDataset);
-  ui.returnLink.focus();
-  // The shared link guard sets this before navigating, while the form is still connected.
-  ui.form.dataset.leaveRequested = 'true';
-  assert.equal(ui.form.isConnected, true);
-  ui.navigation.length = 0;
+for (const [outcome, respond] of [
+  ['lost reply', reply => reply.reject(new Error('lost reply'))],
+  ['timeout', reply => reply.resolve({status: 408})],
+  ['unexpected success', reply => reply.resolve({status: 200})],
+  ['server error', reply => reply.resolve({status: 500})],
+]) {
+  test(`native ${outcome} keeps the exact bottle and proposal readable and locked`, async () => {
+    const {ui, reply} = beginSave(nativeDataset, ui => { ui.left.value = '251'; });
+    const current = ui.main.querySelector('#current-bottle');
+    const proposed = ui.review.querySelector('#proposed');
+    respond(reply);
+    await settle();
+    assert.equal(ui.result.textContent, nativeUncertain);
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'When opened (may be out of date):');
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(current.textContent, identityFor(bottleIds[0]));
+    assert.equal(current.closest('#result'), null);
+    assert.equal(proposed.textContent, 'Change to: Opened · 251 of 700 mL remaining');
+    assert.equal(proposed.closest('#result'), null);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.fields.hidden, true);
+    assert.equal(ui.fields.disabled, true);
+    assert.equal(ui.edit.disabled, true);
+    assert.equal(ui.save.disabled, true);
+    ui.edit.fire('click'); ui.save.fire('click'); ui.form.fire('submit');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.location.href, 'http://localhost/owner/collection');
+  });
+}
 
-  reply.resolve({status: 409});
-  await settle();
-  assert.equal(ui.result.textContent, 'Saving…');
-  assert.equal(ui.review.querySelector('h2').textContent, 'Confirm correction');
-  assert.equal(ui.form.dataset.draftState, 'saving');
-  assert.equal(ui.active(), ui.returnLink);
-  assert.deepEqual(ui.navigation, []);
-  assert.equal(ui.requests.length, 1);
-});
+for (const [outcome, respond] of [
+  ['conflict', reply => reply.resolve({status: 409})],
+  ['lost reply', reply => reply.reject(new Error('lost reply'))],
+]) {
+  test(`native contents ${outcome} cannot update the review after the draft guard confirms leaving`, async () => {
+    const {ui, reply} = beginSave(nativeDataset);
+    ui.returnLink.focus();
+    // The shared link guard sets this before navigating, while the form is still connected.
+    ui.form.dataset.leaveRequested = 'true';
+    assert.equal(ui.form.isConnected, true);
+    ui.navigation.length = 0;
+
+    respond(reply);
+    await settle();
+    assert.equal(ui.result.textContent, 'Saving…');
+    assert.equal(ui.review.querySelector('h2').textContent, 'Confirm correction');
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'Current bottle:');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.active(), ui.returnLink);
+    assert.deepEqual(ui.navigation, []);
+    assert.equal(ui.requests.length, 1);
+  });
+}
 
 for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
   ['success', reply => reply.resolve({type: 'opaqueredirect'}), saved, null],
@@ -506,8 +544,8 @@ for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
   ['native 409', reply => reply.resolve({status: 409}), stale, 'dirty', nativeDataset],
   ['browser 404', reply => reply.resolve({status: 404}), changed],
   ['native 404', reply => reply.resolve({status: 404}), changed, 'uncertain', nativeDataset],
-  ['native timeout', reply => reply.resolve({status: 408}), uncertain, 'uncertain', nativeDataset],
-  ['native network failure', reply => reply.reject(new Error('lost reply')), uncertain, 'uncertain', nativeDataset],
+  ['native timeout', reply => reply.resolve({status: 408}), nativeUncertain, 'uncertain', nativeDataset],
+  ['native network failure', reply => reply.reject(new Error('lost reply')), nativeUncertain, 'uncertain', nativeDataset],
   ['network failure', reply => reply.reject(new Error('lost reply')), uncertain],
   ['browser 401', reply => reply.resolve({status: 401}), 'Session expired. Restart Caskhead to sign in.'],
   ['native 401', reply => reply.resolve({status: 401}), nativeRecovery, 'uncertain', nativeDataset],
@@ -521,7 +559,7 @@ for (const [outcome, respond, message, draftState = 'uncertain', dataset] of [
     await settle();
     assert.equal(ui.result.textContent, message);
     assert.equal(ui.review.querySelector('h2').textContent, message === stale ? 'Proposed contents (not saved)' : 'Confirm correction');
-    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, message === stale ? 'When opened (may be out of date):' : 'Current bottle:');
+    assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, [stale, nativeUncertain].includes(message) ? 'When opened (may be out of date):' : 'Current bottle:');
     if (draftState) assert.equal(ui.form.dataset.draftState, draftState);
     else assert.equal(Object.hasOwn(ui.form.dataset, 'draftState'), false);
     assert.equal(ui.active(), ui.returnLink, 'settlement must preserve focus on Return');

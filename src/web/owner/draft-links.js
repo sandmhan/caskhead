@@ -2,6 +2,7 @@
   'use strict';
 
   const paths = ['/owner/collection', '/owner'];
+  const bottleEditors = ['/owner/acquisition', '/owner/contents', '/owner/metadata'];
   let active;
 
   function destination(link) {
@@ -70,6 +71,10 @@
       if (nativeWish || nativeConversion) {
         const ids = nativeConversion ? 'Wish ID and proposed Bottle ID' : 'Wish ID';
         check = `Do not resubmit. Note the ${ids}. Check View wishlist in a fresh Caskhead window on the same collection.`;
+      } else if (nativeDesktop && drafts.some(([form, state]) =>
+        state !== 'dirty' && bottleEditors.some(path => form.action === location.origin + path))) {
+        keep.textContent = 'Stay here';
+        check = 'Do not resubmit. Note the Bottle ID. Check the same collection.';
       } else if (nativeDesktop && drafts.some(([form, state]) =>
         state !== 'dirty' && form.action === location.origin + '/owner/infinity')) {
         keep.textContent = 'Stay here';
