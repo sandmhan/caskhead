@@ -226,16 +226,20 @@ async fn native_retirement_and_restore_lost_replies_survive_restart() {
             json!({"retired": false, "purchases": purchases})
         );
     }
-    let mut replay = restore.clone();
-    replay["csrf"] = fresh_csrf.into();
-    assert_eq!(
-        service
-            .call(post(&fresh_cookie, &replay))
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::CONFLICT
-    );
+    // The release is active again, so its state and purchase count alone would
+    // allow the original retirement. Fresh authority must not make it replayable.
+    for (action, mut replay) in [("retire", retire), ("restore", restore)] {
+        replay["csrf"] = fresh_csrf.into();
+        assert_eq!(
+            service
+                .call(post(&fresh_cookie, &replay))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::CONFLICT,
+            "replayed {action}"
+        );
+    }
     let releases: Vec<(String, String, String, String, i64, Option<String>)> = sqlx::query_as(
         "SELECT lower(hex(id)), name, brand, notes, revision, archive_at FROM release ORDER BY id",
     )
