@@ -1127,6 +1127,208 @@ async fn native_wish_conversion_lost_reply_peer_conflict_and_restart_readback() 
 }
 
 #[tokio::test]
+async fn native_csv_import_lost_reply_repreview_after_restart() {
+    use serde_json::json;
+
+    const PREVIEW: &str = "/owner/import/preview";
+    const COMMIT: &str = "/owner/import/commit";
+    const CSV: &str = concat!(
+        "bottle_id,release_id,brand,name,type,distillery,country,region,age_years,abv_percent,",
+        "batch,capacity_ml,remaining_ml,status,purchase_date,cost_minor,currency,location,tags,notes\r\n",
+        "10112233-4455-4677-8899-aabbccddeeff,00112233-4455-4677-8899-aabbccddeeff,",
+        "Synthetic brand,Synthetic rye,Rye,,,,12,47.50,Batch 1,750,500,opened,2024-01-02,",
+        "12345,USD,Synthetic shelf,[],\"First line\nsecond, quoted line\"\r\n",
+    );
+    let request = |path: &str, cookie: &str, csrf: &str, confirmation: Option<(&str, &str)>| {
+        let mut builder = Request::post(path)
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "text/csv")
+            .header("x-caskhead-csrf", csrf);
+        if let Some((token, policy)) = confirmation {
+            builder = builder
+                .header("x-caskhead-preview", token)
+                .header("x-caskhead-duplicates", policy)
+                .header("x-caskhead-confirm", "import");
+        }
+        builder.body(Body::from(CSV)).unwrap()
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let page = service
+        .call(read("/owner/import", Some(&old_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let old_csrf = std::str::from_utf8(&page)
+        .unwrap()
+        .split_once("id=\"csv-import\" data-csrf=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
+    let preview = service
+        .call(request(PREVIEW, &old_cookie, &old_csrf, None))
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::OK);
+    let report: serde_json::Value =
+        serde_json::from_slice(&to_bytes(preview.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(report["data_records"], 1);
+    assert_eq!(report["issues"], json!([]));
+    let token = report["token"].as_str().unwrap().to_owned();
+    assert_eq!(token.len(), 64);
+    let counts: (i64, i64) =
+        sqlx::query_as("SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM bottle)")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(counts, (0, 0));
+    let saved = service
+        .call(request(
+            COMMIT,
+            &old_cookie,
+            &old_csrf,
+            Some((token.as_str(), "reject")),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), StatusCode::OK);
+    // Commit completed; the native client never received the successful reply.
+    drop(saved);
+    drop(first);
+    drop(service);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let fresh = DesktopAccess::new().unwrap();
+    let fresh_cookie = format!("{COOKIE}={}", fresh.credential());
+    let service = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
+    for path in [PREVIEW, COMMIT] {
+        let grant = if path == COMMIT {
+            Some((token.as_str(), "skip"))
+        } else {
+            None
+        };
+        assert_eq!(
+            service
+                .call(request(path, &old_cookie, &old_csrf, grant))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            service
+                .call(request(path, &fresh_cookie, &old_csrf, grant))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let page = service
+        .call(read("/owner/import", Some(&fresh_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let fresh_csrf = std::str::from_utf8(&page)
+        .unwrap()
+        .split_once("id=\"csv-import\" data-csrf=\"")
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    // Skip would return 200 if the stale grant were accepted. Reject would
+    // also return 409 for the existing bottle, hiding a grant-check regression.
+    assert_eq!(
+        service
+            .call(request(
+                COMMIT,
+                &fresh_cookie,
+                fresh_csrf,
+                Some((token.as_str(), "skip")),
+            ))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let mut observer = pool.acquire().await.unwrap();
+    let before: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    let preview = service
+        .call(request(PREVIEW, &fresh_cookie, fresh_csrf, None))
+        .await
+        .unwrap();
+    assert_eq!(preview.status(), StatusCode::OK);
+    let report: serde_json::Value =
+        serde_json::from_slice(&to_bytes(preview.into_body(), 64 * 1024).await.unwrap()).unwrap();
+    assert_eq!(report["data_records"], 1);
+    assert_eq!(
+        report["issues"],
+        json!([{"record": 2, "kind": "existing_bottle"}])
+    );
+    let after: i64 = sqlx::query_scalar("PRAGMA data_version")
+        .fetch_one(&mut *observer)
+        .await
+        .unwrap();
+    assert_eq!(before, after, "re-preview must not write");
+    use sqlx::Row;
+    let row = sqlx::query(
+        "SELECT lower(hex(b.id)) AS bottle_id, lower(hex(r.id)) AS release_id,
+                r.brand, r.name, b.capacity_ml, b.remaining_ml, b.status, b.purchase_date,
+                b.cost_minor, b.currency, b.location, r.notes, b.revision
+         FROM bottle b JOIN release r ON r.id = b.release_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (field, expected) in [
+        ("bottle_id", "10112233445546778899aabbccddeeff"),
+        ("release_id", "00112233445546778899aabbccddeeff"),
+        ("brand", "Synthetic brand"),
+        ("name", "Synthetic rye"),
+        ("status", "opened"),
+        ("purchase_date", "2024-01-02"),
+        ("currency", "USD"),
+        ("location", "Synthetic shelf"),
+        ("notes", "First line\nsecond, quoted line"),
+    ] {
+        assert_eq!(row.get::<String, _>(field), expected, "{field}");
+    }
+    assert_eq!(row.get::<i64, _>("capacity_ml"), 750);
+    assert_eq!(row.get::<i64, _>("remaining_ml"), 500);
+    assert_eq!(row.get::<i64, _>("cost_minor"), 12345);
+    assert_eq!(row.get::<i64, _>("revision"), 1);
+    let counts: (i64, i64) =
+        sqlx::query_as("SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM bottle)")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(counts, (1, 1));
+    let release_fields: (String, i64, i64, String) =
+        sqlx::query_as("SELECT type, age_years, abv_bp, batch FROM release")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(release_fields, ("Rye".into(), 12, 4750, "Batch 1".into()));
+}
+
+#[tokio::test]
 async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart() {
     const PHOTO: &str = "/owner/photo";
     const BOTTLE: &str = "00000000000000000000000000000000";

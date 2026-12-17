@@ -411,7 +411,9 @@ When a file is selected or previewed, following a collection or settings link as
 
 Choose **Confirm import** and check the inserted and skipped counts. Confirmation sends the same file again; preview again if the file changes, five minutes pass or you preview another file in a different tab.
 
-If confirmation times out or its reply is lost, **do not blindly retry**. Choose **Leave page** when prompted to continue to the collection or settings. The request may still finish after the first check. Neither another preview nor a later import result establishes what happened to the earlier request. Keep the original file unchanged and private.
+In the Linux app, if you follow a collection or settings link while an import is pending or unconfirmed, choose **Stay here** or press Escape to stay on the import page. **Leave page** follows the link without canceling a request already sent.
+
+If confirmation times out or its reply is lost, **do not blindly retry**. The request may still finish after the first check. In the Linux app, **Earlier import not confirmed** stays visible on that import page even if you change the selected file, run another preview, or get a result for a later import. Neither another preview nor a later result establishes what happened to the earlier request. If the desktop disconnected, reopen Caskhead with the same collection before checking. Keep the original file unchanged and private.
 
 1. Return to the collection. Choose **Clear filters**, then select **Include archived bottles** and choose **Apply filters**. Check all pages and compare full bottle IDs and available details with the file. Ignore the hyphens in CSV IDs when comparing them with the cards. Clearing filters alone hides archived bottles again.
 2. Choose **Import CSV** and **Preview** the same file with unchanged bytes. This is read-only and saves nothing. Use the record numbers to find existing IDs and other issues in your file. Preview reflects the collection at the time it runs, not the final outcome of a request that may still be running.
