@@ -10,6 +10,7 @@ const flight = '0123456789abcdef'.repeat(2);
 const revision = '9223372036854775807';
 const csrf = 'a1'.repeat(32);
 const flightPath = `/owner/flights/${flight}`;
+const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 
 function setup({reply = async () => ({status: 204}), metadata = {}, scoring = true, count = 24, nativeRecovery} = {}) {
   let focused, documentFocused = true;
@@ -302,16 +303,16 @@ test('empty 422 focuses the error, preserves the draft and requires a new review
 });
 
 test('session failures retain browser wording and native recovery without disguising denial', async () => {
-  const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
   for (const native of [false, true]) for (const status of [401, 403]) {
-    const ui = setup({reply: async () => ({status}), nativeRecovery: native ? recovery : undefined});
+    const ui = setup({reply: async () => ({status}), nativeRecovery: native ? desktopRecovery : undefined});
     ui.reveal.fire('click');
     ui.confirm.fire('click');
     await settle();
     const message = ui.problem.textContent;
     const disconnected = native && status === 401;
     if (disconnected) {
-      assert.equal(message, `${recovery} After reopening, use Saved flights to check this flight before trying again.`);
+      assert.ok(message.startsWith(desktopRecovery));
+      assert.match(message, /Note the saved Flight ID before closing.*After reopening, check Saved flights for that exact ID/i);
     } else {
       if (status === 401) assert.ok(message.startsWith('Your owner session expired.'));
       else assert.match(message, /not authorized/i);
@@ -320,6 +321,36 @@ test('session failures retain browser wording and native recovery without disgui
     assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.equal(ui.reload.hidden, disconnected, 'only offer in-window readback when not disconnected');
     focusIs(ui, ui.problem);
+    ui.confirm.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(ui.reloads(), 0);
+  }
+});
+
+test('native score, clear and reveal keep the exact saved Flight ID in pending and unconfirmed reviews only', async () => {
+  for (const action of ['score', 'clear', 'reveal']) for (const native of [false, true]) {
+    let loseReply;
+    const ui = setup({nativeRecovery: native ? desktopRecovery : undefined,
+      reply: () => new Promise((_, reject) => { loseReply = reject; })});
+    ui.rating.value = '7.5';
+    ui[action].fire('click');
+    const reviewed = ui.summary.textContent;
+    assert.equal(reviewed.includes(`Saved Flight ID: ${flight}`), native);
+    assert.equal(ui.requests.length, 0);
+    ui.confirm.fire('click');
+    assert.equal(ui.form.dataset.draftState, 'saving');
+    assert.equal(ui.summary.textContent, reviewed);
+    assert.equal(ui.progress.textContent.includes(flight), false);
+    assert.equal(body(ui).flight, flight);
+    loseReply(new Error('lost reply'));
+    await settle();
+    assert.equal(ui.form.dataset.draftState, 'uncertain');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.summary.textContent, reviewed);
+    assert.equal(ui.problem.textContent.includes(flight), false);
+    assert.equal(ui.reload.hidden, false);
+    assert.equal(ui.reload.href, flightPath);
+    ui.edit.fire('click');
     ui.confirm.fire('click');
     assert.equal(ui.requests.length, 1);
     assert.equal(ui.reloads(), 0);

@@ -349,6 +349,11 @@ async fn saved_flights_are_private_paged_and_survive_restart_without_redrawing()
     let cookie = server.login().await;
     let setup = server.send(SETUP, &cookie, "", 200).await;
     assert!(setup.contains("href=\"/owner/saved-flights\"") && setup.contains("Saved flights"));
+    let missing = server
+        .send(&format!("GET /owner/flights/{A}"), &cookie, "", 404)
+        .await;
+    assert!(!missing.contains("Record not found"));
+    assert!(!missing.contains(A));
     let first = server
         .send("GET /owner/saved-flights", &cookie, "", 200)
         .await;

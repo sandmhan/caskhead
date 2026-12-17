@@ -88,11 +88,12 @@ async fn native_missing_collector_readback_keeps_navigation_without_retry() {
     let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
     let cookie = format!("{COOKIE}={}", launch.credential());
     let id = "00112233445546778899aabbccddeeff";
-    for (list, label) in [
-        ("/owner/infinity", "Infinity ID"),
-        ("/owner/sets", "Set ID"),
+    for (detail, list, label) in [
+        ("/owner/infinity", "/owner/infinity", "Infinity ID"),
+        ("/owner/sets", "/owner/sets", "Set ID"),
+        ("/owner/flights", "/owner/saved-flights", "Flight ID"),
     ] {
-        let path = format!("{list}/{id}");
+        let path = format!("{detail}/{id}");
         let denied = service.call(read(&path, None)).await.unwrap();
         assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
         let response = service.call(read(&path, Some(&cookie))).await.unwrap();
@@ -103,6 +104,7 @@ async fn native_missing_collector_readback_keeps_navigation_without_retry() {
         assert!(html.contains(&format!("{label}: {id}")));
         assert!(html.contains(&format!(r#"href="{list}""#)));
         assert!(html.contains(r#"href="/owner/collection""#));
+        assert!(html.contains("This does not prove the save failed"));
         assert!(html.contains("Do not resubmit"));
         assert!(!html.contains("data-csrf"));
         assert!(!html.contains("<form"));
@@ -2313,11 +2315,8 @@ fn live_desktop_does_not_inherit_standalone_deadlines() {
 
 #[tokio::test]
 async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
-    const ID: &str = "00112233445546778899aabbccddeeff";
     const INDEX: &str = "/owner/saved-flights";
     const SETUP: &str = "/owner/flights";
-    let host = format!("{SETUP}/{ID}");
-    let sheet = format!("{host}/sheet");
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -2334,20 +2333,24 @@ async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
     let first = DesktopAccess::new().unwrap();
     let old_cookie = format!("{COOKIE}={}", first.credential());
     let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
-    let page = service
-        .call(read("/owner", Some(&old_cookie)))
-        .await
-        .unwrap();
+    let page = service.call(read(SETUP, Some(&old_cookie))).await.unwrap();
     assert_eq!(page.status(), StatusCode::OK);
     let page = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
-    let csrf = std::str::from_utf8(&page)
-        .unwrap()
-        .split_once("name=\"csrf\" value=\"")
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap();
+    let html = std::str::from_utf8(&page).unwrap();
+    assert!(html.contains(NATIVE_ROOT));
+    let value = |attribute| {
+        html.split_once(attribute)
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap()
+    };
+    let csrf = value("data-csrf=\"");
+    let id = value("data-draft=\"");
+    let host = format!("{SETUP}/{id}");
+    let sheet = format!("{host}/sheet");
+    assert!(html.contains(&format!(r#"href="{host}">Check for this private flight"#)));
     let request = Request::post(SETUP)
         .header(header::HOST, HOST)
         .header(header::ORIGIN, ORIGIN)
@@ -2355,7 +2358,7 @@ async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
             serde_json::json!({
-                "csrf": csrf, "draft": ID, "count": 2, "confirm": true,
+                "csrf": csrf, "draft": id, "count": 2, "confirm": true,
                 "search": "", "kind": null, "location": null, "tag": null
             })
             .to_string(),
@@ -2399,7 +2402,7 @@ async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
     let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
     assert_eq!(html.matches(&format!("href=\"{host}\"")).count(), 1);
-    assert!(html.contains(ID));
+    assert!(html.contains(&format!(">Open private flight {id}</a>")));
     let page = service.call(read(&host, Some(&cookie))).await.unwrap();
     assert_eq!(page.status(), StatusCode::OK);
     let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
@@ -2417,7 +2420,7 @@ async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
     let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
     for secret in [
-        ID,
+        id,
         "Synthetic North",
         "Synthetic South",
         "North shelf",
