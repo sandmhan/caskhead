@@ -1594,7 +1594,14 @@ async fn native_set_link_lost_reply_survives_restart_without_replay() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(NATIVE_ROOT));
+    assert!(html.contains(r#"<script defer src="/owner/draft-links.js"></script>"#));
+    assert!(html.contains(r#"<script type="module" src="/owner/sets.js"></script>"#));
+    assert!(html.contains(r#"<template id="draft-links-template">"#));
     assert!(html.contains(&format!("data-set=\"{SET}\" data-revision=\"2\"")));
+    assert!(html.contains(&format!(
+        r#"<p hidden id="check"><a href="{detail}">Check saved set</a></p>"#
+    )));
     assert!(html.contains("1 of 2 filled · Revision 2"));
     assert!(html.contains(&format!(
         "1. First · Synthetic release · Synthetic shelf · {BOTTLE}"

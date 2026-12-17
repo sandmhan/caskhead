@@ -163,9 +163,11 @@ function setup(form) {
       check.hidden = Boolean(disconnected);
       if (disconnected) {
         message = disconnected;
-        guidance = native && draft.action === 'create'
-          ? 'Note the Set ID before closing. After reopening, check the saved set by ID in the same collection.'
-          : 'After reopening, check the saved set first.';
+        guidance = 'After reopening, check the saved set first.';
+        if (native) {
+          const readback = draft.action === 'create' ? 'check the saved set by ID' : 'check the slots for that Set ID';
+          guidance = `Note the Set ID before closing. After reopening, ${readback} in the same collection.`;
+        }
       }
       problem.textContent = `${message} ${guidance}`;
     }

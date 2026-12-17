@@ -112,14 +112,14 @@ test('session failures preserve browser wording and native denial with set check
     startSave(app, 'link');
     await deliver(app.requests[0], status);
     const message = app.controls.problem.textContent;
-    if (native) {
-      assert.equal(message.includes(recovery), status === 401);
-      if (status === 403) assert.match(message, /not authorized/i);
+    if (native && status === 401) {
+      assert.ok(message.startsWith(recovery));
+      assert.match(message, /Note the Set ID before closing.*after reopening.*check the slots.*same collection/i);
+    } else if (native) {
+      assert.match(message, /not authorized.*check the saved set first/i);
     } else assert.equal(message, 'Check your owner session. Check the saved set first.');
-    assert.match(message, /check the saved set first/i);
     assert.equal(app.controls.set.dataset.draftState, 'uncertain');
     assert.equal(app.controls.check.hidden, native && status === 401);
-    if (native && status === 401) assert.match(message, /after reopening.*check the saved set/i);
     assert.equal(app.focused(), app.controls.problem);
     assert.deepEqual(app.navigations, []);
     app.click('confirm');
@@ -198,14 +198,24 @@ test('native 401 retains the proposed Set ID and directs readback after reopenin
   assert.equal(requests.length, 1);
 });
 
-test('native slot review identifies the saved set without putting its ID in a warning', async () => {
-  const app = editor('link', recovery);
-  const {controls, summary, requests} = app;
-  startSave(app, 'link');
-  await deliver(requests[0]);
-  assert.ok(summary.textContent.endsWith(`Saved Set ID: ${set}`));
-  assert.match(controls.problem.textContent, /check the slots.*same collection/i);
-  assert.ok(!controls.problem.textContent.includes(set));
+test('native slot reviews preserve the saved Set ID after a lost reply or disconnect', async () => {
+  for (const action of ['link', 'unlink']) for (const status of [undefined, 401]) {
+    const app = editor(action, recovery);
+    const {controls, summary, requests, navigations} = app;
+    startSave(app, action);
+    const reviewed = summary.textContent;
+    assert.ok(reviewed.endsWith(`Saved Set ID: ${set}`));
+    assert.equal(JSON.parse(requests[0].options.body).set, set);
+    await deliver(requests[0], status);
+    assert.equal(summary.textContent, reviewed);
+    assert.match(controls.problem.textContent, /Note the Set ID.*check the slots.*same collection/i);
+    assert.ok(!controls.problem.textContent.includes(set));
+    assert.equal(controls.check.hidden, status === 401);
+    assert.equal(controls.review.hidden, false);
+    app.click('confirm');
+    assert.equal(requests.length, 1);
+    assert.deepEqual(navigations, []);
+  }
 });
 
 test('native creation confirmed before departure keeps the saved Set ID outside the status', async () => {

@@ -60,6 +60,12 @@ In **Collection**, open **Cellar menu** → **Collectible sets**. Use JavaScript
 
 Each purchase can fill one slot per set, including finished bottles and bottles from retired releases. Archiving a bottle keeps the link but stops it counting until restored. If a save conflicts or is uncertain, choose **Check saved set** and inspect the slots before making another change. No automatic retry. Paired phones and the CLI cannot edit sets.
 
+### If a native set save is not confirmed
+
+Do not resubmit. Note the full **Proposed Set ID** for a new set or **Saved Set ID** for a slot change. It stays in the review, not in the save warning. While the save is pending or unconfirmed, **Stay here** or Escape preserves the locked review and returns focus to the link you used. **Leave page** follows that link without canceling or retrying the save.
+
+Use **Check saved set** when available to open the exact set without saving again. If the desktop disconnected, note the ID before closing and reopen Caskhead with the same collection. Find the exact ID under **Saved sets** in **Cellar menu** → **Collectible sets**; use **Next sets** if needed. Sets can share a name. For a slot change, compare the saved slot and bottle with what you reviewed. If you cannot find the proposed ID, that alone does not prove the save failed.
+
 ## Manage infinity bottles
 
 In **Collection**, open **Cellar menu** → **Infinity bottles**. To start an empty blend, enter its name and capacity in whole mL, then choose **Review new bottle**. For this and every pour, check the details and choose **Confirm and save** or **Edit**. Changes need JavaScript.
@@ -247,7 +253,7 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 ### If the desktop disconnects
 
-If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or set. For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
+If you see **Desktop disconnected** in the native app, close that window and reopen Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, or reopen the [saved flight](#reopen-a-saved-flight), blend ledger or [exact set](#if-a-native-set-save-is-not-confirmed). For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 
