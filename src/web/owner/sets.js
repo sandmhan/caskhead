@@ -3,6 +3,8 @@ if (form) setup(form);
 
 function setup(form) {
   const {csrf, set, revision} = form.dataset;
+  const page = document.documentElement?.dataset;
+  const native = page?.nativeDesktop !== undefined;
   const get = id => document.getElementById(id);
   const problem = get('problem');
   const progress = get('progress');
@@ -13,7 +15,7 @@ function setup(form) {
   const heading = review.querySelector('h2');
   const encoder = new TextEncoder();
   const valid = text => text.trim() && !text.includes('\0') && encoder.encode(text).length <= 512;
-  let draft, trigger, invalid;
+  let draft, summary, trigger, invalid;
   let locked = false;
   let left = false;
   window.addEventListener('pagehide', () => { left = true; });
@@ -45,12 +47,16 @@ function setup(form) {
   }
   form.addEventListener('input', onEdit);
   form.addEventListener('change', onEdit);
+  function describeReview(saved) {
+    // Keep the same ID as the POST and readback link, without announcing it in alerts.
+    review.querySelector('p').textContent = native
+      ? `${summary}\n\n${saved ? 'Saved' : 'Proposed'} Set ID: ${set}` : summary;
+  }
   for (const button of form.querySelectorAll('button')) {
     button.addEventListener('click', () => {
       if (!live() || !review.hidden) return;
       clear();
       const action = button.id;
-      let summary;
       if (action === 'create') {
         const field = form.elements.namedItem('name');
         const name = field.value;
@@ -82,7 +88,7 @@ function setup(form) {
       }
       trigger = button;
       form.dataset.draftState = 'dirty';
-      review.querySelector('p').textContent = summary;
+      describeReview(action !== 'create');
       form.hidden = true;
       review.hidden = false;
       focus(heading);
@@ -127,6 +133,7 @@ function setup(form) {
       if (form.dataset.leaveRequested !== 'true') {
         location.replace(check.querySelector('a').href);
       } else {
+        if (native && draft.action === 'create') describeReview(true);
         progress.textContent = 'Set saved.';
         check.hidden = false;
       }
@@ -140,17 +147,29 @@ function setup(form) {
     } else {
       form.dataset.draftState = 'uncertain';
       let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
+      let guidance = 'Check the saved set first.';
       if (status === 409) message = 'The set or bottle changed, or the set already exists.';
       else if (status === 404) message = 'The set was not found.';
       else if (status === 401 || status === 403) {
-        message = status === 403 && document.documentElement?.dataset?.nativeRecovery
+        message = status === 403 && page?.nativeRecovery
           ? 'This change was not authorized.' : 'Check your owner session.';
+      } else if (native) {
+        message = 'Save not confirmed. Do not resubmit.';
+        guidance = draft.action === 'create'
+          ? 'Note the Set ID. Look for it under Saved sets in the same collection. No match does not prove failure.'
+          : 'Note the Set ID and check the slots for that set in the same collection.';
       }
-      const disconnected = status === 401 && document.documentElement?.dataset?.nativeRecovery;
+      const disconnected = status === 401 && page?.nativeRecovery;
       check.hidden = Boolean(disconnected);
-      problem.textContent = disconnected
-        ? `${disconnected} After reopening, check the saved set first.`
-        : `${message} Check the saved set first.`;
+      if (disconnected) {
+        message = disconnected;
+        guidance = 'After reopening, check the saved set first.';
+        if (native) {
+          const readback = draft.action === 'create' ? 'check the saved set by ID' : 'check the slots for that Set ID';
+          guidance = `Note the Set ID before closing. After reopening, ${readback} in the same collection.`;
+        }
+      }
+      problem.textContent = `${message} ${guidance}`;
     }
     if (waiting) focus(problem);
   });

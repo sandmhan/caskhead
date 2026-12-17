@@ -454,6 +454,50 @@ for (const state of ['saving', 'uncertain']) {
     }
   });
 
+  test(`${state} native set departure preserves the locked review or leaves without a resubmit`, () => {
+    let atAssign;
+    const ui = setup(() => { atAssign = form.dataset.leaveRequested; }, true, true);
+    const form = Object.assign(ui.form(state), {id: 'set'});
+    const savedSet = '/owner/sets/' + 'ab'.repeat(16);
+    const opener = ui.link('/owner/sets');
+    assert.equal(ui.link(savedSet, {recovery: true}).activate(), false, 'readback stays direct');
+    for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.title.textContent, 'Save not confirmed');
+      assert.equal(dialog.keep.textContent, 'Stay here');
+      assert.equal(dialog.leave.textContent, 'Leave page');
+      assert.equal(ui.document.activeElement, dialog.keep);
+      assert.match(dialog.message.textContent, /Leaving won’t cancel the save/);
+      assert.match(dialog.message.textContent, /Do not resubmit\./);
+      assert.match(dialog.message.textContent, /Note the Set ID.*check the saved set/i);
+      assert.doesNotMatch(dialog.message.textContent, /keep editing|try(?:ing)? again|retry/i);
+      dismiss(dialog);
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(form.dataset.draftState, state);
+      assert.equal(form.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+    }
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    dialog.leave.click();
+    dialog.leave.click();
+    assert.equal(atAssign, state === 'saving' ? 'true' : undefined);
+    assert.deepEqual(ui.visits, [origin + '/owner/sets']);
+  });
+
+  test(`${state} keeps the browser set departure prompt unchanged`, () => {
+    const ui = setup(() => {}, false, true);
+    ui.form(state).id = 'set';
+    assert.equal(ui.link(settings).activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Keep editing');
+    assert.equal(dialog.leave.textContent, 'Leave page');
+    assert.equal(dialog.message.textContent,
+      'Leaving won’t cancel the save. It may have succeeded. Check the saved record before trying again.');
+  });
+
   test(`${state} native blend departure offers staying or leaving without resubmitting`, () => {
     const ui = setup(() => {
       assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
@@ -528,6 +572,25 @@ for (const state of ['saving', 'uncertain']) {
     assert.deepEqual(ui.visits, [origin + collection]);
   });
 }
+
+test('a native set rejection dismisses stale leave consent and allows editing again', () => {
+  const ui = setup(() => {}, true, true);
+  const form = Object.assign(ui.form('saving'), {id: 'set'});
+  const opener = ui.link(collection);
+  assert.equal(opener.activate(), true);
+  const [pending] = ui.dialogs;
+  form.dataset.draftState = 'dirty'; // A 422 reopens the editable set draft.
+  ui.flushChanges();
+  pending.leave.click();
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.document.activeElement, opener.link);
+  assert.deepEqual(ui.visits, []);
+  assert.equal(form.dataset.leaveRequested, undefined);
+  assert.equal(opener.activate(), true);
+  const [dialog] = ui.dialogs;
+  assert.equal(dialog.keep.textContent, 'Keep editing');
+  assert.equal(dialog.leave.textContent, 'Discard draft');
+});
 
 test('a native blend reply invalidates pending departure consent', () => {
   const ui = setup(() => {}, true, true);

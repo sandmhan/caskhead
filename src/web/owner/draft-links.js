@@ -74,6 +74,9 @@
         state !== 'dirty' && form.action === location.origin + '/owner/infinity')) {
         keep.textContent = 'Stay here';
         check = 'Do not resubmit. Note the Infinity ID before leaving. Check the saved ledger.';
+      } else if (nativeDesktop && drafts.some(([form, state]) => form.id === 'set' && state !== 'dirty')) {
+        keep.textContent = 'Stay here';
+        check = 'Do not resubmit. Note the Set ID and check the saved set.';
       } else if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
