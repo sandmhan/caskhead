@@ -6,12 +6,18 @@ use axum::{
 use hyper::service::Service;
 use hyper_util::service::TowerToHyperService;
 
+#[path = "native_acquisition.rs"]
+mod native_acquisition;
+#[path = "native_contents.rs"]
+mod native_contents;
 #[path = "native_csv.rs"]
 mod native_csv;
 #[path = "native_entry.rs"]
 mod native_entry;
 #[path = "native_filters.rs"]
 mod native_filters;
+#[path = "native_metadata.rs"]
+mod native_metadata;
 #[path = "native_release.rs"]
 mod native_release;
 #[path = "native_restore.rs"]

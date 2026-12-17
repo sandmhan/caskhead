@@ -6,13 +6,23 @@ const METADATA: &str = "/owner/metadata";
 const SELECTED: &str = "00000000000000000000000000000000";
 const SIBLING: &str = "11111111111111111111111111111111";
 
-async fn collection_csrf(service: &TowerToHyperService<Router>, cookie: &str) -> String {
+async fn collection_csrf(
+    service: &TowerToHyperService<Router>,
+    cookie: &str,
+    selected_revision: &str,
+) -> String {
     let page = service.call(read(COLLECTION, Some(cookie))).await.unwrap();
     assert_eq!(page.status(), StatusCode::OK);
     let body = to_bytes(page.into_body(), 128 * 1024).await.unwrap();
-    std::str::from_utf8(&body)
-        .unwrap()
-        .split_once(r#"name="csrf" value=""#)
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(NATIVE_ROOT));
+    for (id, revision) in [(SELECTED, selected_revision), (SIBLING, "1")] {
+        assert_eq!(html.matches(&format!("Bottle ID: {id}")).count(), 1);
+        assert!(html.contains(&format!(
+            r#"data-metadata="{id}" data-revision="{revision}""#
+        )));
+    }
+    html.split_once(r#"name="csrf" value=""#)
         .unwrap()
         .1
         .split_once('"')
@@ -68,7 +78,7 @@ async fn native_metadata_lost_reply_survives_restart_without_replay() {
     let first = DesktopAccess::new().unwrap();
     let old_cookie = format!("{COOKIE}={}", first.credential());
     let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
-    let old_csrf = collection_csrf(&service, &old_cookie).await;
+    let old_csrf = collection_csrf(&service, &old_cookie, "1").await;
     let saved = service.call(save(&old_cookie, &old_csrf)).await.unwrap();
     assert_eq!(saved.status(), StatusCode::SEE_OTHER);
     assert_eq!(saved.headers()[header::LOCATION], COLLECTION);
@@ -95,7 +105,7 @@ async fn native_metadata_lost_reply_survives_restart_without_replay() {
         }
     }
 
-    let csrf = collection_csrf(&service, &cookie).await;
+    let csrf = collection_csrf(&service, &cookie, "2").await;
     assert_eq!(
         service.call(save(&cookie, &csrf)).await.unwrap().status(),
         StatusCode::CONFLICT,
@@ -130,6 +140,7 @@ async fn native_metadata_lost_reply_survives_restart_without_replay() {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{path} for {bottle}");
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
         let actual: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(actual, expected, "{path} for {bottle}");
