@@ -684,8 +684,8 @@ for (const state of ['saving', 'uncertain']) {
       assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
       assert.equal(dialog.leave.textContent, 'Leave page');
       assert.equal(ui.document.activeElement, dialog.keep);
-      assert.equal(dialog.message.textContent, 'Leaving won’t cancel the save. It may have succeeded. ' +
-        'Note the Bottle ID and proposed Tasting ID. Do not resubmit. Check Tasting history.');
+      assert.equal(dialog.message.textContent, 'Leaving won’t cancel a save. Note the Bottle ID and ' +
+        'proposed Tasting ID. Do not resubmit. Check Tasting history.');
       dismiss(dialog);
       assert.equal(ui.dialogs.length, 0);
       assert.equal(ui.document.activeElement, opener.link);
@@ -701,6 +701,24 @@ for (const state of ['saving', 'uncertain']) {
     assert.deepEqual(ui.visits, [opener.link.href]);
   });
 }
+
+test('a settled tasting can move the return link while the departure warning has focus', () => {
+  for (const [visible, focused] of [[true, true], [false, true], [true, false]]) {
+    const ui = setup(() => {}, true);
+    const form = Object.assign(ui.form('saving'), {action: origin + '/owner/tastings'});
+    ui.document.visibilityState = visible ? 'visible' : 'hidden';
+    ui.document.hasFocus = () => focused;
+    const opener = ui.link(collection);
+    const scrolls = [];
+    opener.link.scrollIntoView = ({block}) => scrolls.push(block);
+    assert.equal(opener.activate(), true);
+    form.dataset.draftState = 'uncertain';
+    ui.flushChanges();
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.deepEqual(scrolls, visible && focused ? ['nearest'] : []);
+    assert.deepEqual(ui.visits, []);
+  }
+});
 
 for (const nextState of ['uncertain', undefined]) {
   test(`native tasting invalidates pending leave consent after ${nextState ?? 'confirmed save'}`, () => {

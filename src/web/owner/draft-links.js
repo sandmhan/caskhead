@@ -76,6 +76,10 @@
     if (nativeDesktop && (csvState === 'saving' || csvState === 'uncertain')) {
       keep.textContent = 'Stay here';
       message.textContent = 'Leaving won’t cancel the import. Check saved details in the collection before another import. Don’t resubmit blindly.';
+    } else if (nativeDesktop && drafts.some(([form, state]) =>
+      state !== 'dirty' && form.action === location.origin + '/owner/tastings')) {
+      keep.textContent = 'Stay here';
+      message.textContent = 'Leaving won’t cancel a save. Note the Bottle ID and proposed Tasting ID. Do not resubmit. Check Tasting history.';
     } else if (saveUnconfirmed) {
       // Collection cards do not show collector changes or saved barcode mappings.
       let check = 'Check the collection before trying again.';
@@ -113,9 +117,6 @@
         check = 'Do not resubmit. Note the Release ID, code and size.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';
-      } else if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/tastings')) {
-        keep.textContent = 'Stay here';
-        check = 'Note the Bottle ID and proposed Tasting ID. Do not resubmit. Check Tasting history.';
       }
       message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
     } else if (csvState) {
@@ -145,7 +146,14 @@
       observer.disconnect();
       if (restoreFocus && dialog.open && dialog.isConnected) dialog.close();
       dialog.remove();
-      if (restoreFocus && link.isConnected && document.activeElement !== link) link.focus();
+      if (restoreFocus && link.isConnected) {
+        if (document.activeElement !== link) link.focus();
+        // WebKit may restore focus without scrolling past newly inserted recovery details.
+        if (nativeDesktop && !stillCurrent() && document.visibilityState === 'visible' &&
+            document.hasFocus() && document.activeElement === link) {
+          link.scrollIntoView({block: 'nearest'});
+        }
+      }
     }
 
     const observer = new MutationObserver(() => {
