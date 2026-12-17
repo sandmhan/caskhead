@@ -41,6 +41,7 @@ async function openRelease(button) {
       result.scrollIntoView({block: 'nearest'});
     }
   }
+  const nativeDesktop = document.documentElement?.hasAttribute?.('data-native-desktop');
   const expired = document.documentElement?.dataset?.nativeRecovery ??
     'Session expired. Restart Caskhead to sign in.';
   const changed = 'Release or purchase count changed. Return to the collection and review again.';
@@ -76,6 +77,14 @@ async function openRelease(button) {
   const impact = get('impact'), confirmImpact = get('confirm-impact');
   impact.textContent = `Purchases affected: ${purchases}. Changes apply to every bottle of this release, including archived and filtered-out bottles.`;
   confirmImpact.textContent = impact.textContent;
+  function labelEarlierReview(title, proposalLabel) {
+    reviewTitle.textContent = title;
+    reviewTitle.setAttribute('aria-describedby', confirmImpact.id);
+    impact.hidden = true;
+    confirmImpact.textContent = `Purchases when opened: ${purchases} (may be out of date).`;
+    get('before-title').textContent = 'When opened (may be out of date)';
+    get('after-title').textContent = proposalLabel;
+  }
   function describe(list, values) {
     list.replaceChildren();
     for (const input of inputs) {
@@ -174,38 +183,41 @@ async function openRelease(button) {
     form.dataset.draftState = 'saving';
     result.textContent = 'Saving…';
     result.focus();
-    let confirmed = false, nativeConflict = false;
-    let message = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
+    let response;
     try {
-      const response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
+      response = await fetch(form.action, {...options, method: 'POST', redirect: 'manual',
         referrer: location.origin + '/', referrerPolicy: 'same-origin',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({...draft, csrf, release, revision, purchases, confirm: true}),
       });
-      // The owner route redirects only after the release change commits.
-      confirmed = response.type === 'opaqueredirect';
-      if (confirmed) message = 'Release saved. Return to the collection and clear filters if needed.';
-      else if (response.status === 409 && document.documentElement?.hasAttribute?.('data-native-desktop')) {
-        nativeConflict = true;
-      } else if ([404, 409].includes(response.status)) message = changed;
-      else if (response.status === 401) message = expired;
     } catch {
       // A missing response does not prove the write failed.
     }
     // The shared link guard records an explicit departure before pagehide.
     if (!live() || form.dataset.leaveRequested === 'true') return;
-    if (confirmed) delete form.dataset.draftState;
-    else if (nativeConflict) {
+    const status = response?.status;
+    let message;
+    // The owner route redirects only after the release change commits.
+    if (response?.type === 'opaqueredirect') {
+      delete form.dataset.draftState;
+      message = 'Release saved. Return to the collection and clear filters if needed.';
+    } else if (status === 409 && nativeDesktop) {
       form.dataset.draftState = 'dirty';
-      reviewTitle.textContent = 'Stale shared release review';
-      reviewTitle.setAttribute('aria-describedby', confirmImpact.id);
-      impact.hidden = true;
-      confirmImpact.textContent = `Purchases when opened: ${purchases} (may be out of date).`;
-      get('before-title').textContent = 'When opened (may be out of date)';
-      get('after-title').textContent = 'Proposed (not saved)';
+      labelEarlierReview('Stale shared release review', 'Proposed (not saved)');
       message = 'Release or purchase count changed. Your proposal was not saved. Keep this review open. ' +
         'Check the same Release ID and purchase count in a fresh Caskhead window on the same collection.';
-    } else form.dataset.draftState = 'uncertain';
+    } else {
+      form.dataset.draftState = 'uncertain';
+      if (status === 401) message = expired;
+      else if (status === 404 || status === 409) message = changed;
+      else if (nativeDesktop) {
+        labelEarlierReview('Shared release save not confirmed', 'Proposed (save not confirmed)');
+        message = 'Save not confirmed. It may have succeeded. Keep this review open. Do not resubmit. ' +
+          'Check the saved details and purchase count for the same Release ID in a fresh Caskhead window on the same collection.';
+      } else {
+        message = 'Save not confirmed. Return to the collection, clear filters and check the release before editing again.';
+      }
+    }
     result.textContent = message;
     // A longer message can push the focused return link below the viewport.
     const active = document.activeElement;
