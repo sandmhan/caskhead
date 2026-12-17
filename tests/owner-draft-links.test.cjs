@@ -618,8 +618,8 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(dialog.title.textContent, 'Save not confirmed');
     assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
     assert.match(dialog.message.textContent, /Do not resubmit\./);
-    assert.match(dialog.message.textContent, /You can check the code on a paired phone\./);
-    assert.doesNotMatch(dialog.message.textContent, /check the collection|trying again/i);
+    assert.match(dialog.message.textContent, /Note the mapping details before leaving\./);
+    assert.doesNotMatch(dialog.message.textContent, /paired phone|check the collection|trying again/i);
     assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
     assert.equal(dialog.leave.textContent, 'Leave page');
     assert.equal(ui.document.activeElement, dialog.keep);
@@ -632,7 +632,7 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(opener.activate(), true);
     ui.dialogs[0].leave.click();
     assert.deepEqual(ui.visits, [origin + collection], 'leaving does not require a paired phone');
-    assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+    assert.equal(form.dataset.leaveRequested, 'true');
   });
 
   test(`${state} keeps the browser barcode departure prompt unchanged`, () => {

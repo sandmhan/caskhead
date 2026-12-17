@@ -68,6 +68,7 @@
 
     const nativeWish = nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/wishlist');
     const nativeConversion = nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/wishlist/convert');
+    const isNativeBarcode = form => nativeDesktop && form.action === location.origin + '/owner/barcode';
     // Even a definitively rejected wishlist review remains locked.
     if (nativeWish || nativeConversion) keep.textContent = 'Stay here';
     const saveUnconfirmed = drafts.some(([, state]) => state !== 'dirty');
@@ -107,10 +108,9 @@
         check = 'Do not resubmit. Note the Release ID. Check the same collection.';
       } else if (document.querySelector('#collector-content')) {
         check = 'Check the saved record before trying again.';
-      } else if (document.documentElement.hasAttribute('data-native-desktop') && drafts.some(([form, state]) =>
-        state !== 'dirty' && form.action === location.origin + '/owner/barcode')) {
+      } else if (drafts.some(([form, state]) => state !== 'dirty' && isNativeBarcode(form))) {
         keep.textContent = 'Stay here';
-        check = 'Do not resubmit. You can check the code on a paired phone.';
+        check = 'Do not resubmit. Note the mapping details before leaving.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';
       } else if (document.documentElement.hasAttribute('data-native-desktop') &&
@@ -163,10 +163,10 @@
         dismiss();
         return;
       }
-      // A save can settle before pagehide. The chosen link takes priority
-      // over any automatic navigation from that pending request.
+      // A save (or native barcode check) can settle before pagehide.
+      // The chosen link takes priority over that pending request.
       for (const [form, state] of drafts) {
-        if (state === 'saving') form.dataset.leaveRequested = 'true';
+        if (state === 'saving' || isNativeBarcode(form)) form.dataset.leaveRequested = 'true';
       }
       dismiss(false);
       location.assign(url);

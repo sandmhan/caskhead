@@ -222,7 +222,21 @@ mod tests {
         wrong_type
             .headers_mut()
             .insert(header::CONTENT_TYPE, "text/plain".parse().unwrap());
+        let mut wrong_host = post(origin, COOKIE, CHECK_BODY.into());
+        wrong_host
+            .headers_mut()
+            .insert(header::HOST, "127.0.0.1:8081".parse().unwrap());
+        let mut with_query = post(origin, COOKIE, CHECK_BODY.into());
+        *with_query.uri_mut() = "/owner/barcode/check?package_ml=750".parse().unwrap();
+        let get = Request::get(CHECK)
+            .header(header::HOST, "127.0.0.1:8080")
+            .header(header::COOKIE, COOKIE)
+            .body(Body::empty())
+            .unwrap();
         for (request, status) in [
+            (get, StatusCode::METHOD_NOT_ALLOWED),
+            (with_query, StatusCode::BAD_REQUEST),
+            (wrong_host, StatusCode::BAD_REQUEST),
             (
                 post("http://wrong.invalid", COOKIE, CHECK_BODY.into()),
                 StatusCode::FORBIDDEN,

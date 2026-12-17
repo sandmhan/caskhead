@@ -660,7 +660,7 @@ for (const afterSave of [false, true]) {
   });
 }
 
-for (const superseded of ['new review', 'save', 'leave requested', 'pagehide', 'unmounted']) {
+for (const superseded of ['new review', 'save', 'discard draft', 'leave unconfirmed save', 'pagehide', 'unmounted']) {
   test(`native readback ignores a reply after ${superseded}, including after JSON parsing has started`, async () => {
     const pending = Promise.withResolvers();
     let parsing = false;
@@ -668,6 +668,11 @@ for (const superseded of ['new review', 'save', 'leave requested', 'pagehide', '
       ? {status: 200, json: () => { parsing = true; return pending.promise; }} : {status: 408}, nativeDataset);
     fill(ui);
     ui.form.fire('submit');
+    const afterSave = superseded === 'leave unconfirmed save';
+    if (afterSave) {
+      ui.save.fire('click');
+      await settled();
+    }
     ui.check.fire('click');
     await settled();
     assert.equal(parsing, true);
@@ -679,9 +684,13 @@ for (const superseded of ['new review', 'save', 'leave requested', 'pagehide', '
       ui.save.fire('click');
       await settled();
       assert.equal(ui.check.hidden, false, 'the newer uncertain review has its own check');
-    } else if (superseded === 'leave requested') {
-      // The native departure guard owns setting this marker before navigation.
-      ui.form.dataset.leaveRequested = 'true';
+    } else if (superseded === 'discard draft' || afterSave) {
+      assert.equal(ui.activate(ui.returnLink), true);
+      const leave = ui.dialog().querySelector('#draft-links-leave');
+      assert.equal(leave.textContent, afterSave ? 'Leave page' : 'Discard draft');
+      leave.fire('click');
+      assert.equal(ui.form.dataset.leaveRequested, 'true');
+      assert.deepEqual(ui.navigation, [origin + '/owner/collection']);
     } else if (superseded === 'pagehide') ui.pagehide();
     else ui.discard();
     const status = ui.checkResult.textContent;
@@ -692,7 +701,7 @@ for (const superseded of ['new review', 'save', 'leave requested', 'pagehide', '
     assert.equal(ui.checkResult.textContent, status);
     assert.equal(ui.check.getAttribute('aria-disabled'), ariaDisabled);
     assert.deepEqual(ui.actions, []);
-    assert.equal(ui.requests.length, superseded === 'save' ? 2 : 1);
+    assert.equal(ui.requests.length, superseded === 'save' || afterSave ? 2 : 1);
   });
 }
 

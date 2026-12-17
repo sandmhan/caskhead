@@ -18,6 +18,8 @@ mod native_csv;
 mod native_entry;
 #[path = "native_filters.rs"]
 mod native_filters;
+#[path = "native_lookup.rs"]
+mod native_lookup;
 #[path = "native_metadata.rs"]
 mod native_metadata;
 #[path = "native_release.rs"]
@@ -1974,20 +1976,33 @@ async fn native_barcode_lost_reply_survives_restart_for_phone_choices() {
         Arc::new(Mutex::new(sessions)),
         &pool,
     ));
+    let paired_post = |path, body: String| {
+        Request::post(path)
+            .header(header::HOST, address.host())
+            .header(header::ORIGIN, address.origin())
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &phone_cookie)
+            .header("x-caskhead-csrf", &phone_csrf)
+            .extension(ConnectInfo(peer))
+            .body(Body::from(body))
+            .unwrap()
+    };
     let response = phone
-        .call(
-            Request::post("/scan/choices")
-                .header(header::HOST, address.host())
-                .header(header::ORIGIN, address.origin())
-                .header(header::CONTENT_TYPE, "application/json")
-                .header(header::COOKIE, phone_cookie)
-                .header("x-caskhead-csrf", phone_csrf)
-                .extension(ConnectInfo(peer))
-                .body(Body::from(CODE))
-                .unwrap(),
-        )
+        .call(paired_post("/scan/choices", CODE.into()))
         .await
         .unwrap();
+    let private_check = serde_json::json!({
+        "csrf": phone_csrf, "release": RELEASE, "format": "EAN_8", "digits": "00000116",
+        "package_ml": 750
+    });
+    assert_eq!(
+        phone
+            .call(paired_post(barcode::CHECK, private_check.to_string()))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(response.status(), StatusCode::OK);
     let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     let choices: serde_json::Value = serde_json::from_slice(&body).unwrap();

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Use [Check saved mapping](docs/user/USER_GUIDE.md#if-a-barcode-save-is-not-confirmed) in the private desktop app to check one reviewed barcode mapping before saving or after an unconfirmed save, without writing or pairing a phone.
 - [Linux Docker bootstrap](docs/user/INSTALLATION.md#docker-compose) starts and checks the loopback health service with private persistent storage. Use `--no-build` to restart offline. The [locked development shell](docs/user/INSTALLATION.md#development) now supplies the browser test and container tools used in CI.
 - Use **Jump to bottle details** on a [paired phone](docs/user/USER_GUIDE.md#pair-a-phone-native-preview) to skip optional scanning and label reading without changing or submitting the draft.
 - Choose [Saved flights](docs/user/USER_GUIDE.md#reopen-a-saved-flight) to reopen a private pouring order and its saved scores after restarting Caskhead or recovering a full ZIP, without drawing again.
