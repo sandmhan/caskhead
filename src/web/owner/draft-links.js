@@ -122,6 +122,11 @@
     } else if (csvState) {
       message.textContent = 'Leaving clears your selection and preview. Your CSV file stays unchanged.';
     } else {
+      // A native barcode conflict leaves a dirty review locked; a 422 reopens editing.
+      if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/barcode') &&
+          document.querySelector('#barcode-review #barcode-edit:disabled')) {
+        keep.textContent = 'Stay here';
+      }
       message.textContent = 'Your changes have not been saved. Leaving this page will discard the draft.';
     }
     leave.textContent = saveUnconfirmed ? 'Leave page' : 'Discard draft';
