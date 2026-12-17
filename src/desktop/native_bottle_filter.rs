@@ -80,7 +80,11 @@ async fn native_exact_bottle_filter_is_validated_and_window_local() {
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     // The ID is session state, not a URL or redirect parameter.
     assert_eq!(response.headers()[header::LOCATION], COLLECTION);
-    assert_ids(&collection(&service, &cookie).await, &[SECOND]);
+    let applied = collection(&service, &cookie).await;
+    assert_ids(&applied, &[SECOND]);
+    assert!(applied.contains(&format!(
+        r#"<li class="filter-chip">Bottle ID: {SECOND}</li>"#
+    )));
 
     for invalid in [
         "00112233445546778899AABBCCDDEEFF",
@@ -108,6 +112,22 @@ async fn native_exact_bottle_filter_is_validated_and_window_local() {
         &[FIRST, SECOND],
     );
     assert_ids(&collection(&service, &cookie).await, &[SECOND]);
+
+    // Readback by ID alone must not mistake a missing purchase for an empty shelf.
+    let mut missing = selection(csrf, "00000000000000000000000000000000");
+    for field in ["search", "location", "status"] {
+        missing[field] = json!("");
+    }
+    let response = service
+        .call(filter_request(&cookie, missing))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(response.headers()[header::LOCATION], COLLECTION);
+    let empty = collection(&service, &cookie).await;
+    assert_ids(&empty, &[]);
+    assert!(empty.contains("No bottles match these filters."));
+    assert!(!empty.contains("Your active shelf is empty."));
 
     let response = service
         .call(filter_request(

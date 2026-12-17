@@ -110,8 +110,13 @@ function focusInvalid(input) {
 
 function clearError() {
   const invalid = filters.querySelector('[aria-invalid="true"]');
-  invalid?.removeAttribute('aria-invalid');
-  invalid?.removeAttribute('aria-describedby');
+  if (invalid) {
+    invalid.removeAttribute('aria-invalid');
+    const description = (invalid.getAttribute('aria-describedby') ?? '').split(/\s+/)
+      .filter(id => id && id !== message.id).join(' ');
+    if (description) invalid.setAttribute('aria-describedby', description);
+    else invalid.removeAttribute('aria-describedby');
+  }
   message.replaceChildren();
   // Request feedback belongs outside the fieldset that is disabled during a POST.
   if (message.previousElementSibling !== filterProgress) filterProgress.after(message);
@@ -121,6 +126,12 @@ function textError(input) {
   const {value} = input;
   const label = input.labels[0].textContent;
   const limit = Number(input.dataset.maxBytes);
+  if (input.name === 'bottle_id') {
+    if (value && (value.length !== limit || /[^0-9a-f]/.test(value))) {
+      return `${label}: enter exactly ${limit} lowercase hex digits or leave blank.`;
+    }
+    return;
+  }
   if (value.includes('\0')) return `${label}: remove the null character or retype the filter.`;
   // TextEncoder replaces lone surrogates; Unicode matching leaves valid pairs intact.
   if (value.length <= limit && /[\uD800-\uDFFF]/u.test(value)) {
@@ -177,7 +188,8 @@ filters.addEventListener('submit', async event => {
         input.after(message);
         message.append(link);
         input.setAttribute('aria-invalid', 'true');
-        input.setAttribute('aria-describedby', message.id);
+        const description = input.getAttribute('aria-describedby');
+        input.setAttribute('aria-describedby', description ? `${description} ${message.id}` : message.id);
         focusInvalid(input);
         return;
       }

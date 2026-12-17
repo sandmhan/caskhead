@@ -1684,6 +1684,13 @@ The added [owner loopback assertions](../tests/owner.rs) cover escaped filter te
 
 In Linux WebKitGTK 2.52.6 at 200% page zoom (320 CSS px), light and dark modes confirmed via `matchMedia`, the applied search, status and sort stayed visible on both pages of a 26-bottle synthetic collection. Editing Location left the summary unchanged and **Download CSV** focused the instruction to apply filters. Applying `Shelf <26>` produced one match. The raw download and the next default CSV each contained just that purchase. A 512-byte search starting with `<b>` appeared literally without horizontal overflow, with zero matches. **Clear filters** removed the summary and restored the first 25 results. Screen-reader announcements for this list remain unverified.
 
+#### Exact Bottle ID filter
+
+F02, F14, N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204). Prepared on `aeb0899b` from `4994804b` (private filter form), `a377cadd` (query and CSV) and `8fde0b1e` (native readback), with shared query, client, and regression wiring. The [exact ID readback](user/USER_GUIDE.md#find-an-exact-bottle-id) uses the existing private POST and combines the ID with the other applied filters. Collection, CSV and the release-only print selection share the predicate. Neither the route nor the CSV format changes, and no inventory data is written.
+
+- `TZ=Pacific/Honolulu node --test tests/*.test.cjs` passed 1,788 checks on Node 24.20.0. The [filter tests](../tests/owner-filters.test.cjs) check no POST for malformed IDs, linked correction with the format hint retained, exact POST and ID-free collection navigation, and CSV blocking until the draft agrees with the applied value. Two focused simulations failed before the client validation was wired.
+- Rustfmt and three standalone Rust 1.98.1 checks of the extracted query, validation and empty-state logic passed. This does not execute JSON decoding, router or SQLite tests. The [owner form](../src/web/owner/filters.rs), [native router](../src/desktop/native_bottle_filter.rs) and [collection/CSV](../tests/collection.rs) regressions are wired but were not run in this integration pass. Locked Rust checks and the [keyboard and speech procedure](design/ACCESSIBILITY.md#exact-bottle-id-readback) remain pending.
+
 #### Filter changes during collection reads
 
 [PR #197](https://github.com/sandmhan/caskhead/pull/197), reviewed `4b5c36afb727604d4788d6bbbe649306c2c1cb1b` ([eight CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49681556043)), integrated at `15546a3`.

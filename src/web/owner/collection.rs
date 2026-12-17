@@ -366,6 +366,7 @@ fn empty_guidance(query: &CollectionQuery, native_files_unavailable: bool) -> &'
         || query.kind.is_some()
         || query.location.is_some()
         || query.tag.is_some()
+        || query.bottle_id.is_some()
     {
         "<p>No bottles match these filters. Broaden your search or choose Clear filters above.</p>"
     } else {
