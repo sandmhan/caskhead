@@ -123,7 +123,9 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
-  textareas.push(Object.assign(textarea('bottle_id', 'Bottle ID', '32'), {id: 'filter-bottle-id'}));
+  const bottleId = Object.assign(textarea('bottle_id', 'Bottle ID', '32'), {id: 'filter-bottle-id'});
+  bottleId.setAttribute('aria-describedby', 'filter-bottle-id-hint');
+  textareas.push(bottleId);
   const tag = textarea('tag', 'Tag', '64', appliedTag);
   const advanced = element({localName: 'details', open: true});
   for (const field of [...textareas.slice(1), tag]) {
@@ -397,12 +399,14 @@ test('Bottle ID requires the complete lowercase ID before submitting the filter'
     assert.equal(ui.requests.length, 0);
     assert.equal(ui.document.activeElement, field);
     assert.equal(field.value, invalid);
-    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.equal(field.getAttribute('aria-describedby'), `${ui.alert.id} filter-bottle-id-hint`);
     assert.match(ui.alert.textContent, /Bottle ID:.*32.*lowercase/);
     assert.ok(!ui.alert.textContent.includes(invalid));
   }
   ui.editFilter('bottle_id', id);
-  assertCleared(ui, field);
+  assert.equal(field.getAttribute('aria-describedby'), 'filter-bottle-id-hint');
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  assert.equal(ui.alert.textContent, '');
   assertCsvBlocked(ui);
   ui.apply();
   assert.equal(ui.requests.length, 1);

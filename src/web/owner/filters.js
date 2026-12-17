@@ -110,8 +110,12 @@ function focusInvalid(input) {
 
 function clearError() {
   const invalid = filters.querySelector('[aria-invalid="true"]');
-  invalid?.removeAttribute('aria-invalid');
-  invalid?.removeAttribute('aria-describedby');
+  if (invalid) {
+    invalid.removeAttribute('aria-invalid');
+    const hint = invalid.getAttribute('aria-describedby')?.split(' ').filter(id => id !== message.id).join(' ');
+    if (hint) invalid.setAttribute('aria-describedby', hint);
+    else invalid.removeAttribute('aria-describedby');
+  }
   message.replaceChildren();
   // Request feedback belongs outside the fieldset that is disabled during a POST.
   if (message.previousElementSibling !== filterProgress) filterProgress.after(message);
@@ -180,7 +184,8 @@ filters.addEventListener('submit', async event => {
         input.after(message);
         message.append(link);
         input.setAttribute('aria-invalid', 'true');
-        input.setAttribute('aria-describedby', message.id);
+        const hint = input.getAttribute('aria-describedby');
+        input.setAttribute('aria-describedby', hint ? `${message.id} ${hint}` : message.id);
         focusInvalid(input);
         return;
       }
