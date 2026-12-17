@@ -18,6 +18,9 @@ pub(super) fn filter_and_order(sql: &mut QueryBuilder<Sqlite>, query: &Collectio
     if !query.include_archived {
         sql.push(" AND b.archive_at IS NULL");
     }
+    if let Some(id) = query.bottle_id {
+        sql.push(" AND b.id = ").push_bind(id.0);
+    }
     if let Some(status) = query.status {
         sql.push(" AND b.status = ").push_bind(status_text(status));
     }
