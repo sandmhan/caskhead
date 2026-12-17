@@ -122,6 +122,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- [Unconfirmed native flight saves](docs/user/USER_GUIDE.md#if-a-native-flight-save-is-not-confirmed) keep the private review and Flight ID visible. Checking a missing draw now offers a way back to Saved flights without drawing again.
 - The native app keeps the exact ID visible when a [blend](docs/user/USER_GUIDE.md#if-a-native-infinity-save-is-not-confirmed) or [collectible set](docs/user/USER_GUIDE.md#if-a-native-set-save-is-not-confirmed) save is unconfirmed. If the check finds no match, you can return to the saved list instead of getting a blank window.
 - The Linux app keeps an [unconfirmed CSV import warning](docs/user/USER_GUIDE.md#desktop-csv-import) visible through later previews. Leaving the page does not cancel an import already sent; check saved details before importing again.
 - An [unconfirmed native barcode save](docs/user/USER_GUIDE.md#if-a-barcode-save-is-not-confirmed) keeps the reviewed code, release and size visible. You can check the mapping on an already paired phone without saving a bottle, or leave without checking. The app does not retry the save.

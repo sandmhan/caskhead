@@ -44,6 +44,12 @@ The same applies to warnings after confirming a score, clearing a score or revea
 
 If a score or reveal change conflicts or you lose its response, use **Reload flight** and check the saved state before deciding whether to make another change. Nothing is retried automatically. Paired phones cannot access flights. The local CLI can [draw an unsaved pouring order for the host](CLI_REFERENCE.md#generate-a-private-flight), but cannot open or score a saved flight or show an anonymous sheet.
 
+### If a native flight save is not confirmed
+
+Keep the review private. For a draw, note the **Proposed Flight ID** alongside your filters. For a score, clear or reveal, note the **Flight ID** of the saved draw. If you follow a navigation link while the review is locked, **Stay here** keeps it open. **Leave page** does not cancel the request.
+
+Do not resubmit. Choose **Check for this private flight** for a draw or **Reload flight** for a change. If disconnected, note the ID before closing, then reopen Caskhead on the same collection. Find the exact ID in [Saved flights](#reopen-a-saved-flight) and check the order, scores and reveal status. A missing entry does not prove the save failed.
+
 ## Reopen a saved flight
 
 After reopening Caskhead with the same collection, or signing in to the separate `serve --owner` browser preview, go to **Cellar menu** → **Blind flights** → **Saved flights**. Use the same steps after opening a collection recovered from a full ZIP; it lists the flights saved at backup time.
@@ -261,7 +267,7 @@ While a save is pending or its result is unconfirmed, choose **Leave page** to c
 
 If you see **Desktop disconnected** in the native app, note any IDs shown in the review before closing the window and reopening Caskhead with the same collection. There is no sign-in step, and unsaved drafts do not carry over. An interrupted save may still finish, but Caskhead does not retry it. Before repeating a save, check the affected bottle or release, [check the original tasting ID in **Tasting history**](#if-a-tasting-save-is-not-confirmed), compare the [wish ID](#add-a-wish) or [wish and proposed bottle IDs](#convert-a-wish-to-a-sealed-bottle) in **View wishlist**, [find the exact blend and check its ledger](#if-a-native-infinity-save-is-not-confirmed), or reopen the [saved flight](#reopen-a-saved-flight) or [exact set](#if-a-native-set-save-is-not-confirmed). For an unconfirmed CSV import, follow the [read-only checks below](#desktop-csv-import). A confirmed save is still saved if a later check fails.
 
-If checking a new blend or set shows **Record not found**, note the ID and choose **check the saved list**. No match yet does not prove the save failed. Do not resubmit.
+If checking a new flight, blend or set shows **Record not found**, note the ID and choose **check the saved list**. No match yet does not prove the save failed. Do not resubmit.
 
 If the separate `serve --owner` browser preview reports an expired session, restart that service and sign in again. A message that a change was not authorized is not a desktop disconnection.
 
