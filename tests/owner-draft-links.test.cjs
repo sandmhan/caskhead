@@ -24,6 +24,7 @@ test('entry, collection and import load the local guard with its dialog outside 
     assert.match(read(`owner/${view}.html`), /<\/main>\s*\{draft_links\}\s*<\/body>/);
     assert.match(read(`owner/${view}.rs`), /\.replace\("\{draft_links\}", super::DRAFT_LINKS_TEMPLATE\)/);
   }
+  assert.match(collectionPage, /entry::render_form\(\s*include_str!\("another\.html"\),/);
   assert.match(collectionPage, /html\.push_str\("<\/main>"\);\s*html\.push_str\(super::DRAFT_LINKS_TEMPLATE\);\s*html\.push_str\("<\/body><\/html>"\)/);
   const router = read('owner.rs');
   assert.match(router, /\.route\("\/owner\/draft-links\.js", get\(draft_links_script\)\)/);
@@ -461,10 +462,14 @@ test('native rejected wish reviews can be kept open but cannot be edited or resu
   }
 });
 
-for (const editor of ['acquisition', 'contents', 'metadata']) {
-  const path = `/owner/${editor}`;
-  test(`${editor} uses its real form action for native exact-Bottle-ID departure guidance`, () => {
-    assert.ok(read(`owner/${editor}.html`).includes(`action="${path}"`));
+const bottleEntryViews = ['entry', 'another'];
+const bottleForms = [
+  ...['acquisition', 'contents', 'metadata'].map(view => [view, `/owner/${view}`]),
+  ...bottleEntryViews.map(view => [view, '/owner/new']),
+];
+for (const [view, path] of bottleForms) {
+  test(`${view} uses its real form action for native exact-Bottle-ID departure guidance`, () => {
+    assert.match(read(`owner/${view}.html`), new RegExp(`<form\\b[^>]*action="${path}"`));
     for (const state of ['saving', 'uncertain']) {
       const ui = setup(() => {
         assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
@@ -496,7 +501,7 @@ for (const editor of ['acquisition', 'contents', 'metadata']) {
     }
   });
 
-  test(`${editor} preserves browser departure and native unsaved-draft prompts`, () => {
+  test(`${view} preserves browser departure and native unsaved-draft prompts`, () => {
     for (const [native, state] of [[false, 'saving'], [false, 'uncertain'], [true, 'dirty']]) {
       const ui = setup(() => {}, native);
       ui.form(state).action = origin + path;
@@ -510,6 +515,64 @@ for (const editor of ['acquisition', 'contents', 'metadata']) {
     }
   });
 }
+
+for (const view of bottleEntryViews) {
+  for (const [reply, state, title, keep, leave] of [
+    ['a 422 rejection', 'dirty', 'Unsaved draft', 'Keep editing', 'Discard draft'],
+    ['an unconfirmed reply', 'uncertain', 'Save not confirmed', 'Stay here', 'Leave page'],
+    ['a confirmed save', undefined],
+  ]) {
+    test(`${view} invalidates pending departure consent after ${reply}`, () => {
+      for (const observerRan of [false, true]) {
+        const ui = setup(() => {}, true);
+        const form = ui.form('saving');
+        form.action = origin + '/owner/new';
+        const opener = ui.link(collection);
+        assert.equal(opener.activate(), true);
+        const [pending] = ui.dialogs;
+        assert.equal(pending.keep.textContent, 'Stay here');
+        assert.equal(pending.leave.textContent, 'Leave page');
+
+        // Model the shared entry script's state change when the save settles.
+        if (state === undefined) delete form.dataset.draftState;
+        else form.dataset.draftState = state;
+        if (observerRan) ui.flushChanges();
+        assert.equal(ui.dialogs.length, observerRan ? 0 : 1);
+        pending.leave.click();
+        assert.equal(ui.dialogs.length, 0);
+        assert.equal(ui.document.activeElement, opener.link);
+        assert.equal(form.dataset.leaveRequested, undefined);
+        assert.deepEqual(ui.visits, []);
+
+        assert.equal(opener.activate(), state !== undefined);
+        if (state === undefined) {
+          assert.equal(ui.dialogs.length, 0, 'confirmed saves do not prompt again');
+        } else {
+          const [current] = ui.dialogs;
+          assert.equal(current.title.textContent, title);
+          assert.equal(current.keep.textContent, keep);
+          assert.equal(current.leave.textContent, leave);
+          current.leave.click();
+          assert.deepEqual(ui.visits, [origin + collection]);
+          assert.equal(form.dataset.leaveRequested, undefined);
+        }
+      }
+    });
+  }
+}
+
+test('a path prefix alone does not trigger native bottle guidance', () => {
+  for (const state of ['saving', 'uncertain']) {
+    const ui = setup(() => {}, true);
+    ui.form(state).action = origin + '/owner/newer';
+    assert.equal(ui.link(collection).activate(), true);
+    const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Keep editing');
+    assert.equal(dialog.leave.textContent, 'Leave page');
+    assert.equal(dialog.message.textContent,
+      'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.');
+  }
+});
 
 test('only an explicit discard navigates, once, to the captured destination', () => {
   for (const href of [collection, settings, origin + settings]) {

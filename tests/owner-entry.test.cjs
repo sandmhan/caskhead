@@ -22,6 +22,7 @@ const saved = {type: 'opaqueredirect', status: 0};
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
+const nativeUnconfirmed = 'Save not confirmed. See the review for the proposed Bottle ID. Do not resubmit.';
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     get = () => ({status: 200, json: async () => original}), dataset = {}, draftOverride) {
@@ -510,6 +511,7 @@ function assertReviewedPost(ui, index, location, release = releaseId) {
   assert.equal(options.method, 'POST');
   assert.equal(options.mode, 'same-origin');
   assert.equal(options.redirect, 'manual');
+  assert.equal(options.referrer, 'http://localhost:8080/');
   assert.equal(options.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(options.body), {
     csrf: ui.csrf, draft: ui.draft, confirm: true, capacity_ml: 700, location,
@@ -611,21 +613,28 @@ for (const mode of ['new', 'another']) {
     const review = html.match(/<section\b[^>]*\bid="review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
     const note = review?.match(/<p id="entry-readback" hidden>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(note, 'the recovery note starts hidden inside the review');
-    assert.match(note, /proposed Bottle ID: <code id="entry-readback-id"[^>]*><\/code>/);
+    assert.match(note, /^Note the proposed Bottle ID: <code id="entry-readback-id"[^>]*><\/code>/);
+    assert.match(note, /if this save is not confirmed, do not resubmit/i);
     assert.match(note, /fresh Caskhead window on the same collection/);
     assert.match(note, /clear filters, select Include archived bottles and apply filters/i);
     assert.match(note, /check for this exact Bottle ID before adding another bottle/i);
     assert.doesNotMatch(note, /aria-live|role=|\{draft\}|\{csrf\}/);
   });
 
+  function testEntrySave(description, run) {
+    test(`Add ${mode}: native ${description}`, () => run(nativeDataset, proposedBottleId));
+    test(`Add ${mode}: browser ${description}`, () => run(undefined, undefined));
+  }
+
   for (const [action, id] of [['Save and add next', 'save-next'], ['Save bottle', 'save']]) {
-    test(`Add ${mode}: ${action} sends one reviewed POST and locks all actions`, async () => {
-      let respond, draftStateAtPost;
+    testEntrySave(`${action} sends once and shows the pending ID only in the native app`, async (dataset, expectedId) => {
+      let respond, draftStateAtPost, idAtPost;
       const pending = new Promise(resolve => { respond = resolve; });
       const ui = setup(mode, () => {
         draftStateAtPost = ui.form.dataset.draftState;
+        if (!ui.nodes['entry-readback'].hidden) idAtPost = ui.nodes['entry-readback-id'].textContent;
         return pending;
-      });
+      }, undefined, 0, undefined, dataset);
       const {state, nodes, form, heading, review} = ui;
       fillBottle(ui);
       nodes['save-next'].fire('click');
@@ -642,12 +651,15 @@ for (const mode of ['new', 'another']) {
       ]);
       assert.equal(state.requests.length, 0, 'review alone must not write');
       assert.deepEqual(state.navigation, []);
+      assertReadback(ui);
 
       nodes.location.value = 'Unreviewed';
       nodes[id].focus();
       const beforeConfirm = state.focusCalls;
       nodes[id].fire('click');
       assert.equal(state.requests.length, 1, 'one explicit confirmation writes');
+      assert.equal(idAtPost, expectedId, 'only the locked native review shows the exact Bottle ID before the reply');
+      assertReadback(ui, expectedId);
       assertReviewedPost(ui, 0, 'Shelf A');
       assert.equal(nodes.result.textContent, 'Saving…');
       assert.equal(state.focused, nodes.result, 'confirmation focuses Saving synchronously');
@@ -664,6 +676,8 @@ for (const mode of ['new', 'another']) {
 
       respond(saved);
       await settle();
+      assertReadback(ui);
+      assert.equal(review.hidden, true);
       assertSaveLocked(ui, 1);
       await settle();
       assert.equal(state.requests.length, 1, 'no delayed duplicate after success');
@@ -681,12 +695,12 @@ for (const mode of ['new', 'another']) {
     ['success', saved, /^Bottle saved\./, undefined],
     ['native success', saved, /^Bottle saved\./, undefined, nativeDataset],
     ['lost response', new Error('network failed'), /^Save not confirmed\./, 'uncertain'],
-    ['native lost response', new Error('network failed'), /^Save not confirmed\..*review/, 'uncertain', nativeDataset, proposedBottleId],
-    ['native replay conflict', {status: 409}, /^Save not confirmed\..*review/, 'uncertain', nativeDataset, proposedBottleId],
+    ['native lost response', new Error('network failed'), nativeUnconfirmed, 'uncertain', nativeDataset, proposedBottleId],
+    ['native replay conflict', {status: 409}, nativeUnconfirmed, 'uncertain', nativeDataset, proposedBottleId],
     ['422 rejection', {status: 422}, /^Not saved\./, 'dirty'],
     ['native 422 rejection', {status: 422}, /^Not saved\./, 'dirty', nativeDataset],
     ['browser 401', {status: 401}, browserRecovery, 'uncertain'],
-    ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset],
+    ['native 401', {status: 401}, nativeRecovery, 'uncertain', nativeDataset, proposedBottleId],
   ]) {
     const destinations = ['the status', 'Return', 'the page heading'];
     if (outcome === 'native lost response') destinations.push('the inactive status', 'inactive Return');
@@ -702,7 +716,7 @@ for (const mode of ['new', 'another']) {
         form.fire('submit');
         assertReadback(ui);
         nodes.save.fire('click');
-        assertReadback(ui);
+        assertReadback(ui, dataset === nativeDataset ? proposedBottleId : undefined);
         if (destination.endsWith('Return')) ui.returnLink.focus();
         if (destination === 'the page heading') title.focus();
         if (destination.includes('inactive')) state.pageFocused = false;
@@ -750,18 +764,27 @@ for (const mode of ['new', 'another']) {
     });
   }
 
-  test(`Add ${mode}: Leave page wins over Save and add next even before pagehide`, async () => {
+  testEntrySave('Leave page wins over Save and add next even before pagehide', async (dataset, expectedId) => {
     const reply = Promise.withResolvers();
-    const ui = setup(mode, () => reply.promise);
+    const ui = setup(mode, () => reply.promise, undefined, 0, undefined, dataset);
+    const {followCollection, keep, leave, message} = guardOwnerDeparture(ui);
     fillBottle(ui);
     ui.form.fire('submit');
     ui.nodes['save-next'].fire('click');
     assert.equal(ui.form.dataset.draftState, 'saving');
-    // The link guard signals synchronously before it assigns the chosen URL.
-    ui.form.dataset.leaveRequested = 'true';
+    assertReadback(ui, expectedId);
+    assert.equal(followCollection(), true);
+    assert.equal(keep.textContent, expectedId ? 'Stay here' : 'Keep editing');
+    assert.equal(leave.textContent, 'Leave page');
+    if (expectedId) assert.match(message.textContent, /Do not resubmit\. Note the Bottle ID\./);
+    assertReadback(ui, expectedId);
+    leave.dispatchEvent(new Event('click'));
+    assert.equal(ui.form.dataset.leaveRequested, 'true');
+    assert.equal(ui.form.isConnected, true, 'pagehide has not run yet');
     reply.resolve(saved);
     await settle();
-    assert.deepEqual(ui.state.navigation, []);
+    assertReadback(ui);
+    assert.deepEqual(ui.state.navigation, [ui.returnLink.href]);
     assert.match(ui.nodes.result.textContent, /^Bottle saved\./);
     assertSaveLocked(ui, 1);
   });
@@ -792,21 +815,23 @@ for (const mode of ['new', 'another']) {
         assert.equal(state.focusCalls, focusCalls);
         assert.equal(state.scrolls.length, scrollCount);
         assert.equal(nodes.result.textContent, loading, 'do not update a discarded page');
-        assertReadback(ui);
+        assertReadback(ui, dataset === nativeDataset ? proposedBottleId : undefined);
         assert.equal(form.dataset.draftState, 'saving', 'do not change guard state on a discarded page');
         assertSaveLocked(ui, 1);
       });
     }
   }
 
-  test(`Add ${mode}: 422 does not navigate and an edited review can be confirmed again`, async () => {
+  testEntrySave('422 leaves no proposed ID and allows a corrected review', async (dataset, expectedId) => {
     const responses = [{type: 'basic', status: 422}, saved];
-    const ui = setup(mode, () => responses.shift());
+    const ui = setup(mode, () => responses.shift(), undefined, 0, undefined, dataset);
     const {state, nodes, form, fields, review} = ui;
     fillBottle(ui);
     form.fire('submit');
     nodes['save-next'].fire('click');
+    assertReadback(ui, expectedId);
     await settle();
+    assertReadback(ui);
     assert.equal(state.requests.length, 1, '422 must not silently retry');
     assert.equal(form.dataset.draftState, 'dirty');
     assertReviewedPost(ui, 0, 'Shelf A');
@@ -826,8 +851,11 @@ for (const mode of ['new', 'another']) {
     assert.equal(ui.values.at(-1).textContent, 'Shelf B');
     assert.equal(state.requests.length, 1, 'a new review still needs explicit confirmation');
     assert.deepEqual(state.navigation, []);
+    assertReadback(ui);
     nodes['save-next'].fire('click');
+    assertReadback(ui, expectedId);
     await settle();
+    assertReadback(ui);
     assert.equal(state.requests.length, 2);
     assertReviewedPost(ui, 1, 'Shelf B');
     assert.deepEqual(state.navigation, [['replace', '/owner/new']]);
@@ -853,13 +881,13 @@ for (const mode of ['new', 'another']) {
   for (const [failure, post, message, dataset, expectedId] of [
     ['a readable 200', () => ({type: 'basic', status: 200, ok: true, redirected: true}), browserUnconfirmed],
     ['browser 401', () => ({type: 'basic', status: 401}), browserRecovery],
-    ['native 401', () => ({type: 'basic', status: 401}), nativeRecovery, nativeDataset],
+    ['native 401', () => ({type: 'basic', status: 401}), nativeRecovery, nativeDataset, proposedBottleId],
     ['a missing release', () => ({type: 'basic', status: 404}), browserConflict],
     ['a conflict', () => ({type: 'basic', status: 409}), browserConflict],
     ['a server error', () => ({type: 'basic', status: 500}), browserUnconfirmed],
     ['a lost response', () => { throw new Error('network failed'); }, browserUnconfirmed],
-    ['a native timeout', () => ({type: 'basic', status: 408}), /^Save not confirmed\..*review/, nativeDataset, proposedBottleId],
-    ['a native conflict', () => ({type: 'basic', status: 409}), /^Save not confirmed\..*review/, nativeDataset, proposedBottleId],
+    ['a native timeout', () => ({type: 'basic', status: 408}), nativeUnconfirmed, nativeDataset, proposedBottleId],
+    ['a native conflict', () => ({type: 'basic', status: 409}), nativeUnconfirmed, nativeDataset, proposedBottleId],
   ]) {
     test(`Add ${mode}: Save and add next neither navigates nor retries after ${failure}`, async () => {
       const ui = setup(mode, post, undefined, 0, undefined, dataset);
@@ -897,6 +925,7 @@ for (const mode of ['new', 'another']) {
       fillBottle(ui);
       ui.form.fire('submit');
       ui.nodes.save.fire('click');
+      assertReadback(ui);
       await settle();
       assertReadback(ui);
       assert.doesNotMatch(ui.nodes.result.textContent, /See the review/);
@@ -1402,9 +1431,10 @@ for (const [failure, response, message, dataset] of [
   }
 }
 
-function guardReleaseDeparture({state, document, window, form, returnLink}) {
+function guardOwnerDeparture({state, document, window, form, returnLink}) {
   const origin = 'http://localhost:8080', path = '/owner/collection';
   const keep = new EventTarget(), leave = new EventTarget(), title = {}, message = {};
+  keep.textContent = 'Keep editing';
   const dialog = Object.assign(new EventTarget(), {
     querySelector: selector => ({
       '#draft-links-keep': keep, '#draft-links-leave': leave,
@@ -1414,9 +1444,10 @@ function guardReleaseDeparture({state, document, window, form, returnLink}) {
     close() { this.open = false; },
     remove() { this.open = this.isConnected = false; },
   });
+  const select = document.querySelector;
   Object.assign(document, {
     querySelector: selector => selector === '#draft-links-template'
-      ? {content: {querySelector: () => ({cloneNode: () => dialog})}} : null,
+      ? {content: {querySelector: () => ({cloneNode: () => dialog})}} : select(selector),
     querySelectorAll: selector => selector === 'form[data-draft-state], main[data-draft-state]' && form.isConnected &&
       Object.hasOwn(form.dataset, 'draftState') ? [form] : [],
     body: {append(node) { node.isConnected = true; }},
@@ -1440,7 +1471,7 @@ function guardReleaseDeparture({state, document, window, form, returnLink}) {
 test('Edit shared release: Collection warns for edits, not toggling Source purchase', async () => {
   const ui = setup('shared');
   const {state, form, fields, nodes, returnLink} = ui;
-  const {dialog, followCollection, keep, leave, title} = guardReleaseDeparture(ui);
+  const {dialog, followCollection, keep, leave, title} = guardOwnerDeparture(ui);
 
   assert.equal(fields.disabled, true);
   form.fire('input', nodes.name);
@@ -1486,7 +1517,7 @@ test('Edit shared release: native 409 keeps the stale snapshot and locked unsave
   const ui = setup('shared', () => ({status: 409}), snapshot, 1,
     () => ({status: 200, json: async () => snapshot}), {nativeDesktop: ''});
   const {state, nodes, form, fields, review, returnLink} = ui;
-  const {dialog, followCollection, keep, leave, title, message} = guardReleaseDeparture(ui);
+  const {dialog, followCollection, keep, leave, title, message} = guardOwnerDeparture(ui);
   await settle();
   nodes.notes.value = proposal;
   form.fire('submit');
@@ -1534,7 +1565,7 @@ test('Edit shared release: a lost native reply keeps the exact release and locke
   const ui = setup('shared', () => { throw new Error('reply lost'); }, snapshot, 1,
     () => ({status: 200, json: async () => snapshot}), nativeDataset);
   const {state, nodes, form, fields, review, heading, returnLink} = ui;
-  const {dialog, followCollection, keep, leave, title, message} = guardReleaseDeparture(ui);
+  const {dialog, followCollection, keep, leave, title, message} = guardOwnerDeparture(ui);
   await settle();
   nodes.notes.value = proposal;
   form.fire('submit');
@@ -1580,7 +1611,7 @@ for (const outcome of ['native conflict', 'lost native reply']) {
     const reply = Promise.withResolvers();
     const ui = setup('shared', () => reply.promise, undefined, 0, undefined, nativeDataset);
     const {state, nodes, form, returnLink} = ui;
-    const {followCollection, keep, leave, message} = guardReleaseDeparture(ui);
+    const {followCollection, keep, leave, message} = guardOwnerDeparture(ui);
     await settle();
     form.fire('submit');
     nodes.save.fire('click');
