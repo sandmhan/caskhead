@@ -10,6 +10,7 @@ function initFlightActions(form) {
   // Only review buttons and the explicit confirmation can initiate a change.
   form.addEventListener('submit', event => event.preventDefault());
   const {csrf, flight, revision} = form.dataset;
+  const nativeRecovery = document.documentElement?.dataset?.nativeRecovery;
   const get = id => document.querySelector('#' + id);
   const actions = ['score', 'clear', 'reveal'];
   const actionButton = action => form.querySelector('#' + action);
@@ -103,6 +104,7 @@ function initFlightActions(form) {
       summary.textContent = 'Reveal the bottle assignments and scores. This permanently closes scoring.';
       confirm.textContent = 'Reveal flight';
     }
+    if (nativeRecovery) summary.textContent += ` Flight ID: ${flight}`;
     trigger = button;
     form.dataset.draftState = 'dirty';
     editor.hidden = true;
@@ -166,9 +168,9 @@ function initFlightActions(form) {
       problem.textContent = 'The change was rejected as invalid. Check your draft and review it again.';
     } else {
       form.dataset.draftState = 'uncertain';
-      const disconnected = status === 401 ? document.documentElement?.dataset?.nativeRecovery : undefined;
+      const disconnected = status === 401 && nativeRecovery;
       if (disconnected) {
-        problem.textContent = `${disconnected} After reopening, use Saved flights to check this flight before trying again.`;
+        problem.textContent = `${disconnected} Do not resubmit. Check the Flight ID in Saved flights in the same collection.`;
       } else {
         let message = 'Save not confirmed. The change may have been saved. Do not resubmit.';
         if (status === 409) message = 'This flight changed or was already revealed.';

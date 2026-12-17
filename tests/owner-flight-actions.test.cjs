@@ -301,6 +301,28 @@ test('empty 422 focuses the error, preserves the draft and requires a new review
   assert.equal(ui.reloads(), 1);
 });
 
+test('only private native reviews retain the Flight ID outside live feedback after a lost reply', async () => {
+  for (const action of ['score', 'clear', 'reveal']) for (const native of [true, false]) {
+    const ui = setup({nativeRecovery: native ? 'Reopen Caskhead.' : undefined,
+      reply: async () => { throw new Error('lost reply'); }});
+    ui.rating.value = '8';
+    ui[action].fire('click');
+    const review = ui.summary.textContent;
+    assert.equal(review.includes(`Flight ID: ${flight}`), native);
+    ui.confirm.fire('click');
+    assert.equal(ui.summary.textContent, review);
+    await settle();
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.summary.textContent, review);
+    assert.equal(ui.problem.textContent.includes(flight), false);
+    assert.equal(ui.progress.textContent.includes(flight), false);
+    assert.equal(ui.reload.href, flightPath);
+    ui.confirm.fire('click');
+    assert.equal(ui.requests.length, 1);
+    assert.equal(body(ui).flight, flight);
+  }
+});
+
 test('session failures retain browser wording and native recovery without disguising denial', async () => {
   const recovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
   for (const native of [false, true]) for (const status of [401, 403]) {
@@ -311,7 +333,9 @@ test('session failures retain browser wording and native recovery without disgui
     const message = ui.problem.textContent;
     const disconnected = native && status === 401;
     if (disconnected) {
-      assert.equal(message, `${recovery} After reopening, use Saved flights to check this flight before trying again.`);
+      assert.equal(message, `${recovery} Do not resubmit. Check the Flight ID in Saved flights in the same collection.`);
+      assert.ok(ui.summary.textContent.includes(`Flight ID: ${flight}`));
+      assert.ok(!message.includes(flight));
     } else {
       if (status === 401) assert.ok(message.startsWith('Your owner session expired.'));
       else assert.match(message, /not authorized/i);
