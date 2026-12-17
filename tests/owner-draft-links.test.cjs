@@ -156,15 +156,18 @@ function setup(onAssign = () => {}, nativeDesktop = false, collector = false) {
   };
 }
 
-test('CSV selection and confirmed changes without a form use the same departure guard', () => {
-  for (const state of ['dirty', 'saving', 'uncertain']) {
-    const ui = setup();
+test('browser CSV prompts and the native CSV selection prompt keep their existing guidance', () => {
+  for (const [native, state] of [[false, 'dirty'], [false, 'saving'], [false, 'uncertain'], [true, 'dirty']]) {
+    const ui = setup(() => {}, native);
     const main = Object.assign(ui.form(state), {tag: 'main', id: 'csv-import'});
     const opener = ui.link(settings);
     assert.equal(opener.activate(), true);
     const [dialog] = ui.dialogs;
+    assert.equal(dialog.keep.textContent, 'Keep editing');
     assert.equal(dialog.leave.textContent, state === 'dirty' ? 'Discard draft' : 'Leave page');
-    if (state === 'dirty') assert.match(dialog.message.textContent, /CSV file.*unchanged/);
+    assert.match(dialog.message.textContent, state === 'dirty'
+      ? /selection and preview.*CSV file stays unchanged/
+      : /Leaving won’t cancel the save\. It may have succeeded\. Check the collection before trying again\./);
     delete main.dataset.draftState;
     ui.flushChanges();
     assert.equal(ui.dialogs.length, 0);
@@ -172,6 +175,56 @@ test('CSV selection and confirmed changes without a form use the same departure 
     assert.equal(opener.activate(), false);
     assert.deepEqual(ui.visits, []);
   }
+});
+
+for (const state of ['saving', 'uncertain']) {
+  test(`native CSV import in ${state} state offers staying or leaving without suggesting a retry`, () => {
+    const departureFlag = state === 'saving' ? 'true' : undefined;
+    const ui = setup(() => { assert.equal(main.dataset.leaveRequested, departureFlag); }, true);
+    const main = Object.assign(ui.form(state), {tag: 'main', id: 'csv-import'});
+    const opener = ui.link(collection);
+    for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.keep.textContent, 'Stay here');
+      assert.equal(dialog.leave.textContent, 'Leave page');
+      assert.equal(ui.document.activeElement, dialog.keep);
+      assert.match(dialog.message.textContent, /Leaving .*cancel the import/i);
+      assert.match(dialog.message.textContent, /Check saved details.*before another import/i);
+      assert.match(dialog.message.textContent, /(?:do not|don’t) resubmit blindly/i);
+      assert.doesNotMatch(dialog.message.textContent, /keep editing|try(?:ing)? again|retry/i);
+      dismiss(dialog);
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(main.dataset.draftState, state);
+      assert.equal(main.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+    }
+    assert.equal(opener.activate(), true);
+    const [dialog] = ui.dialogs;
+    dialog.leave.click();
+    dialog.leave.click();
+    assert.deepEqual(ui.visits, [origin + collection]);
+    assert.equal(ui.dialogs.length, 0);
+    assert.notEqual(ui.document.activeElement, opener.link);
+  });
+}
+
+test('a native CSV reply invalidates pending consent and restores the departure link focus', () => {
+  const ui = setup(() => {}, true);
+  const main = Object.assign(ui.form('saving'), {tag: 'main', id: 'csv-import'});
+  const opener = ui.link(settings);
+  assert.equal(opener.activate(), true);
+  const [pending] = ui.dialogs;
+  main.dataset.draftState = 'uncertain';
+  ui.flushChanges();
+  pending.leave.click();
+  assert.equal(ui.dialogs.length, 0);
+  assert.equal(ui.document.activeElement, opener.link);
+  assert.equal(main.dataset.leaveRequested, undefined);
+  assert.deepEqual(ui.visits, []);
+  assert.equal(opener.activate(), true);
+  assert.equal(ui.dialogs[0].keep.textContent, 'Stay here');
 });
 
 test('a collection main re-prompts after a lost save reply and signals departure before navigation', () => {
