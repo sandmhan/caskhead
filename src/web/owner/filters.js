@@ -121,6 +121,9 @@ function textError(input) {
   const {value} = input;
   const label = input.labels[0].textContent;
   const limit = Number(input.dataset.maxBytes);
+  if (input.name === 'bottle_id' && value && (value.length !== 32 || !/^[0-9a-f]{32}$/.test(value))) {
+    return 'Bottle ID: enter all 32 lowercase hexadecimal characters (0–9 and a–f) or leave blank.';
+  }
   if (value.includes('\0')) return `${label}: remove the null character or retype the filter.`;
   // TextEncoder replaces lone surrogates; Unicode matching leaves valid pairs intact.
   if (value.length <= limit && /[\uD800-\uDFFF]/u.test(value)) {

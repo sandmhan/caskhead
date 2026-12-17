@@ -123,6 +123,7 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   });
   const textareas = multilineFilters.map(([name, label]) => textarea(name, label, '512'));
   const [search] = textareas;
+  textareas.push(Object.assign(textarea('bottle_id', 'Bottle ID', '32'), {id: 'filter-bottle-id'}));
   const tag = textarea('tag', 'Tag', '64', appliedTag);
   const advanced = element({localName: 'details', open: true});
   for (const field of [...textareas.slice(1), tag]) {
@@ -293,7 +294,7 @@ function assertPost(request, payload) {
   assert.equal(request.options.referrer, `${origin}/`);
   assert.equal(request.options.referrerPolicy, 'same-origin');
   assert.equal(request.options.headers['Content-Type'], 'application/json');
-  assert.deepEqual(JSON.parse(request.options.body), payload);
+  assert.deepEqual(JSON.parse(request.options.body), payload.clear ? payload : {bottle_id: '', ...payload});
 }
 
 function assertCleared({tag, alert}, field = tag) {
@@ -337,7 +338,12 @@ test('collection renders the filter script and accessible targets used by its ha
   assert.match(tag[1], /\sname="tag"(?=[\s>])/);
   assert.match(tag[1], /\sdata-max-bytes="64"(?=[\s>])/);
   assert.doesNotMatch(tag[1], /\bmaxlength\b/i);
-  assert.equal(form.match(/<textarea\b/g).length, 4);
+  assert.equal(form.match(/<textarea\b/g).length, 5);
+  assert.match(form, /<label for="filter-bottle-id">Bottle ID<\/label>/);
+  const bottle = form.match(/<textarea id="filter-bottle-id"[^>]*>/)?.[0];
+  assert.match(bottle, /name="bottle_id"/);
+  assert.match(bottle, /data-max-bytes="32"/);
+  assert.doesNotMatch(bottle, /\bmaxlength\b/i);
   for (const [name, label] of multilineFilters) {
     const field = form.match(new RegExp(`<label for="filter-${name}">${label}</label>\\s*(<textarea id="filter-${name}" name="${name}"[^>]*>)[^<]*</textarea>`));
     assert.ok(field, `${label} labels a textarea`);
@@ -378,6 +384,30 @@ test('invalid advanced drafts reopen before focus on Apply and on error link act
   ui.field('search').value = ' ';
   ui.apply();
   assert.equal(ui.advanced.open, false);
+});
+
+test('Bottle ID requires the complete lowercase ID before submitting the filter', () => {
+  const id = '0123456789abcdef'.repeat(2);
+  const ui = setup({nativeDesktop: true});
+  const field = ui.field('bottle_id');
+  for (const invalid of [id.slice(1), id + '0', id.toUpperCase(), id + '\n', ' ' + id, 'x'.repeat(32)]) {
+    ui.advanced.open = false;
+    ui.editFilter('bottle_id', invalid);
+    ui.apply();
+    assert.equal(ui.requests.length, 0);
+    assert.equal(ui.document.activeElement, field);
+    assert.equal(field.value, invalid);
+    assert.equal(field.getAttribute('aria-describedby'), ui.alert.id);
+    assert.match(ui.alert.textContent, /Bottle ID:.*32.*lowercase/);
+    assert.ok(!ui.alert.textContent.includes(invalid));
+  }
+  ui.editFilter('bottle_id', id);
+  assertCleared(ui, field);
+  assertCsvBlocked(ui);
+  ui.apply();
+  assert.equal(ui.requests.length, 1);
+  assertPost(ui.requests[0], {csrf, bottle_id: id, search: '', kind: '', location: '', tag: appliedTag,
+    status: 'sealed', sort: 'newest', archived: true});
 });
 
 test('Apply filters posts exact Tag LF even if FormData normalizes newlines', async () => {

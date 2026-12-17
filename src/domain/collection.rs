@@ -1,4 +1,4 @@
-use super::{Bottle, BottleStatus, valid_text};
+use super::{Bottle, BottleId, BottleStatus, valid_text};
 
 /// Collection sort keys. Equal values always sort by ascending bottle UUID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +17,8 @@ pub enum CollectionSort {
 pub struct CollectionQuery {
     /// Literal substring of the release name or brand. Empty disables search.
     pub search: String,
+    /// Exact physical bottle. Does not override archive visibility or other filters.
+    pub bottle_id: Option<BottleId>,
     /// Exact whiskey type, when specified.
     pub kind: Option<String>,
     /// Exact storage location, when specified.
@@ -39,6 +41,7 @@ impl Default for CollectionQuery {
     fn default() -> Self {
         Self {
             search: String::new(),
+            bottle_id: None,
             kind: None,
             location: None,
             tag: None,

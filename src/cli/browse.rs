@@ -67,6 +67,7 @@ impl Browse {
         };
         let query = CollectionQuery {
             search,
+            bottle_id: None,
             kind: options.kind,
             location: options.location,
             tag: options.tag,
@@ -219,6 +220,7 @@ mod tests {
                 query,
                 CollectionQuery {
                     search: search.into(),
+                    bottle_id: None,
                     kind: Some("Single Malt".into()),
                     location: Some("Shelf A\nUpper".into()),
                     tag: Some("  Current Tag  ".into()),
