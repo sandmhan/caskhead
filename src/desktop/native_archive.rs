@@ -112,7 +112,8 @@ async fn native_archive_and_restore_lost_replies_survive_restart_without_replay(
     assert!(page.contains("<p>Opened · 300 of 700 mL remaining</p>"));
     assert!(!page.contains("Archived ·"));
     assert!(!page.contains(r#"id="applied-filters-label""#));
-    assert_eq!(page.matches("Bottle ID: ").count(), 2);
+    // The hidden Add another template also mentions a proposed Bottle ID.
+    assert_eq!(page.matches(r#"<li class="bottle-card">"#).count(), 2);
     assert_action(&page, BOTTLE, "3", "archive");
     assert_action(&page, PEER, "1", "archive");
     let csrf = collection_csrf(&page);
