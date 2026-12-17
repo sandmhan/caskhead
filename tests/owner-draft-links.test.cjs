@@ -655,20 +655,94 @@ test('a disabled barcode edit control does not change browser or unrelated nativ
 });
 
 for (const state of ['saving', 'uncertain']) {
-  test(`${state} directs native tasting verification to history without suggesting another save`, () => {
-    const ui = setup(() => {}, true);
+  test(`${state} native tasting departure offers staying or leaving with both ID reminders`, () => {
+    const ui = setup(() => {
+      assert.equal(form.dataset.leaveRequested, state === 'saving' ? 'true' : undefined);
+    }, true);
+    const form = Object.assign(ui.form(state), {action: origin + '/owner/tastings'});
+    const opener = ui.link(state === 'saving' ? collection : settings);
+    for (const dismiss of [dialog => dialog.keep.click(), dialog => dialog.escape()]) {
+      assert.equal(opener.activate(), true);
+      const [dialog] = ui.dialogs;
+      assert.equal(dialog.title.textContent, 'Save not confirmed');
+      assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
+      assert.equal(dialog.leave.textContent, 'Leave page');
+      assert.equal(ui.document.activeElement, dialog.keep);
+      assert.equal(dialog.message.textContent, 'Leaving won’t cancel the save. It may have succeeded. ' +
+        'Note the Bottle ID and proposed Tasting ID. Do not resubmit. Check Tasting history.');
+      dismiss(dialog);
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(form.dataset.draftState, state);
+      assert.equal(form.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+    }
+    assert.equal(opener.activate(), true);
+    const [fresh] = ui.dialogs;
+    fresh.leave.click();
+    fresh.leave.click();
+    assert.equal(ui.dialogs.length, 0);
+    assert.deepEqual(ui.visits, [opener.link.href]);
+  });
+}
+
+for (const nextState of ['uncertain', undefined]) {
+  test(`native tasting invalidates pending leave consent after ${nextState ?? 'confirmed save'}`, () => {
+    for (const observerRan of [false, true]) {
+      const ui = setup(() => { assert.equal(form.dataset.leaveRequested, undefined); }, true);
+      const form = Object.assign(ui.form('saving'), {action: origin + '/owner/tastings'});
+      const opener = ui.link(collection);
+      assert.equal(opener.activate(), true);
+      const [pending] = ui.dialogs;
+      assert.equal(pending.leave.textContent, 'Leave page');
+
+      // Model the held save settling, with clicks before and after observer delivery.
+      if (nextState === undefined) delete form.dataset.draftState;
+      else form.dataset.draftState = nextState;
+      if (observerRan) {
+        ui.flushChanges();
+        assert.equal(ui.document.activeElement, opener.link);
+      }
+      assert.equal(ui.dialogs.length, observerRan ? 0 : 1);
+      pending.leave.click();
+      assert.equal(ui.dialogs.length, 0);
+      assert.equal(ui.document.activeElement, opener.link);
+      assert.equal(form.dataset.leaveRequested, undefined);
+      assert.deepEqual(ui.visits, []);
+
+      assert.equal(opener.activate(), nextState === 'uncertain');
+      if (nextState === 'uncertain') {
+        const [fresh] = ui.dialogs;
+        assert.notEqual(fresh, pending);
+        assert.equal(fresh.keep.textContent, 'Stay here');
+        assert.equal(fresh.leave.textContent, 'Leave page');
+        pending.leave.click();
+        assert.equal(ui.document.activeElement, fresh.keep);
+        assert.deepEqual(ui.visits, []);
+        fresh.leave.click();
+        assert.deepEqual(ui.visits, [opener.link.href]);
+      } else {
+        assert.equal(ui.dialogs.length, 0, 'a confirmed save no longer requires consent');
+      }
+    }
+  });
+}
+
+test('tasting keeps browser save warnings and native editable draft warnings', () => {
+  for (const [native, state] of [[false, 'saving'], [false, 'uncertain'], [true, 'dirty']]) {
+    const ui = setup(() => {}, native);
     ui.form(state).action = origin + '/owner/tastings';
     assert.equal(ui.link(collection).activate(), true);
     const [dialog] = ui.dialogs;
-    assert.match(dialog.message.textContent, /may .*have succeeded/i);
-    assert.match(dialog.message.textContent, /Do not resubmit.*Tasting history/);
-    assert.doesNotMatch(dialog.message.textContent, /trying again/i);
-    assert.equal(dialog.keep.textContent, 'Stay here', 'the locked review cannot be edited');
-    assert.match(dialog.message.textContent, state === 'uncertain' ? /both IDs/ : /Wait for the result/);
-    dialog.escape();
-    assert.deepEqual(ui.visits, []);
-  });
+    assert.equal(dialog.keep.textContent, 'Keep editing');
+    assert.equal(dialog.leave.textContent, state === 'dirty' ? 'Discard draft' : 'Leave page');
+    assert.equal(dialog.message.textContent, state === 'dirty'
+      ? 'Your changes have not been saved. Leaving this page will discard the draft.'
+      : 'Leaving won’t cancel the save. It may have succeeded. Check the collection before trying again.');
+  }
+});
 
+for (const state of ['saving', 'uncertain']) {
   test(`${state} native barcode departure offers staying, no resubmit and optional verification`, () => {
     const ui = setup(() => {}, true);
     const form = ui.form(state);

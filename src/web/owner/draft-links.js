@@ -113,11 +113,9 @@
         check = 'Do not resubmit. You can check the code on a paired phone.';
       } else if (drafts.some(([form]) => form.action === location.origin + '/owner/barcode')) {
         check = 'Check the code on a paired phone.';
-      } else if (document.documentElement.hasAttribute('data-native-desktop') &&
-                 drafts.some(([form]) => form.action === location.origin + '/owner/tastings')) {
+      } else if (nativeDesktop && drafts.some(([form]) => form.action === location.origin + '/owner/tastings')) {
         keep.textContent = 'Stay here';
-        const advice = drafts.some(([, state]) => state === 'saving') ? 'Wait for the result.' : 'Note both IDs.';
-        check = `${advice} Do not resubmit. Check Tasting history.`;
+        check = 'Note the Bottle ID and proposed Tasting ID. Do not resubmit. Check Tasting history.';
       }
       message.textContent = `Leaving won’t cancel the save. It may have succeeded. ${check}`;
     } else if (csvState) {
