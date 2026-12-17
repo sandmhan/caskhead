@@ -1136,7 +1136,7 @@ async fn native_infinity_add_lost_reply_survives_restart_without_replay() {
     sqlx::raw_sql(
         "INSERT INTO release(id, name, abv_bp) VALUES (zeroblob(16), 'Synthetic rye', 4800);
          INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status)
-         VALUES (zeroblob(16), zeroblob(16), 700, 50, 'opened');
+         VALUES (zeroblob(16), zeroblob(16), 700, 80, 'opened');
          INSERT INTO infinity(id, name, capacity_ml)
          VALUES (x'00112233445546778899aabbccddeeff', 'Synthetic blend', 100);",
     )
@@ -1223,7 +1223,8 @@ async fn native_infinity_add_lost_reply_survives_restart_without_replay() {
         .split('"')
         .next()
         .unwrap();
-    // Even an explicit submission of the old reviewed revisions cannot debit twice.
+    // There is still enough liquid and space for another 30 mL. The stale
+    // reviewed revisions, not the volume limits, must prevent a second debit.
     assert_eq!(
         service
             .call(add(&cookie, fresh_csrf))
@@ -1261,14 +1262,14 @@ async fn native_infinity_add_lost_reply_survives_restart_without_replay() {
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(source, (20, 2, "opened".into()));
+    assert_eq!(source, (50, 2, "opened".into()));
     let history: Vec<(i64, i64, String)> = sqlx::query_as(
         "SELECT revision, remaining_ml, status FROM bottle_history ORDER BY revision",
     )
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(history, vec![(1, 50, "opened".into())]);
+    assert_eq!(history, vec![(1, 80, "opened".into())]);
 }
 
 #[tokio::test]

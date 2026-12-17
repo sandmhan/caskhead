@@ -13,6 +13,18 @@ test('infinity review separates Edit from confirmation in keyboard order', () =>
   assert.match(actions, /^\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="confirm">Confirm and save<\/button>\s*$/);
 });
 
+test('infinity forms wire the exact review and readback IDs outside live feedback', () => {
+  const page = readFileSync(require.resolve('../src/web/owner/infinity.rs'), 'utf8');
+  for (const id of ['draft', 'key']) {
+    assert.match(page, new RegExp(`<form\\b[^>]*action="/owner/infinity"[^>]*id="blend"[^>]*data-infinity="\\{${id}\\}"`));
+  }
+  assert.match(page, /body\.push_str\(&controls\(&draft\)\);/);
+  assert.match(page, /body\.push_str\(&controls\(key\)\);/);
+  assert.match(page, /<\/section>\s*<p role="alert"[^>]* id="problem"><\/p><p role="status" id="progress"><\/p>/);
+  assert.match(page, /<p hidden id="check"><a href="\/owner\/infinity\/\{id\}">Check saved ledger<\/a>/);
+  assert.match(page, /href="\/owner\/infinity\/\{id:032x\}">\{\} · \{\} mL capacity · \{id:032x\}<\/a>/);
+});
+
 const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const blendIds = ['00112233445546778899aabbccddeeff', 'ffeeddccbbaa49888766554433221100'];
 
@@ -196,8 +208,8 @@ for (const action of ['create', 'add', 'withdraw']) {
   });
   for (const [status, message] of failures) {
     test(`${action}: delayed ${status || 'lost reply'} only focuses an active waiting owner`, async () => {
-      for (const destination of ['waiting', 'navigation', 'background']) {
-        const ui = setup(action);
+      for (const recovery of [undefined, desktopRecovery]) for (const destination of ['waiting', 'navigation', 'background']) {
+        const ui = setup(action, recovery);
         ui.start();
         assert.equal(ui.active(), ui.nodes.heading);
         assert.equal(ui.calls.length, 1);
@@ -206,7 +218,7 @@ for (const action of ['create', 'add', 'withdraw']) {
         const before = [ui.focusCalls.length, ui.scrolls.length];
         ui.finish(status);
         await ui.settle();
-        assert.match(ui.nodes.problem.textContent, message);
+        assert.match(ui.nodes.problem.textContent, recovery && !status ? /Save not confirmed\. Do not resubmit/ : message);
         assert.equal(ui.nodes.progress.textContent, '');
         if (destination === 'waiting') {
           assert.equal(ui.active(), ui.nodes.problem);

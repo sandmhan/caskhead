@@ -102,6 +102,12 @@ From the focused review heading, Tab to **Edit** (or **Edit choices**) and then 
 
 Record actual keyboard, scroll and speech observations separately using the [evidence record](#evidence-record). See the [Node simulations](../TRACEABILITY.md#delayed-host-blend-and-set-saves); they do not establish browser behavior or speech.
 
+### Native infinity save recovery
+
+**Procedure only; not run for this candidate.** Repeat the delayed blend checks in the native window using synthetic blends with the same name but different IDs. At 320 CSS px and at 200% zoom with that effective width, in both themes, check that the exact proposed or saved Infinity ID remains readable during a held save and after a lost reply. It should be available through screen-reader reading commands but absent from the live warning. Repeat with focus on **Collection** and with the window inactive; the reply should not take focus.
+
+While pending and again after a lost reply, open a departure warning from **Collection** or an ordinary saved record link. Check that **Stay here** receives initial focus; activate it or press Escape and verify that link focus and the locked review are preserved. Choose **Leave page** during a held reply on a separate run. Release the reply and verify the chosen destination wins. Reopen the same collection and [match the exact ID](../user/USER_GUIDE.md#if-a-native-infinity-save-is-not-confirmed); for a committed addition, inspect the ledger and source balance. Verify one POST for the confirmation and none for readback. Record rendered focus and actual speech separately using the [evidence record](#evidence-record). See [candidate traceability](../TRACEABILITY.md#native-infinity-save-recovery).
+
 ## Desktop draft departure regression
 
 **Procedure only; browser and human verification pending.** Use the private [desktop setup](#setup) with synthetic bottles and wishes. Repeat in the private window and the owner browser service, including both themes and 200% zoom at an effective width of 320 CSS px.

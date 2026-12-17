@@ -121,6 +121,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- A [pending or unconfirmed native blend save](docs/user/USER_GUIDE.md#if-a-native-infinity-save-is-not-confirmed) keeps the exact Infinity ID in the review. Choose **Stay here** to keep checking the review, or note the ID and inspect the saved ledger without resubmitting.
 - An [unconfirmed native barcode save](docs/user/USER_GUIDE.md#if-a-barcode-save-is-not-confirmed) keeps the reviewed code, release and size visible. You can check the mapping on an already paired phone without saving a bottle, or leave without checking. The app does not retry the save.
 - The native app keeps the proposed Wish or Bottle ID in the review rather than the status announcement. If [adding a wish](docs/user/USER_GUIDE.md#add-a-wish) or [converting it to a bottle](docs/user/USER_GUIDE.md#convert-a-wish-to-a-sealed-bottle) does not get a confirmation, compare the exact IDs in a fresh wishlist without resubmitting.
 - After an [unconfirmed native tasting save](docs/user/USER_GUIDE.md#if-a-tasting-save-is-not-confirmed), the locked review shows the proposed Tasting ID so you can check the exact note in a fresh window. If tasting history reports a changed bottle, it flags the earlier details and explains how to find the same purchase, even if it was archived. Nothing is retried automatically.

@@ -418,10 +418,17 @@ for (const state of ['saving', 'uncertain']) {
     assert.equal(dialog.leave.textContent, 'Leave page');
     assert.match(dialog.message.textContent, /Leaving won’t cancel the save\. It may have succeeded\./);
     assert.match(dialog.message.textContent, /Do not resubmit\./);
-    assert.match(dialog.message.textContent, /Check the saved ledger by Infinity ID\./);
+    assert.match(dialog.message.textContent, /Note the Infinity ID before leaving\. Check the saved ledger\./);
     assert.doesNotMatch(dialog.message.textContent, /trying again|[0-9a-f]{32}/i);
     assert.equal(ui.document.activeElement, dialog.keep);
     dialog.keep.click();
+    assert.equal(ui.document.activeElement, opener.link);
+    assert.equal(form.dataset.draftState, state);
+    assert.equal(form.dataset.leaveRequested, undefined);
+    assert.deepEqual(ui.visits, []);
+
+    assert.equal(opener.activate(), true);
+    ui.dialogs[0].escape();
     assert.equal(ui.document.activeElement, opener.link);
     assert.equal(form.dataset.draftState, state);
     assert.equal(form.dataset.leaveRequested, undefined);
