@@ -1478,6 +1478,143 @@ async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart()
 }
 
 #[tokio::test]
+async fn native_set_link_lost_reply_survives_restart_without_replay() {
+    const SET: &str = "aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa";
+    const OTHER_SET: &str = "bbbbbbbbbbbb4bbb8bbbbbbbbbbbbbbb";
+    const BOTTLE: &str = "00000000000000000000000000000000";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO release(id,name) VALUES(zeroblob(16),'Synthetic release');
+         INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status,location)
+         VALUES(zeroblob(16),zeroblob(16),700,700,'sealed','Synthetic shelf');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let first = DesktopAccess::new().unwrap();
+    let unused = DesktopAccess::new().unwrap();
+    let old_cookie = format!("{COOKIE}={}", first.credential());
+    let unused_cookie = format!("{COOKIE}={}", unused.credential());
+    let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
+    let unused_service = TowerToHyperService::new(unused.router(8080, &pool).unwrap());
+    let mut tokens = Vec::new();
+    for (router, cookie) in [(&service, &old_cookie), (&unused_service, &unused_cookie)] {
+        let response = router
+            .call(read("/owner/sets", Some(cookie)))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        tokens.push(
+            html.split_once("data-csrf=\"")
+                .unwrap()
+                .1
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    let save = |cookie: &str, body: serde_json::Value| {
+        Request::post("/owner/sets")
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let create = serde_json::json!({"action":"create", "csrf":tokens[0], "confirm":true,
+        "set":SET, "name":"Synthetic set", "labels":["First", "Second"]});
+    assert_eq!(
+        service
+            .call(save(&old_cookie, create))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CREATED
+    );
+    let link = serde_json::json!({"action":"link", "csrf":tokens[0], "confirm":true,
+        "set":SET, "revision":"1", "position":1, "bottle":BOTTLE,
+        "bottle_revision":"1", "release_revision":"1"});
+    let saved = service.call(save(&old_cookie, link)).await.unwrap();
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+    // The link committed, but its response was lost to the native client.
+    drop(saved);
+    drop(service);
+    drop(unused_service);
+    drop(first);
+    drop(unused);
+    pool.close().await;
+    drop(pool);
+
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let fresh = DesktopAccess::new().unwrap();
+    let fresh_cookie = format!("{COOKIE}={}", fresh.credential());
+    let service = TowerToHyperService::new(fresh.router(8080, &pool).unwrap());
+    let detail = format!("/owner/sets/{SET}");
+    for cookie in [&old_cookie, &unused_cookie] {
+        assert_eq!(
+            service
+                .call(read(&detail, Some(cookie)))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    // This unused token belongs to the old session, not the fresh one. Use a
+    // different proposed set so this authorization check never replays the link.
+    let rejected = serde_json::json!({"action":"create", "csrf":tokens[1], "confirm":true,
+        "set":OTHER_SET, "name":"Must not save", "labels":["Slot"]});
+    assert_eq!(
+        service
+            .call(save(&fresh_cookie, rejected))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let index = service
+        .call(read("/owner/sets", Some(&fresh_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(index.status(), StatusCode::OK);
+    let body = to_bytes(index.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(&format!("/owner/sets/{SET}")));
+    assert!(html.contains(&format!("Synthetic set · 1 of 2 filled · {SET}")));
+    assert!(!html.contains(OTHER_SET));
+    let response = service
+        .call(read(&detail, Some(&fresh_cookie)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(&format!("data-set=\"{SET}\" data-revision=\"2\"")));
+    assert!(html.contains("1 of 2 filled · Revision 2"));
+    assert!(html.contains(&format!(
+        "1. First · Synthetic release · Synthetic shelf · {BOTTLE}"
+    )));
+    assert!(html.contains("2. Second · Empty"));
+    let rows: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT position, bottle_id FROM slot WHERE set_id = x'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa' ORDER BY position",
+    ).fetch_all(&pool).await.unwrap();
+    assert_eq!(rows, vec![(1, Some(vec![0; 16])), (2, None)]);
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM collectible_set), (SELECT count(*) FROM slot WHERE bottle_id IS NOT NULL)",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        counts,
+        (1, 1),
+        "restart and readback must not replay the link"
+    );
+}
+
+#[tokio::test]
 async fn native_barcode_lost_reply_survives_restart_for_phone_choices() {
     use crate::application::phone_credentials::PhoneSessions;
     use crate::web::{lan_address::LanAddress, phone_router_with_entry};
