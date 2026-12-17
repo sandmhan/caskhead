@@ -81,16 +81,22 @@ test('tasting review groups only Edit and Save tasting in their original order',
   assert.equal((review.match(/<button\b/g) ?? []).length, 2);
 });
 
-test('native manual readback belongs in the initially hidden review guidance, not a live region', () => {
+test('the native review groups both submitted IDs outside the live region and hides manual guidance initially', () => {
   const review = template.match(/<section\b[^>]*\sid="review"[^>]*>([\s\S]*?)<\/section>/)?.[0];
   assert.ok(review);
   const readback = review.match(/(<div\b[^>]*\sid="tasting-readback"[^>]*>)([\s\S]*?)<\/div>/);
   assert.ok(readback, 'readback stays inside the tasting review');
   assert.match(readback[1], /\shidden(?:\s|>)/);
   assert.doesNotMatch(review, /\s(?:aria-live|role|aria-describedby)=/);
+  assert.match(readback[2], /Bottle ID:\s*<code\b[^>]*\sid="tasting-readback-bottle"[^>]*><\/code>/);
   assert.match(readback[2], /Proposed Tasting ID:\s*<code\b[^>]*\sid="tasting-readback-id"[^>]*><\/code>/);
-  assert.match(openingTag(readback[2], 'code', 'tasting-readback-id'), /\sclass="bottle-id"/);
-  assert.match(readback[2], /fresh Caskhead window on the same collection[\s\S]*same Bottle ID[\s\S]*Include archived bottles[\s\S]*apply filters[\s\S]*Tasting history[\s\S]*exact Tasting ID/i);
+  for (const id of ['tasting-readback-bottle', 'tasting-readback-id']) {
+    assert.match(openingTag(readback[2], 'code', id), /\sclass="bottle-id"/);
+  }
+  const help = readback[2].match(/(<p\b[^>]*\sid="tasting-readback-help"[^>]*>)([\s\S]*?)<\/p>/);
+  assert.ok(help);
+  assert.match(help[1], /\shidden(?:\s|>)/);
+  assert.match(help[2], /fresh Caskhead window on the same collection[\s\S]*same Bottle ID[\s\S]*Include archived bottles[\s\S]*apply filters[\s\S]*Tasting history[\s\S]*exact Tasting ID/i);
   assert.doesNotMatch(readback[2], /<(?:a|button|input)\b/, 'readback instructions do not offer navigation or resubmission controls');
 });
 

@@ -187,10 +187,18 @@ function openEditor(button) {
     if (pageLeft || review.hidden || save.disabled || !reviewed) return;
     save.disabled = edit.disabled = true;
     form.dataset.draftState = 'saving';
-    result.textContent = 'Saving…';
-    focusVisible(result);
     const page = document.documentElement?.dataset;
     const native = page?.nativeDesktop !== undefined;
+    const readback = get('tasting-readback');
+    const bottleId = get('tasting-readback-bottle'), tastingId = get('tasting-readback-id');
+    if (native) {
+      // Show the exact submitted IDs in the locked review, not in the live status.
+      bottleId.textContent = bottle;
+      tastingId.textContent = draft;
+      readback.hidden = false;
+    }
+    result.textContent = 'Saving…';
+    focusVisible(result);
     const checkHistory = native
       ? 'Do not resubmit. See the review for how to check Tasting history.'
       : `Do not resubmit. Keep this tasting ID and check Tasting history on the bottle card: ${draft}`;
@@ -216,16 +224,19 @@ function openEditor(button) {
     } catch {
       // A lost response does not establish that the write failed. Never retry it here.
     }
-    if (pageLeft || !result.isConnected) return;
+    // The departure guard sets leaveRequested before navigation can fire pagehide.
+    if (pageLeft || form.dataset.leaveRequested === 'true' || !result.isConnected) return;
     if (saved) {
       delete form.dataset.draftState;
+      if (native) {
+        readback.hidden = true;
+        bottleId.textContent = tastingId.textContent = '';
+      }
     } else {
       form.dataset.draftState = 'uncertain';
       if (native) {
-        // The proposed ID is needed for manual readback, but not in the announcement.
         get('selected-label').textContent = 'Bottle when opened (may be out of date):';
-        get('tasting-readback-id').textContent = draft;
-        get('tasting-readback').hidden = false;
+        get('tasting-readback-help').hidden = false;
       }
     }
     result.textContent = message;
