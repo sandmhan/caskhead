@@ -8,11 +8,15 @@
 </head>
 <body>
   <main class="session cellar-signin">
+    <header class="cellar-header"><strong>Caskhead</strong></header>
     <section class="signin-panel">
       <h1>Sign-in required</h1>
-      <p>Your collection is private. If you have an unused code for this server, you can sign in below.</p>
-      <p>If you signed out or your session expired, restart Caskhead with the same <code>serve --owner</code> command for a fresh code. Open the new sign-in link in the terminal.</p>
-      <a href="/owner/login">Go to sign-in</a>
+      <p>Your collection is private. Use an unused code for this server to sign in.</p>
+      <p><a class="cellar-add" href="/owner/login">Go to sign-in</a></p>
+      <details class="release-reference">
+        <summary>Need a fresh code?</summary>
+        <p>If you signed out or your session expired, restart Caskhead with the same <code>serve --owner</code> command for a fresh code. Open the new sign-in link in the terminal.</p>
+      </details>
     </section>
   </main>
 </body>

@@ -8,26 +8,33 @@
   <script defer src="/owner/form.js"></script>
 </head>
 <body>
+<div class="cellar-signin">
 <header><strong>Caskhead</strong></header>
 <main class="session cellar-signin">
   <section class="signin-panel">
     <h1>Sign in</h1>
-    <p>Find the newest <code id="signin-pattern">owner-PORT-*.txt</code> in your data folder. Its private code works once, within five minutes of launch.</p>
+    <p>In your data folder, use the newest <code id="signin-pattern">owner-PORT-*.txt</code>.</p>
     <div id="signin-file-option" hidden>
       <label for="signin-file">Choose your sign-in file</label>
       <input id="signin-file" type="file" accept=".txt,text/plain" aria-describedby="signin-file-help signin-status signin-error">
-      <p id="signin-file-help">The file stays on this device. Only Sign in sends the code.</p>
       <p id="signin-status" role="status"></p>
     </div>
     <form action="/owner/login" method="post" autocomplete="off">
       <label for="token">One-time code</label>
       <input type="password" id="token" name="token" autocomplete="off" required pattern="[0-9a-f]{64}" aria-describedby="signin-code-help signin-error">
-      <p id="signin-code-help">You can also paste the code here.</p>
-      <p id="signin-error" role="alert"></p>
+      <div>
+        <p id="signin-code-help">You can paste the code from the file. It works once, within five minutes of launch.</p>
+        <p id="signin-file-help">The file stays here. Only Sign in sends the code.</p>
+        <p id="signin-error" role="alert"></p>
+      </div>
       <button type="submit">Sign in</button>
     </form>
-    <p>Need a fresh code? Stop Caskhead, repeat the same <code>serve --owner</code> command and open the new link in the terminal.</p>
+    <details class="release-reference">
+      <summary>Need a fresh code?</summary>
+      <p>Stop Caskhead, repeat the same <code>serve --owner</code> command, and open the new sign-in link in the terminal.</p>
+    </details>
   </section>
 </main>
+</div>
 </body>
 </html>

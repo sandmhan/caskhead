@@ -94,6 +94,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Open **Cellar tools** in desktop settings or your browser session to reach specialist views. Backup privacy guidance, sign-in recovery and the phone’s final **Save bottle** action are easier to find.
 - In narrow desktop windows, the review screens for bottles, tastings and wishes now leave space between **Edit** and the save buttons, even when they wrap onto separate lines.
 - [Shared release edits](docs/user/USER_GUIDE.md#edit-a-shared-release) and [retirement or restoration reviews](docs/user/USER_GUIDE.md#retire-or-restore-a-release) show the full Release ID and keep the originating bottle’s details under **Source purchase**. [Barcode editing and review](docs/user/USER_GUIDE.md#save-a-barcode-for-a-release) label the full Release ID too.
 - The full [Bottle ID](docs/user/USER_GUIDE.md#finding-bottles) stays visible in [bottle editors](docs/user/USER_GUIDE.md#navigate-desktop-editors), photos, tasting entry and history, and archive or restore confirmation. Open **Release ID** only when you need the shared catalog reference.
