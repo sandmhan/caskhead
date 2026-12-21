@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="280" viewBox="0 0 1120 280" role="img" aria-labelledby="title desc">
+  <title id="title">Caskhead cellar illustration</title>
+  <desc id="desc">An engraved cask end beside a whiskey bottle and tasting glass on a dark ledger grid.</desc>
+  <defs>
+    <linearGradient id="ink" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#272526"/>
+      <stop offset="1" stop-color="#151a1d"/>
+    </linearGradient>
+    <linearGradient id="copper" x1="0" y1="0" x2="0.9" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f1cb8e"/>
+      <stop offset="0.55" stop-color="#ca8453"/>
+      <stop offset="1" stop-color="#a26446"/>
+    </linearGradient>
+    <linearGradient id="pour" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#b46338"/>
+      <stop offset="1" stop-color="#5b3127"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse" x="14" y="14">
+      <path d="M0 28V0h28" fill="none" stroke="#dbaf82" stroke-opacity=".10"/>
+    </pattern>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M0 0v5" stroke="#d29562" stroke-opacity=".22"/>
+    </pattern>
+    <clipPath id="face"><circle cx="374" cy="140" r="72"/></clipPath>
+    <path id="bottle" d="M730 64h35v37c0 9 4 16 12 21l20 13c7 5 11 12 11 20v57c0 9-5 14-14 14h-93c-9 0-14-5-14-14v-57c0-8 4-15 11-20l20-13c8-5 12-12 12-21Z"/>
+    <clipPath id="glass"><path d="M730 64h35v37c0 9 4 16 12 21l20 13c7 5 11 12 11 20v57c0 9-5 14-14 14h-93c-9 0-14-5-14-14v-57c0-8 4-15 11-20l20-13c8-5 12-12 12-21Z"/></clipPath>
+    <path id="rose" d="M0-15 3-3 15 0 3 3 0 15-3 3-15 0-3-3Z"/>
+  </defs>
+
+  <rect width="1120" height="280" rx="12" fill="url(#ink)"/>
+  <rect x="13" y="13" width="1094" height="254" rx="6" fill="url(#grid)" stroke="#765440"/>
+  <path d="M38 140h1044M560 38v204" fill="none" stroke="#9c745b" stroke-opacity=".42" stroke-dasharray="2 6"/>
+  <path d="M43 54V43h11m1012 0h11v11M43 226v11h11m1012 0h11v-11" fill="none" stroke="#d69864" stroke-width="2"/>
+  <path d="M131 99h62m-62 13h42m-42 15h25m771 30h62m-42 14h42m-25 14h25" fill="none" stroke="#ae7857" stroke-opacity=".67"/>
+  <g fill="#c49166">
+    <use href="#rose" x="228" y="140"/>
+    <use href="#rose" x="560" y="140"/>
+    <use href="#rose" x="893" y="140"/>
+  </g>
+  <circle cx="560" cy="140" r="26" fill="none" stroke="#8a6349"/>
+  <path d="M579 140h42m-122 0h42" stroke="#bd8d63"/>
+
+  <!-- Cask head: stave joints, a double hoop, and a small cooper's mark. -->
+  <circle cx="374" cy="140" r="105" fill="none" stroke="#ad7b56" stroke-dasharray="1 7" stroke-width="3"/>
+  <circle cx="374" cy="140" r="94" fill="#1d1b1c" stroke="url(#copper)" stroke-width="3"/>
+  <circle cx="374" cy="140" r="85" fill="url(#hatch)" stroke="#be875e"/>
+  <circle cx="374" cy="140" r="75" fill="#322321" stroke="url(#copper)" stroke-width="2"/>
+  <g clip-path="url(#face)">
+    <path d="M302 68h24v144h-24zm54 0h35v144h-35zm69 0h24v144h-24z" fill="#633c2c" opacity=".54"/>
+    <path d="M326 68v144m30-144v144m35-144v144m34-144v144" fill="none" stroke="#bd8158" stroke-width="1.5" opacity=".66"/>
+    <path d="M319 84c-17 29-18 59-9 88m29-101c-8 33-2 51 0 73s-5 49-1 64m10-129c-5 28 3 50 4 63m-4 14c-5 23-5 38-2 50m52-137c-6 30 6 53 8 81 2 22-7 39-4 63m11-124c-6 29 13 51 3 91m16-74c9 20 8 44 3 57" fill="none" stroke="#d49462" opacity=".38"/>
+  </g>
+  <circle cx="374" cy="140" r="26" fill="#322321" stroke="#db9b69" stroke-width="1.5"/>
+  <path d="M374 123c-10 13-13 17-13 23a13 13 0 0 0 26 0c0-6-3-10-13-23Z" fill="url(#copper)"/>
+  <path d="M368 145c-1 4 0 6 3 8" fill="none" stroke="#633c2c" stroke-width="1.5" stroke-linecap="round"/>
+  <g fill="#e2a676">
+    <circle cx="374" cy="54" r="2.4"/><circle cx="374" cy="226" r="2.4"/>
+    <circle cx="288" cy="140" r="2.4"/><circle cx="460" cy="140" r="2.4"/>
+    <circle cx="313" cy="79" r="2.4"/><circle cx="435" cy="79" r="2.4"/>
+    <circle cx="313" cy="201" r="2.4"/><circle cx="435" cy="201" r="2.4"/>
+  </g>
+
+  <!-- The bottle and glass are illustrations, not product photography. -->
+  <path d="M637 227h258m-236 7h211" fill="none" stroke="#7e5846" stroke-width="2"/>
+  <use href="#bottle" fill="#2e2524"/>
+  <path d="M682 154q62 8 132 0v76H682Z" fill="url(#pour)" clip-path="url(#glass)"/>
+  <use href="#bottle" fill="none" stroke="url(#copper)" stroke-width="3"/>
+  <rect x="725" y="53" width="45" height="22" rx="4" fill="url(#copper)" stroke="#e8ba81"/>
+  <path d="M733 57v13m7-13v13m7-13v13m7-13v13m7-13v13m-24 25v10c0 10-7 19-16 24l-13 9m-13 31v40m7 9h87" fill="none" stroke="#f2c593" stroke-opacity=".61" stroke-linecap="round"/>
+  <rect x="710" y="154" width="75" height="49" rx="3" fill="#f0d6ae"/>
+  <rect x="714" y="158" width="67" height="41" rx="1" fill="none" stroke="#92644b"/>
+  <circle cx="748" cy="177" r="12" fill="none" stroke="#824b36" stroke-width="1.5"/>
+  <path d="M744 166v22m8-22v22m-20 6h32" stroke="#824b36"/>
+  <path d="M820 177h56l-8 44q-1 6-7 6h-26q-6 0-7-6Z" fill="#312727" stroke="url(#copper)" stroke-width="2"/>
+  <path d="M825 198q23 4 46 0l-5 22h-36Z" fill="url(#pour)"/>
+  <path d="M826 186l6 31m5 3h25" fill="none" stroke="#e2aa79" stroke-opacity=".74" stroke-linecap="round"/>
+</svg>

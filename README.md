@@ -1,112 +1,107 @@
 # Caskhead
 
-**A private, local-first whiskey cellar.** See what’s sealed, what’s open, and how much is left. Track each physical bottle separately, even when several share the same release.
+![Copper line art of a barrel head, a whiskey bottle and a tasting glass on a dark ledger.](docs/screenshots/caskhead-header.svg)
 
-![Collection results showing Alder Ferry Rye open with 360 of 750 mL left, and Bracken Quay Single Malt sealed at 700 mL, on different shelves.](docs/screenshots/collection.png)
+[![License: MIT](docs/screenshots/license-mit.svg)](LICENSE)
 
-*The desktop Collection with fictional bottles. Each purchase has its own shelf location and remaining volume.*
+**A private, local-first whiskey cellar.** Track each physical bottle separately, even when several share a release. See what’s sealed, what’s open, how much is left, and where to find it. Keep tasting notes, a wishlist, and a dashboard of your collection.
 
-[Quickstart](#quickstart) · [Visual tour](#visual-tour) · [User guide](docs/user/USER_GUIDE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
+[Quickstart](#quickstart) · [Illustrated demo](docs/user/DEMO.md#start-from-a-linux-checkout) · [Visual tour](#visual-tour) · [User guide](docs/user/USER_GUIDE.md) · [Backup and restore](docs/user/BACKUP_RESTORE.md)
 
-**This is a development preview:** start with sample bottles, not your only collection record.
-
-## Visual tour
-
-### 1. Find a bottle
-
-Open **Caskhead** on Linux to go straight to **Collection**. Type `Alder` in **Search name or brand** and choose **Apply filters**. In the example above, the rye is on the upper shelf with 360 mL left. Choose **More actions** → **Edit contents** on its card to update the volume after a pour.
-
-Open **Advanced filters** to [filter by status, location, type or tag](docs/user/USER_GUIDE.md#finding-bottles) or sort by **Least remaining**.
-
-### 2. Review and save a purchase
-
-Choose **Add bottle** for a new release like *Lantern Cut Bourbon*. Enter the name and capacity, plus any purchase details you want to keep. For a $49 purchase, enter `49` or `49.00` and choose **USD**. For other currencies, enter whole minor units. Choose **Review bottle**, check the draft, then choose **Save bottle**. If you already own the release, use **More actions** → [**Add another of this release**](docs/user/USER_GUIDE.md#add-a-sealed-bottle) on its card instead.
-
-![Add a sealed bottle review for Lantern Cut Bourbon: 750 mL, $49.00, on the middle shelf, with Edit and Save bottle actions.](docs/screenshots/review-bottle.png)
-
-*The review shows $49.00. You can still choose Edit without saving anything.*
-
-### 3. See the whole cellar
-
-Choose **Return to collection**, then **Cellar menu** → [**Dashboard**](docs/user/USER_GUIDE.md#view-the-collection-dashboard). Even if you’re still searching for `Alder`, the dashboard counts every nonarchived bottle. To keep notes on a pour, go back to the collection and choose [**Add tasting**](docs/user/USER_GUIDE.md#add-a-tasting) on the bottle’s card.
-
-![Collection dashboard after the save: two sealed bottles, one opened bottle, and separate GBP and USD acquisition totals.](docs/screenshots/dashboard.png)
-
-*After saving Lantern Cut Bourbon, the cellar has three bottles. The two USD purchases total $91.00. The GBP purchase stays separate, without conversion.*
+**Status: Linux desktop alpha.** Start with fictional bottles, not your only collection record. macOS is a qualification preview; physical phone, cross-platform recovery, and human accessibility checks are still open. See the [roadmap](docs/ROADMAP.md) and [acceptance evidence](docs/ACCEPTANCE.md).
 
 ## Quickstart
 
-Run from a source checkout. The first build needs internet access.
+Use a trusted graphical Linux session and a recent Nix with `nix-command` and `flakes` enabled. The first build needs internet access; the app runs offline once built and available locally. Native `.deb` and `.pkg` installers are not available in Alpha. [Graphical installer checks](docs/development/RELEASE_PROCESS.md#before-tagging) must pass before a release tag.
 
-### Linux: open your collection
+### Recommended: declarative installation
 
-On a trusted graphical desktop, use a recent Nix with `nix-command` and `flakes` enabled. Install once as your normal user:
+[Declare Caskhead in NixOS or Home Manager](docs/user/INSTALLATION.md#declarative-installation), apply your configuration, then open **Caskhead** from your applications menu.
 
-```sh
-nix profile install .#desktop
-```
-
-Open **Caskhead** from your applications menu. Choose **Add bottle** to record your first purchase. Close the window when you finish; open the app again to return. No sign-in or server command is needed. The app stays open when idle, so lock your screen when you step away.
-
-The private window uses your OS account and the same local data as the CLI. Already using a custom data folder? See [installation and migration](docs/user/INSTALLATION.md#linux-desktop) before opening the app. The macOS desktop build is for qualification only.
-
-### Separate browser preview
-
-For the explicit browser service instead, run as your normal user with a private data directory outside the checkout:
+### Try without installing
 
 ```sh
-mkdir -p -m 700 "$HOME/caskhead-preview"
-nix run . -- serve --owner --data-dir "$HOME/caskhead-preview"
+nix run github:sandmhan/caskhead/develop#desktop
 ```
 
-1. Open the printed `127.0.0.1` sign-in URL with JavaScript and cookies enabled. Don’t substitute `localhost`.
-2. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` in the data directory matching the port shown on the sign-in page. Choose **Sign in** within five minutes of launch. You can paste the code instead. Keep it out of URLs, messages and backups.
-3. Sign-in opens **Collection**. When finished, choose **Cellar menu** → **Owner session** → **Sign out** and close the collection tabs. To sign in again after sign-out or expiry, stop the server with Ctrl+C and relaunch for a fresh code.
+From a source checkout, use `nix run .#desktop` instead. Neither command changes your Nix profile; collection data persists between runs.
 
-If port 8080 is busy, append `--port 0` and use the new printed URL. See [installation](docs/user/INSTALLATION.md) for offline restarts and platform limits.
+### Optional: imperative user profile installation
+
+Use this only if you want a persistent install outside your declarative configuration:
+
+```sh
+nix profile install github:sandmhan/caskhead/develop#desktop
+```
+
+[Manage or remove the profile entry](docs/user/INSTALLATION.md#optional-imperative-user-profile-installation). Removing the package does not delete your collection.
+
+### Your first bottle
+
+Choose **Add bottle**, enter a name and capacity, then choose **Review bottle** → **Save bottle**. Back in **Collection**, search by name or brand and choose **Apply filters**. Use **More actions** → **Edit contents** to estimate a percentage or enter exact mL. Choose **Add tasting** on the card to record notes and flavor tags. [Optional local label reading](docs/user/USER_GUIDE.md#scan-a-label-on-linux-desktop) needs Tesseract and an English model; you can review suggestions and opt into saving a thumbnail.
+
+The desktop opens without a separate server or sign-in. It uses the same data directory as the CLI; if you already have one, [check the migration guidance](docs/user/INSTALLATION.md#linux-desktop) before opening the app. Close the window when you’re done, or lock your screen if you leave it open.
+
+### Try a photo in a separate demo collection
+
+For a ready-made tour, [generate and open the illustrated demo](docs/user/DEMO.md#start-from-a-linux-checkout) from a Linux checkout with Python 3. It has 14 fictional bottles with distinct images, eight tasting notes and four wishes. Each run creates a fresh copy.
+
+Or start empty on Linux with a private temporary data directory instead of opening your real cellar:
+
+```sh
+demo_dir=$(mktemp -d /tmp/caskhead-demo.XXXXXXXX) &&
+  nix run github:sandmhan/caskhead/develop#desktop -- --data-dir "$demo_dir"
+```
+
+1. Add and save a fictional bottle, then open **More actions** → **Bottle photo** on its card.
+2. Choose a locally made, nonpersonal still PNG (for example, a drawing of a bottle), then choose **Save photo**. Follow the [photo guide](docs/user/USER_GUIDE.md#bottle-photos) to check the saved image.
+3. To reopen the demo, run just the `nix run` line again in the same shell. When finished, close Caskhead and remove only the temporary folder named by `$demo_dir`.
+
+## Visual tour
+
+These Linux desktop views use synthetic data. Select a screenshot to open it at full size.
+
+### Browse the collection
+
+[![Starlit Rye search results show two illustrated purchases: one opened at 56% and one sealed at 100%.](docs/screenshots/alpha-collection.png)](docs/screenshots/alpha-collection.png)
+
+Each card is a separate purchase. Search, sort, or [filter by status, location or tag](docs/user/USER_GUIDE.md#finding-bottles).
+
+### View a saved bottle photo
+
+[![Bottle photo dialog showing the navy and gold Starlit Rye illustration on the opened purchase.](docs/screenshots/alpha-bottle-photo.png)](docs/screenshots/alpha-bottle-photo.png)
+
+Use **More actions** → **Bottle photo** to [check or replace the image](docs/user/USER_GUIDE.md#bottle-photos) for that purchase.
+
+### Review before saving
+
+[![Add bottle review in dark mode showing Winter Rye, 750 mL, and confirmation that the previewed thumbnail will be attached.](docs/screenshots/alpha-bottle-review.png)](docs/screenshots/alpha-bottle-review.png)
+
+Check a new bottle’s details before it enters the collection. [Add another of the same release](docs/user/USER_GUIDE.md#add-a-sealed-bottle) without overwriting the original purchase.
+
+### Check the dashboard
+
+[![Collection dashboard with sealed, opened and finished counts, acquisition costs grouped by currency, and a US proof summary.](docs/screenshots/alpha-dashboard.png)](docs/screenshots/alpha-dashboard.png)
+
+The [dashboard](docs/user/USER_GUIDE.md#view-the-collection-dashboard) covers all nonarchived bottles, regardless of the current Collection filters. Costs are not converted between currencies.
+
+## Keep your data
+
+Caskhead is built in Rust and stores your collection in SQLite and photos on disk. There’s no cloud account, telemetry, or online bottle lookup. Keep the data directory private and outside version control.
+
+Before upgrading, [make a full ZIP backup](docs/user/BACKUP_RESTORE.md#download-a-full-backup-native-desktop) from **Cellar menu** → **Desktop settings** or the CLI. It includes archived bottles and photo history and is **not encrypted**. Keep it on protected storage, [verify the ZIP](docs/user/BACKUP_RESTORE.md#verify-a-backup), and [practice recovery to a new directory](docs/user/BACKUP_RESTORE.md#recover-to-a-new-directory). Close Caskhead before changing versions. Neither a CSV export nor an automatic upgrade snapshot includes photos.
+
+## Other ways to run
+
+- The separate [browser owner preview](docs/user/USER_GUIDE.md#desktop-sign-in-native-only) uses `serve --owner` and a local sign-in file. The desktop does not enable phone access. The [opt-in phone preview](docs/user/USER_GUIDE.md#pair-a-phone-native-preview) uses plaintext HTTP on trusted private Wi-Fi only. Never forward ports or expose Caskhead to the internet.
+- See the [CLI reference](docs/user/CLI_REFERENCE.md) for command-line inventory, exports and recovery.
 
 ### Try the health check
 
-The supplied **Docker Compose** setup runs the loopback health endpoint, **not** the owner UI. On Linux with Docker Engine 28+ and Compose v2, run as a regular user with Docker access:
+From a source checkout, run `nix run . -- serve` or, with stable Rust, Cargo and a C compiler, `cargo run --locked -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. [Docker Compose](docs/user/INSTALLATION.md#docker-compose) also runs the health service only.
 
-```sh
-./bootstrap-docker.sh
-```
+## Contributing
 
-The script needs Bash, GNU coreutils and curl. It builds the image, starts the service in the background and checks [http://127.0.0.1:8080/healthz](http://127.0.0.1:8080/healthz) for `ok`. It creates `./data` for your account or requires an existing private directory (mode `700`, not a symlink). Stop with `docker compose -f compose.yaml down`; the database stays in `./data`. Run `./bootstrap-docker.sh --no-build` to restart from the same local image without building or pulling.
+Start with the [contribution guide](CONTRIBUTING.md), [system design](docs/architecture/SYSTEM_DESIGN.md), or [issue tracker](https://github.com/sandmhan/caskhead/issues). Use synthetic data in examples and bug reports. Report vulnerabilities privately as described in the [security policy](SECURITY.md).
 
-For the same health check without Docker, run `nix run . -- serve` or, with current stable Rust, Cargo and a C compiler, `cargo run --locked -- serve`. Native `serve` only enables collection access when you add `--owner`.
-
-## What else is in the preview?
-
-- **Keep purchase details:** edit [tags and custom fields](docs/user/USER_GUIDE.md#tags-and-custom-fields), attach a still [PNG photo](docs/user/USER_GUIDE.md#bottle-photos), or [archive and restore](docs/user/USER_GUIDE.md#archive-and-restore-bottles) an individual bottle.
-- **Plan the next pour or purchase:** keep a [wishlist](docs/user/USER_GUIDE.md#view-wishlist) and convert wishes into bottles, or [set up a blind flight](docs/user/USER_GUIDE.md#set-up-a-blind-flight) and confirm scores before revealing the names.
-- **Organize the shelf:** track [collectible sets](docs/user/USER_GUIDE.md#manage-collectible-sets), keep an [infinity-bottle ledger](docs/user/USER_GUIDE.md#manage-infinity-bottles), or [print a filtered catalog](docs/user/USER_GUIDE.md#print-a-catalog) without costs or notes.
-
-## Owner access and data safety
-
-Caskhead is written in Rust. Your collection stays in SQLite with photos on disk. There’s no cloud account, telemetry, or online bottle lookup. Once installed, the desktop preview runs offline on a trusted computer, with access limited to loopback by default.
-
-The private desktop window does not enable phone access. The separate, opt-in [native phone preview](docs/user/USER_GUIDE.md#pair-a-phone-native-preview) can add sealed bottles with typed entry, experimental JPEG barcode scanning, or optional local OCR in a separately configured build. It uses **unencrypted HTTP** on trusted private Wi-Fi only. Don’t forward ports, expose Caskhead to the internet, or use host networking with Compose.
-
-Use the same private data directory on each launch, keep it out of version control, and don’t run two instances against it. Before upgrading, stop Caskhead and protect a copy of the entire directory, including `photos/` if present. Keep Compose’s `./data` when replacing a checkout. Automatic pre-upgrade snapshots cover the database, not photos.
-
-### Export, import and recovery
-
-- **CSV for selected bottles.** **Print and export** → **Download CSV** exports all matches across pages. Use the default spreadsheet-safe mode for spreadsheets. [Desktop](docs/user/USER_GUIDE.md#desktop-csv-import) and [CLI](docs/user/CLI_REFERENCE.md#confirm-a-csv-import) raw CSV import support preview and explicit duplicate handling. Never open raw CSV in a spreadsheet. CSV is not a backup.
-- **JSON for a logical transfer.** Use the CLI to [export a versioned snapshot](docs/user/CLI_REFERENCE.md#export-the-collection-as-json) and [import it into an existing empty collection](docs/user/CLI_REFERENCE.md#import-a-json-collection). JSON keeps IDs, relationships and history, but not photos.
-- **ZIP for a full backup.** Open **Cellar menu** → **Desktop settings** (**Owner session** in the browser service), confirm **I will keep this backup private** and choose **Download full backup**. It includes archived bottles and photo history regardless of filters. The CLI can [verify the ZIP](docs/user/BACKUP_RESTORE.md#verify-a-backup), [recover to a new directory](docs/user/BACKUP_RESTORE.md#recover-to-a-new-directory), or [replace a stopped collection](docs/user/BACKUP_RESTORE.md#replace-a-stopped-collection) on a supported filesystem while retaining the original.
-
-Keep exports and backups private: they are unencrypted and can contain purchase details, locations, or notes.
-
-## Roadmap
-
-The preview includes the portability tools above, but cross-platform recovery and release qualification are not complete. Physical Android and iOS capture, Docker Desktop, broader browser coverage, and human keyboard and screen-reader checks remain open. See the [phased roadmap](docs/ROADMAP.md) and [acceptance dashboard](docs/ACCEPTANCE.md) for what’s been tested and what still needs evidence.
-
-## Documentation and contributing
-
-[Installation](docs/user/INSTALLATION.md) · [CLI reference](docs/user/CLI_REFERENCE.md) · [Changelog](CHANGELOG.md) · [System design](docs/architecture/SYSTEM_DESIGN.md) · [Architecture decisions](docs/architecture/decisions/) · [Requirement and test evidence](docs/TRACEABILITY.md)
-
-Start with the [contribution guide](CONTRIBUTING.md) and [issue tracker](https://github.com/sandmhan/caskhead/issues). Use synthetic data in examples and bug reports; report vulnerabilities privately as described in the [security policy](SECURITY.md).
-
-Caskhead is [MIT-licensed](LICENSE). You’re free to use, modify and fork it under those terms.
+[Installation](docs/user/INSTALLATION.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)

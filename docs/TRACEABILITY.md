@@ -1,5 +1,7 @@
 # Requirement traceability
 
+#284 (N02, N04, N07): [quickstart and gallery](../README.md#quickstart) use local original artwork and captures from the Linux Nix desktop at `c090532b` in Xvfb. The illustrated demo produced two Starlit Rye purchases in search, a saved photo and the 14-bottle dashboard. The dark review used a synthetic label with local OCR. An edited copy survived separate ZIP recovery: 188 of 750 mL (25%), a renamed tasting tag and the same 14 photos. Installer guidance from #277 is a future release gate, not installer delivery or platform qualification.
+
 #278 (N01, N04): [Christmas toggle and fallback tests](../tests/owner-christmas.test.cjs), [collection assets](../tests/owner/offline_inventory.rs) and [entry assets](../tests/owner/offline_pages.rs). Synthetic WebKitGTK fixture: light/dark, narrow 320 CSS px at 200% zoom, Enter/Space and focus. Human assistive-technology checks remain pending.
 
 #279 (F01–04, F08–10, F16, F17, N07): [demo procedure](user/DEMO.md) and [generation and restore checks](../fixtures/demo/test_demo.py) exercise no-overwrite, 14 distinct PNG readbacks, search, filters, prices, tasting history, totals and wishlist on synthetic data. Not platform qualification.
