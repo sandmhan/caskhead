@@ -1,0 +1,55 @@
+# Try the synthetic Alpha cellar
+
+The demo has 14 bottles across 13 fictional releases: 7 sealed, 6 opened and 1 finished. It includes eight sizes from 50 to 1,000 mL, multiple locations, prices in USD, GBP, CAD and JPY, a gift with a zero price and one bottle with an unknown price. There are 8 tasting notes with flavor tags (one unrated) and 4 wishlist entries. Every physical bottle has its own original illustrated PNG, including distinct opened and sealed Starlit Rye bottles. All records and artwork are synthetic; there are no real collection data, third-party images, barcodes, saved flights, blends or sets.
+
+## Start from a Linux checkout
+
+In a graphical Linux session with [Nix](INSTALLATION.md#linux-desktop) and Python 3 (including SQLite), run from the checkout root. This builds the CLI with its private desktop helper, creates a private temporary directory and opens a fresh copy. No profile installation is required.
+
+```sh
+umask 077
+DEMO_RUN=$(mktemp -d "${TMPDIR:-/tmp}/caskhead-demo.XXXXXXXX") &&
+  CLI="$(nix build --no-link --print-out-paths .#default)/bin/caskhead" &&
+  python3 fixtures/demo/generate.py "$CLI" "$DEMO_RUN/demo.zip" &&
+  "$CLI" restore "$DEMO_RUN/demo.zip" --to-new "$DEMO_RUN/collection" --yes &&
+  "$CLI" desktop --data-dir "$DEMO_RUN/collection"
+```
+
+## Open a demo ZIP in a separate desktop collection
+
+Use the packaged Linux Alpha CLI with its native desktop helper installed. Substitute the absolute paths below. You do not need to start a separate server, sign in or enable phone pairing. Run from a graphical desktop session.
+
+```sh
+CLI=/absolute/path/to/caskhead
+DEMO_ZIP=/absolute/path/to/demo.zip
+
+umask 077
+DEMO_RUN=$(mktemp -d "${TMPDIR:-/tmp}/caskhead-demo.XXXXXXXX") &&
+  "$CLI" restore "$DEMO_ZIP" --preview &&
+  "$CLI" restore "$DEMO_ZIP" --to-new "$DEMO_RUN/collection" --yes &&
+  "$CLI" desktop --data-dir "$DEMO_RUN/collection"
+```
+
+Keep this explicit `--data-dir`; never use your real cellar or `restore --replace` for the demo. Restore creates `collection`; do not create it first. The app edits only this copy, not the ZIP. Run the block again for a clean demo, or reopen with the same `--data-dir` to keep your edits. Close the window before discarding the temporary demo directory.
+
+### What to try
+
+1. Search `foxglint` and choose **Apply filters**: three bottles match by brand. Search `Starlit Rye` for two purchases of the same release. The opened one in **Tasting Shelf** has 420/750 mL; the sealed one in **Reserve Cabinet** has 750/750 mL and a different price. Search `NoSuchDemoBottle` for an empty result, then clear the filters.
+2. On each **Starlit Rye** card, choose **More actions** → **Bottle photo**. The opened bottle has a gold-on-navy label and lower fill; the sealed bottle has a mint-on-teal label and full fill. Close the dialog and try **Beacon Mini** or **Paper Crane Reserve** for different bottle shapes and labels.
+3. On the opened **Starlit Rye**, choose **Tasting history** for two dated notes (8.6 and 8.2). **Dashboard** shows collection totals and flavor tags regardless of the active filters; **View wishlist** shows four wishes.
+4. Make a synthetic edit, close the window and reopen the same `--data-dir` to check that it persists. Restore the original ZIP to another fresh directory to see the unedited demo again.
+
+## Generate or verify your own copy
+
+From the checkout root, use Python 3 and the same packaged CLI. No build or Python packages are required. Pick a new ZIP filename in an existing private local folder outside the checkout and any real collection. For example, with `CLI` set as above:
+
+```sh
+umask 077
+DEMO_OUT=$(mktemp -d "${TMPDIR:-/tmp}/caskhead-demo-zip.XXXXXXXX") &&
+  python3 fixtures/demo/generate.py "$CLI" "$DEMO_OUT/demo.zip" &&
+  python3 fixtures/demo/test_demo.py "$CLI" --archive "$DEMO_OUT/demo.zip"
+```
+
+Use `$DEMO_OUT/demo.zip` as `DEMO_ZIP` above. The [generator](../../fixtures/demo/generate.py) initializes a private scratch collection using a short-lived loopback-only health listener and imports the fictional records through the CLI. Logical JSON lacks photos, so it seeds the checked-in [original PNGs](../../fixtures/demo/artwork/README.md) and photo rows directly into that stopped scratch collection only. The CLI writes and verifies the regular unencrypted [Caskhead backup](BACKUP_RESTORE.md) before the generator publishes it without replacing any file. No existing collection or default data directory is opened. Record IDs and contents are repeatable; ZIP bytes need not be identical across runs. Don't add generated ZIPs, snapshots or databases to version control.
+
+Run `python3 fixtures/demo/test_demo.py "$CLI"` without `--archive` to test generation, no-overwrite behavior and recovery in temporary storage. Both modes check a fresh restore via CLI list, search, stats, wishlist and logical export, and read back the exact PNG attached to each bottle. The automated check does not launch a graphical window; use **Bottle photo** as above to check native display. This is a Linux Alpha demo, not cross-platform qualification.

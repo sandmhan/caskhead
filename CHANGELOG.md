@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Explore an [isolated demo cellar](docs/user/DEMO.md) with 14 illustrated bottles, tasting notes, prices and wishes. Generate a verified ZIP and start fresh without replacing an existing collection.
 - Use [Bottle ID in Advanced filters](docs/user/USER_GUIDE.md#find-an-exact-bottle-id) to find one exact purchase, even when two bottles share a release. Include archived bottles when needed; checking an unconfirmed save this way does not resubmit it.
 - Use [Check saved mapping](docs/user/USER_GUIDE.md#if-a-barcode-save-is-not-confirmed) in the private desktop app to check one reviewed barcode mapping before saving or after an unconfirmed save, without writing or pairing a phone.
 - [Linux Docker bootstrap](docs/user/INSTALLATION.md#docker-compose) starts and checks the loopback health service with private persistent storage. Use `--no-build` to restart offline. The [locked development shell](docs/user/INSTALLATION.md#development) now supplies the browser test and container tools used in CI.

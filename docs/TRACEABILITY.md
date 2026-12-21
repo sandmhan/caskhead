@@ -1,5 +1,7 @@
 # Requirement traceability
 
+#279 (F01–04, F08–10, F16, F17, N07): [demo procedure](user/DEMO.md) and [generation and restore checks](../fixtures/demo/test_demo.py) exercise no-overwrite, 14 distinct PNG readbacks, search, filters, prices, tasting history, totals and wishlist on synthetic data. Not platform qualification.
+
 #280 / #282 / #283 (F01–04, F08–13, N04): [owner audit and rendered fixture limits](design/OWNER_AUDIT.md), [editable tasting chips and exact submission](../tests/owner-tasting.test.cjs), [history](../tests/owner-tasting-history.test.cjs), [slider synchronization](../tests/owner-contents.test.cjs) and [persisted contents and shelf percentages](../tests/owner/lifecycle_contents.rs). Synthetic WebKitGTK checks cover both themes, narrow and zoomed layouts. Not human or device qualification.
 
 #282 companion surfaces (F05, F16, N04): [ranked audit and WebKitGTK fixture matrix](design/COMPANION_AUDIT.md), [navigation, recovery and phone action checks](../tests/companion-ui.test.cjs). Synthetic rendering only; phone hardware, native dialogs and assistive technology remain unqualified.
