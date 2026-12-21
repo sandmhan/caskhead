@@ -127,7 +127,8 @@ pub(super) async fn form(
         .replace("{label_script}", label_script)
         .replace("{label_panel}", label_panel)
         .replace("{draft_links_mode}", super::draft_links_mode(desktop))
-        .replace("{draft_links}", super::DRAFT_LINKS_TEMPLATE);
+        .replace("{draft_links}", super::DRAFT_LINKS_TEMPLATE)
+        .replace("{christmas_strip}", super::CHRISTMAS_STRIP);
     Ok(Html(editor_links(html, desktop)).into_response())
 }
 

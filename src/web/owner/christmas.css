@@ -1,0 +1,74 @@
+/* A separate row, not a layer over the cellar or any of its controls. */
+#christmas-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 48px;
+  margin-block-end: 0.5rem;
+}
+#christmas-toggle {
+  grid-column: 2;
+  grid-row: 1;
+  padding-inline: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  scroll-margin-block: 8px;
+}
+#christmas-state {
+  display: inline-block;
+  min-inline-size: 2.4em;
+  margin-inline-start: 0.2rem;
+  padding-inline: 0.25em;
+  border: 1px solid currentColor;
+  border-radius: 1em;
+  text-align: center;
+}
+#christmas-toggle[aria-pressed="true"] {
+  color: #fff8f2;
+  background: #862c43;
+  border-color: #862c43;
+}
+.christmas-garland {
+  display: none;
+  grid-column: 1;
+  grid-row: 1;
+  inline-size: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: #e9eee4;
+  border-radius: 6px;
+}
+[data-christmas] .christmas-garland { display: block; }
+.christmas-stem { fill: none; stroke: #214b38; stroke-width: 5; }
+.christmas-needles { fill: none; stroke: #37674e; stroke-width: 2.4; stroke-linecap: round; }
+.christmas-holly { fill: #2b6048; }
+.christmas-berries { fill: #9b354d; }
+.christmas-wire { fill: none; stroke: #645241; }
+.christmas-lights { fill: #ffdb91; stroke: #81532b; stroke-width: 1; }
+.christmas-snow { fill: none; stroke: #52736e; stroke-width: 1; stroke-linecap: round; }
+@media (prefers-color-scheme: dark) {
+  #christmas-toggle[aria-pressed="true"] { border-color: #e993a4; }
+  .christmas-garland { background: #182923; }
+  .christmas-stem { stroke: #4c8064; }
+  .christmas-needles { stroke: #6b9a7f; }
+  .christmas-holly { fill: #509273; }
+  .christmas-berries { fill: #e07b90; }
+  .christmas-wire { stroke: #9a784d; }
+  .christmas-snow { stroke: #c4dfde; }
+}
+/* The still flakes above are the default; only the trim animates. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-christmas] .christmas-snow use { animation: christmas-fall 9s linear -3s infinite; }
+  .christmas-snow svg:nth-child(2n) use { animation-delay: -6s; animation-duration: 11s; }
+  .christmas-snow svg:nth-child(3n) use { animation-delay: -8s; }
+  @keyframes christmas-fall {
+    0% { transform: translate(1px, -29px); opacity: 0; }
+    20%, 70% { opacity: 0.85; }
+    45% { transform: translate(-1px, -12px); }
+    100% { transform: translate(1px, 9px); opacity: 0; }
+  }
+}
+@media print {
+  #christmas-strip { display: none; }
+}

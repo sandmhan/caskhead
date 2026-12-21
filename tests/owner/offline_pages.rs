@@ -29,6 +29,8 @@ async fn desktop_pages_serve_their_local_assets() {
             "GET /owner/new",
             r#"<h1 id="entry-title" tabindex="-1">Add a sealed bottle</h1>"#,
             &[
+                "/owner/christmas.css",
+                "/owner/christmas.js",
                 "/owner/collection.css",
                 "/owner/draft-links.js",
                 "/owner/history.js",

@@ -172,6 +172,7 @@ fn render(
     };
     let named_wish = entry::draft::<16>()?;
     let draft_links_mode = super::draft_links_mode(desktop);
+    let christmas_strip = super::CHRISTMAS_STRIP;
     let mut html = format!(
         r##"<!doctype html>
 <html lang="en"{draft_links_mode}><head><meta charset="utf-8">
@@ -183,8 +184,10 @@ fn render(
 <script type="module" src="/owner/wish.js"></script>
 <script type="module" src="/owner/convert.js"></script>
 <script defer src="/owner/draft-links.js"></script>
-<link rel="stylesheet" href="/owner/collection.css"></head>
-<body><main><header class="cellar-header"><strong>Caskhead</strong>
+<script defer src="/owner/christmas.js"></script>
+<link rel="stylesheet" href="/owner/collection.css">
+<link rel="stylesheet" href="/owner/christmas.css"></head>
+<body>{christmas_strip}<main><header class="cellar-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Collection shortcuts">
 <a class="cellar-skip" href="#results">Skip to results</a>{skip_pages}
 <a href="/owner/dashboard">Dashboard</a>

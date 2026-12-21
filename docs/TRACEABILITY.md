@@ -1,5 +1,7 @@
 # Requirement traceability
 
+#278 (N01, N04): [Christmas toggle and fallback tests](../tests/owner-christmas.test.cjs), [collection assets](../tests/owner/offline_inventory.rs) and [entry assets](../tests/owner/offline_pages.rs). Synthetic WebKitGTK fixture: light/dark, narrow 320 CSS px at 200% zoom, Enter/Space and focus. Human assistive-technology checks remain pending.
+
 #279 (F01–04, F08–10, F16, F17, N07): [demo procedure](user/DEMO.md) and [generation and restore checks](../fixtures/demo/test_demo.py) exercise no-overwrite, 14 distinct PNG readbacks, search, filters, prices, tasting history, totals and wishlist on synthetic data. Not platform qualification.
 
 #281 (F03, F05, F07, N01, N03): [desktop OCR and optional photo](../src/desktop/native_entry.rs), [paired phone, rollback and reopen](../tests/phone_ocr.rs), [suggestion ambiguity](../src/domain/label_suggestions.rs), [revision-checked shelf previews](../tests/owner-thumbnail.test.cjs). On the Linux desktop Nix build over `0df481af`, the isolated WebKitGTK window read a synthetic PNG with Tesseract 5.5.3 (English), applied Winter Rye / Frost Valley / 750 mL, accepted an edited name, and saved the opted-in 192×90 thumbnail. After closing and relaunching without OCR the shelf and photo dialog showed the picture. Not physical camera evidence or a label accuracy benchmark.

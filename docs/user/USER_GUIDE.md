@@ -1,5 +1,9 @@
 # User guide
 
+## Christmas decorations
+
+In **Collection** or **Add bottle**, select **Christmas** at the top right (or focus it and press Space or Enter). The switch starts off. Select it again to stop the snow and remove the greenery without changing your draft or light/dark theme. Reduced motion keeps the snow still. Only the on/off preference is kept for navigation in this tab when session storage is available.
+
 [Open the Linux app](#open-the-linux-app), or use the [separate browser preview](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
 
 On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.

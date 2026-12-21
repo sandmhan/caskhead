@@ -63,6 +63,7 @@ const COOKIE: &str = "caskhead_owner";
 const DISCONNECTED_PATH: &str = "/owner/disconnected";
 const DISCONNECTED_PAGE: &str = include_str!("../desktop/disconnected.html");
 const DRAFT_LINKS_TEMPLATE: &str = include_str!("owner/draft-links.html");
+const CHRISTMAS_STRIP: &str = include_str!("owner/christmas.html");
 const ATTRS: &str = "Path=/owner; HttpOnly; SameSite=Strict";
 
 // No Debug, URL parameters or persisted sessions. Hex is safe in the cookie and hidden input.
@@ -353,6 +354,8 @@ fn build_owner_routes(
         .route("/owner/flights/{id}", get(flights::host))
         .route("/owner/flights/{id}/sheet", get(flights::sheet))
         .route("/owner/collection.css", get(collection::style))
+        .route("/owner/christmas.css", get(christmas_style))
+        .route("/owner/christmas.js", get(christmas_script))
         .route("/owner/logout", post(logout))
         .route("/owner/form.js", get(form_script))
         .route("/owner/backup.js", get(export::backup_script))
@@ -771,6 +774,20 @@ async fn history_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("history.js"),
+    )
+}
+
+async fn christmas_style() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("owner/christmas.css"),
+    )
+}
+
+async fn christmas_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("owner/christmas.js"),
     )
 }
 
