@@ -7,6 +7,19 @@ const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
 let nativeDisconnected = false;
 
+// Fragment navigation can leave the focused results above the viewport in WebKit at zoom.
+for (const id of ['results', 'pages']) {
+  const skip = document.querySelector(`.cellar-skip[href="#${id}"]`);
+  const target = document.querySelector(`#${id}`);
+  if (!skip || !target) continue;
+  skip.addEventListener('click', event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    target.focus({preventScroll: true});
+    target.scrollIntoView({block: 'start'});
+  });
+}
+
 function showSessionFailure(feedback) {
   feedback.textContent = sessionFailure();
   if (!nativeDesktop) return;

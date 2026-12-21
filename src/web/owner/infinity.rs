@@ -104,12 +104,12 @@ pub(super) async fn index(
     if rows.is_empty() {
         body.push_str("<p>No bottles on this page.</p>");
     } else {
-        body.push_str(r#"<ul role="list">"#);
+        body.push_str(r#"<ul class="ledger-records" role="list">"#);
         for row in rows.iter().take(PAGE_SIZE) {
             let id = u128::from_be_bytes(row.id);
             let _ = write!(
                 body,
-                r#"<li><a class="purchase-values" href="/owner/infinity/{id:032x}">{} · {} mL capacity · {id:032x}</a></li>"#,
+                r#"<li><a class="purchase-values" href="/owner/infinity/{id:032x}">{}</a><p>{} mL capacity</p><p class="bottle-id">Infinity ID: {id:032x}</p></li>"#,
                 text(&row.name),
                 row.capacity_ml
             );

@@ -187,17 +187,19 @@ fn render(
 <body><main><header class="cellar-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Collection shortcuts">
 <a class="cellar-skip" href="#results">Skip to results</a>{skip_pages}
+<a href="/owner/dashboard">Dashboard</a>
+<button type="button" id="show-wishlist" hidden>View wishlist</button>
 <details class="cellar-links">
 <summary>Cellar menu</summary>
 <div class="cellar-links-list">
-<a href="/owner/dashboard">Dashboard</a>
-<button type="button" id="show-wishlist" hidden>View wishlist</button>
+<div><h2>Collector tools</h2>
 <a href="/owner/flights">Blind flights</a>
 <a href="/owner/infinity">Infinity bottles</a>
-<a href="/owner/sets">Collectible sets</a>
+<a href="/owner/sets">Collectible sets</a></div>
+<div><h2>Cellar management</h2>
 {import_link}
 <button type="button" hidden data-wish="" data-draft="{named_wish}">Add wish by name</button>
-<a href="/owner">{owner_label}</a>
+<a href="/owner">{owner_label}</a></div>
 </div></details></nav></header>
 <div class="cellar-title"><h1>Collection</h1><a class="cellar-add" href="/owner/new">Add bottle</a></div>
 <div class="cellar-tools">
@@ -205,13 +207,15 @@ fn render(
 </div><div class="cellar-meta">
 <details class="cellar-output">
 <summary>Print and export</summary>
-<p><a href="/owner/print/{filter_version}">Print catalog</a> (all matches for the applied filters)</p>
+<div class="cellar-output-panel">
+<div><h2>Printable catalog</h2><p>All matches for the applied filters, without purchase details or private notes.</p>
+<a href="/owner/print/{filter_version}">Print catalog</a></div>
 <fieldset id="csv" data-filter-version="{filter_version}"><legend>Export CSV</legend>
 <p id="csv-scope">Includes all matching bottles across pages, with private costs, locations and release notes. Not a backup.</p>
 <label class="archive"><input type="checkbox" id="csv-raw" autocomplete="off"> Raw text for machine import only. Never open raw CSV in a spreadsheet: formulas could run.</label>
 <button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
 <p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
-</details>
+</div></details>
 <p id="results" tabindex="-1">Results · Page {page}</p></div>
 <p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"##
     );
@@ -230,6 +234,9 @@ fn render(
                 ""
             };
             let contents = item.bottle.contents;
+            let remaining = contents.remaining_ml();
+            let capacity = contents.capacity_ml();
+            let fill = remaining_percent(remaining, capacity);
             let status = match contents.status() {
                 BottleStatus::Sealed => "Sealed",
                 BottleStatus::Opened => "Opened",
@@ -240,9 +247,8 @@ fn render(
             // Editors read h2 and p nodes in order and use the first paragraph as the brand.
             // Keep both IDs in the label groups even when More actions is closed.
             html.push_str(&format!(
-                r#"<li class="bottle-card"><div id="release-{index}"><h2>{}</h2><p>{}</p><p class="bottle-id">Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {} of {} mL remaining</p><p class="bottle-id">Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
+                r#"<li class="bottle-card"><div id="release-{index}"><h2>{}</h2><p>{}</p><p class="bottle-id">Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {remaining} of {capacity} mL remaining ({fill})</p><p class="bottle-id">Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
-                contents.remaining_ml(), contents.capacity_ml(),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
             html.push_str(r#"<div class="bottle-actions">"#);
@@ -258,7 +264,7 @@ fn render(
                 item.bottle.revision
             ));
             html.push_str(&format!(
-                r#"<details class="bottle-more"><summary id="more-{index}" aria-labelledby="more-{index} release-{index} details-{index}">More actions</summary><div class="bottle-specialist">"#,
+                r#"<details class="bottle-more"><summary id="more-{index}" aria-labelledby="more-{index} release-{index} details-{index}">More actions</summary><div class="bottle-specialist"><div class="bottle-action-group"><h3>Shared release</h3>"#,
             ));
             let (action, label) = if item.release_archived {
                 ("restore", "Restore shared release")
@@ -282,6 +288,7 @@ fn render(
                 r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} release-{index} details-{index}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
                 item.release_revision
             ));
+            html.push_str(r#"</div><div class="bottle-action-group"><h3>This bottle</h3>"#);
             if !item.bottle.archived {
                 html.push_str(&format!(
                     r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} release-{index} details-{index}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
@@ -306,7 +313,7 @@ fn render(
                 ("archive", "Archive bottle")
             };
             html.push_str(&format!(
-                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></div></details></li>"#,
+                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></div></div></details></li>"#,
                 item.bottle.revision
             ));
         }
@@ -358,6 +365,19 @@ fn render(
     Ok(entry::editor_links(html, desktop))
 }
 
+// Mirror the contents editor. Reserve 0% and 100% for exact endpoints.
+fn remaining_percent(amount: u32, capacity: u32) -> String {
+    let capacity = u64::from(capacity);
+    let scaled = u64::from(amount) * 100;
+    if scaled > 0 && scaled < capacity {
+        "under 1%".into()
+    } else if scaled < 100 * capacity && scaled > 99 * capacity {
+        "over 99%".into()
+    } else {
+        format!("{}%", (scaled + capacity / 2) / capacity)
+    }
+}
+
 fn empty_guidance(query: &CollectionQuery, native_files_unavailable: bool) -> &'static str {
     if query.page > 1 {
         r#"<p>Return to the first page to see the current results. <a href="/owner/collection">First page</a></p>"#
@@ -400,6 +420,21 @@ mod tests {
         sync::{Arc, Mutex},
         task::Poll,
     };
+
+    #[test]
+    fn remaining_percent_distinguishes_near_empty_and_near_full_from_endpoints() {
+        for (amount, capacity, expected) in [
+            (0, 750, "0%"),
+            (1, 750, "under 1%"),
+            (188, 750, "25%"),
+            (147, 200, "74%"),
+            (749, 750, "over 99%"),
+            (750, 750, "100%"),
+            (u32::MAX - 1, u32::MAX, "over 99%"),
+        ] {
+            assert_eq!(remaining_percent(amount, capacity), expected);
+        }
+    }
 
     #[test]
     fn empty_cellar_guides_first_use_filter_recovery_and_missing_pages() {

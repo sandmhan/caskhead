@@ -6,37 +6,69 @@
 <a href="/owner">Owner session</a>
 </nav></header>
 <h1 id="tasting-title" tabindex="-1">Add tasting</h1>
-<p><span id="selected-label">Selected bottle:</span> <strong id="selected"></strong></p>
-<details class="release-reference"><summary>Release ID</summary><p class="bottle-id" id="release-id"></p></details>
+<div class="tasting-bottle">
+<p class="tasting-kicker" id="selected-label">Selected bottle:</p>
+<h2 id="selected"></h2>
+<p class="tasting-muted" id="tasting-bottle-context"></p>
+<p class="bottle-id tasting-muted">Bottle ID: <code id="tasting-bottle-id"></code></p>
+<details class="release-reference" id="release-reference">
+<summary>Release ID and location</summary>
+<p class="bottle-id" id="release-id"></p>
+<p class="tasting-muted" id="tasting-location"></p>
+</details>
+</div>
+<div id="tasting-edit-view">
 <form method="post" action="/owner/tastings" autocomplete="off" novalidate>
 <p id="tasting-error" role="alert"></p>
-<fieldset hidden disabled><legend>Tasting details</legend>
-<label for="date">Tasting date (required)</label>
-<input id="date" type="date" required>
-<label for="rating">Rating (optional)</label>
+<fieldset class="tasting-fields" hidden disabled><legend>Tasting details</legend>
+<div class="tasting-measures">
+<div><label for="date">Tasting date (required)</label>
+<input id="date" type="date" required></div>
+<div><label for="rating">Rating (optional)</label>
 <input id="rating" type="text" inputmode="decimal" aria-describedby="rating-help">
-<p id="rating-help">Enter 0 to 10 with at most one decimal place, using a point (for example, 7.5).</p>
+<p class="tasting-muted" id="rating-help">0 to 10, at most one decimal place (e.g. 7.5).</p></div>
+</div>
 <h2>Observations</h2>
-<p id="observation-help">Leave unknown fields blank. Each field can be up to 16 KiB (16,384 UTF-8 bytes).</p>
-<label for="nose">Nose</label>
-<textarea id="nose" rows="2" aria-describedby="observation-help"></textarea>
-<label for="palate">Palate</label>
-<textarea id="palate" rows="2" aria-describedby="observation-help"></textarea>
-<label for="finish">Finish</label>
-<textarea id="finish" rows="2" aria-describedby="observation-help"></textarea>
-<label for="notes">Notes</label>
-<textarea id="notes" rows="3" aria-describedby="observation-help"></textarea>
+<p class="tasting-muted" id="observation-help">Optional. Up to 16 KiB (16,384 UTF-8 bytes) per field.</p>
+<div class="tasting-observations">
+<div><label for="nose">Nose</label>
+<textarea id="nose" rows="2" aria-describedby="observation-help"></textarea></div>
+<div><label for="palate">Palate</label>
+<textarea id="palate" rows="2" aria-describedby="observation-help"></textarea></div>
+<div><label for="finish">Finish</label>
+<textarea id="finish" rows="2" aria-describedby="observation-help"></textarea></div>
+<div class="tasting-notes"><label for="notes">Notes</label>
+<textarea id="notes" rows="3" aria-describedby="observation-help"></textarea></div>
+</div>
+<div class="tasting-tag-editor">
 <h2>Flavor tags</h2>
-<p id="tags-help">Use up to 32 tags of up to 64 UTF-8 bytes each. Remove any unused rows.</p>
-<div id="tags"></div>
-<button type="button" id="add-tag" aria-describedby="tags-help">Add tag</button>
-<p><button type="submit">Review tasting</button></p>
-</fieldset></form>
-<section id="review" aria-labelledby="tasting-review-title" hidden>
-<h2 id="tasting-review-title" tabindex="-1">Confirm tasting</h2>
-<dl class="purchase-values" id="after"></dl>
+<p class="tasting-muted" id="tags-help">Use Add or Enter to add a tag. Select a chip to rename it. Up to 32 tags, 64 UTF-8 bytes each.</p>
+<label for="tag-entry">New flavor tag</label>
+<div class="tasting-tag-entry">
+<input type="text" id="tag-entry" aria-describedby="tags-help" enterkeyhint="done">
+<button type="button" id="add-tag">Add tag</button>
+</div>
+<ul class="tasting-chips" id="tags" role="list" aria-label="Added flavor tags" hidden></ul>
+<div id="tag-edit-panel" hidden>
+<label for="tag-edit-entry">Rename flavor tag</label>
+<p class="tasting-muted" id="tag-edit-help">Up to 64 UTF-8 bytes. Enter updates; Escape cancels.</p>
+<p id="tag-edit-error" role="alert"></p>
+<input type="text" id="tag-edit-entry" aria-describedby="tag-edit-help" enterkeyhint="done">
 <div class="review-actions">
-<button type="button" id="edit">Edit</button> <button type="button" id="save">Save tasting</button>
+<button type="button" id="cancel-tag-edit">Cancel</button>
+<button type="button" id="update-tag">Update tag</button>
+</div>
+</div>
+<p class="tasting-muted" id="tags-status" role="status"></p>
+</div>
+<button type="submit">Review tasting</button>
+</fieldset></form>
+</div>
+<section id="review" class="tasting-panel" aria-labelledby="tasting-review-title" hidden>
+<h2 id="tasting-review-title" tabindex="-1">Confirm tasting</h2>
+<div id="after"></div>
+<div class="review-actions">
+<button type="button" id="edit">Edit tasting</button> <button type="button" id="save">Save tasting</button>
 </div>
 <div id="tasting-readback" hidden>
 <p>Bottle ID: <code id="tasting-readback-bottle" class="bottle-id"></code></p>

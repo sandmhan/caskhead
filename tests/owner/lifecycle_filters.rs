@@ -79,7 +79,7 @@ fn assert_collection(
             r#" data-bottle="{second}" data-revision="{revision}" data-archived="{archived}""#
         )));
         assert!(page.contains(&format!(
-            r#"<p>{prefix}Finished · 0 of 750 mL remaining</p><p class="bottle-id">Bottle ID: {second}</p><p>Location: Shelf A</p>"#
+            r#"<p>{prefix}Finished · 0 of 750 mL remaining (0%)</p><p class="bottle-id">Bottle ID: {second}</p><p>Location: Shelf A</p>"#
         )));
         if archived {
             assert!(!page.contains(&format!(r#" data-contents="{second}""#)));

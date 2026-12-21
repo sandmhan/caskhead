@@ -1,3 +1,5 @@
+import {renderTasting, tastingBottle, tastingChip} from './tasting-history.js';
+
 const csrf = document.querySelector('[name=csrf]').value;
 let pageLeft = false;
 window.addEventListener('pagehide', () => { pageLeft = true; });
@@ -39,19 +41,6 @@ function compareTags(a, b) {
   return a.length - b.length;
 }
 
-function describe(list, fields, tags) {
-  list.replaceChildren();
-  function pair(label, value) {
-    const term = document.createElement('dt'), detail = document.createElement('dd');
-    term.textContent = label;
-    detail.textContent = value;
-    list.append(term, detail);
-  }
-  for (const [label, value] of fields) pair(label, value ?? 'Not specified');
-  if (!tags.length) pair('Flavor tags', 'None');
-  for (const tag of tags) pair('Flavor tag', tag);
-}
-
 // A browser may consider a partially clipped control visible after focus().
 function focusVisible(element) {
   element.focus();
@@ -61,53 +50,51 @@ function focusVisible(element) {
 function openEditor(button) {
   if (pageLeft || !button.isConnected) return;
   const {tasting: bottle, revision, draft} = button.dataset;
-  const card = button.closest('li');
-  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
-  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
+  const details = tastingBottle(button, bottle);
   const main = document.querySelector('main');
-  main.className = 'session';
+  main.className = 'session tasting-page';
   main.replaceChildren(document.querySelector('#tasting-editor').content);
   document.title = 'Add a tasting · Caskhead';
   const get = id => main.querySelector('#' + id);
-  get('selected').textContent = details.join(' · ');
-  get('release-id').textContent = releaseId?.textContent ?? '';
+  for (const [id, value] of Object.entries(details)) get(id).textContent = value;
   focusVisible(main.querySelector('h1'));
 
   const form = main.querySelector('form');
   const fields = form.querySelector('fieldset');
   fields.hidden = fields.disabled = false;
-  // Collection CSS sets display on the form itself; hide its wrapper on review.
-  const editor = document.createElement('div');
-  form.replaceWith(editor);
-  editor.append(form);
+  const editor = get('tasting-edit-view');
   const date = get('date'), rating = get('rating');
   const observations = [['Nose', get('nose')], ['Palate', get('palate')], ['Finish', get('finish')], ['Notes', get('notes')]];
-  const tags = get('tags'), add = get('add-tag');
+  const tags = get('tags'), add = get('add-tag'), tagEntry = get('tag-entry'), tagStatus = get('tags-status');
+  const tagEditPanel = get('tag-edit-panel'), tagEditEntry = get('tag-edit-entry'), tagEditError = get('tag-edit-error');
+  const addedTags = new Set();
+  let renaming;
   const review = get('review'), edit = get('edit'), save = get('save');
   const error = get('tasting-error'), result = get('result');
-  let reviewed, reported, serial = 0;
+  let reviewed, reported;
 
   function clearError() {
     if (!reported) return;
-    const {input, hint} = reported;
+    const {input, hint, area} = reported;
     input.removeAttribute('aria-invalid');
     if (hint === null) input.removeAttribute('aria-describedby');
     else input.setAttribute('aria-describedby', hint);
-    error.replaceChildren();
+    area.replaceChildren();
     reported = undefined;
   }
   function showError(input, invalid, message) {
-    if (reported?.input !== input) {
+    if (reported?.input !== input || reported.message !== message) {
       clearError();
+      const area = input === tagEditEntry ? tagEditError : error;
       const hint = input.getAttribute('aria-describedby');
       const link = document.createElement('a');
       link.href = '#' + input.id;
       link.textContent = message;
       link.addEventListener('click', event => { event.preventDefault(); focusVisible(input); });
-      error.replaceChildren(link);
+      area.replaceChildren(link);
       input.setAttribute('aria-invalid', 'true');
-      input.setAttribute('aria-describedby', hint ? `${hint} ${error.id}` : error.id);
-      reported = {input, hint, invalid};
+      input.setAttribute('aria-describedby', hint ? `${hint} ${area.id}` : area.id);
+      reported = {input, hint, invalid, message, area};
     }
     focusVisible(input);
   }
@@ -118,59 +105,164 @@ function openEditor(button) {
   });
   form.addEventListener('change', markDirty);
 
-  add.addEventListener('click', () => {
-    if (editor.hidden || pageLeft || tags.childElementCount >= tagLimit) return;
-    markDirty();
-    const number = ++serial;
-    const row = document.createElement('div');
-    const label = document.createElement('label'), input = document.createElement('textarea');
-    input.id = `tasting-tag-${number}`;
-    input.rows = 2;
-    label.htmlFor = input.id;
-    label.textContent = `Flavor tag ${number}`;
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.textContent = `Remove flavor tag ${number}`;
-    remove.addEventListener('click', () => {
-      if (editor.hidden) return;
-      const next = row.nextElementSibling?.querySelector('textarea');
-      if (reported?.input === input) clearError();
-      row.remove();
-      add.disabled = false;
-      focusVisible(next || add);
+  function tagProblem(value) {
+    if (!value) return '';
+    if (!validText(value, tagBytes)) return 'Enter a nonblank flavor tag up to 64 UTF-8 bytes, or clear the field.';
+    if (addedTags.size >= tagLimit && !addedTags.has(normalizeTag(value))) {
+      return 'Only 32 flavor tags are allowed. Remove a tag or clear the field.';
+    }
+    return '';
+  }
+  function updateTags(message = '') {
+    tags.hidden = addedTags.size === 0;
+    add.disabled = addedTags.size >= tagLimit;
+    tagStatus.textContent = `${message}${addedTags.size} of ${tagLimit} tags.`;
+  }
+  function editProblem(value) {
+    if (!validText(value, tagBytes)) return 'Enter a nonblank flavor tag up to 64 UTF-8 bytes.';
+    const tag = normalizeTag(value);
+    return tag !== renaming.tag && addedTags.has(tag) ? 'That flavor tag is already on this tasting.' : '';
+  }
+  function closeTagEdit(restoreFocus) {
+    const edit = renaming.edit;
+    if (reported?.input === tagEditEntry) clearError();
+    edit.setAttribute('aria-expanded', 'false');
+    tagEditPanel.hidden = true;
+    tagEditEntry.value = '';
+    renaming = undefined;
+    if (restoreFocus) focusVisible(edit);
+  }
+  function finishTagEdit(restoreFocus) {
+    const {tag, update} = renaming;
+    const next = normalizeTag(tagEditEntry.value);
+    if (tag !== next) {
+      addedTags.delete(tag);
+      addedTags.add(next);
+      update(next);
+      markDirty();
+      updateTags('Tag updated. ');
+    }
+    closeTagEdit(restoreFocus);
+  }
+  function commitTag() {
+    if (!tagEntry.value) return;
+    let tag = normalizeTag(tagEntry.value);
+    tagEntry.value = '';
+    if (reported?.input === tagEntry) clearError();
+    if (addedTags.has(tag)) return updateTags('Tag already added. ');
+    const chip = tastingChip(tag);
+    const label = chip.querySelector('span');
+    const edit = document.createElement('button'), remove = document.createElement('button');
+    edit.type = remove.type = 'button';
+    edit.className = 'tag-rename';
+    remove.className = 'tag-remove';
+    remove.textContent = '×';
+    edit.setAttribute('aria-controls', 'tag-edit-panel');
+    edit.setAttribute('aria-expanded', 'false');
+    const cue = document.createElement('span');
+    cue.className = 'tag-edit-cue';
+    cue.textContent = 'Edit';
+    cue.setAttribute('aria-hidden', 'true');
+    function update(next) {
+      tag = next;
+      label.textContent = tag;
+      edit.setAttribute('aria-label', `Edit flavor tag: ${tag}`);
+      remove.setAttribute('aria-label', `Remove flavor tag: ${tag}`);
+    }
+    update(tag);
+    edit.addEventListener('click', () => {
+      if (editor.hidden || pageLeft) return;
+      // Do not discard another uncommitted rename when someone selects a different chip.
+      if (!renaming) {
+        renaming = {tag, edit, update};
+        tagEditEntry.value = tag;
+        tagEditPanel.hidden = false;
+        edit.setAttribute('aria-expanded', 'true');
+      }
+      tagEditPanel.scrollIntoView({block: 'nearest'});
+      focusVisible(tagEditEntry);
     });
-    row.append(label, input, remove);
-    tags.append(row);
-    add.disabled = tags.childElementCount >= tagLimit;
-    focusVisible(input);
+    remove.addEventListener('click', () => {
+      if (editor.hidden || pageLeft || !addedTags.delete(tag)) return;
+      if (renaming?.edit === edit) closeTagEdit(false);
+      const next = chip.nextElementSibling?.querySelector('.tag-rename');
+      chip.remove();
+      if (reported?.input === tagEntry && !tagProblem(tagEntry.value)) clearError();
+      if (reported?.input === tagEditEntry && !editProblem(tagEditEntry.value)) clearError();
+      markDirty();
+      updateTags();
+      focusVisible(next || tagEntry);
+    });
+    label.remove();
+    edit.append(label, cue);
+    chip.append(edit, remove);
+    tags.append(chip);
+    addedTags.add(tag);
+    markDirty();
+    updateTags();
+  }
+  function addTag() {
+    if (editor.hidden || pageLeft) return;
+    const problem = tagProblem(tagEntry.value);
+    if (problem) return showError(tagEntry, tagProblem, problem);
+    commitTag();
+    focusVisible(tagEntry);
+  }
+  add.addEventListener('click', addTag);
+  tagEntry.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    addTag();
+  });
+
+  function updateTag() {
+    if (!renaming || editor.hidden || pageLeft) return;
+    const problem = editProblem(tagEditEntry.value);
+    if (problem) return showError(tagEditEntry, editProblem, problem);
+    finishTagEdit(true);
+  }
+  function cancelTagEdit() {
+    if (renaming && !editor.hidden && !pageLeft) closeTagEdit(true);
+  }
+  get('update-tag').addEventListener('click', updateTag);
+  get('cancel-tag-edit').addEventListener('click', cancelTagEdit);
+  tagEditEntry.addEventListener('keydown', event => {
+    if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === 'Enter') updateTag();
+    else cancelTagEdit();
   });
 
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (editor.hidden || pageLeft) return;
-    const tagInputs = [...tags.querySelectorAll('textarea')];
     const checks = [
       [date, value => !validDate(value), 'Enter a real tasting date as YYYY-MM-DD.'],
       [rating, value => value !== '' && !validRating(value), 'Enter a rating from 0 to 10 with at most one decimal place, or leave it blank.'],
       ...observations.map(([label, input]) => [input, value => value !== '' && !validText(value, observationLimit),
         `${label}: enter nonblank text up to 16 KiB (16,384 UTF-8 bytes), or leave it blank.`]),
-      ...tagInputs.map(input => [input, value => !validText(value, tagBytes), 'Enter a flavor tag up to 64 UTF-8 bytes or remove the row.']),
     ];
     for (const [input, invalid, message] of checks) {
       if (invalid(input.value)) return showError(input, invalid, message);
     }
+    if (renaming) {
+      const problem = editProblem(tagEditEntry.value);
+      if (problem) return showError(tagEditEntry, editProblem, problem);
+      finishTagEdit(false);
+    }
+    const pendingTagProblem = tagProblem(tagEntry.value);
+    if (pendingTagProblem) return showError(tagEntry, tagProblem, pendingTagProblem);
     clearError();
+    // Include valid text still in the entry field rather than dropping a pending tag.
+    commitTag();
     form.dataset.draftState = 'dirty';
     reviewed = {
       date: date.value, rating: ratingValue(rating.value) || null,
-      tags: [...new Set(tagInputs.map(input => normalizeTag(input.value)))].sort(compareTags),
+      tags: [...addedTags].sort(compareTags),
     };
     // Read textarea values directly: form serialization may turn LF into CRLF.
     for (const [, input] of observations) reviewed[input.id] = input.value || null;
-    describe(get('after'), [
-      ['Date', reviewed.date], ['Rating', reviewed.rating],
-      ...observations.map(([label, input]) => [label, reviewed[input.id]]),
-    ], reviewed.tags);
+    get('after').replaceChildren(renderTasting(reviewed));
     editor.hidden = true;
     review.hidden = false;
     focusVisible(review.querySelector('h2'));

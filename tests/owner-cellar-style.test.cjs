@@ -19,7 +19,7 @@ test('light and dark cellar palettes retain readable text, links and primary con
   const light = css.match(/:root\s*\{([^}]+)\}/)[1];
   const dark = css.match(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]+)\}/)[1];
   for (const palette of [light, dark]) {
-    for (const bg of ['background', 'surface']) {
+    for (const bg of ['background', 'surface', 'wash']) {
       for (const fg of ['text', 'accent', 'muted']) assert.ok(contrast(token(palette, fg), token(palette, bg)) >= 4.5, `${fg} on ${bg}`);
     }
     assert.ok(contrast(token(palette, 'button-text'), token(palette, 'accent')) >= 4.5, 'primary button text');

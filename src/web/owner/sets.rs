@@ -157,12 +157,12 @@ pub(super) async fn index(
     if rows.is_empty() {
         body.push_str("<p>No saved sets yet.</p>");
     } else {
-        body.push_str(r#"<ul role="list">"#);
+        body.push_str(r#"<ul class="ledger-records" role="list">"#);
         for row in rows.iter().take(set_pages::PAGE_SIZE) {
             let key = u128::from_be_bytes(row.id);
             let _ = write!(
                 body,
-                r#"<li><a class="purchase-values" href="/owner/sets/{key:032x}">{} · {} of {} filled · {key:032x}</a></li>"#,
+                r#"<li><a class="purchase-values" href="/owner/sets/{key:032x}">{}</a><p>{} of {} filled</p><p class="bottle-id">Set ID: {key:032x}</p></li>"#,
                 text(&row.name),
                 row.active_count,
                 row.slot_count
@@ -272,7 +272,7 @@ pub(super) async fn detail(
         };
         let _ = write!(
             body,
-            r#"<label class="purchase-values"><input type="radio" name="position" value="{position}" data-linked="{}"> {position}. {} · {current}</label>"#,
+            r#"<label class="purchase-values ledger-choice"><input type="radio" name="position" value="{position}" data-linked="{}"><span><strong>{position}. {}</strong> <span class="ledger-choice-detail">{current}</span></span></label>"#,
             slot.bottle_id.is_some(),
             text(&slot.label)
         );
@@ -293,7 +293,7 @@ pub(super) async fn detail(
         for b in choices.iter().take(set_bottles::PAGE_SIZE) {
             let _ = write!(
                 body,
-                r#"<label class="purchase-values"><input type="radio" name="bottle" value="{:032x}" data-bottle-revision="{}" data-release-revision="{}"> {}</label>"#,
+                r#"<label class="purchase-values ledger-choice"><input type="radio" name="bottle" value="{:032x}" data-bottle-revision="{}" data-release-revision="{}"><span>{}</span></label>"#,
                 u128::from_be_bytes(b.id),
                 b.bottle_revision,
                 b.release_revision,

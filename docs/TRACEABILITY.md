@@ -1,5 +1,7 @@
 # Requirement traceability
 
+#280 / #282 / #283 (F01–04, F08–13, N04): [owner audit and rendered fixture limits](design/OWNER_AUDIT.md), [editable tasting chips and exact submission](../tests/owner-tasting.test.cjs), [history](../tests/owner-tasting-history.test.cjs), [slider synchronization](../tests/owner-contents.test.cjs) and [persisted contents and shelf percentages](../tests/owner/lifecycle_contents.rs). Synthetic WebKitGTK checks cover both themes, narrow and zoomed layouts. Not human or device qualification.
+
 #282 companion surfaces (F05, F16, N04): [ranked audit and WebKitGTK fixture matrix](design/COMPANION_AUDIT.md), [navigation, recovery and phone action checks](../tests/companion-ui.test.cjs). Synthetic rendering only; phone hardware, native dialogs and assistive technology remain unqualified.
 
 In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR #22](https://github.com/sandmhan/caskhead/pull/22), [CI](https://github.com/sandmhan/caskhead/actions/runs/49202614705). Storage: [PR #23](https://github.com/sandmhan/caskhead/pull/23), [CI](https://github.com/sandmhan/caskhead/actions/runs/49205718117), [storage tests](../tests/storage.rs).

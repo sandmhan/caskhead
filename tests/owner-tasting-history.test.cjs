@@ -108,8 +108,10 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
   const reference = new Element('details', 'release-reference');
   reference.append(new Element('summary', '', 'Release ID'),
     Object.assign(new Element('p', 'release-id'), {className: 'bottle-id'}));
-  const selection = new Element('p');
-  selection.append(new Element('span', 'history-bottle-label', 'Selected bottle:'), new Element('strong', 'selected'));
+  reference.append(new Element('p', 'tasting-location'));
+  const selection = new Element('div');
+  selection.append(new Element('p', 'history-bottle-label', 'Selected bottle:'), new Element('h2', 'selected'),
+    new Element('p', 'tasting-bottle-context'), new Element('code', 'tasting-bottle-id'));
   content.append(new Element('h1', '', 'Tasting history'), selection, reference,
     new Element('p', 'history-status'), new Element('ol', 'history-notes'),
     Object.assign(new Element('button', 'older', 'Older notes'), {hidden: true}),
@@ -140,7 +142,7 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
     const guard = readFileSync(resolve(__dirname, '../src/web/history.js'), 'utf8');
     runInNewContext(guard, {document, window, location});
   }
-  runInNewContext(readFileSync(scriptPath, 'utf8'), {document, window, location, fetch, AbortController});
+  runInNewContext(readFileSync(scriptPath, 'utf8').replace(/^export /gm, ''), {document, window, location, fetch, AbortController});
   const get = id => main.querySelector('#' + id);
   return {main, title, button, second, unowned, requests, navigations, get, active: () => active,
     setWindowFocus(focused) {
@@ -157,18 +159,24 @@ function fixture({withHistoryGuard = false, brand = cardBrand, secondLocation = 
 function fields(item) {
   assert.equal(item.tag, 'li');
   const data = item.querySelector('dl');
-  const result = {};
-  let term;
-  for (const row of data.children) {
-    if (row.tag === 'dt') {
-      term = row.textContent;
-      result[term] = [];
-    } else {
-      assert.equal(row.tag, 'dd');
-      assert.equal(row.children.length, 0, 'literal text, not parsed markup');
-      result[term].push(row.textContent);
-    }
+  const result = {
+    ID: [item.querySelector('.bottle-id').textContent.replace(/^Tasting ID: /, '')],
+    Date: [item.querySelector('time').dateTime],
+    Rating: [item.querySelector('.tasting-rating').textContent],
+  };
+  for (const group of data.children) {
+    const [name, value] = group.children;
+    assert.equal(name.tag, 'dt');
+    assert.equal(value.tag, 'dd');
+    assert.equal(value.children.length, 0, 'literal text, not parsed markup');
+    result[name.textContent] = [value.textContent];
   }
+  const chips = item.querySelector('ul');
+  assert.equal(item.querySelectorAll('button').length, 0, 'history tags are read-only');
+  const paragraphs = item.querySelectorAll('p');
+  assert.equal(paragraphs.at(-1).className, 'bottle-id', 'keep recovery identity after the tasting');
+  result.Tags = chips ? chips.children.map(chip => chip.querySelector('span').textContent) :
+    [paragraphs.find(node => node.className === 'tasting-muted').textContent];
   return result;
 }
 
@@ -193,8 +201,10 @@ test('opens just the chosen bottle and renders exact note values, including ID a
   assert.equal(ui.title.isConnected, false);
   assert.equal(ui.active(), ui.main.querySelector('h1'));
   assert.equal(ui.active().scrollBlock, 'nearest');
-  assert.equal(ui.get('selected').textContent,
-    `${cardName} · ${cardBrand} · Sealed · 700 of 700 mL remaining · Bottle ID: ${bottle} · Location: Shelf  A`);
+  assert.equal(ui.get('selected').textContent, cardName);
+  assert.equal(ui.get('tasting-bottle-context').textContent, `${cardBrand} · Sealed · 700 of 700 mL remaining`);
+  assert.equal(ui.get('tasting-bottle-id').textContent, bottle);
+  assert.equal(ui.get('tasting-location').textContent, 'Location: Shelf  A');
   assert.match(ui.get('history-status').textContent, /loading/i);
   assert.equal(ui.get('older').hidden, true);
   assert.equal(ui.requests.length, 1);
@@ -211,11 +221,11 @@ test('opens just the chosen bottle and renders exact note values, including ID a
   assert.equal(list.tag, 'ol');
   assert.equal(list.children.length, 2, 'separate notes on the same date');
   assert.deepEqual(fields(list.children[0]), {
-    ID: [scored.id], Date: ['2026-01-04'], Rating: ['0'], Nose: ['  Oak\nOak'], Palate: [''],
+    ID: [scored.id], Date: ['2026-01-04'], Rating: ['Rating: 0 / 10'], Nose: ['  Oak\nOak'], Palate: [''],
     Finish: ['Tea & rye'], Notes: [notes], Tags: ['<dry>', 'A, B', 'two  spaces'],
   });
   assert.deepEqual(fields(list.children[1]), {
-    ID: [unscored.id], Date: ['2026-01-04'], Rating: ['Not specified'], Nose: ['Not specified'],
+    ID: [unscored.id], Date: ['2026-01-04'], Rating: ['Unrated'], Nose: ['Not specified'],
     Palate: ['Not specified'], Finish: ['Not specified'], Notes: ['Not specified'], Tags: ['None'],
   });
   assert.match(ui.get('history-status').textContent, /2 tasting notes/i);
@@ -231,8 +241,8 @@ test('otherwise identical purchases use the exact selection and a detached actio
   const {headers} = ui.requests[0].options;
   assert.equal(headers['X-Caskhead-Bottle'], secondBottle);
   assert.equal(headers['X-Caskhead-Revision'], '2');
-  assert.equal(ui.get('selected').textContent,
-    `${cardName} · ${cardBrand} · Sealed · 700 of 700 mL remaining · Bottle ID: ${secondBottle} · Location: Shelf  A`);
+  assert.equal(ui.get('selected').textContent, cardName);
+  assert.equal(ui.get('tasting-bottle-id').textContent, secondBottle);
   ui.requests[0].resolve(page([]));
   await settle();
 });
@@ -240,8 +250,7 @@ test('otherwise identical purchases use the exact selection and a detached actio
 test('the selected summary uses the second purchase’s own location', () => {
   const ui = fixture({secondLocation: 'Shelf B'});
   ui.second.click();
-  assert.match(ui.get('selected').textContent, /Location: Shelf B/);
-  assert.doesNotMatch(ui.get('selected').textContent, /Shelf  A/);
+  assert.equal(ui.get('tasting-location').textContent, 'Location: Shelf B');
 });
 
 for (const [action, selected] of [['button', bottle], ['second', secondBottle]]) {
@@ -249,8 +258,8 @@ for (const [action, selected] of [['button', bottle], ['second', secondBottle]])
     const brand = `Bottle ID: ${bottle}`;
     const ui = fixture({brand});
     ui[action].click();
-    assert.equal(ui.get('selected').textContent,
-      `${cardName} · ${brand} · Sealed · 700 of 700 mL remaining · Bottle ID: ${selected} · Location: Shelf  A`);
+    assert.equal(ui.get('tasting-bottle-context').textContent, `${brand} · Sealed · 700 of 700 mL remaining`);
+    assert.equal(ui.get('tasting-bottle-id').textContent, selected);
     assert.equal(ui.requests[0].options.headers['X-Caskhead-Bottle'], selected);
   });
 }
@@ -302,7 +311,7 @@ test('older sends the last displayed ID once, replaces the page, and puts focus 
   ui.requests[1].resolve(page(next, true));
   await settle();
   assert.deepEqual(list.children.map(item => fields(item).ID[0]), next.map(note => note.id));
-  assert.deepEqual(fields(list.children[1]).Rating, ['7.0']);
+  assert.deepEqual(fields(list.children[1]).Rating, ['Rating: 7.0 / 10']);
   const status = ui.get('history-status');
   assert.equal(ui.active(), status);
   assert.equal(status.scrollBlock, 'nearest');
@@ -342,7 +351,7 @@ for (const [name, response, message, pageDataset] of [
     else assert.match(status.textContent, message);
     assert.equal(ui.get('history-bottle-label').textContent, 'Selected bottle:');
     assert.doesNotMatch(status.textContent, /fresh Caskhead window/i);
-    assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
+    assert.equal(ui.get('tasting-bottle-id').textContent, bottle);
     assert.equal(ui.get('history-notes').children.length, 0);
     const older = ui.get('older');
     assert.equal(older.hidden, true);
@@ -357,8 +366,8 @@ for (const [name, response, message, pageDataset] of [
 function assertNativeConflict(ui) {
   const status = ui.get('history-status');
   assert.match(ui.get('history-bottle-label').textContent, /may be out of date/i);
-  assert.match(ui.get('selected').textContent, /700 of 700 mL remaining/);
-  assert.ok(ui.get('selected').textContent.includes(`Bottle ID: ${bottle}`));
+  assert.match(ui.get('tasting-bottle-context').textContent, /700 of 700 mL remaining/);
+  assert.equal(ui.get('tasting-bottle-id').textContent, bottle);
   assert.match(status.textContent, /bottle changed/i);
   assert.match(status.textContent, /fresh Caskhead window on the same collection/i);
   assert.match(status.textContent, /Include archived bottles/);

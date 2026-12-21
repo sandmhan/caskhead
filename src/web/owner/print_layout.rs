@@ -35,7 +35,7 @@ pub(super) fn render(labels: &[Label], desktop: bool) -> String {
     if labels.is_empty() {
         html.push_str("<p>No bottles match the current collection filters.</p>\n");
     } else {
-        html.push_str("<ul class=\"catalog\">\n");
+        html.push_str("<ul class=\"catalog\" role=\"list\">\n");
         for label in labels {
             let name = text(&label.name);
             let brand = text(label.brand.as_deref().unwrap_or("Unknown"));
@@ -87,7 +87,7 @@ mod tests {
 <p>Use your browser’s Print command and check the preview. You can turn off browser headers and footers in the print settings.</p>
 </div>
 <p>1 matching bottle.</p>
-<ul class="catalog">
+<ul class="catalog" role="list">
 <li><h2 class="label-text">&lt;Sample&gt;
   &amp; Rye</h2><dl><div><dt>Brand</dt><dd class="label-text">A &amp; &lt;B&gt;</dd></div><div><dt>Type</dt><dd class="label-text">Malt &gt; &amp; &lt;</dd></div><div><dt>Alcohol by volume</dt><dd>0.00%</dd></div></dl></li>
 </ul>
@@ -112,7 +112,9 @@ mod tests {
             false,
         );
         assert!(html.contains("<p>3 matching bottles.</p>"));
-        let (_, list) = html.split_once("<ul class=\"catalog\">\n").unwrap();
+        let (_, list) = html
+            .split_once("<ul class=\"catalog\" role=\"list\">\n")
+            .unwrap();
         let (list, _) = list.split_once("</ul>").unwrap();
         let rows: Vec<_> = list.lines().collect();
         assert_eq!(rows.len(), 3);

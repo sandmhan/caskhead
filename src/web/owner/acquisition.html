@@ -6,10 +6,16 @@
 <a href="/owner">Owner session</a>
 </nav></header>
 <h1 id="purchase-title" tabindex="-1">Edit purchase</h1>
-<p>Selected bottle: <strong id="selected"></strong></p>
+<div class="record-panel">
+<p class="ledger-kicker">Selected bottle</p>
+<p class="record-name" id="selected"></p>
+<p class="record-context" id="purchase-context"></p>
+<p class="record-context purchase-values" id="purchase-location"></p>
+<p id="purchase-bottle-id" class="bottle-id"></p>
 <details class="release-reference"><summary>Release ID</summary>
 <p id="purchase-release-id" class="bottle-id"></p>
 </details>
+</div>
 <form method="post" action="/owner/acquisition" autocomplete="off" novalidate>
 <p id="purchase-error" role="alert"></p>
 <fieldset hidden disabled><legend>Purchase and storage</legend>
@@ -27,8 +33,10 @@
 </fieldset></form>
 <section id="review" aria-labelledby="purchase-review-title" hidden>
 <h2 id="purchase-review-title" tabindex="-1">Confirm purchase changes</h2>
-<h3 id="purchase-current-title">Current</h3><dl class="purchase-values" id="before"></dl>
-<h3 id="purchase-proposed-title">Proposed</h3><dl class="purchase-values" id="after"></dl>
+<div class="ledger-comparison">
+<div><h3 id="purchase-current-title">Current</h3><dl class="purchase-values" id="before"></dl></div>
+<div><h3 id="purchase-proposed-title">Proposed</h3><dl class="purchase-values" id="after"></dl></div>
+</div>
 <div class="review-actions">
 <button type="button" id="edit">Edit</button>
 <button type="button" id="save">Save changes</button>

@@ -95,7 +95,7 @@ Use **Check saved ledger** if available, or reopen Caskhead with the same collec
 
 ## View the collection dashboard
 
-In **Collection**, open **Cellar menu** → **Dashboard**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
+In **Collection**, open **Dashboard**. This is a read-only summary of all nonarchived bottles, even when your collection is filtered. Finished bottles and purchases on retired releases still count. **View collection** takes you back without changing your filters. On a new collection, use **Add a sealed bottle** to get started.
 
 - **Inventory:** Counts each physical bottle once. The dashboard shows USD totals in dollars and cents (for example, `$49.00`), JPY in whole yen, and other currencies in whole minor units. It totals each currency separately, without conversion. A free bottle counts as a known zero; missing costs are counted separately. Mean US proof uses only bottles with a known strength, using the current shared release, and is rounded to two decimal places. With no known strengths, the mean is unavailable.
 - **Recent bottles:** Up to five entries, newest added first, not by purchase date. Bottle IDs distinguish purchases of the same release. Editing a bottle does not make it a new entry.
@@ -193,13 +193,13 @@ If no ID is shown (for example, in the browser preview), check the release and p
 3. Optionally enter up to 16 `http://` or `https://` references, one per line with no blank lines. Caskhead stores these as plain text, in order, and does not open or fetch them.
 4. Choose **Review wish**. Follow any warning to correct the field and review again. Use **Edit** to revise or **Return to collection** and **Discard draft** to leave without sending the draft. Only **Save wish** submits it. This does not create or edit a release or bottle.
 
-In the native window, the locked review shows the **Proposed Wish ID** when you choose **Save wish**, and **Saved Wish ID** only after confirmation. If this submission was rejected or the result is unconfirmed, **do not resubmit**. Note the proposed ID before leaving. Open a fresh Caskhead window on the same collection and choose **Cellar menu** → [**View wishlist**](#view-wishlist). Match the exact Wish ID, not just the name. If an unconfirmed wish is absent on the first check, the request may still finish. For a rejected catalog wish, check the current release details before starting a new draft. In the browser service, note the wish ID from the status and follow **Return to collection** to open the wishlist. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
+In the native window, the locked review shows the **Proposed Wish ID** when you choose **Save wish**, and **Saved Wish ID** only after confirmation. If this submission was rejected or the result is unconfirmed, **do not resubmit**. Note the proposed ID before leaving. Open a fresh Caskhead window on the same collection and choose [**View wishlist**](#view-wishlist). Match the exact Wish ID, not just the name. If an unconfirmed wish is absent on the first check, the request may still finish. For a rejected catalog wish, check the current release details before starting a new draft. In the browser service, note the wish ID from the status and follow **Return to collection** to open the wishlist. [Full ZIP backups](BACKUP_RESTORE.md) include wishes; collection CSV does not.
 
 ## Add a tasting
 
-1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the contents, location and full Bottle ID so you record it against the right purchase. The Bottle ID stays visible during review. Open **Release ID** only if you need to check the shared catalog entry. Archived bottles do not offer this action.
-2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Use **Add tag** for up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
-3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
+1. On the desktop collection card for the bottle you tasted, choose **Add tasting**. Check the contents, location and full Bottle ID so you record it against the right purchase. The Bottle ID stays visible during review. Open **Release ID and location** to check the shared catalog entry or shelf. Archived bottles do not offer this action.
+2. Enter the date. Optionally enter a rating from 0 to 10 with at most one decimal place (for example, `7.5`). Leave an unknown rating blank; `0` records zero. Each observation (nose, palate, finish or notes) allows up to 16 KiB of UTF-8 text. Type a flavor and choose **Add tag** or press Enter. Select a chip to rename it, press Enter to update or Escape to cancel, or use × to remove it. Review also includes valid text still in the field. You can add up to 32 flavor tags (64 UTF-8 bytes each). These do not change the bottle’s tags.
+3. Choose **Review tasting**. Follow any linked error to correct the field and review again. **Edit tasting** returns to the draft; **Return to collection** leaves without sending it. Only **Save tasting** sends the reviewed note. You can add more than one note for the same bottle and date by opening a new draft after a confirmed save.
 
 The top navigation keeps **Collection** and **Desktop settings** (**Owner session** in the browser service) available while entering or reviewing a tasting. Tab or Shift+Tab to **Skip to content** and press Enter to return focus to the **Add tasting** heading. Before saving, choose **Discard draft** when prompted to confirm leaving.
 
@@ -219,21 +219,21 @@ In the separate browser service, keep the tasting ID from the status message whe
 
 ## View tasting history
 
-Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. Open **Release ID** to check the shared catalog entry. To find an archived bottle, select **Include archived bottles** and apply the filters.
+Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. Open **Release ID and location** to check the shared catalog entry and shelf. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
 The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes, return to the collection and reopen the bottle’s history.
 
 If the native history view reports **Bottle changed**, the selected details are marked as earlier information and the old notes and paging control are cleared. Open a fresh Caskhead window with the same collection, apply filters with **Include archived bottles** selected, and reopen history for the same Bottle ID. The app does not repeat the read automatically. In the browser service, return to the collection and reopen the current bottle’s history.
 
-If you switch tabs or windows during a read, the notes or error still update without jumping to the status message. A missing rating appears as **Not specified**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
+If you switch tabs or windows during a read, the notes or error still update without jumping to the status message. A missing rating appears as **Unrated**, not zero. This screen is read-only. Note text stays off the collection list and out of collection CSV. [Full ZIP backups](BACKUP_RESTORE.md) include tasting notes and tags.
 
 ## Convert a wish to a sealed bottle
 
-1. In **Collection**, choose **Cellar menu** → **View wishlist**. Check the wish ID and choose **Convert wish to a sealed bottle**. Already converted wishes and wishes for retired releases do not offer this action.
+1. In **Collection**, choose **View wishlist**. Check the wish ID and choose **Convert wish to a sealed bottle**. Already converted wishes and wishes for retired releases do not offer this action.
 2. Check the name. A draft name creates a new release with that exact name. A catalog wish adds the bottle to the existing release. Enter the capacity in whole mL and any known purchase details. Enter the actual price in dollars and cents for USD or in whole minor units for other currencies, as in [Add a sealed bottle](#add-a-sealed-bottle). Leave unknown values blank. The target price and wish date are not used as the actual purchase price and date.
 3. Choose **Review bottle**. Use **Edit** to correct the details or **Return to collection** and **Discard draft** to cancel. **Save bottle** creates one full, sealed bottle and keeps the wish linked to it, even if you later archive the bottle.
 
-In the native window, the review shows the **Wish ID** and the **Proposed Bottle ID**. Only a confirmed save changes the label to **Saved Bottle ID**. If this submission was rejected or the result is unconfirmed, **do not resubmit**. Note both IDs before leaving. Open a fresh Caskhead window on the same collection, choose **Cellar menu** → [**View wishlist**](#view-wishlist), then find the exact Wish ID:
+In the native window, the review shows the **Wish ID** and the **Proposed Bottle ID**. Only a confirmed save changes the label to **Saved Bottle ID**. If this submission was rejected or the result is unconfirmed, **do not resubmit**. Note both IDs before leaving. Open a fresh Caskhead window on the same collection, choose [**View wishlist**](#view-wishlist), then find the exact Wish ID:
 
 - A matching **Bottle ID** identifies this purchase, even if the bottle was archived.
 - A different **Bottle ID** means another purchase is linked to the same wish.
@@ -245,7 +245,7 @@ If the catalog changed, check the current release before reviewing a new purchas
 
 For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_REFERENCE.md#list-saved-wishes). Use the desktop view for prices, notes and references.
 
-From the signed-in desktop collection, choose **Cellar menu** → **View wishlist**. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
+From the signed-in desktop collection, choose **View wishlist**. Expand **Wish details** for the full Wish ID and references. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
 The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft. Wishlist reads, wish saves and conversions still report their results if you switch tabs or windows, without jumping to the status message.
 
@@ -360,7 +360,7 @@ On a linked bottle, **Restore shared release** means the release is retired; **R
 
 ## Finding bottles
 
-**Add bottle** is next to the **Collection** heading. Open **Cellar menu** for the dashboard, wishlist, collector tools, CSV import and **Desktop settings** (**Owner session** in the browser service). **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
+**Add bottle** is next to the **Collection** heading. Use **Dashboard** or **View wishlist** directly. Open **Cellar menu** for collector tools, CSV import and **Desktop settings** (**Owner session** in the browser service). **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
 
 Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
 
@@ -530,7 +530,7 @@ If Caskhead instead says the bottle changed or is unavailable, or if you are che
 ## Bottle contents
 
 1. Choose **Edit contents** on an active bottle. Check the name, capacity and location to distinguish purchases of the same release.
-2. Correct the capacity, status and remaining amount in whole mL. **Sealed** means full. **Opened** can be full but must have at least 1 mL left. **Finished** means 0 mL. This corrects the record; it does not log a pour.
+2. Set the capacity and status. Type the exact remaining whole mL or move **Fill level (estimate)** with the pointer or arrow keys. At 750 mL, 50% gives 375 mL and 25% rounds to 188 mL. Moving the slider changes the amount, not the status. Review and the collection show both values; the exact mL is stored. **Sealed** means full. **Opened** can be full but must have at least 1 mL left. **Finished** means 0 mL. This corrects the record; it does not log a pour.
 3. Choose **Review changes**. A warning appears beside the invalid capacity or remaining amount; use its link to return to that field. The warning stays linked until the field is valid. A remaining-volume warning also updates when capacity or status changes. Correcting a field does not open the review. Choose **Review changes** again, compare the current and proposed contents, then choose **Edit** to revise, **Return to collection** to cancel or **Save changes** to confirm.
 4. If the native app reports **Proposed contents (not saved)** after you confirm, your correction was not saved. The proposed amounts stay visible, but you cannot save them from that review. Open another Caskhead window on the same collection to check the current contents for the same **Bottle ID**, without losing your proposal. Clear filters or include archived bottles if needed. In the stale review, **Return to collection** → **Stay here** keeps the proposal visible. **Discard draft** leaves without saving.
 

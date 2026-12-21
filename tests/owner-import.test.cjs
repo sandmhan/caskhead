@@ -154,7 +154,7 @@ test('macOS desktop preview explains unavailable CSV import without requests or 
   assertLocked(ui);
   assert.equal(ui.get('selection').hidden, true);
   assert.equal(ui.unconfirmedVisible(), false);
-  assert.match(template(), /<div id="import-selection">\s*<p>Make a full ZIP backup[\s\S]*?<\/fieldset>\s*<\/div>\s*<p id="import-status"/);
+  assert.match(template(), /<div id="import-selection">\s*<p class="ledger-lead">Make a full ZIP backup[\s\S]*?<\/fieldset>\s*<\/div>\s*<p id="import-status"/);
   assert.equal(setup().get('selection').hidden, false);
   assert.match(ui.get('status').textContent, /macOS.*preview/i);
   assert.match(ui.get('status').textContent, /CSV.*(?:unavailable|not available)/i);

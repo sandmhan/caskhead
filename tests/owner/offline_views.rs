@@ -38,7 +38,7 @@ pub(super) async fn check(server: &Server, cookie: &str) {
 
     let dashboard = server.send("GET /owner/dashboard", cookie, "", 200).await;
     assert!(dashboard.contains("<h1>Collection dashboard</h1>"));
-    assert!(dashboard.contains(r#"scope="row">Total</th><td>2</td>"#));
+    assert!(dashboard.contains("<dt>Total bottles</dt><dd>2</dd>"));
     assert_eq!(
         offline_assets::check(server, &dashboard).await,
         ["/owner/collection.css", "/owner/history.js"]

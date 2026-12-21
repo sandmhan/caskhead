@@ -6,12 +6,24 @@
 <a href="/owner">Owner session</a>
 </nav></header>
 <h1 id="tasting-history-title" tabindex="-1">Tasting history</h1>
-<p><span id="history-bottle-label">Selected bottle:</span> <strong id="selected"></strong></p>
-<details class="release-reference"><summary>Release ID</summary><p class="bottle-id" id="release-id"></p></details>
-<p>These are your private observations for this bottle. History is also available for archived bottles. Notes are shown newest tasting date first.</p>
+<div class="tasting-bottle">
+<p class="tasting-kicker" id="history-bottle-label">Selected bottle:</p>
+<h2 id="selected"></h2>
+<p class="tasting-muted" id="tasting-bottle-context"></p>
+<p class="bottle-id tasting-muted">Bottle ID: <code id="tasting-bottle-id"></code></p>
+<details class="release-reference" id="release-reference">
+<summary>Release ID and location</summary>
+<p class="bottle-id" id="release-id"></p>
+<p class="tasting-muted" id="tasting-location"></p>
+</details>
+</div>
+<p class="tasting-muted">Your private observations, newest tasting date first. History is also available for archived bottles.</p>
+<details class="release-reference tasting-help">
+<summary>Checking a save?</summary>
 <p>If you are unsure whether a tasting was saved, look for its ID here. Do not save again: the original request may still complete.</p>
+</details>
 <p id="history-status" role="status" tabindex="-1"></p>
-<ol id="history-notes"></ol>
+<ol id="history-notes" role="list"></ol>
 <button id="older" type="button" hidden>Show next page of tastings</button>
 <a href="/owner/collection">Return to collection</a>
 </template>

@@ -46,7 +46,7 @@ fn render(report: &AnalyticsSnapshot) -> String {
     document(
         "Collection dashboard",
         &format!(
-            "<p>Counts cover all nonarchived bottles and their tasting notes, regardless of collection filters.</p>\n{}\n{}\n{}\n{}",
+            "<p class=\"ledger-lead\">All nonarchived bottles and their tasting notes. Collection filters do not apply.</p>\n{}\n{}\n{}\n{}",
             dashboard_inventory::render(report),
             recent(&report.recent),
             dashboard_catalog::render(report),
@@ -91,7 +91,7 @@ fn recent(entries: &[RecentEntry]) -> String {
             let id = u128::from_be_bytes(entry.bottle_id.0);
             let _ = write!(
                 html,
-                r#"<tr><th scope="row" class="purchase-values">{name}</th><td><code>{id:032x}</code></td></tr>"#,
+                r#"<tr><th scope="row" class="purchase-values">{name}</th><td><code class="bottle-id">{id:032x}</code></td></tr>"#,
             );
         }
         html.push_str("</tbody></table>");
@@ -114,7 +114,10 @@ mod tests {
         let html = recent(&entries);
         assert_eq!(html.matches("&lt;Rye&gt;\n &amp;  oak").count(), 2);
         assert!(!html.contains("<Rye>"));
-        let position = |id| html.find(&format!("<code>{id:032x}</code>")).unwrap();
+        let position = |id| {
+            html.find(&format!("<code class=\"bottle-id\">{id:032x}</code>"))
+                .unwrap()
+        };
         assert!(position(2) < position(1));
     }
 }

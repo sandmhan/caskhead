@@ -787,7 +787,7 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
             .expect("release wrapper ends at heading");
         let card = after.split_once("</li>").expect("card end").0;
         assert!(card.contains(&format!(
-            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining</p><p class="bottle-id">Bottle ID: {bottle_id}</p><p>Location: {location}</p></div>"#
+            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining (100%)</p><p class="bottle-id">Bottle ID: {bottle_id}</p><p>Location: {location}</p></div>"#
         )));
         let button = format!(
             r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release_id}" data-revision="1">Add another of this release</button>"#
@@ -4149,7 +4149,7 @@ fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool)
         let prefix = if archived { "Archived · " } else { "" };
         let location = "&lt;Shelf&gt;  A\nUpper &amp; lower";
         assert!(card.starts_with(&format!(
-            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p class="bottle-id">Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining</p><p class="bottle-id">Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
+            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p class="bottle-id">Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining (100%)</p><p class="bottle-id">Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
         )), "card {index} should show its own bottle ID before Location");
         assert!(card.contains(&format!(
             r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#

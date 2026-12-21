@@ -27,35 +27,41 @@ function renderWish(wish) {
 
   const item = document.createElement('li');
   const name = document.createElement('h2');
-  const details = document.createElement('dl');
-  // Reuse the collection summary styling so line breaks and spaces remain visible.
-  name.className = details.className = 'purchase-values';
+  const facts = document.createElement('dl'), details = document.createElement('dl');
+  const record = document.createElement('details'), summary = document.createElement('summary');
+  name.className = 'purchase-values';
   name.textContent = wish.name;
-  item.append(name, details);
-  function describe(label, ...values) {
+  facts.className = 'wish-facts purchase-values';
+  details.className = 'wish-details purchase-values';
+  record.className = 'release-reference';
+  summary.textContent = 'Wish details';
+  record.append(summary, details);
+  item.append(name, facts);
+  function describe(list, label, ...values) {
     const term = document.createElement('dt');
     term.textContent = label;
-    details.append(term);
+    list.append(term);
     for (const value of values) {
       const description = document.createElement('dd');
       description.textContent = value ?? unspecified;
-      details.append(description);
+      if (label.endsWith(' ID') && value != null) description.className = 'bottle-id';
+      list.append(description);
     }
   }
-  describe('Wish ID', wish.id);
-  describe('Release ID', wish.release);
-  describe('Brand', wish.brand);
-  describe('Release revision', wish.revision);
-  describe('Release status', draft ? 'Draft name' : wish.retired ? 'Retired' : 'Active');
-  describe('Conversion', wish.bottle === null ? 'Not converted' : 'Converted');
-  describe('Bottle ID', wish.bottle);
-  describe('Priority', wish.priority);
-  describe('Target price', wish.target_minor === null ? null : priceLabel(wish.target_minor, wish.currency));
-  describe('Rarity', wish.rarity);
-  describe('Date', wish.date);
-  describe('Notes', wish.notes);
+  describe(wish.brand ? facts : details, 'Brand', wish.brand);
+  describe(facts, 'Priority', wish.priority.charAt(0).toUpperCase() + wish.priority.slice(1));
+  describe(facts, 'Target price', wish.target_minor === null ? null : priceLabel(wish.target_minor, wish.currency));
+  describe(facts, 'Conversion', wish.bottle === null ? 'Not converted' : 'Converted');
+  describe(wish.retired ? facts : details, 'Release status', draft ? 'Draft name' : wish.retired ? 'Retired' : 'Active');
+  describe(details, 'Wish ID', wish.id);
+  describe(details, 'Release ID', wish.release);
+  describe(details, 'Release revision', wish.revision);
+  describe(details, 'Bottle ID', wish.bottle);
+  describe(details, 'Rarity', wish.rarity);
+  describe(details, 'Date', wish.date);
+  describe(details, 'Notes', wish.notes);
   // These are manual references, not navigation targets. Preserve order and duplicates.
-  describe('References', ...(wish.links.length ? wish.links : ['None']));
+  describe(details, 'References', ...(wish.links.length ? wish.links : ['None']));
   if (!wish.retired && wish.bottle === null) {
     const action = document.createElement('button');
     action.type = 'button';
@@ -72,6 +78,7 @@ function renderWish(wish) {
     });
     item.append(action);
   }
+  item.append(record);
   return item;
 }
 
@@ -81,7 +88,7 @@ function focusVisible(element) {
 }
 
 function openWishlist() {
-  main.className = 'session';
+  main.className = 'session wishlist-page';
   main.replaceChildren(template.content.cloneNode(true));
   document.title = 'Wishlist · Caskhead';
   const heading = main.querySelector('h1');

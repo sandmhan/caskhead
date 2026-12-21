@@ -24,8 +24,8 @@ test('CSV import offers a first keyboard link to bypass cellar navigation', () =
 });
 
 test('the picker follows the backup warning without pushing safety guidance past Preview', () => {
-  const markers = ['Make a full ZIP backup', 'for="import-file"', 'id="import-file"',
-    'id="import-format"', 'id="import-limits"', 'id="import-preview"'];
+  const markers = ['Make a full ZIP backup', 'id="import-format"', 'for="import-file"', 'id="import-file"',
+    'id="import-limits"', 'id="import-preview"'];
   let previous = -1;
   for (const marker of markers) {
     const position = html.indexOf(marker);

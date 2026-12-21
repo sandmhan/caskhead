@@ -17,7 +17,7 @@ fn check_page(page: &str, committed: bool) {
     } else {
         assert!(page.contains("<h2>Cedar</h2>"));
         assert!(page.contains(concat!(
-            "<p>Sealed · 750 of 750 mL remaining</p>",
+            "<p>Sealed · 750 of 750 mL remaining (100%)</p>",
             r#"<p class="bottle-id">Bottle ID: 01010101010101010101010101010101</p>"#,
             "<p>Location: North</p>",
         )));

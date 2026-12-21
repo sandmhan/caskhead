@@ -19,13 +19,17 @@ async function purchase(button) {
   const {purchase: bottle, revision} = button.dataset;
   const card = button.closest('li');
   const releaseId = card.querySelector('[id^="release-"] .bottle-id');
-  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
+  const [name, brand, contents, bottleId, shelfLabel] = [...card.querySelectorAll('h2, p')]
+    .filter(el => el !== releaseId).map(el => el.textContent);
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#purchase-editor').content);
   document.title = 'Edit purchase · Caskhead';
   const get = id => main.querySelector('#' + id);
-  get('selected').textContent = details.join(' · ');
+  get('selected').textContent = name;
+  get('purchase-context').textContent = `${brand} · ${contents}`;
+  get('purchase-location').textContent = shelfLabel;
+  get('purchase-bottle-id').textContent = bottleId;
   get('purchase-release-id').textContent = releaseId?.textContent ?? '';
   const heading = get('purchase-title');
   heading.focus();

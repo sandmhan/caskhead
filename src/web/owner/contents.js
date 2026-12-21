@@ -5,6 +5,18 @@ for (const button of document.querySelectorAll('button[data-contents]')) {
   button.addEventListener('click', () => correct(button));
 }
 
+// Mirror the server-rendered collection readout. Reserve 0% and 100% for exact endpoints.
+function fillPercent(amount, full) {
+  const scaled = amount * 100;
+  if (amount > 0 && scaled < full) return 'under 1%';
+  if (amount < full && scaled > 99 * full) return 'over 99%';
+  return `${Math.round(scaled / full)}%`;
+}
+
+function remainingText(amount, full) {
+  return `${amount} of ${full} mL remaining (${fillPercent(amount, full)})`;
+}
+
 function correct(button) {
   const {contents: bottle, revision, status, capacity, remaining} = button.dataset;
   const card = button.closest('li');
@@ -20,6 +32,8 @@ function correct(button) {
   const fields = form.querySelector('fieldset');
   const size = fields.querySelector('#capacity');
   const left = fields.querySelector('#remaining');
+  const fill = fields.querySelector('#fill-level');
+  const summary = fields.querySelector('#remaining-summary');
   const state = fields.querySelector('#state');
   size.value = capacity;
   left.value = remaining;
@@ -30,6 +44,7 @@ function correct(button) {
   const edit = review.querySelector('#edit');
   const save = review.querySelector('#save');
   const result = main.querySelector('#result');
+  syncRemaining();
   main.querySelector('#contents-title').focus();
   let draft;
   const editorIsLive = () => !pageLeft && form.isConnected && result.isConnected;
@@ -59,23 +74,57 @@ function correct(button) {
     field?.removeAttribute('aria-describedby');
     error.replaceChildren();
   }
-  function validationError(input) {
+  function capacityValue() {
     const full = Number(size.value);
+    return /^[1-9][0-9]{0,9}$/.test(size.value) && full <= 4294967295 ? full : null;
+  }
+  function remainingValue(full) {
     const amount = Number(left.value);
-    const badCapacity = !/^[1-9][0-9]{0,9}$/.test(size.value) || full > 4294967295;
-    if (input === size) return badCapacity ? 'Capacity: enter 1 to 4294967295 whole mL without leading zeros.' : '';
-    if (badCapacity) return 'Remaining: enter a valid capacity to check remaining.';
-    if (!/^(0|[1-9][0-9]{0,9})$/.test(left.value) || amount > full) {
-      return `Remaining: enter 0 to ${full} whole mL without leading zeros.`;
+    return /^(0|[1-9][0-9]{0,9})$/.test(left.value) && amount <= full ? amount : null;
+  }
+  function syncRemaining(fromSlider = false) {
+    const full = capacityValue();
+    fill.disabled = full === null;
+    if (full === null) {
+      fill.removeAttribute('aria-valuetext');
+      summary.textContent = 'Enter a valid capacity to use the slider.';
+      return;
     }
+    if (fromSlider) left.value = String(Math.round(full * Number(fill.value) / 100));
+    const amount = remainingValue(full);
+    if (amount === null) {
+      fill.removeAttribute('aria-valuetext');
+      summary.textContent = `Enter 0 to ${full} whole mL or use the slider.`;
+      return;
+    }
+    if (!fromSlider) {
+      // Do not snap back after a slider edit: with small capacities several steps can round to the same mL.
+      fill.value = String(amount === full ? 100 : amount === 0 ? 0 :
+        Math.min(99, Math.max(1, Math.round(amount * 100 / full))));
+    }
+    const percent = fillPercent(amount, full);
+    const choice = `${fill.value}%`;
+    const estimate = fromSlider && percent !== choice ? `${choice} estimate; actual fill: ` : '';
+    fill.setAttribute('aria-valuetext', `${estimate}${percent}, ${amount} mL remaining`);
+    summary.textContent = remainingText(amount, full);
+  }
+  function validationError(input) {
+    const full = capacityValue();
+    if (input === size) return full === null ? 'Capacity: enter 1 to 4294967295 whole mL without leading zeros.' : '';
+    if (full === null) return 'Remaining: enter a valid capacity to check remaining.';
+    const amount = remainingValue(full);
+    if (amount === null) return `Remaining: enter 0 to ${full} whole mL without leading zeros.`;
     if (state.value === 'sealed' && amount !== full) return 'Remaining must equal capacity for a sealed bottle.';
     if (state.value === 'finished' && amount !== 0) return 'Remaining must be 0 for a finished bottle.';
     if (state.value === 'opened' && !amount) return 'Remaining must be at least 1 mL for an opened bottle.';
     return '';
   }
-  function draftChanged() {
+  function draftChanged(event) {
     if (!editorIsLive() || fields.disabled) return;
     form.dataset.draftState = 'dirty';
+    if (event.target === fill || event.target === size || event.target === left) {
+      syncRemaining(event.target === fill);
+    }
     const field = fields.querySelector('[aria-invalid]');
     if (!field) return;
     const message = validationError(field);
@@ -96,7 +145,7 @@ function correct(button) {
     const amount = Number(left.value);
     draft = {csrf, bottle, revision, capacity_ml: full, remaining_ml: amount, status: state.value};
     form.dataset.draftState = 'dirty';
-    review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${amount} of ${full} mL remaining`;
+    review.querySelector('#proposed').textContent = `Change to: ${state.selectedOptions[0].textContent} · ${remainingText(amount, full)}`;
     fields.disabled = fields.hidden = true;
     review.hidden = false;
     reviewTitle.focus({preventScroll: true});

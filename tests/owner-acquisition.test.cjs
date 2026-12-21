@@ -18,7 +18,9 @@ const firstPurchase = {
 };
 const secondPurchase = {...firstPurchase, bottle: '000000000000000000000000000000a2'};
 const identity = ({name, brand, status, bottle, location} = firstPurchase) =>
-  [name, brand, status, `Bottle ID: ${bottle}`, `Location: ${location}`].join(' · ');
+  [name, `${brand} · ${status}`, `Bottle ID: ${bottle}`, `Location: ${location}`];
+const readIdentity = ui => ['selected', 'purchase-context', 'purchase-bottle-id', 'purchase-location']
+  .map(id => ui.get(id).textContent);
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
@@ -120,7 +122,8 @@ function start(load, save = () => ({type: 'opaqueredirect'}), dataset = {},
   for (const [, href, textContent] of headerHtml.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)) {
     nav.append(Object.assign(el('a'), {href, textContent}));
   }
-  content.append(nav, heading, el('strong', 'selected'));
+  content.append(nav, heading, el('p', 'selected'), el('p', 'purchase-context'),
+    el('p', 'purchase-location'), el('p', 'purchase-bottle-id'));
   const disclosure = template.match(/<details\b([^>]*)>([\s\S]*?)<\/details>/);
   if (disclosure) {
     const [, attrs, body] = disclosure;
@@ -179,21 +182,21 @@ async function open(original = unknownPurchase, save, dataset, collection) {
 }
 
 test('purchase identity and a closed native Release ID disclosure precede the form and review', () => {
-  assert.match(template, /<p>Selected bottle: <strong id="selected"><\/strong><\/p>\s*<details class="release-reference"><summary>Release ID<\/summary>\s*<p id="purchase-release-id" class="bottle-id"><\/p>\s*<\/details>\s*<form\b/);
+  assert.match(template, /<div class="record-panel">[\s\S]*id="selected"[\s\S]*id="purchase-context"[\s\S]*id="purchase-location"[\s\S]*id="purchase-bottle-id" class="bottle-id"[\s\S]*<details class="release-reference"><summary>Release ID<\/summary>\s*<p id="purchase-release-id" class="bottle-id"><\/p>\s*<\/details>\s*<\/div>\s*<form\b/);
 });
 
 for (const [index, purchase] of [firstPurchase, secondPurchase].entries()) {
   test(`same-name purchase ${index + 1} keeps its full distinct Bottle ID and context during edit and review`, async () => {
     const ui = await open({...unknownPurchase, location: purchase.location}, undefined, undefined,
       {purchases: [firstPurchase, secondPurchase], index});
-    assert.equal(ui.get('selected').textContent, identity(purchase));
+    assert.deepEqual(readIdentity(ui), identity(purchase));
     assert.equal(ui.reference?.open, false);
     assert.equal(ui.reference.querySelector('p').textContent, purchase.release);
     assert.equal(ui.requests[0].options.headers['X-Caskhead-Bottle'], purchase.bottle);
     update(ui.shelf, 'Draft shelf');
     ui.form.fire('submit');
     assert.equal(ui.review.hidden, false);
-    assert.equal(ui.get('selected').textContent, identity(purchase));
+    assert.deepEqual(readIdentity(ui), identity(purchase));
     assert.equal(ui.reference.open, false);
     assert.equal(ui.get('after').children.at(-1).textContent, 'Draft shelf');
     assert.equal(ui.requests.length, 1, 'review does not send a request');
@@ -204,7 +207,7 @@ test('purchase selects the release reference by card structure and copies litera
   const purchase = {...firstPurchase, brand: 'Release ID: <Brand  & Co.>',
     release: 'Reference: <synthetic>&\n  11111111111111111111111111111111', referenceBeforeBrand: true};
   const ui = await open(unknownPurchase, undefined, undefined, {purchases: [purchase]});
-  assert.equal(ui.get('selected').textContent, identity(purchase));
+  assert.deepEqual(readIdentity(ui), identity(purchase));
   const reference = ui.reference.querySelector('p');
   assert.equal(reference.textContent, purchase.release);
   assert.equal(reference.innerHTML, undefined, 'the simulator did not receive an HTML assignment');
@@ -271,7 +274,7 @@ for (const [reason, load, message, dataset] of [
     await settle();
     if (typeof message === 'string') assert.equal(ui.result.textContent, message);
     else assert.match(ui.result.textContent, message);
-    assert.equal(ui.get('selected').textContent, identity());
+    assert.deepEqual(readIdentity(ui), identity());
     assert.equal(ui.form.dataset.draftState, undefined);
     assertReadOnly(ui);
     assert.ok(ui.active() === ui.result, 'the load error receives focus');
@@ -507,7 +510,7 @@ for (const [outcome, status, moveFocus] of [
     assert.deepEqual(reviewedValues('before'), originalValues);
     assert.deepEqual(reviewedValues('after'), proposedValues);
     assert.equal(ui.review.hidden, false);
-    assert.equal(ui.get('selected').textContent, identity(secondPurchase));
+    assert.deepEqual(readIdentity(ui), identity(secondPurchase));
     assert.match(ui.result.textContent, /keep this review open.*same Bottle ID.*fresh Caskhead window.*same collection/i);
     for (const value of [...originalValues, ...proposedValues, secondPurchase.bottle, 'csrf-token', secondPurchase.revision]) {
       assert.ok(!ui.result.textContent.includes(value), 'the status does not repeat private values');
@@ -534,13 +537,13 @@ for (const [outcome, status, moveFocus] of [
 test('purchase review retains identity and navigation; a lost save reply does not move Owner session focus', async () => {
   const reply = Promise.withResolvers();
   const ui = await open(unknownPurchase, () => reply.promise);
-  assert.equal(ui.get('selected').textContent, identity());
+  assert.deepEqual(readIdentity(ui), identity());
   const owner = ui.navLink('/owner');
   assert.ok(owner, 'Owner session is available before review');
   ui.form.fire('submit');
   assert.equal(ui.active(), ui.review.querySelector('h2'));
   assert.deepEqual(ui.active().scrolls, [['nearest', true]]);
-  assert.equal(ui.get('selected').textContent, identity());
+  assert.deepEqual(readIdentity(ui), identity());
   assert.equal(ui.navLink('/owner'), owner);
   assert.equal(ui.requests.length, 1, 'review does not write');
   ui.get('save').fire('click');

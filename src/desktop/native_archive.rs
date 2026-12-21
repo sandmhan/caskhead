@@ -109,7 +109,7 @@ async fn native_archive_and_restore_lost_replies_survive_restart_without_replay(
     )
     .await;
     let page = collection_page(&service, &cookie).await;
-    assert!(page.contains("<p>Opened · 300 of 700 mL remaining</p>"));
+    assert!(page.contains("<p>Opened · 300 of 700 mL remaining (43%)</p>"));
     assert!(!page.contains("Archived ·"));
     assert!(!page.contains(r#"id="applied-filters-label""#));
     // The hidden Add another template also mentions a proposed Bottle ID.
