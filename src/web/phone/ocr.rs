@@ -2,20 +2,18 @@
 
 use super::{Phone, check_post, protect, refusal, scan, upload};
 use crate::{
-    domain::label_suggestions::Candidate,
     media::{
         Photo, PhotoProcessor,
         ocr::{LabelReview, OcrError, Tesseract},
     },
-    web::MediaTransfers,
+    web::{MediaTransfers, label},
 };
 use axum::{
     Extension,
     extract::{Request, State},
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
+    http::StatusCode,
+    response::Response,
 };
-use serde::Serialize;
 use tokio::sync::Mutex;
 
 /// Serve `POST /ocr` on the opt-in paired entry router with a configured engine.
@@ -58,74 +56,22 @@ where
     drop(scan::authorize(phone, &parts.headers).await?);
     let photo = processor.prepare(body?).await;
     drop(scan::authorize(phone, &parts.headers).await?);
-    let label = recognize(photo.map_err(scan::decode_status)?).await;
+    let photo = photo.map_err(scan::decode_status)?;
+    let thumbnail = processor.label_thumbnail(&photo).await;
+    drop(scan::authorize(phone, &parts.headers).await?);
+    let thumbnail = thumbnail.map_err(label::photo_status)?;
+    let recognized = recognize(photo).await;
     let _sessions = scan::authorize(phone, &parts.headers).await?;
-    let label = label.map_err(ocr_status)?;
-
-    let response = ReviewResponse::from_review(&label).map_err(ocr_status)?;
-    let json = serde_json::to_vec(&response).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(protect(
-        ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
-    ))
-}
-
-#[derive(Serialize)]
-struct ReviewResponse<'a> {
-    text: &'a str,
-    names: Vec<SourceCandidate<'a, String>>,
-    age_years: Vec<SourceCandidate<'a, u16>>,
-    abv: Vec<SourceCandidate<'a, u16>>,
-    volume_ml: Vec<SourceCandidate<'a, u32>>,
-}
-
-#[derive(Serialize)]
-struct SourceCandidate<'a, T> {
-    value: &'a T,
-    source: &'a str,
-}
-
-impl<'a> ReviewResponse<'a> {
-    fn from_review(review: &'a LabelReview) -> Result<Self, OcrError> {
-        let text = &review.text;
-        let suggestions = &review.suggestions;
-        Ok(Self {
-            text,
-            names: with_sources(text, &suggestions.names)?,
-            age_years: with_sources(text, &suggestions.age_years)?,
-            abv: with_sources(text, &suggestions.abv)?,
-            volume_ml: with_sources(text, &suggestions.volume)?,
-        })
-    }
-}
-
-fn with_sources<'a, T>(
-    text: &'a str,
-    candidates: &'a [Candidate<T>],
-) -> Result<Vec<SourceCandidate<'a, T>>, OcrError> {
-    candidates
-        .iter()
-        .map(|candidate| {
-            Ok(SourceCandidate {
-                value: &candidate.value,
-                source: text.get(candidate.source.clone()).ok_or(OcrError::Output)?,
-            })
-        })
-        .collect()
-}
-
-fn ocr_status(error: OcrError) -> StatusCode {
-    match error {
-        OcrError::Busy => StatusCode::TOO_MANY_REQUESTS,
-        OcrError::Timeout => StatusCode::REQUEST_TIMEOUT,
-        OcrError::Unavailable | OcrError::Failed | OcrError::Output => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
-    }
+    Ok(protect(label::response(
+        &recognized.map_err(label::ocr_status)?,
+        &thumbnail,
+    )?))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ReviewResponse, read_label, review};
+    use super::{read_label, review};
+    use crate::web::label::ReviewResponse;
     use crate::{
         application::phone_credentials::PhoneSessions,
         domain::label_suggestions::suggest_label,
@@ -346,10 +292,20 @@ mod tests {
         protected(&response);
         assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
         let body = to_bytes(response.into_body(), 2048).await.unwrap();
+        let mut result: Value = serde_json::from_slice(&body).unwrap();
+        let preview = result
+            .as_object_mut()
+            .unwrap()
+            .remove("thumbnail_png")
+            .unwrap();
+        let preview = preview.as_str().unwrap();
+        assert!(preview.starts_with("89504e470d0a1a0a"));
+        assert!(!preview.contains("74455874")); // tEXt is not carried into the thumbnail.
         assert_eq!(
-            serde_json::from_slice::<Value>(&body).unwrap(),
+            result,
             json!({
                 "text": LABEL,
+                "brands": [],
                 "names": [{"value": "Édition <Rye>", "source": "Name:  Édition <Rye>"}, {"value": "Oak", "source": "NAME: Oak"}],
                 "age_years": [{"value": 8, "source": "8 years"}, {"value": 12, "source": "12 years"}],
                 "abv": [{"value": 4000, "source": "40%"}, {"value": 4625, "source": "46.25%"}, {"value": 4000, "source": "40%"}],

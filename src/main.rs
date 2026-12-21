@@ -65,8 +65,25 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Command::Desktop = cli.command {
-        return match desktop::run(&dir).await {
+    if let Command::Desktop {
+        #[cfg(feature = "ocr")]
+        tesseract,
+        #[cfg(feature = "ocr")]
+        tessdata,
+    } = cli.command
+    {
+        #[cfg(feature = "ocr")]
+        let result = if let (Some(executable), Some(models)) = (tesseract, tessdata) {
+            match caskhead::media::ocr::Tesseract::new(executable, models) {
+                Ok(engine) => desktop::run_with_label(&dir, engine).await,
+                Err(_) => Err(io::Error::other("invalid local OCR configuration")),
+            }
+        } else {
+            desktop::run(&dir).await
+        };
+        #[cfg(not(feature = "ocr"))]
+        let result = desktop::run(&dir).await;
+        return match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("caskhead: desktop: {error}");
@@ -382,7 +399,7 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             }
             (web::bind(port).await?, owner, lan)
         }
-        Command::Desktop
+        Command::Desktop { .. }
         | Command::Backup { .. }
         | Command::Collection { .. }
         | Command::Wishlist { .. }

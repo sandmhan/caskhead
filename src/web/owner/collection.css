@@ -509,5 +509,9 @@ dialog[aria-labelledby="draft-links-title"], #photo-departure { padding: 1rem; }
 .draft-links-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block-start: 1rem; }
 .draft-links-actions button { scroll-margin-block: 8px; }
 #photo-departure .draft-links-actions button { max-inline-size: 100%; }
-dialog canvas { max-width: 100%; height: auto; }
+dialog canvas, #label-canvas, .shelf-photo { max-width: 100%; height: auto; }
+.shelf-photo:not([hidden]) { display: block; margin: 0.5rem auto; max-height: 9rem; width: auto; object-fit: contain; }
+#label-options { padding-inline-start: 1.25rem; }
+#label-options button { white-space: pre-wrap; text-align: start; overflow-wrap: anywhere; }
+#label-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog input { display: block; width: 100%; margin-block: 0.75rem; }

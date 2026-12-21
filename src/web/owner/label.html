@@ -1,0 +1,20 @@
+<fieldset id="label-panel">
+<legend>Scan a label (optional)</legend>
+<p id="label-hint">Choose a PNG or JPEG up to 10 MiB, then select Read label. JPEG is converted locally; only the resulting PNG is sent. The desktop app reads the label on this computer, not online. Check any suggestions before applying them. No image is saved unless you choose to attach the metadata-free thumbnail and confirm.</p>
+<label for="label-file">Label image (PNG or JPEG)</label>
+<input id="label-file" type="file" accept="image/png,image/jpeg" aria-describedby="label-hint">
+<div class="review-actions">
+<button id="label-read" type="button">Read label</button>
+<button id="label-clear" type="button">Discard scan</button>
+</div>
+<p id="label-status" role="status"></p>
+<div id="label-photo" hidden>
+<canvas id="label-canvas" role="img" width="0" height="0" aria-label="Sanitized thumbnail from the scanned label"></canvas>
+<label><input id="label-attach" type="checkbox"> Attach this thumbnail when I save</label>
+</div>
+<div id="label-results" hidden>
+<details><summary>Recognized text</summary><p id="label-text"></p></details>
+<h2>Suggestions</h2>
+<ul id="label-options"></ul>
+</div>
+</fieldset>

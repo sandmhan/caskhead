@@ -25,6 +25,8 @@ use tokio::sync::{Mutex, MutexGuard};
 mod ocr;
 mod scan;
 mod upload;
+#[cfg(feature = "ocr")]
+pub(super) use upload::read as read_photo_upload;
 
 #[cfg(feature = "ocr")]
 use crate::media::ocr::Tesseract;
@@ -126,12 +128,12 @@ pub(super) fn build_entry_with_ocr(
     engine: Tesseract,
 ) -> Router {
     entry_routes(pool, transfers.clone(), true)
+        .route("/ocr", post(ocr::read_label).layer(Extension(engine)))
         .route(
-            "/ocr",
-            post(ocr::read_label)
-                .layer::<_, std::convert::Infallible>(Extension(transfers))
-                .layer(Extension(engine)),
+            "/bottles/label",
+            post(create_with_label).layer(Extension(pool.clone())),
         )
+        .layer(Extension(transfers))
         .with_state(Phone { address, sessions })
 }
 
@@ -248,6 +250,8 @@ async fn asset(State(phone): State<Phone>, request: Request, page: Page) -> Resp
         "/mobile-entry.js" if entry => script(concat!(
             include_str!("price.js"),
             "\n",
+            include_str!("label-review.js"),
+            "\n",
             include_str!("mobile-entry.js")
         )),
         "/mobile-jpeg.js" if entry => script(include_str!("mobile-jpeg.js")),
@@ -333,6 +337,44 @@ async fn create(
         _ => StatusCode::NOT_FOUND,
     };
     protect(status.into_response())
+}
+
+#[cfg(feature = "ocr")]
+async fn create_with_label(
+    State(phone): State<Phone>,
+    Extension(pool): Extension<sqlx::SqlitePool>,
+    Extension(transfers): Extension<super::MediaTransfers>,
+    request: Request,
+) -> Response {
+    async fn save(
+        phone: &Phone,
+        pool: &sqlx::SqlitePool,
+        transfers: &super::MediaTransfers,
+        request: Request,
+    ) -> Result<StatusCode, StatusCode> {
+        let (parts, body) = request.into_parts();
+        check_post(phone, &parts, "application/json")?;
+        drop(scan::authorize(phone, &parts.headers).await?);
+        let slot = transfers
+            .try_lock()
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+        let body = to_bytes(body, super::label::CONFIRM_LIMIT).await;
+        drop(scan::authorize(phone, &parts.headers).await?);
+        let body = body.map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+        Ok(phone_entry::save_entry(
+            &phone.address,
+            &phone.sessions,
+            pool,
+            &parts.headers,
+            &body,
+            Some(&slot),
+        )
+        .await)
+    }
+    match save(&phone, &pool, &transfers, request).await {
+        Ok(status) => protect(status.into_response()),
+        Err(status) => refusal(status),
+    }
 }
 
 #[derive(Deserialize)]

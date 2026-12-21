@@ -84,7 +84,8 @@ pub(crate) async fn collection(
 ) -> sqlx::Result<CollectionPage> {
     let mut sql = QueryBuilder::<Sqlite>::new(
         "SELECT b.*, r.name, r.brand, r.type, r.abv_bp, r.revision AS release_revision,
-                r.archive_at IS NOT NULL AS release_archived
+                r.archive_at IS NOT NULL AS release_archived,
+                EXISTS(SELECT 1 FROM photo p WHERE p.bottle_id = b.id) AS has_photo
          FROM bottle b JOIN release r ON r.id = b.release_id",
     );
     filter_and_order(&mut sql, query);
@@ -103,6 +104,7 @@ pub(crate) async fn collection(
             Ok(CollectionItem {
                 release_revision: row.try_get("release_revision")?,
                 release_archived: row.try_get("release_archived")?,
+                has_photo: row.try_get("has_photo")?,
                 name: row.try_get("name")?,
                 brand: row.try_get("brand")?,
                 kind: row.try_get("type")?,

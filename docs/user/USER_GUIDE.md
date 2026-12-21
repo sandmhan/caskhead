@@ -164,9 +164,10 @@ This option appears in the paired manual draft only if the owner [enabled local 
    - For a JPEG, your phone converts it locally to a PNG with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG or its metadata.
    - For a PNG, it sends the entire original file, including any metadata.
 
-   Both uploads go to your computer over unencrypted HTTP. Use trusted private Wi-Fi, crop out private details and remove sensitive PNG metadata first. Caskhead does not keep the upload or attach it to a bottle. If JPEG conversion is unavailable, try a PNG or enter the details manually. HEIC is not supported; JPEG label reading is not yet verified on Android or iOS.
-2. Compare the recognized text and source excerpts with the label. You may see repeated or conflicting suggestions. **Use** copies just the selected name, age, ABV or capacity into the editable draft. A name suggestion requires a `Name:` line in the recognized text. Check that a percentage really is ABV, not a grain proportion. If the reader fails or the text looks wrong, type the details instead.
-3. Check and edit the draft, then choose **Review bottle**. Only **Save bottle** adds it to your collection.
+   Both uploads go to your computer over unencrypted HTTP. Use trusted private Wi-Fi, crop out private details and remove sensitive PNG metadata first. Caskhead does not save the original upload. If JPEG conversion is unavailable, try a PNG or enter the details manually. HEIC is not supported; physical Android and iOS verification is pending.
+2. Check the recognized text and source excerpts. **Use** copies just the selected name, brand, age, ABV or capacity into the editable draft. On unlabelled bottles, name and brand suggestions are guesses based on the first plausible text lines. Capacity is shown in mL, with the original unit beside it. A percentage could be a grain proportion, not ABV. Correct the details or enter them manually.
+3. The thumbnail preview is metadata-free. **Attach this thumbnail when I save** is unchecked by default. Select it only if you want this preview saved as the bottle photo. **Discard scan** clears the image and suggestions but leaves any details you already applied or typed. A different scan always starts with attachment unchecked.
+4. Choose **Review bottle** and check the details and whether a thumbnail will be attached. Nothing is written until **Save bottle**. To check a saved photo, open the bottle’s [photo dialog](#bottle-photos) on the desktop.
 
 ## Add a sealed bottle
 
@@ -185,6 +186,10 @@ Each bottle starts sealed and full. Your previous filters still apply when you r
 In the native app, both bottle forms show the **proposed Bottle ID** in the locked review as soon as you confirm the save. If you follow a collection or settings link while the save is pending or unconfirmed, choose **Stay here** to keep the review open and note the ID. **Leave page** does not cancel the save. If the connection drops or you do not see confirmation, **do not submit again**. Open a fresh Caskhead window on the same collection and [filter by the proposed Bottle ID](#find-an-exact-bottle-id), with archived bottles included. Compare the full ID on the result card, then use **Edit purchase** on an active match if you need to verify the saved date or price.
 
 If no ID is shown (for example, in the browser preview), check the release and purchase details in the collection. Not finding the bottle on the first check does not prove the save failed: a request already sent may still finish after you leave or sign out. If the release changed, check the current release before starting a fresh draft. Reloading discards an unsaved draft.
+
+### Scan a label on Linux desktop
+
+[Launch the Linux desktop app with local OCR enabled](INSTALLATION.md#linux-desktop), then choose **Add bottle**. In **Scan a label (optional)**, pick a clear PNG or JPEG and select **Read label**. The reader runs on this computer. Use and edit the proposed name, brand and capacity as needed. To keep the preview, select **Attach this thumbnail when I save**, then **Review bottle** and confirm. The original is never saved. Use **Discard scan** to clear the image without losing your form edits, or skip scanning and enter everything by hand. This is for new releases only; it does not change an existing release or its bottle photos.
 
 ## Add a wish
 
@@ -478,6 +483,8 @@ The desktop request has a five-second deadline; the CSV limits remain 64 MiB per
 The black-and-white print layout lists release name, brand, type, and alcohol by volume. It omits the Caskhead wordmark, navigation, instructions, costs, notes, locations, and filter text. Review the preview if available. In the browser service, turn off browser headers and footers if you don’t want the local URL or date on paper or in a PDF. The app cannot remove private details typed into a label field. Signing out does not erase copies you printed or saved.
 
 ## Bottle photos
+
+Visible collection cards can show a preview of a saved photo, including a thumbnail attached during label reading. The app requests it privately and checks the purchase revision. If the preview is absent, open **Bottle photo** to check the current image; reload the collection after a change.
 
 The macOS desktop preview can show saved bottle photos but cannot add or replace them. In the preview, follow step 1 to view the photo and choose **Close** to return. To add or replace a photo, close the app first and [sign in to the separate browser service](#desktop-sign-in-native-only) with the same data directory.
 

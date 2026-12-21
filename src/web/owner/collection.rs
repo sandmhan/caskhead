@@ -251,6 +251,9 @@ fn render(
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
+            if item.has_photo {
+                html.push_str(r#"<canvas class="shelf-photo" role="img" aria-label="Saved bottle photo" hidden></canvas>"#);
+            }
             html.push_str(r#"<div class="bottle-actions">"#);
             if !item.bottle.archived {
                 html.push_str(&format!(
@@ -564,6 +567,7 @@ mod tests {
                 },
                 release_revision: 7,
                 release_archived: index == 2,
+                has_photo: index == 1,
                 name: "Rye  <Reserve>\nSecond line".into(),
                 brand: Some("A & B".into()),
                 kind: None,
@@ -597,6 +601,7 @@ mod tests {
             let release = if index == 2 { "04" } else { "03" }.repeat(16);
             let (primary, more) = card.split_once(r#"<details class="bottle-more">"#).unwrap();
             assert!(primary.contains("<h2>Rye  &lt;Reserve&gt;\nSecond line</h2><p>A &amp; B</p>"));
+            assert_eq!(primary.contains(r#"class="shelf-photo""#), index == 1);
             assert!(primary.contains("Opened · 350 of 750 mL remaining"));
             assert!(primary.contains("<p>Location: Rack  &lt;A&gt;\nUpper &amp; lower</p>"));
             assert!(primary.contains(&format!(

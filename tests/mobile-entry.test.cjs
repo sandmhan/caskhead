@@ -20,7 +20,8 @@ const controls = [
   'name-field', 'brand-field', 'matched-identity', 'matched-name', 'matched-brand',
 ];
 const scanIds = ['scan-file', 'scan-button', 'scan-status'];
-const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options'];
+const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options',
+  'label-clear', 'label-photo', 'label-canvas', 'label-attach', 'label-photo-review'];
 
 function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
   const state = {mounted: null, focused: null, documentFocused: true, visibility: 'visible', actions: [], randomCalls: 0};
@@ -106,7 +107,9 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         if (labelMarkup) {
           for (const id of labelIds) nodes[id] = new Element(prefix + id);
           nodes['label-file'].files = [];
-          nodes['label-panel'].hidden = nodes['label-results'].hidden = true;
+          nodes['label-attach'].checked = false;
+          nodes['label-canvas'].getContext = () => ({drawImage() { state.previewDrawn = true; }});
+          nodes['label-panel'].hidden = nodes['label-results'].hidden = nodes['label-photo'].hidden = true;
           nodes['label-results'].append(nodes['label-text'], nodes['label-options']);
           nodes['label-panel'].append(nodes['label-file'], nodes['label-read'], nodes['label-status'], nodes['label-results']);
         }
@@ -147,7 +150,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   const elements = {'mobile-entry': template, 'pairing-template': pairing, 'pairing-status': pairStatus,
     [pairTitle.id]: pairTitle, [pairHint.id]: pairHint};
   const scripts = ['price.js', ...(jpegBrowser ? ['mobile-jpeg.js', 'mobile-convert.js'] : [])];
-  scripts.push('mobile-entry.js');
+  scripts.push('label-review.js', 'mobile-entry.js');
   if (fetch) scripts.push('mobile-pair.js');
   const view = Object.assign(new EventTarget(), {location: new URL('http://192.168.1.10:8080/'), fetch});
   const mount = runInNewContext([...scripts.map(asset), 'mountPhoneEntry'].join('\n'), {
@@ -184,6 +187,44 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   return {mount, state, view, pairing: {form: pair, title: pairTitle, hint: pairHint},
     pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
+
+test('phone scan applies brand and only includes the preview in an explicitly opted-in confirmed draft', async () => {
+  const thumbnail = '89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c6360020000040003726e2c180000000049454e44ae426082';
+  for (const attach of [false, true, 'discard']) {
+    const posted = [];
+    const jpegBrowser = {decode: async () => ({width: 1, height: 1, close() {}})};
+    const {mount, state} = setup({labelMarkup: true, jpegBrowser});
+    mount(payload => { posted.push(payload); return 201; }, undefined, undefined, undefined, async () => ({
+      status: 200, text: 'Brand: North Oak\n75 cl', names: [],
+      brands: [{value: 'North Oak', source: 'Brand: North Oak'}],
+      age_years: [], abv: [], volume_ml: [{value: 750, source: '75 cl'}], thumbnail_png: thumbnail,
+    }));
+    const nodes = state.mounted.nodes;
+    fill(nodes);
+    nodes['label-file'].files = [png];
+    nodes['label-read'].fire('click');
+    await turn();
+    assert.equal(nodes['label-photo'].hidden, false);
+    assert.equal(state.previewDrawn, true);
+    assert.equal(nodes['label-attach'].checked, false);
+    const brand = nodes['label-options'].children.flatMap(row => row.children).find(button => button.textContent.startsWith('Use Brand:'));
+    assert.ok(brand);
+    brand.fire('click');
+    assert.equal(nodes.brand.value, 'North Oak');
+    nodes.brand.value = 'Corrected brand';
+    nodes['label-attach'].checked = Boolean(attach);
+    if (attach === 'discard') nodes['label-clear'].fire('click');
+    review(nodes);
+    assert.equal(posted.length, 0);
+    nodes.edit.fire('click');
+    review(nodes);
+    nodes.save.fire('click');
+    await turn();
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].brand, 'Corrected brand');
+    assert.equal(posted[0].thumbnail_png, attach === true ? thumbnail : undefined);
+  }
+});
 
 function fill(nodes, {name = 'Cask sample', brand = '', capacity = '750', location = '', age = '', abv = '', purchased = ''} = {}) {
   for (const [id, value] of Object.entries({name, brand, capacity, location, age, abv, purchased})) nodes[id].value = value;

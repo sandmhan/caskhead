@@ -293,7 +293,16 @@ impl TryFrom<CliArgs> for Cli {
 #[derive(Clone, Subcommand)]
 pub enum Command {
     /// Open the local collection in the installed private desktop app window.
-    Desktop,
+    Desktop {
+        /// Absolute path to the trusted local Tesseract binary (not a wrapper).
+        #[cfg(feature = "ocr")]
+        #[arg(long, value_name = "PATH", requires = "tessdata", value_parser = absolute_path_parser())]
+        tesseract: Option<PathBuf>,
+        /// Absolute path to the local directory containing eng.traineddata.
+        #[cfg(feature = "ocr")]
+        #[arg(long, value_name = "PATH", requires = "tesseract", value_parser = absolute_path_parser())]
+        tessdata: Option<PathBuf>,
+    },
     /// Serve on 127.0.0.1 with optional LAN phone access.
     Serve {
         /// Loopback port (0 selects an available port).
@@ -493,7 +502,7 @@ mod tests {
     #[test]
     fn desktop_launch_uses_the_collection_directory_without_service_flags() {
         let cli = Cli::try_parse_from(["caskhead", "desktop", "--data-dir", "/synthetic"]).unwrap();
-        assert!(matches!(cli.command, Command::Desktop));
+        assert!(matches!(cli.command, Command::Desktop { .. }));
         assert_eq!(cli.data_dir, Some(PathBuf::from("/synthetic")));
         for flag in ["--owner", "--port", "--lan"] {
             assert!(Cli::try_parse_from(["caskhead", "desktop", flag]).is_err());

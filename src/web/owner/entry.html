@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Add a sealed bottle · Caskhead</title>
 <script src="/owner/history.js"></script>
+{label_script}
 <script defer src="/owner/new.js"></script>
 <script defer src="/owner/draft-links.js"></script>
 <link rel="stylesheet" href="/owner/collection.css"></head>
@@ -15,6 +16,7 @@
 </nav></header>
 <h1 id="entry-title" tabindex="-1">Add a sealed bottle</h1>
 <p>This creates a new release, even if the name already exists. Check your collection first.</p>
+{label_panel}
 <form method="post" action="/owner/new" autocomplete="off">
 <input type="hidden" name="csrf" value="{csrf}">
 <input type="hidden" name="draft" value="{draft}">
@@ -41,6 +43,7 @@
 </fieldset></form>
 <section id="review" class="cellar-entry-review" aria-labelledby="entry-review-title" hidden>
 <h2 id="entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h2>
+<p id="label-photo-review" hidden></p>
 <dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
 <div class="review-actions">
 <button id="edit">Edit</button>

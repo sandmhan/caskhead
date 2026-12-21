@@ -1,5 +1,7 @@
 //! Native HTTP transport with separate desktop and opt-in phone routers.
 
+#[cfg(feature = "ocr")]
+mod label;
 pub mod lan_address;
 mod listener;
 mod owner;

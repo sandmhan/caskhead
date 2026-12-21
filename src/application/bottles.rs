@@ -154,6 +154,29 @@ pub(crate) async fn create_release_with_bottle_in(
     Ok(new)
 }
 
+/// Create a release and bottle and attach a validated PNG in one transaction.
+/// The existing photo schema requires an attachment at revision two or later.
+#[cfg(feature = "ocr")]
+pub(crate) async fn create_release_with_bottle_photo(
+    pool: &SqlitePool,
+    release_id: ReleaseId,
+    details: &ReleaseDetails,
+    id: BottleId,
+    contents: BottleContents,
+    acquisition: Acquisition,
+    photo: Photo,
+) -> Result<Bottle, InventoryError> {
+    let (image, photo) = photos::prepare(photo)
+        .await
+        .map_err(|_| InventoryError::PhotoStorage)?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    super::save(&mut tx, release_id, details, None).await?;
+    let bottle = insert(&mut tx, id, release_id, contents, acquisition, None).await?;
+    let saved = attach_photo(pool, &mut tx, &bottle, image, photo).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
 /// Enter a bottle under a fresh caller-supplied UUID. Only active releases
 /// accept new bottles. An ID collision never replaces a previous purchase.
 ///
@@ -305,20 +328,31 @@ pub async fn set_bottle_photo(
         .map_err(|_| InventoryError::PhotoStorage)?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let current = checked(&mut tx, id, revision).await?;
+    let saved = attach_photo(pool, &mut tx, &current, image, photo).await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+async fn attach_photo(
+    pool: &SqlitePool,
+    db: &mut SqliteConnection,
+    current: &Bottle,
+    image: photos::Image,
+    photo: Photo,
+) -> Result<Bottle, InventoryError> {
     if current.archived {
         return Err(InventoryError::Archived);
     }
-    if !bottles::save(&mut tx, &current, Some(revision)).await? {
+    if !bottles::save(db, current, Some(current.revision)).await? {
         return Err(InventoryError::Conflict);
     }
-    let saved = load(&mut tx, id).await?;
-    photos::append(&mut tx, &saved, &image, photo.dimensions()).await?;
+    let saved = load(db, current.id).await?;
+    photos::append(db, &saved, &image, photo.dimensions()).await?;
+    // The file must be durable before its reference becomes visible. A lost
+    // commit acknowledgement is not proof of rollback: never unlink here.
     photos::write(pool, image, photo)
         .await
         .map_err(|_| InventoryError::PhotoStorage)?;
-    // The file must be durable before its reference becomes visible. A lost
-    // commit acknowledgement is not proof of rollback: never unlink here.
-    tx.commit().await?;
     Ok(saved)
 }
 

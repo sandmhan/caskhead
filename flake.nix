@@ -105,13 +105,19 @@
                 runHook postInstallCheck
               '';
             }
+            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              CASKHEAD_DESKTOP_HELPER = import ./desktop/helper.nix {
+                inherit pkgs;
+                script = ./desktop/linux.py;
+              };
+            }
           );
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           desktop =
             let
               launcher = pkgs.writeShellScriptBin "caskhead-desktop" ''
-                exec ${lib.getExe self.packages.${system}.default} desktop "$@"
+                exec ${lib.getExe self.packages.${system}.ocr} desktop "$@"
               '';
               shortcut = pkgs.makeDesktopItem {
                 name = "caskhead";
