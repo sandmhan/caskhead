@@ -2,19 +2,22 @@
   <h2 id="owner-pair-title">Phone pairing</h2>
   <p id="owner-pair-warning">Use phone pairing only on <strong>trusted private Wi-Fi</strong>. HTTP is plaintext: someone on the network could read the PIN or intercept and change traffic. Pairing does not encrypt the connection. Never use it on public Wi-Fi or expose it to the internet.</p>
   <p>A paired phone can add bottles and look up release names, brands and package sizes by barcode. Pair only a phone you trust.</p>
-  <p>Generating a PIN cancels the previous PIN. Pairing a new phone disconnects the previous one. Signing out does not revoke phone access. To disconnect a phone or cancel a PIN, revoke access before signing out or stop Caskhead.</p>
+  <p>Signing out does not revoke phone access. Revoke it before signing out or stop Caskhead to disconnect.</p>
   <fieldset id="owner-pair-controls" disabled>
     <legend>Phone access controls</legend>
+    <div class="pair-action"><h3>Pair a phone</h3>
+    <p>A new PIN replaces the previous one. Pairing a new phone disconnects the previous one.</p>
     <label class="archive">
       <input id="owner-pair-confirm" type="checkbox" autocomplete="off" aria-describedby="owner-pair-warning">
       I’m on trusted private Wi-Fi and accept the plaintext risk
     </label>
-    <button id="owner-pair-button" type="button" disabled>Generate a one-time PIN</button>
+    <button id="owner-pair-button" type="button" disabled>Generate a one-time PIN</button></div>
+    <div class="pair-action"><h3>Remove access</h3>
     <label class="archive">
       <input id="owner-revoke-confirm" type="checkbox" autocomplete="off">
       Cancel any unused PIN and disconnect the paired phone
     </label>
-    <button id="owner-revoke-button" type="button" disabled>Revoke phone access</button>
+    <button id="owner-revoke-button" type="button" disabled>Revoke phone access</button></div>
   </fieldset>
   <noscript><p>JavaScript is required to manage phone pairing.</p></noscript>
   <p id="owner-pair-status" role="status" tabindex="-1"></p>

@@ -9,7 +9,7 @@ const JSON: &str = "application/json";
 /// Exercise the second purchase after its metadata and photo edits advanced it to revision 3.
 pub(super) async fn finish(server: &Server, cookie: &str, second: &str) {
     let page = server.send(COLLECTION, cookie, "", 200).await;
-    assert_card(&page, second, 3, "Sealed", 750);
+    assert_card(&page, second, 3, "Sealed", 750, "100%");
     let csrf = csrf_value(&page);
     let headers = format!("{}{cookie}", server.origin());
     let correction = |revision: &str, status: &str, remaining_ml: u32, confirm: bool| {
@@ -30,7 +30,7 @@ pub(super) async fn finish(server: &Server, cookie: &str, second: &str) {
             .request(CONTENTS, &headers, JSON, draft, refused)
             .await;
         let page = server.send(COLLECTION, cookie, "", 200).await;
-        assert_card(&page, second, 3, "Sealed", 750);
+        assert_card(&page, second, 3, "Sealed", 750, "100%");
     }
 
     let opened = server
@@ -44,7 +44,7 @@ pub(super) async fn finish(server: &Server, cookie: &str, second: &str) {
         .await;
     assert!(opened.contains("location: /owner/collection\r\n"));
     let page = server.send(COLLECTION, cookie, "", 200).await;
-    assert_card(&page, second, 4, "Opened", 350);
+    assert_card(&page, second, 4, "Opened", 350, "47%");
 
     // Even a valid finished state must not overwrite the newly opened revision.
     server
@@ -57,7 +57,7 @@ pub(super) async fn finish(server: &Server, cookie: &str, second: &str) {
         )
         .await;
     let page = server.send(COLLECTION, cookie, "", 200).await;
-    assert_card(&page, second, 4, "Opened", 350);
+    assert_card(&page, second, 4, "Opened", 350, "47%");
 
     let finished = server
         .request(
@@ -70,10 +70,10 @@ pub(super) async fn finish(server: &Server, cookie: &str, second: &str) {
         .await;
     assert!(finished.contains("location: /owner/collection\r\n"));
     let page = server.send(COLLECTION, cookie, "", 200).await;
-    assert_card(&page, second, 5, "Finished", 0);
+    assert_card(&page, second, 5, "Finished", 0, "0%");
 }
 
-fn assert_card(page: &str, id: &str, revision: u32, status: &str, remaining_ml: u32) {
+fn assert_card(page: &str, id: &str, revision: u32, status: &str, remaining_ml: u32, fill: &str) {
     let bottle = format!(r#"<p class="bottle-id">Bottle ID: {id}</p>"#);
     let card = page
         .split(r#"<li class="bottle-card"><div id="release-"#)
@@ -83,9 +83,9 @@ fn assert_card(page: &str, id: &str, revision: u32, status: &str, remaining_ml: 
         .expect("selected purchase missing from collection");
     assert!(
         card.contains(&format!(
-            "<p>{status} · {remaining_ml} of 750 mL remaining</p>"
+            "<p>{status} · {remaining_ml} of 750 mL remaining ({fill})</p>"
         )),
-        "expected rendered {status} state with {remaining_ml} of 750 mL remaining"
+        "expected rendered {status} state with {remaining_ml} of 750 mL remaining ({fill})"
     );
     let status = status.to_ascii_lowercase();
     assert!(

@@ -17,12 +17,12 @@
 <main class="dashboard" id="csv-import" data-csrf="{{csrf}}" tabindex="-1">
 <h1>Import CSV</h1>
 <div id="import-selection">
-<p>Make a full ZIP backup before importing. CSV is not a backup.</p>
+<p class="ledger-lead">Make a full ZIP backup before importing. Then preview your CSV, choose how to handle existing bottles, and confirm.</p>
 <noscript><p>Enable JavaScript to preview and confirm a CSV import.</p></noscript>
 <fieldset><legend>Choose a file to preview</legend>
+  <p id="import-format">Use raw Caskhead CSV (UTF-8, no BOM), not a spreadsheet-safe export. Do not open raw CSV in a spreadsheet: formulas could run.</p>
   <label for="import-file">CSV file</label>
   <div class="fields"><input type="file" id="import-file" accept=".csv,text/csv" aria-describedby="import-format import-limits" disabled></div>
-  <p id="import-format">Use raw Caskhead CSV (UTF-8, no BOM), not a spreadsheet-safe export. Do not open raw CSV in a spreadsheet: formulas could run.</p>
   <p id="import-limits">Limits: 64 MiB per file, 128 KiB per encoded record, and 10,000 data records.</p>
   <p>Preview does not change your collection.</p>
   <button type="button" id="import-preview" disabled>Preview</button>
@@ -33,10 +33,10 @@
 <p id="import-unconfirmed" hidden><strong>Earlier import not confirmed.</strong> Check saved details in the collection before importing again.</p>
 <section id="import-review" aria-labelledby="import-review-title" hidden>
   <h2 id="import-review-title" tabindex="-1">Review CSV preview</h2>
-  <dl>
-    <dt>Data records</dt><dd id="import-total"></dd>
-    <dt>Records without issues</dt><dd id="import-eligible"></dd>
-    <dt>Records with issues</dt><dd id="import-issue-count"></dd>
+  <dl class="inventory-totals import-totals">
+    <div><dt>Data records</dt><dd id="import-total"></dd></div>
+    <div><dt>Records without issues</dt><dd id="import-eligible"></dd></div>
+    <div><dt>Records with issues</dt><dd id="import-issue-count"></dd></div>
   </dl>
   <div id="import-issue-details" hidden>
     <h3 id="import-issues-title">Record issues in file order</h3>

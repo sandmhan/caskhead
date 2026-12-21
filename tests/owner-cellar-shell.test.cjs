@@ -22,7 +22,7 @@ function ordered(source, ...markers) {
 test('collection keeps navigation compact, with a direct add action and a direct path to results', () => {
   const nav = collection.match(/<nav class="cellar-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   assert.ok(nav, 'collection navigation');
-  ordered(nav, 'href="#results">Skip to results', '{skip_pages}', '<summary>Cellar menu</summary>', 'href="/owner/dashboard"', 'id="show-wishlist"', '<a href="/owner">{owner_label}</a>');
+  ordered(nav, 'href="#results">Skip to results', '{skip_pages}', 'href="/owner/dashboard"', 'id="show-wishlist"', '<summary>Cellar menu</summary>', '<a href="/owner">{owner_label}</a>');
   assert.match(collection, /fn settings_label\(desktop: bool\) -> &'static str \{\s*if desktop\s*\{\s*"Desktop settings"\s*\} else\s*\{\s*"Owner session"\s*\}/);
   for (const renderer of ['fn render(', 'fn problem(']) {
     const body = collection.split(renderer)[1].split('\n}')[0];
@@ -30,7 +30,8 @@ test('collection keeps navigation compact, with a direct add action and a direct
   }
   const advanced = nav.match(/<details\b[^>]*>\s*<summary>Cellar menu<\/summary>([\s\S]*?)<\/details>/)?.[1];
   assert.ok(advanced, 'cellar menu uses native disclosure');
-  ordered(advanced, 'href="/owner/sets"', '{import_link}', 'data-wish=""');
+  ordered(advanced, 'Collector tools', 'href="/owner/sets"', 'Cellar management', '{import_link}', 'data-wish=""');
+  assert.doesNotMatch(advanced, /id="show-wishlist"|href="\/owner\/dashboard"/);
   ordered(collection, 'desktop && cfg!(target_os = "macos")', 'let import_link = if native_files_unavailable',
     '""', 'else', '<a href="/owner/import">Import CSV</a>');
   for (const route of ['flights', 'infinity', 'sets']) {

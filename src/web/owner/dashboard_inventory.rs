@@ -27,15 +27,13 @@ fn render_totals(inventory: &InventoryTotals) -> String {
     let mut html = format!(
         r#"<section>
 <h2>Inventory</h2>
-{empty}<table>
-<caption>Bottles by status</caption>
-<thead><tr><th scope="col">Status</th><th scope="col">Bottles</th></tr></thead>
-<tbody>
-<tr><th scope="row">Sealed</th><td>{sealed}</td></tr>
-<tr><th scope="row">Opened</th><td>{opened}</td></tr>
-<tr><th scope="row">Finished</th><td>{finished}</td></tr>
-<tr><th scope="row">Total</th><td>{total}</td></tr>
-</tbody></table>
+{empty}<dl class="inventory-totals" aria-label="Bottles by status">
+<div><dt>Total bottles</dt><dd>{total}</dd></div>
+<div><dt>Sealed</dt><dd>{sealed}</dd></div>
+<div><dt>Opened</dt><dd>{opened}</dd></div>
+<div><dt>Finished</dt><dd>{finished}</dd></div>
+</dl>
+<div class="inventory-breakdown"><div>
 <p>Purchases with unknown cost: {unknown_cost}.</p>
 "#
     );
@@ -66,6 +64,7 @@ fn render_totals(inventory: &InventoryTotals) -> String {
         }
         html.push_str("</tbody></table>\n");
     }
+    html.push_str("</div><div>");
     let mean = mean_us_proof(inventory.total_proof_hundredths, *known_abv);
     html.push_str(&format!(
         r#"<table>
@@ -76,7 +75,7 @@ fn render_totals(inventory: &InventoryTotals) -> String {
 <tr><th scope="row">Unknown proof</th><td>{unknown_abv}</td></tr>
 <tr><th scope="row">Mean US proof</th><td>{mean}</td></tr>
 </tbody></table>
-</section>"#
+</div></div></section>"#
     ));
     html
 }
@@ -118,14 +117,14 @@ mod tests {
             finished: 3,
             ..empty_inventory()
         });
-        assert!(html.contains("<caption>Bottles by status</caption>"));
+        assert!(html.contains(r#"<dl class="inventory-totals" aria-label="Bottles by status">"#));
         for (label, value) in [
             ("Sealed", "18446744073709551615"),
             ("Opened", "2"),
             ("Finished", "3"),
-            ("Total", "18446744073709551620"),
+            ("Total bottles", "18446744073709551620"),
         ] {
-            assert!(html.contains(&format!(r#"<th scope="row">{label}</th><td>{value}</td>"#)));
+            assert!(html.contains(&format!("<dt>{label}</dt><dd>{value}</dd>")));
         }
     }
 
@@ -196,7 +195,7 @@ mod tests {
     fn empty_inventory_and_missing_values_are_explicit() {
         let empty = render_totals(&empty_inventory());
         assert!(empty.contains("No bottles in this inventory."));
-        assert!(empty.contains(r#"<th scope="row">Total</th><td>0</td>"#));
+        assert!(empty.contains("<dt>Total bottles</dt><dd>0</dd>"));
         assert!(empty.contains("Purchases with unknown cost: 0."));
         let missing = render_totals(&InventoryTotals {
             opened: 1,
@@ -250,9 +249,10 @@ mod tests {
         assert!(html.starts_with("<section>\n<h2>Inventory</h2>"));
         assert!(html.ends_with("</section>"));
         assert_eq!(html.matches("<section").count(), 1);
-        assert_eq!(html.matches("<table>\n<caption>").count(), 3);
-        assert_eq!(html.matches(r#"<th scope="col">"#).count(), 7);
-        assert_eq!(html.matches(r#"<th scope="row""#).count(), 8);
+        assert_eq!(html.matches("<table>\n<caption>").count(), 2);
+        assert_eq!(html.matches(r#"<th scope="col">"#).count(), 5);
+        assert_eq!(html.matches(r#"<th scope="row""#).count(), 4);
+        assert_eq!(html.matches("<div><dt>").count(), 4);
         assert!(
             html.contains("<th scope=\"row\" class=\"purchase-values\">A&lt;&amp;&gt;\n\"B\"</th>")
         );

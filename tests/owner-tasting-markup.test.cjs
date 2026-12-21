@@ -30,7 +30,8 @@ function formBody() {
 
 test('tasting editor establishes bottle context and an accessible review form', () => {
   assert.match(template, /<h1\b[^>]*\stabindex="-1"[^>]*>Add tasting<\/h1>/);
-  assert.match(template, /<p><span id="selected-label">Selected bottle:<\/span> <strong id="selected"><\/strong><\/p>\s*<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id" id="release-id"><\/p>\s*<\/details>/);
+  assert.match(template, /<p\b[^>]*id="selected-label"[^>]*>Selected bottle:<\/p>\s*<h2 id="selected"><\/h2>/);
+  assert.match(template, /Bottle ID:\s*<code id="tasting-bottle-id"><\/code><\/p>\s*<details\b[^>]*id="release-reference">\s*<summary>Release ID and location<\/summary>[\s\S]*id="release-id"[\s\S]*id="tasting-location"/);
   const form = template.match(/<form\b[^>]*>/)?.[0];
   assert.ok(form);
   assert.match(form, /\smethod="post"/);
@@ -70,14 +71,14 @@ test('the date is required and all optional fields describe their limits', () =>
   }
   assert.match(body, /<p\b[^>]*\sid="observation-help"[^>]*>[^<]*16 KiB[^<]*16,384 UTF-8 bytes[^<]*<\/p>/);
   assert.deepEqual([...body.matchAll(/<(?:input|textarea|select)\b[^>]*>/g)]
-    .map(([tag]) => tag.match(/\sid="([^"]+)"/)?.[1]), ['date', 'rating', 'nose', 'palate', 'finish', 'notes']);
+    .map(([tag]) => tag.match(/\sid="([^"]+)"/)?.[1]), ['date', 'rating', 'nose', 'palate', 'finish', 'notes', 'tag-entry', 'tag-edit-entry']);
   assert.equal((body.match(/\srequired(?:\s|>)/g) ?? []).length, 1);
 });
 
-test('tasting review groups only Edit and Save tasting in their original order', () => {
+test('tasting review groups only Edit tasting and Save tasting in their original order', () => {
   const review = template.match(/<section\b[^>]*\sid="review"[^>]*>([\s\S]*?)<\/section>/)?.[1];
   assert.ok(review);
-  assert.match(review, /<dl class="purchase-values" id="after"><\/dl>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit<\/button>\s*<button type="button" id="save">Save tasting<\/button>\s*<\/div>/);
+  assert.match(review, /<div id="after"><\/div>\s*<div class="review-actions">\s*<button type="button" id="edit">Edit tasting<\/button>\s*<button type="button" id="save">Save tasting<\/button>\s*<\/div>/);
   assert.equal((review.match(/<button\b/g) ?? []).length, 2);
 });
 
@@ -102,10 +103,13 @@ test('the native review groups both submitted IDs outside the live region and hi
 
 test('flavor tags are added without submission, and saving is separate from review', () => {
   const body = formBody();
-  assert.match(body, /<div\b[^>]*\sid="tags"[^>]*>\s*<\/div>/);
+  assert.match(body, /<ul\b[^>]*\sid="tags"[^>]*\saria-label="Added flavor tags"[^>]*>\s*<\/ul>/);
+  const entry = openingTag(body, 'input', 'tag-entry');
+  assert.match(entry, /\stype="text"/);
+  assert.match(entry, /\saria-describedby="tags-help"/);
+  label(body, 'tag-entry');
   const addTag = openingTag(body, 'button', 'add-tag');
   assert.match(addTag, /\stype="button"/);
-  assert.match(addTag, /\saria-describedby="tags-help"/);
   assert.match(body, /<p\b[^>]*\sid="tags-help"[^>]*>[^<]*32[^<]*64 UTF-8 bytes[^<]*<\/p>/);
 
   assert.doesNotMatch(body, /\sid="(?:review|edit|save)"/);
@@ -113,7 +117,7 @@ test('flavor tags are added without submission, and saving is separate from revi
   assert.ok(review);
   assert.match(review[1], /\shidden(?:\s|>)/);
   assert.match(review[2], /<h2\b[^>]*\stabindex="-1"[^>]*>[^<]+<\/h2>/);
-  assert.match(review[2], /<dl\b[^>]*\sid="after"[^>]*>\s*<\/dl>/);
+  assert.match(review[2], /<div\b[^>]*\sid="after"[^>]*>\s*<\/div>/);
   for (const id of ['edit', 'save']) {
     assert.match(openingTag(review[2], 'button', id), /\stype="button"/);
   }

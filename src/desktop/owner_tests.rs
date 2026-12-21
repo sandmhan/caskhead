@@ -1821,7 +1821,9 @@ async fn native_set_link_lost_reply_survives_restart_without_replay() {
     let body = to_bytes(index.into_body(), 64 * 1024).await.unwrap();
     let html = std::str::from_utf8(&body).unwrap();
     assert!(html.contains(&format!("/owner/sets/{SET}")));
-    assert!(html.contains(&format!("Synthetic set · 1 of 2 filled · {SET}")));
+    assert!(html.contains(&format!(
+        r#"Synthetic set</a><p>1 of 2 filled</p><p class="bottle-id">Set ID: {SET}</p>"#
+    )));
     assert!(!html.contains(OTHER_SET));
     let response = service
         .call(read(&detail, Some(&fresh_cookie)))
@@ -1840,9 +1842,9 @@ async fn native_set_link_lost_reply_survives_restart_without_replay() {
     )));
     assert!(html.contains("1 of 2 filled · Revision 2"));
     assert!(html.contains(&format!(
-        "1. First · Synthetic release · Synthetic shelf · {BOTTLE}"
+        r#"1. First</strong> <span class="ledger-choice-detail">Synthetic release · Synthetic shelf · {BOTTLE}</span>"#
     )));
-    assert!(html.contains("2. Second · Empty"));
+    assert!(html.contains(r#"2. Second</strong> <span class="ledger-choice-detail">Empty</span>"#));
     let rows: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(
         "SELECT position, bottle_id FROM slot WHERE set_id = x'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa' ORDER BY position",
     ).fetch_all(&pool).await.unwrap();

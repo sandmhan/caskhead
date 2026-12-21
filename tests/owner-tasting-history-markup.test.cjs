@@ -20,9 +20,10 @@ test('history is an inert, uniquely identified owner template', () => {
 test('history exposes focusable heading and status, bottle identity, list and paging', () => {
   const markup = html();
   assert.match(markup, /<h1\b[^>]*\stabindex="-1"[^>]*>[^<]*tasting history[^<]*<\/h1>/i);
-  assert.match(markup, /<p><span id="history-bottle-label">Selected bottle:<\/span> <strong id="selected"><\/strong><\/p>\s*<details class="release-reference">\s*<summary>Release ID<\/summary>\s*<p class="bottle-id" id="release-id"><\/p>\s*<\/details>/);
+  assert.match(markup, /<p\b[^>]*id="history-bottle-label"[^>]*>Selected bottle:<\/p>\s*<h2 id="selected"><\/h2>/);
+  assert.match(markup, /Bottle ID:\s*<code id="tasting-bottle-id"><\/code><\/p>\s*<details\b[^>]*id="release-reference">\s*<summary>Release ID and location<\/summary>[\s\S]*id="release-id"[\s\S]*id="tasting-location"/);
   assert.match(markup, /<p\s+id="history-status"\s+role="status"\s+tabindex="-1"><\/p>/);
-  assert.match(markup, /<ol\s+id="history-notes"><\/ol>/);
+  assert.match(markup, /<ol\s+id="history-notes"\s+role="list"><\/ol>/);
   assert.match(markup, /<button\s+id="older"\s+type="button"\s+hidden>Show next page of tastings<\/button>/i);
   assert.match(markup, /<a\s+href="\/owner\/collection">Return to collection<\/a>/);
 });

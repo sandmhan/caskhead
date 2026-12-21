@@ -119,7 +119,7 @@ function fields(item) {
   assert.equal(item.tag, 'li');
   const result = {};
   let term;
-  for (const row of item.querySelector('dl').children) {
+  for (const row of item.querySelectorAll('dl').flatMap(list => list.children)) {
     if (row.tag === 'dt') {
       term = row.textContent;
       result[term] = [];
@@ -185,10 +185,18 @@ test('opens on activation only; renders exact catalog and draft details and iner
   assert.equal(list.querySelectorAll('a').length, 0);
   assert.deepEqual(list.children.map(item => item.querySelector('h2').textContent),
     [retired.name, active.name, draft.name]);
+  for (const item of list.children) {
+    const details = item.querySelector('details');
+    assert.ok(details && !details.open, 'full record details start collapsed');
+    assert.equal(details.querySelector('summary').textContent, 'Wish details');
+    assert.ok(details.querySelectorAll('dd').some(value => /^[0-9a-f]{32}$/.test(value.textContent)));
+    assert.ok(item.querySelector('dl').children.some(term => term.textContent === 'Priority'));
+    assert.ok(!item.querySelector('dl').children.some(term => term.textContent === 'Wish ID'));
+  }
   assert.deepEqual(fields(list.children[0]), {
     'Wish ID': [retired.id], 'Release ID': [retired.release], Brand: [retired.brand],
     'Release revision': [retired.revision], 'Release status': ['Retired'], Conversion: ['Converted'],
-    'Bottle ID': [retired.bottle], Priority: ['high'], 'Target price': ['0 JPY (minor units)'],
+    'Bottle ID': [retired.bottle], Priority: ['High'], 'Target price': ['0 JPY (minor units)'],
     Rarity: [retired.rarity], Date: [retired.date], Notes: [retired.notes], References: retired.links,
   });
   const activeFields = fields(list.children[1]);
@@ -199,7 +207,7 @@ test('opens on activation only; renders exact catalog and draft details and iner
   assert.deepEqual(fields(list.children[2]), {
     'Wish ID': [draft.id], 'Release ID': ['Not specified'], Brand: ['Not specified'],
     'Release revision': ['Not specified'], 'Release status': ['Draft name'], Conversion: ['Converted'],
-    'Bottle ID': [draft.bottle], Priority: ['low'], 'Target price': ['Not specified'],
+    'Bottle ID': [draft.bottle], Priority: ['Low'], 'Target price': ['Not specified'],
     Rarity: ['Not specified'], Date: ['Not specified'], Notes: ['Not specified'], References: ['None'],
   });
   assert.match(ui.get('#wishlist-status').textContent, /3 wishes/i);

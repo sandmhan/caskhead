@@ -22,7 +22,7 @@ test('infinity forms wire the exact review and readback IDs outside live feedbac
   assert.match(page, /body\.push_str\(&controls\(key\)\);/);
   assert.match(page, /<\/section>\s*<p role="alert"[^>]* id="problem"><\/p><p role="status" id="progress"><\/p>/);
   assert.match(page, /<p hidden id="check"><a href="\/owner\/infinity\/\{id\}">Check saved ledger<\/a>/);
-  assert.match(page, /href="\/owner\/infinity\/\{id:032x\}">\{\} · \{\} mL capacity · \{id:032x\}<\/a>/);
+  assert.match(page, /href="\/owner\/infinity\/\{id:032x\}">\{\}<\/a><p>\{\} mL capacity<\/p><p class="bottle-id">Infinity ID: \{id:032x\}<\/p>/);
 });
 
 const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';

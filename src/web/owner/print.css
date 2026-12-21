@@ -81,7 +81,7 @@ a:focus-visible {
 @media screen {
   .cellar-header {
     padding-block-end: 1rem;
-    margin-block-end: 2rem;
+    margin-block-end: 1rem;
     border-block-end: 1px solid var(--rule);
   }
 
@@ -102,6 +102,24 @@ a:focus-visible {
     border-radius: 50%;
     background: repeating-linear-gradient(90deg, transparent 0 0.36rem, var(--accent) 0.36rem 0.42rem, transparent 0.42rem 0.6rem);
   }
+
+  div.screen-only {
+    padding: 0.5rem 1rem;
+    border-inline-start: 3px solid var(--accent);
+    margin-block-end: 1.25rem;
+  }
+
+  div.screen-only p { margin-block: 0.25rem; }
+
+  .catalog {
+    padding: 0;
+    list-style: none;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .catalog > li { padding-block: 0.75rem; }
+
+  .catalog dt { font-size: 0.875rem; }
 
   h1, h2 {
     font-family: Georgia, 'Times New Roman', serif;

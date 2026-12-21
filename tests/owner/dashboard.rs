@@ -102,8 +102,8 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
     for expected in [
         "<caption>Recent entries</caption>",
         "&lt;strong&gt;Rye&lt;/strong&gt; &amp; oak",
-        r#"scope="row">Total</th><td>3</td>"#,
-        r#"scope="row">Finished</th><td>1</td>"#,
+        "<dt>Total bottles</dt><dd>3</dd>",
+        "<dt>Finished</dt><dd>1</dd>",
         "Purchases with unknown cost: 1.",
         "JPY</th><td>1</td><td>125</td>",
         "USD</th><td>1</td><td>$0.00</td>",

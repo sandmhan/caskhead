@@ -17,8 +17,12 @@
 <input id="capacity" inputmode="numeric" required>
 <label for="state">Status</label>
 <select id="state"><option value="sealed">Sealed</option><option value="opened">Opened</option><option value="finished">Finished</option></select>
+<label for="fill-level">Fill level (estimate)</label>
+<input id="fill-level" type="range" min="0" max="100" step="1" aria-describedby="fill-level-help">
+<p id="fill-level-help">Estimate from 0% to 100%. The slider rounds to the nearest whole mL.</p>
 <label for="remaining">Remaining in mL</label>
 <input id="remaining" inputmode="numeric" required>
+<p id="remaining-summary"></p>
 <p>Use whole mL. Sealed means full, opened means at least 1 mL left, and finished means empty.</p>
 <button type="submit">Review changes</button>
 </fieldset></form>

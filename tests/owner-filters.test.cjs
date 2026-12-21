@@ -189,6 +189,12 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   const reload = element({id: 'filter-reload', hidden: true});
   const print = element({localName: 'a', href: '/owner/print/17', textContent: 'Print catalog'});
   const main = element();
+  const shortcuts = Object.fromEntries(['results', 'pages'].map(id => {
+    const link = element({localName: 'a', href: `#${id}`}), target = element({id, tabIndex: -1});
+    target.scrollIntoView = ({block}) => { target.revealed = block; };
+    main.append(link, target);
+    return [id, {link, target}];
+  }));
   main.append(filters);
   main.append(print);
   main.append(csv);
@@ -200,7 +206,10 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
     if (selector === 'dialog' || selector === 'dialog[open]') {
       return document.body.children.find((node) => node.localName === 'dialog' && (selector === 'dialog' || node.open)) ?? null;
     }
-    const node = ({form: filters, '#csv': csv, '#filter-reload': reload})[selector];
+    const node = ({form: filters, '#csv': csv, '#filter-reload': reload,
+      '#results': shortcuts.results.target, '#pages': shortcuts.pages.target,
+      '.cellar-skip[href="#results"]': shortcuts.results.link, '.cellar-skip[href="#pages"]': shortcuts.pages.link,
+    })[selector];
     return node?.isConnected ? node : null;
   };
   const clicks = [];
@@ -253,7 +262,7 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
   }
   return {
     document, window, filters, reload, tag, status, archived, fields, advanced, alert, progress, csv, raw, download, result, print,
-    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses,
+    requests, navigations, files, clicks, revoked, timeouts, scrolls, focuses, shortcuts,
     field(name) { return filters.elements.namedItem(name); },
     tab(shiftKey = false) { fire(document, 'keydown', {key: 'Tab', shiftKey}); },
     tabTo(target, shiftKey = false) {
@@ -289,6 +298,20 @@ function setup({ rendered = {}, restored = {}, nativeDesktop = false, nativeFile
     editFilter(name, value) { edit(filters.elements.namedItem(name), value); },
   };
 }
+
+test('collection shortcuts focus and reveal their target without navigating or applying filters', () => {
+  const ui = setup();
+  for (const {link, target} of Object.values(ui.shortcuts)) {
+    link.focus();
+    assert.equal(link.fire('click', {ctrlKey: true}).defaultPrevented, false);
+    assert.equal(ui.document.activeElement, link);
+    assert.equal(link.fire('click').defaultPrevented, true);
+    assert.equal(ui.document.activeElement, target);
+    assert.equal(target.revealed, 'start');
+  }
+  assert.deepEqual(ui.requests, []);
+  assert.deepEqual(ui.navigations, []);
+});
 
 function assertPost(request, payload) {
   assert.equal(request.url, `${origin}/owner/filters`);

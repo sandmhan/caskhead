@@ -60,12 +60,14 @@ fn render_sheet(
         escape_attribute(csrf)
     );
     html.push_str(
-        "<label for=\"flight-slot\">Slot</label><select id=\"flight-slot\" name=\"slot\">",
+        r#"<div class="fields"><div><label for="flight-slot">Slot</label><select id="flight-slot" name="slot">"#,
     );
     for slot in 1..=sheet.scores().len() {
         let _ = write!(html, "<option value=\"{slot}\">Slot {slot}</option>");
     }
-    html.push_str("</select><label for=\"flight-rating\">Rating (0 to 10)</label><input id=\"flight-rating\" name=\"rating\" type=\"text\" inputmode=\"decimal\"><button type=\"button\" id=\"score\">Score</button><button type=\"button\" id=\"clear\">Clear score</button><button type=\"button\" id=\"reveal\">Reveal</button></form>");
+    html.push_str(r#"</select></div><div><label for="flight-rating">Rating (0 to 10)</label><input id="flight-rating" name="rating" type="text" inputmode="decimal"></div></div>
+<div class="flight-host-actions"><button type="button" id="score">Review score</button><button type="button" id="clear">Review clearing a score</button></div>
+<div class="flight-reveal-action"><button type="button" id="reveal">Review reveal</button></div></form>"#);
     html.push_str("<section id=\"flight-review\" hidden><h2 tabindex=\"-1\">Review action</h2><p id=\"flight-summary\"></p><div class=\"review-actions\"><button type=\"button\" id=\"flight-edit\">Edit</button><button type=\"button\" id=\"flight-confirm\" aria-describedby=\"flight-summary\">Confirm</button></div></section><p id=\"flight-problem\" role=\"alert\" tabindex=\"-1\"></p><p id=\"flight-progress\" role=\"status\"></p>");
     let _ = write!(
         html,

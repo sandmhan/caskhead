@@ -9,35 +9,73 @@ if (template && csrf) {
 }
 
 const pageSize = 10;
-const fields = [
-  ['Date', 'date'], ['ID', 'id'], ['Rating', 'rating'], ['Nose', 'nose'],
-  ['Palate', 'palate'], ['Finish', 'finish'], ['Notes', 'notes'],
-];
+const observations = [['Nose', 'nose'], ['Palate', 'palate'], ['Finish', 'finish'], ['Notes', 'notes']];
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+export function tastingChip(tag) {
+  const chip = element('li', 'tasting-chip');
+  chip.append(element('span', '', tag));
+  return chip;
+}
+
+// One read-only presentation for the proposed note and saved entries.
+export function renderTasting(note) {
+  const summary = element('div', 'tasting-summary');
+  const meta = element('div', 'tasting-meta');
+  const date = element('time', 'tasting-date', note.date);
+  date.dateTime = note.date;
+  meta.append(date, element('span', 'tasting-rating', note.rating == null ? 'Unrated' : `Rating: ${note.rating} / 10`));
+  summary.append(meta);
+
+  const list = element('dl', 'tasting-observations');
+  for (const [label, key] of observations) {
+    const group = element('div', key === 'notes' ? 'tasting-notes' : '');
+    const value = note[key];
+    group.append(element('dt', '', label), element('dd', value == null ? 'tasting-muted' : '', value ?? 'Not specified'));
+    list.append(group);
+  }
+  summary.append(list, element('h3', 'tasting-tag-title', 'Flavor tags'));
+  if (note.tags.length) {
+    const chips = element('ul', 'tasting-chips');
+    chips.setAttribute('role', 'list');
+    chips.setAttribute('aria-label', 'Flavor tags');
+    chips.append(...note.tags.map(tastingChip));
+    summary.append(chips);
+  } else {
+    summary.append(element('p', 'tasting-muted', 'None'));
+  }
+  if (note.id) summary.append(element('p', 'bottle-id', `Tasting ID: ${note.id}`));
+  return summary;
+}
+
+export function tastingBottle(button, bottle) {
+  const card = button.closest('li');
+  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
+  // Card order is name, brand, release ID, contents, bottle ID, location.
+  const [name, brand, contents, , location] = [...card.querySelectorAll('h2, p')].filter(node => node !== releaseId);
+  return {
+    selected: name.textContent,
+    'tasting-bottle-context': `${brand.textContent} · ${contents.textContent}`,
+    'tasting-bottle-id': bottle,
+    'release-id': releaseId?.textContent ?? '',
+    'tasting-location': location.textContent,
+  };
+}
 
 function renderNote(note) {
   if (!note || typeof note.id !== 'string' || !note.id || typeof note.date !== 'string' ||
-      !Array.isArray(note.tags) || !note.tags.every(tag => typeof tag === 'string')) throw new Error();
-  const item = document.createElement('li');
-  const list = document.createElement('dl');
-  // Reuse the collection's pre-wrapped summary styling for exact note text.
-  list.className = 'purchase-values';
-  function describe(label, values) {
-    const term = document.createElement('dt');
-    term.textContent = label;
-    list.append(term);
-    for (const value of values) {
-      const description = document.createElement('dd');
-      description.textContent = value;
-      list.append(description);
-    }
+      !Array.isArray(note.tags) || !note.tags.every(tag => typeof tag === 'string') ||
+      [note.rating, ...observations.map(([, key]) => note[key])].some(value => value != null && typeof value !== 'string')) {
+    throw new Error();
   }
-  for (const [label, key] of fields) {
-    const value = note[key];
-    if (value != null && typeof value !== 'string') throw new Error();
-    describe(label, [value ?? 'Not specified']);
-  }
-  describe('Tags', note.tags.length ? note.tags : ['None']);
-  item.append(list);
+  const item = element('li', 'tasting-panel');
+  item.append(renderTasting(note));
   return item;
 }
 
@@ -48,16 +86,12 @@ function focusVisible(element) {
 
 function openHistory(button) {
   const {tastingHistory: bottle, revision} = button.dataset;
-  const card = button.closest('li');
-  const releaseId = card.querySelector('[id^="release-"] .bottle-id');
-  const details = [...card.querySelectorAll('h2, p')].filter(el => el !== releaseId).map(el => el.textContent);
+  const details = tastingBottle(button, bottle);
   const main = document.querySelector('main');
-  main.className = 'session';
+  main.className = 'session tasting-page';
   main.replaceChildren(template.content.cloneNode(true));
   document.title = 'Tasting history · Caskhead';
-  // The card details already include the full bottle ID before Location.
-  main.querySelector('#selected').textContent = details.join(' · ');
-  main.querySelector('#release-id').textContent = releaseId?.textContent ?? '';
+  for (const [id, value] of Object.entries(details)) main.querySelector('#' + id).textContent = value;
   const heading = main.querySelector('h1');
   const status = main.querySelector('#history-status');
   const notes = main.querySelector('#history-notes');

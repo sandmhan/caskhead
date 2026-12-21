@@ -24,12 +24,6 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
       this.children = [];
       this.append(...children);
     }
-    replaceWith(element) {
-      const siblings = this.parent.children;
-      siblings.splice(siblings.indexOf(this), 1, element);
-      element.parent = this.parent;
-      this.parent = null;
-    }
     remove() {
       const siblings = this.parent.children;
       siblings.splice(siblings.indexOf(this), 1);
@@ -60,9 +54,9 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
       ]);
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
-    fire(type) {
+    fire(type, properties = {}) {
       if (type === 'click' && this.disabled) return;
-      const event = new Event(type, {cancelable: true});
+      const event = Object.assign(new Event(type, {cancelable: true}), properties);
       Object.defineProperty(event, 'target', {value: this});
       this.dispatchEvent(event);
       if (type === 'input' || type === 'change') for (let node = this.parent; node; node = node.parent) node.dispatchEvent(event);
@@ -71,20 +65,28 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   }
 
   const main = new Element('main');
-  const heading = new Element('h1'), selected = new Element('strong', 'selected');
+  const heading = new Element('h1'), selected = new Element('h2', 'selected');
   const selectedLabel = Object.assign(new Element('span', 'selected-label'), {textContent: 'Selected bottle:'});
   const selection = new Element('p');
-  selection.append(selectedLabel, selected);
+  selection.append(selectedLabel, selected, new Element('p', 'tasting-bottle-context'), new Element('code', 'tasting-bottle-id'));
   const form = Object.assign(new Element('form'), {action: 'http://localhost:9090/owner/tastings'});
-  const error = new Element('p', 'tasting-error'), tags = new Element('div', 'tags');
+  const error = new Element('p', 'tasting-error'), tags = new Element('ul', 'tags');
+  const tagEntry = new Element('input', 'tag-entry');
+  tagEntry.setAttribute('aria-describedby', 'tags-help');
+  const tagStatus = new Element('p', 'tags-status');
   const add = Object.assign(new Element('button', 'add-tag'), {type: 'button'});
   const date = new Element('input', 'date'), rating = new Element('input', 'rating');
   rating.setAttribute('aria-describedby', 'rating-help');
   const fields = Object.assign(new Element('fieldset'), {hidden: true, disabled: true});
-  fields.append(date, rating, ...['nose', 'palate', 'finish', 'notes'].map(id => new Element('textarea', id)), tags, add);
+  const tagEditPanel = Object.assign(new Element('div', 'tag-edit-panel'), {hidden: true});
+  const tagEditEntry = new Element('input', 'tag-edit-entry');
+  tagEditEntry.setAttribute('aria-describedby', 'tag-edit-help');
+  const updateTag = new Element('button', 'update-tag'), cancelTagEdit = new Element('button', 'cancel-tag-edit');
+  tagEditPanel.append(new Element('p', 'tag-edit-error'), tagEditEntry, updateTag, cancelTagEdit);
+  fields.append(date, rating, ...['nose', 'palate', 'finish', 'notes'].map(id => new Element('textarea', id)), tags, add, tagEntry, tagStatus, tagEditPanel);
   form.append(error, fields);
   const review = Object.assign(new Element('section', 'review'), {hidden: true});
-  const reviewHeading = new Element('h2'), after = new Element('dl', 'after');
+  const reviewHeading = new Element('h2'), after = new Element('div', 'after');
   const edit = new Element('button', 'edit'), save = new Element('button', 'save');
   const readback = Object.assign(new Element('div', 'tasting-readback'), {hidden: true});
   readback.append(new Element('code', 'tasting-readback-bottle'), new Element('code', 'tasting-readback-id'),
@@ -96,8 +98,10 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   nav.append(collectionLink);
   const content = new Element('fragment');
   const reference = new Element('details', 'release-reference');
-  reference.append(new Element('summary'), Object.assign(new Element('p', 'release-id'), {className: 'bottle-id'}));
-  content.append(nav, heading, selection, reference, form, review, result, returnLink);
+  reference.append(new Element('summary'), new Element('p', 'release-id'), new Element('p', 'tasting-location'));
+  const editView = new Element('div', 'tasting-edit-view');
+  editView.append(form);
+  content.append(nav, heading, selection, reference, editView, review, result, returnLink);
   const title = 'Sample <Rye> A & B';
   const buttons = ['1', '2'].map((digit, i) => {
     const card = new Element('li'), button = new Element('button');
@@ -132,33 +136,34 @@ function setup(reply = async () => ({type: 'opaqueredirect'}), selectedIndex = 1
   const location = {origin, assign: unexpectedNavigation, replace: unexpectedNavigation,
     set href(_) { unexpectedNavigation(); }};
   const script = readFileSync(resolve(__dirname, '../src/web/owner/tasting.js'), 'utf8');
-  runInNewContext(script, {document, fetch, location, TextEncoder, window});
+  const history = readFileSync(resolve(__dirname, '../src/web/owner/tasting-history.js'), 'utf8');
+  // Keep the real shared renderers in this DOM simulation without requiring VM module flags.
+  const renderers = runInNewContext(`${history.replace(/^export /gm, '')}\n({renderTasting, tastingBottle, tastingChip});`, {document});
+  runInNewContext(script.replace(/^import .*\n/, ''), {document, fetch, location, TextEncoder, window, ...renderers});
   buttons[selectedIndex].fire('click');
   const get = id => main.querySelector('#' + id);
-  return {buttons, heading, selected, form, date, rating, error, tags, add, review, reviewHeading, after,
+  return {buttons, heading, selected, form, date, rating, error, tags, add, tagEntry, tagStatus, review, reviewHeading, after,
     edit, save, result, returnLink, collectionLink, requests, window, get, focus: () => focused,
     focusEffects: () => focusEffects,
     setDocumentFocus: value => { documentFocused = value; },
     setVisibility: value => { visibilityState = value; }};
 }
 const settle = () => new Promise(setImmediate);
-const input = row => row.querySelector('textarea');
-const remove = row => row.querySelector('button').fire('click');
+const remove = row => row.querySelector('.tag-remove').fire('click');
 const submit = ui => assert.equal(ui.form.fire('submit').defaultPrevented, true);
 function enter(el, value) { el.value = value; el.fire('input'); }
 function reviewValues(ui) { return ui.after.querySelectorAll('dd').map(el => el.textContent); }
 function addTag(ui, value) {
+  enter(ui.tagEntry, value);
   ui.add.fire('click');
-  const tag = input(ui.tags.children.at(-1));
-  enter(tag, value);
-  return tag;
 }
 
 function assertError(ui, target, extra = '') {
-  const link = ui.error.children[0];
+  const area = target.id === 'tag-edit-entry' ? ui.get('tag-edit-error') : ui.error;
+  const link = area.children[0];
   assert.equal(link.href, '#' + target.id);
   assert.equal(target.getAttribute('aria-invalid'), 'true');
-  assert.equal(target.getAttribute('aria-describedby'), `${extra}tasting-error`);
+  assert.equal(target.getAttribute('aria-describedby'), `${extra}${area.id}`);
   assert.equal(ui.focus(), target);
   assert.equal(target.scrolled, true, 'show the full invalid control');
   assert.equal(ui.review.hidden, true);
@@ -189,13 +194,83 @@ test('release reference is local and survives review for either same-name purcha
   }
 });
 
-test('adding a flavor tag row is a draft change before typing or review', () => {
+test('Add and Enter commit chips, not a tasting; composition and blank Add do not create chips', () => {
   const ui = setup();
-  assert.equal(ui.form.dataset.draftState, undefined);
   ui.add.fire('click');
+  assert.equal(ui.form.dataset.draftState, undefined);
+  assert.equal(ui.tags.childElementCount, 0);
+  enter(ui.tagEntry, '  OAK  ');
   assert.equal(ui.form.dataset.draftState, 'dirty');
-  assert.equal(ui.tags.childElementCount, 1);
+  assert.equal(ui.tagEntry.fire('keydown', {key: 'Enter', isComposing: true}).defaultPrevented, false);
+  assert.equal(ui.tags.childElementCount, 0);
+  assert.equal(ui.tagEntry.fire('keydown', {key: 'Enter'}).defaultPrevented, true);
+  assert.equal(ui.tagEntry.value, '');
+  assert.equal(ui.focus(), ui.tagEntry);
+  addTag(ui, 'oak');
+  addTag(ui, 'smoke');
+  assert.equal(ui.tags.childElementCount, 2);
+  assert.equal(ui.tags.children[0].querySelector('span').textContent, 'oak');
+  assert.equal(ui.tags.children[0].querySelector('.tag-remove').getAttribute('aria-label'), 'Remove flavor tag: oak');
+  assert.equal(ui.review.hidden, true);
   assert.deepEqual(ui.requests, []);
+});
+
+test('a flavor chip can be renamed without removing it or overwriting a pending new tag', async () => {
+  const ui = setup();
+  addTag(ui, 'oak');
+  addTag(ui, 'smoke');
+  enter(ui.tagEntry, 'vanilla');
+  const chip = ui.tags.children[0];
+  const edit = chip.querySelector('.tag-rename');
+  const entry = ui.get('tag-edit-entry');
+  assert.equal(edit.getAttribute('aria-label'), 'Edit flavor tag: oak');
+  edit.fire('click');
+  assert.equal(ui.focus(), entry);
+  assert.equal(entry.value, 'oak');
+  assert.equal(edit.getAttribute('aria-expanded'), 'true');
+  enter(entry, 'SMOKE');
+  ui.get('update-tag').fire('click');
+  assertError(ui, entry, 'tag-edit-help ');
+  assert.equal(chip.querySelector('span').textContent, 'oak');
+  entry.fire('keydown', {key: 'Escape'});
+  assert.equal(ui.get('tag-edit-panel').hidden, true);
+  assert.equal(ui.get('tag-edit-error').children.length, 0);
+  assert.equal(ui.focus(), edit);
+  edit.fire('click');
+  enter(entry, ' Cedar ');
+  assert.equal(entry.fire('keydown', {key: 'Enter', isComposing: true}).defaultPrevented, false);
+  assert.equal(entry.fire('keydown', {key: 'Enter'}).defaultPrevented, true);
+  assert.equal(ui.tags.children[0], chip);
+  assert.equal(chip.querySelector('span').textContent, 'cedar');
+  assert.equal(chip.querySelector('.tag-remove').getAttribute('aria-label'), 'Remove flavor tag: cedar');
+  assert.equal(ui.focus(), edit);
+  assert.equal(ui.tagEntry.value, 'vanilla');
+  assert.equal(ui.tagStatus.textContent, 'Tag updated. 2 of 32 tags.');
+  assert.equal(ui.requests.length, 0);
+  enter(ui.date, '2026-03-18');
+  submit(ui);
+  ui.save.fire('click');
+  await settle();
+  assert.deepEqual(JSON.parse(ui.requests[0].options.body).tags, ['cedar', 'smoke', 'vanilla']);
+});
+
+test('renaming at the tag limit preserves the chip count and validates edits before review', () => {
+  const ui = setup();
+  for (let i = 0; i < 32; i++) addTag(ui, `tag ${i}`);
+  const edit = ui.tags.children[0].querySelector('.tag-rename');
+  edit.fire('click');
+  const entry = ui.get('tag-edit-entry');
+  enter(ui.date, '2026-03-18');
+  enter(entry, '');
+  submit(ui);
+  assertError(ui, entry, 'tag-edit-help ');
+  enter(entry, 'charred oak');
+  submit(ui);
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.tags.childElementCount, 32);
+  assert.equal(ui.add.disabled, true);
+  assert.equal(ui.tags.children[0].querySelector('span').textContent, 'charred oak');
+  assert.equal(ui.requests.length, 0);
 });
 
 test('draft state protects editing, review, pending and unconfirmed saves', async () => {
@@ -231,13 +306,18 @@ test('late confirmed save clears state only while the editor remains live', asyn
 
 test('opening either purchase is local; back to edit, then save sends only the reviewed draft once', async () => {
   const first = setup(undefined, 0);
-  assert.equal(first.selected.textContent, `Sample <Rye> A & B · Brand & Co. · Open · 500 of 700 mL remaining · Bottle ID: ${'1'.repeat(32)} · Location: Shelf 1`);
+  assert.equal(first.selected.textContent, 'Sample <Rye> A & B');
+  assert.equal(first.get('tasting-bottle-id').textContent, '1'.repeat(32));
+  assert.equal(first.get('tasting-location').textContent, 'Location: Shelf 1');
   assert.equal(first.requests.length, 0);
   const ui = setup();
   assert.equal(ui.focus(), ui.heading);
   assert.equal(ui.form.querySelector('fieldset').hidden, false);
   assert.equal(ui.form.querySelector('fieldset').disabled, false);
-  assert.equal(ui.selected.textContent, `Sample <Rye> A & B · Brand & Co. · Open · 500 of 700 mL remaining · Bottle ID: ${'2'.repeat(32)} · Location: Shelf 2`);
+  assert.equal(ui.selected.textContent, 'Sample <Rye> A & B');
+  assert.equal(ui.get('tasting-bottle-id').textContent, '2'.repeat(32));
+  assert.equal(ui.get('tasting-bottle-context').textContent, 'Brand & Co. · Open · 500 of 700 mL remaining');
+  assert.equal(ui.get('tasting-location').textContent, 'Location: Shelf 2');
   assert.equal(ui.requests.length, 0);
   ui.save.fire('click');
   assert.equal(ui.requests.length, 0);
@@ -255,11 +335,14 @@ test('opening either purchase is local; back to edit, then save sends only the r
   addTag(ui, '\u{10000}');
   addTag(ui, '\ue000');
   submit(ui);
-  // The collection CSS sets .session form to display:grid, which overrides hidden on the form itself.
-  assert.equal(ui.form.parent.hidden, true);
+  assert.equal(ui.get('tasting-edit-view').hidden, true);
   assert.equal(ui.review.hidden, false);
   assert.equal(ui.focus(), ui.reviewHeading);
-  for (const val of [literal, '2000-02-29', '0', 'É<z>', 'zest']) assert.ok(reviewValues(ui).includes(val), val);
+  assert.ok(reviewValues(ui).includes(literal));
+  assert.equal(ui.after.querySelector('time').dateTime, '2000-02-29');
+  assert.equal(ui.after.querySelector('.tasting-rating').textContent, 'Rating: 0 / 10');
+  assert.deepEqual(ui.after.querySelector('ul').children.map(chip => chip.querySelector('span').textContent),
+    ['zest', 'É<z>', 'é', '\ue000', '\u{10000}']);
   assert.equal(ui.requests.length, 0);
 
   ui.edit.fire('click');
@@ -368,45 +451,44 @@ test('every optional observation enforces its UTF-8 limit and preserves all vali
   for (const id of ['nose', 'palate', 'finish', 'notes']) assert.equal(body[id], atLimit);
 });
 
-test('tag rows have unique labels, a 32-row cap, and predictable focus and error recovery', () => {
+test('chips enforce byte and count limits; removing one leaves pending input intact', () => {
   const ui = setup();
   enter(ui.date, '2024-03-01');
   const boundary = 'é'.repeat(32);
-  const first = addTag(ui, boundary);
-  assert.equal(ui.focus(), first);
-  const second = addTag(ui, ' ' + boundary);
-  const third = addTag(ui, 'OK');
-  submit(ui);
-  const link = assertError(ui, second);
-  enter(second, '\u0085');
-  assert.equal(ui.error.children[0], link);
-  remove(ui.tags.children[0]);
-  assert.equal(ui.focus(), second);
-  assert.equal(ui.error.children[0], link);
-  remove(ui.tags.children[0]);
-  assert.equal(ui.focus(), third);
-  assert.equal(ui.error.children.length, 0);
-  assert.equal(second.getAttribute('aria-invalid'), null);
-  remove(ui.tags.children[0]);
-  assert.equal(ui.focus(), ui.add);
-  const all = [first, second, third];
-  for (let i = 0; i < 32; i++) all.push(addTag(ui, boundary));
+  addTag(ui, boundary);
+  assert.equal(ui.focus(), ui.tagEntry);
+  for (const invalid of [' ' + boundary, '\u0085', 'a\0b', '\ud800']) {
+    addTag(ui, invalid);
+    assertError(ui, ui.tagEntry, 'tags-help ');
+    assert.equal(ui.tagEntry.value, invalid);
+    assert.equal(ui.tags.childElementCount, 1);
+  }
+  for (let i = 1; i < 32; i++) addTag(ui, `tag ${i}`);
   assert.equal(ui.tags.childElementCount, 32);
   assert.equal(ui.add.disabled, true);
-  ui.add.fire('click');
-  assert.equal(ui.tags.childElementCount, 32);
-  for (const row of ui.tags.children) {
-    assert.equal(row.querySelector('label').htmlFor, input(row).id);
-    assert.equal(row.querySelector('button').type, 'button');
-  }
-  assert.equal(new Set(all.map(el => el.id)).size, all.length);
-  remove(ui.tags.children[31]);
-  assert.equal(ui.add.disabled, false);
-  assert.equal(ui.focus(), ui.add);
-  addTag(ui, '\ufeff'); // Rust whitespace excludes BOM; do not use JS String.trim().
+  assert.match(ui.tagStatus.textContent, /32 of 32/);
+  enter(ui.tagEntry, '\ufeff'); // Rust whitespace excludes BOM.
+  assert.equal(ui.tagEntry.fire('keydown', {key: 'Enter'}).defaultPrevented, true);
+  assert.match(assertError(ui, ui.tagEntry, 'tags-help ').textContent, /32/);
   submit(ui);
+  assert.equal(ui.review.hidden, true);
+  const next = ui.tags.children[2].querySelector('button');
+  remove(ui.tags.children[1]);
+  assert.equal(ui.focus(), next);
+  assert.equal(ui.error.children.length, 0);
+  assert.equal(ui.add.disabled, false);
+  assert.equal(ui.tagEntry.value, '\ufeff');
+  remove(ui.tags.children.at(-1));
+  assert.equal(ui.focus(), ui.tagEntry);
+  submit(ui); // Include a valid pending tag without needing to click Add first.
   assert.equal(ui.review.hidden, false);
-  assert.deepEqual(reviewValues(ui).filter(value => [boundary, '\ufeff'].includes(value)), [boundary, '\ufeff']);
+  const list = ui.after.querySelector('ul');
+  const tags = list.children.map(chip => chip.querySelector('span').textContent);
+  assert.ok(tags.includes(boundary) && tags.includes('\ufeff'));
+  assert.equal(list.querySelectorAll('button').length, 0);
+  ui.edit.fire('click');
+  assert.equal(ui.tagEntry.value, '');
+  assert.equal(ui.tags.childElementCount, 31);
   assert.equal(ui.requests.length, 0);
 });
 

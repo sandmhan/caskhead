@@ -38,13 +38,13 @@ const releaseText = 'Release ID: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const name = 'Sample <Rye>\nBatch  A & B';
 // A legal brand can look like an ID; only the structurally marked reference belongs in details.
 const brand = 'Release ID: cccccccccccccccccccccccccccccccc';
-const volume = 'Opened · 300 of 700 mL remaining';
+const volume = 'Opened · 300 of 700 mL remaining (43%)';
 const shelf = 'Location: Rack  B\n<Shelf> & Bin';
 const identityFor = bottle => [name, brand, volume, `Bottle ID: ${bottle}`, shelf].join(' · ');
 const nativeRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const nativeDataset = {nativeDesktop: '', nativeRecovery};
 
-function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selectedBottle = 0) {
+function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selectedBottle = 0, snapshot = {}) {
   let active, pageFocused = true;
   const navigation = [];
   class Element extends EventTarget {
@@ -112,8 +112,9 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
   form.action = '/owner/contents';
   form.dataset = {};
   const size = el('input', 'capacity'), left = el('input', 'remaining'), state = el('select', 'state');
-  state.selectedOptions = [{textContent: 'Opened'}];
-  fields.append(size, state, left, el('p'), el('button'));
+  const fill = el('input', 'fill-level'), summary = el('p', 'remaining-summary');
+  Object.defineProperty(state, 'selectedOptions', {get: () => [{textContent: `${state.value[0].toUpperCase()}${state.value.slice(1)}`}]});
+  fields.append(size, state, fill, left, summary, el('p'), el('button'));
   const error = el('p', 'contents-error'); form.append(error, fields);
   const review = Object.assign(el('section', 'review'), {hidden: true});
   const edit = el('button', 'edit'), save = el('button', 'save'), result = el('p', 'result');
@@ -154,7 +155,7 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
     release.append(textEl('h2', name), ...(index === 0 ? [brandNode, reference] : [reference, brandNode]));
     details.append(textEl('p', volume), bottleId, textEl('p', shelf));
     const button = el('button');
-    button.dataset = {contents: bottle, revision: '1', status: 'opened', capacity: '700', remaining: '300'};
+    button.dataset = {contents: bottle, revision: '1', status: 'opened', capacity: '700', remaining: '300', ...snapshot};
     const moreActions = el('details');
     moreActions.append(button);
     card.append(release, details, moreActions);
@@ -177,7 +178,7 @@ function setup(respond = () => ({type: 'opaqueredirect'}), dataset = {}, selecte
   const fetch = (...args) => { requests.push(args); requestStates.push(form.dataset.draftState); return respond(); };
   runInNewContext(script, {document, window, location, fetch});
   buttons[selectedBottle].fire('click');
-  return {main, form, fields, size, left, state, error, review, edit, save, result, returnLink, requests, requestStates,
+  return {main, form, fields, size, left, state, fill, summary, error, review, edit, save, result, returnLink, requests, requestStates,
     navigation, location, active: () => active, navLink: href => main.querySelector('nav')?.children.find(link => link.href === href),
     blurPage: () => { pageFocused = false; }, leavePage: () => window.dispatchEvent(new Event('pagehide'))};
 }
@@ -195,6 +196,119 @@ function quiet(ui, focused) {
   assert.equal(ui.fields.disabled, undefined);
   assert.equal(ui.requests.length, 0);
 }
+
+test('fill level has a label, help, and native keyboard range semantics', () => {
+  assert.match(template, /<label for="fill-level">Fill level \(estimate\)<\/label>/);
+  const range = template.match(/<input\b[^>]*\sid="fill-level"[^>]*>/)?.[0] ?? '';
+  for (const attr of ['type="range"', 'min="0"', 'max="100"', 'step="1"', 'aria-describedby="fill-level-help"']) {
+    assert.ok(range.includes(attr), `missing ${attr}`);
+  }
+  assert.doesNotMatch(range, /\s(?:role|tabindex|name)=/);
+  assert.match(template, /<p id="fill-level-help">[^<]+<\/p>/);
+  assert.match(template, /<label for="remaining">Remaining in mL<\/label>/);
+});
+
+test('fill and exact mL sync immediately with current capacity, rounding only estimates', () => {
+  const ui = setup();
+  assert.equal(ui.fill.value, '43');
+  assert.equal(ui.summary.textContent, '300 of 700 mL remaining (43%)');
+  assert.equal(ui.form.dataset.draftState, undefined);
+  ui.size.value = '750'; ui.size.fire('input');
+  assert.equal(ui.fill.value, '40');
+  assert.equal(ui.left.value, '300');
+  ui.fill.focus(); ui.fill.value = '25'; ui.fill.fire('input');
+  assert.equal(ui.left.value, '188');
+  assert.equal(ui.summary.textContent, '188 of 750 mL remaining (25%)');
+  assert.match(ui.fill.attributes['aria-valuetext'], /25%.*188 mL/);
+  quiet(ui, ui.fill);
+  ui.left.value = '187'; ui.left.fire('input');
+  assert.equal(ui.fill.value, '25');
+  assert.equal(ui.summary.textContent, '187 of 750 mL remaining (25%)');
+  ui.size.value = '701'; ui.size.fire('input');
+  assert.equal(ui.left.value, '187');
+  assert.equal(ui.fill.value, '27');
+  ui.state.fire('change');
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.equal(ui.review.querySelector('#proposed').textContent, 'Change to: Opened · 187 of 701 mL remaining (27%)');
+  assert.equal(ui.requests.length, 0);
+  ui.edit.fire('click');
+  assert.equal(ui.left.value, '187');
+  ui.form.fire('submit'); ui.save.fire('click');
+  assert.equal(ui.requests.length, 1);
+  const payload = JSON.parse(ui.requests[0][1].body);
+  assert.deepEqual(payload, {csrf: 'token', bottle: bottleIds[0], revision: '1', capacity_ml: 701,
+    remaining_ml: 187, status: 'opened', confirm: true});
+  const reopened = setup(undefined, undefined, 0, {capacity: '701', remaining: '187', revision: '2'});
+  assert.equal(reopened.left.value, '187');
+  assert.equal(reopened.fill.value, '27');
+});
+
+test('invalid amounts show no percentage; only valid capacity permits estimation', () => {
+  const ui = setup();
+  for (const value of ['', '0', '0750', '1.5', '1e3', '4294967296']) {
+    ui.size.value = value; ui.size.fire('input');
+    assert.equal(ui.fill.disabled, true, value);
+    assert.equal(ui.summary.textContent, 'Enter a valid capacity to use the slider.');
+    ui.fill.value = '25'; ui.fill.fire('input');
+    assert.equal(ui.left.value, '300');
+  }
+  ui.size.value = '750'; ui.size.fire('input');
+  for (const value of ['', '00', '-1', '1.5', '1e2', '751']) {
+    ui.left.value = value; ui.left.fire('input');
+    assert.equal(ui.fill.disabled, false);
+    assert.equal(ui.left.value, value);
+    assert.doesNotMatch(ui.summary.textContent, /%/);
+    ui.form.fire('submit'); linked(ui, ui.left, /0 to 750/);
+    assert.equal(ui.review.hidden, true);
+  }
+  ui.fill.focus(); ui.fill.value = '25'; ui.fill.fire('change');
+  assert.equal(ui.left.value, '188');
+  assert.equal(ui.error.children.length, 0);
+  quiet(ui, ui.fill);
+});
+
+test('only exactly empty/full read as 0%/100%, and status never follows the slider', () => {
+  const ui = setup(undefined, undefined, 0, {capacity: '4294967295', remaining: '1'});
+  for (const [volume, percent, thumb] of [
+    ['1', 'under 1%', '1'], ['4294967294', 'over 99%', '99'],
+    ['4294967295', '100%', '100'], ['0', '0%', '0'],
+  ]) {
+    ui.left.value = volume; ui.left.fire('input');
+    assert.equal(ui.fill.value, thumb);
+    assert.equal(ui.summary.textContent, `${volume} of 4294967295 mL remaining (${percent})`);
+    assert.ok(ui.fill.attributes['aria-valuetext'].includes(percent));
+  }
+  ui.form.fire('submit'); linked(ui, ui.left, /at least 1/);
+  ui.state.value = 'sealed'; ui.state.fire('change');
+  ui.fill.value = '99'; ui.fill.fire('input');
+  assert.equal(ui.left.value, '4252017622');
+  assert.equal(ui.state.value, 'sealed');
+  ui.form.fire('submit'); linked(ui, ui.left, /equal capacity/);
+  ui.fill.value = '100'; ui.fill.fire('input');
+  assert.equal(ui.left.value, '4294967295');
+  assert.equal(ui.error.children.length, 0);
+  ui.state.value = 'finished'; ui.state.fire('change');
+  ui.form.fire('submit'); linked(ui, ui.left, /must be 0/);
+  ui.fill.value = '0'; ui.fill.fire('input');
+  assert.equal(ui.left.value, '0');
+  assert.equal(ui.state.value, 'finished');
+  ui.form.fire('submit');
+  assert.equal(ui.review.hidden, false);
+  assert.match(ui.review.querySelector('#proposed').textContent, /Finished · 0 of 4294967295 mL remaining \(0%\)/);
+  assert.equal(ui.requests.length, 0);
+});
+
+test('a tiny capacity does not snap the slider back during a sequence of estimates', () => {
+  const ui = setup(undefined, undefined, 0, {capacity: '1', remaining: '1'});
+  for (const estimate of ['49', '50', '51']) {
+    ui.fill.value = estimate; ui.fill.fire('input');
+    assert.equal(ui.fill.value, estimate);
+    const rounded = estimate === '49' ? '0' : '1';
+    assert.equal(ui.left.value, rounded);
+    assert.match(ui.fill.attributes['aria-valuetext'], new RegExp(`${estimate}%.*${rounded} mL`));
+  }
+});
 
 test('each same-name purchase keeps its full, distinct Bottle ID in edit and review', () => {
   for (const [index, bottle] of bottleIds.entries()) {
@@ -217,7 +331,9 @@ test('each same-name purchase keeps its full, distinct Bottle ID in edit and rev
     assert.equal(ui.requests.length, 0);
     ui.save.fire('click');
     assert.equal(ui.requests.length, 1);
-    assert.equal(JSON.parse(ui.requests[0][1].body).bottle, bottle);
+    const payload = JSON.parse(ui.requests[0][1].body);
+    assert.equal(payload.bottle, bottle);
+    assert.equal(payload.remaining_ml, 300, 'reviewing a 43% readout must not round the saved mL');
   }
 });
 
@@ -250,7 +366,7 @@ test('toggling the release reference does not change a clean, edited or reviewed
   toggleBoth('dirty', '225', false);
   ui.form.fire('submit');
   toggleBoth('dirty', '225', true);
-  assert.equal(ui.review.querySelector('#proposed').textContent, 'Change to: Opened · 225 of 700 mL remaining');
+  assert.equal(ui.review.querySelector('#proposed').textContent, 'Change to: Opened · 225 of 700 mL remaining (32%)');
   ui.edit.fire('click');
   assert.equal(ui.left.value, '225');
   assert.equal(ui.requests.length, 0);
@@ -452,7 +568,7 @@ test('native 409 keeps a stale, unsaved contents review protected without replay
     ui.left.value = '251';
   });
   const proposed = ui.review.querySelector('#proposed');
-  assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining');
+  assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining (27%)');
   const focusCount = ui.result.focusCount;
   ui.navigation.length = 0;
   reply.resolve({status: 409, text() { assert.fail('a conflict body must not be read'); }});
@@ -464,7 +580,7 @@ test('native 409 keeps a stale, unsaved contents review protected without replay
   assert.equal(ui.fields.disabled, true);
   assert.equal(ui.review.querySelector('h2').textContent, 'Proposed contents (not saved)');
   assert.equal(ui.main.querySelector('#contents-bottle-label').textContent, 'When opened (may be out of date):');
-  assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining');
+  assert.equal(proposed.textContent, 'Change to: Opened · 251 of 923 mL remaining (27%)');
   assert.equal(ui.main.querySelector('#current-bottle').textContent, identityFor(bottleIds[0]));
   assert.equal(ui.result.textContent, stale);
   for (const value of [name, brand, volume, shelf, releaseText, bottleIds[0], '251', '923', 'Opened']) {
@@ -500,7 +616,7 @@ for (const [outcome, respond] of [
     assert.equal(ui.form.dataset.draftState, 'uncertain');
     assert.equal(current.textContent, identityFor(bottleIds[0]));
     assert.equal(current.closest('#result'), null);
-    assert.equal(proposed.textContent, 'Change to: Opened · 251 of 700 mL remaining');
+    assert.equal(proposed.textContent, 'Change to: Opened · 251 of 700 mL remaining (36%)');
     assert.equal(proposed.closest('#result'), null);
     assert.equal(ui.review.hidden, false);
     assert.equal(ui.fields.hidden, true);
