@@ -12,11 +12,13 @@
 <body><main class="session desktop-settings">
   <header class="cellar-header"><strong>Caskhead</strong></header>
   <h1>Desktop settings</h1>
-  <p><a href="#full-backup">Skip to full backup</a></p>
-  <p><a href="/owner/collection">Return to collection</a></p>
+  <nav class="cellar-nav" aria-label="Settings shortcuts">
+    <a href="#full-backup">Skip to full backup</a>
+    <a href="/owner/collection">Return to collection</a>
+  </nav>
   <section aria-labelledby="desktop-access">
     <h2 id="desktop-access">Desktop access</h2>
-    <p>Close this window when finished. You can disconnect it now without changing your collection.</p>
+    <p>Disconnect this window or close it to end access. Your saved collection stays on this computer.</p>
     <form action="/owner/logout" method="post" data-desktop-disconnect>
       <input type="hidden" name="csrf" value="{csrf}">
       <button type="submit">Disconnect desktop</button>
@@ -24,15 +26,23 @@
     <p role="alert" tabindex="-1"></p>
   </section>
   <nav class="cellar-nav" aria-label="Cellar tools">
-    <a href="/owner/dashboard">View dashboard</a>
-    <a href="/owner/flights">Set up a blind flight</a>
-    <a href="/owner/infinity">Infinity bottles</a>
-    <a href="/owner/sets">Collectible sets</a>
+    <details class="cellar-links">
+      <summary>Cellar tools</summary>
+      <div class="cellar-links-list">
+        <a href="/owner/dashboard">View dashboard</a>
+        <a href="/owner/flights">Set up a blind flight</a>
+        <a href="/owner/infinity">Infinity bottles</a>
+        <a href="/owner/sets">Collectible sets</a>
+      </div>
+    </details>
   </nav>
   {pairing}
   <section aria-labelledby="full-backup">
     <h2 id="full-backup" tabindex="-1">Full backup</h2>
-    <p id="backup-warning">The ZIP is <strong>not encrypted</strong>. It contains the whole collection, including archived bottles, prices, notes and photo history. Filters do not apply. Save it outside the data folder in a private location. Download limit: 64 MiB.</p>
+    <div id="backup-warning">
+      <p><strong>This ZIP is not encrypted.</strong> It holds your whole collection, including archived bottles, prices, notes and photo history. Filters do not apply.</p>
+      <p>Save it outside the data folder in a private location. Download limit: 64 MiB.</p>
+    </div>
     <fieldset id="backup">
       <legend>Private ZIP</legend>
       <label class="archive"><input id="backup-confirm" type="checkbox" autocomplete="off" aria-describedby="backup-warning"> I will keep this backup private</label>

@@ -1,4 +1,7 @@
 # Requirement traceability
+
+#282 companion surfaces (F05, F16, N04): [ranked audit and WebKitGTK fixture matrix](design/COMPANION_AUDIT.md), [navigation, recovery and phone action checks](../tests/companion-ui.test.cjs). Synthetic rendering only; phone hardware, native dialogs and assistive technology remain unqualified.
+
 In progress means partial coverage, not phase sign-off. Rust foundation #2: [PR #22](https://github.com/sandmhan/caskhead/pull/22), [CI](https://github.com/sandmhan/caskhead/actions/runs/49202614705). Storage: [PR #23](https://github.com/sandmhan/caskhead/pull/23), [CI](https://github.com/sandmhan/caskhead/actions/runs/49205718117), [storage tests](../tests/storage.rs).
 
 Packaging [#4](https://github.com/sandmhan/caskhead/issues/4) (N01, N02, N05):
