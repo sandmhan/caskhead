@@ -21,7 +21,7 @@ const labelPanel = labelGet('label-panel');
 const photoReview = labelGet('label-photo-review');
 const encoder = new TextEncoder();
 const csrf = () => form.querySelector('input[name="csrf"]').value;
-const labelCheck = labelPanel && bindLabelRead(labelGet, async (png, signal) => {
+const labelCheck = labelPanel && typeof bindLabelRead === 'function' ? bindLabelRead(labelGet, async (png, signal) => {
   const response = await fetch('/owner/new/ocr', {
     method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
     referrer: location.origin + '/', referrerPolicy: 'same-origin', signal,
@@ -34,7 +34,8 @@ const labelCheck = labelPanel && bindLabelRead(labelGet, async (png, signal) => 
   input.value = String(value);
   draftChanged({target: input});
   input.focus();
-});
+}) : null;
+if (labelPanel && !labelCheck) labelPanel.hidden = true;
 
 if (template) {
   for (const button of document.querySelectorAll('button[data-release]')) {

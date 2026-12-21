@@ -27,6 +27,8 @@ test('visible cards load verified photos in sequence, never draw another revisio
       const bottle = options.headers['X-Caskhead-Bottle'];
       seen.push([path, bottle, options.headers['X-Caskhead-Csrf'], options.cache]);
       peak = Math.max(peak, ++active);
+      // The third card scrolls out while the first request is in flight.
+      if (bottle === 'a') visible([{target: observed[2], isIntersecting: false}]);
       await Promise.resolve();
       active--;
       return {status: 200, headers: {get: key => key === 'Content-Type' ? 'image/png' : bottle === 'b' ? '3' : '2'}, blob: async () => ({})};
@@ -35,7 +37,7 @@ test('visible cards load verified photos in sequence, never draw another revisio
   });
   assert.equal(observed.length, 3);
   assert.equal(seen.length, 0);
-  visible(observed.map((target, i) => ({target, isIntersecting: i < 2})));
+  visible(observed.map(target => ({target, isIntersecting: true})));
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(seen, ['a', 'b'].map(id => ['/owner/photo', id, 'test', 'no-store']));
   assert.equal(peak, 1);
@@ -43,6 +45,10 @@ test('visible cards load verified photos in sequence, never draw another revisio
   assert.equal(cards[0].canvas.hidden, false);
   assert.equal(cards[0].canvas.height, 192);
   assert.equal(cards[1].canvas.hidden, true);
+  visible([{target: observed[2], isIntersecting: true}]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(draws, ['a', 'c']);
+  assert.equal(seen.length, 3);
   leave();
   assert.equal(cards[0].canvas.width, 0);
   assert.equal(cards[0].canvas.hidden, true);

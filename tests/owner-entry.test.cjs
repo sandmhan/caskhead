@@ -222,7 +222,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     scrollTop += top;
   };
   const priceSource = mode === 'shared' ? '' : readFileSync(join(__dirname, '../src/web/price.js'), 'utf8') + '\n';
-  const labelSource = labelScan ? readFileSync(join(__dirname, '../src/web/label-review.js'), 'utf8') + '\n' : '';
+  const labelSource = typeof labelScan === 'function' ? readFileSync(join(__dirname, '../src/web/label-review.js'), 'utf8') + '\n' : '';
   runInNewContext(priceSource + labelSource + readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
     window, document,
     requestAnimationFrame: callback => frames.push(callback),
@@ -270,6 +270,21 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     paint: () => { for (const frame of frames.splice(0)) frame(); },
   };
 }
+
+test('a missing optional label script leaves manual review and explicit save working', async () => {
+  const {nodes, form, state} = setup('new', undefined, undefined, undefined, undefined, nativeDataset, undefined, 'missing');
+  assert.equal(nodes['label-panel'].hidden, true);
+  nodes['release-name'].value = 'Manual Rye';
+  nodes.capacity.value = '750';
+  form.fire('submit');
+  assert.equal(state.requests.length, 0);
+  nodes.save.fire('click');
+  await settle();
+  assert.deepEqual(state.requests.map(({url}) => url), ['/owner/new']);
+  const payload = JSON.parse(state.requests[0].options.body);
+  assert.equal(payload.name, 'Manual Rye');
+  assert.equal(payload.thumbnail_png, undefined);
+});
 
 test('native label scan never saves until confirmation and keeps the reviewed photo opt-in', async () => {
   const thumbnail = '89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c6360020000040003726e2c180000000049454e44ae426082';

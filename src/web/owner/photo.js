@@ -13,13 +13,19 @@ if (typeof IntersectionObserver === 'function') {
   const lifetime = new AbortController();
   const {signal} = lifetime;
   const previews = new Map();
+  const visible = new Set();
   let queue = Promise.resolve();
   const observer = new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) {
-      if (!isIntersecting) continue;
-      observer.unobserve(target);
+      if (!isIntersecting) {
+        visible.delete(target);
+        continue;
+      }
+      visible.add(target);
       queue = queue.then(async () => {
-        if (signal.aborted) return;
+        // Keep observing queued cards: an earlier read may outlast a scroll.
+        if (signal.aborted || !visible.delete(target)) return;
+        observer.unobserve(target);
         const {canvas, button} = previews.get(target);
         const {bottle, revision} = button.dataset;
         const response = await fetch('/owner/photo', {
