@@ -31,6 +31,8 @@ struct Entry {
     age_years: Option<Number>,
     abv_bp: Option<Number>,
     capacity_ml: u32,
+    #[cfg(feature = "ocr")]
+    thumbnail_png: Option<String>,
     purchase_date: Option<String>,
     location: String,
     cost_minor: Option<String>,
@@ -79,8 +81,8 @@ fn revision(text: &str) -> Option<i64> {
     (value > 0 && value.to_string() == text).then_some(value)
 }
 
-fn parse_entry<T: DeserializeOwned>(body: &[u8]) -> Result<T, StatusCode> {
-    if body.len() > MAX_BODY {
+fn parse_entry<T: DeserializeOwned>(body: &[u8], limit: usize) -> Result<T, StatusCode> {
+    if body.len() > limit {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
     // Serde also accepts positional arrays for structs. Require named fields.
@@ -144,7 +146,34 @@ pub(super) async fn save(
     headers: &HeaderMap,
     body: &[u8],
 ) -> StatusCode {
-    let entry: Entry = match parse_entry(body) {
+    save_entry(
+        address,
+        sessions,
+        pool,
+        headers,
+        body,
+        #[cfg(feature = "ocr")]
+        None,
+    )
+    .await
+}
+
+pub(super) async fn save_entry(
+    address: &LanAddress,
+    sessions: &Arc<Mutex<PhoneSessions>>,
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+    body: &[u8],
+    #[cfg(feature = "ocr")] thumbnail: Option<&crate::media::PhotoProcessor>,
+) -> StatusCode {
+    let limit = MAX_BODY;
+    #[cfg(feature = "ocr")]
+    let limit = if thumbnail.is_some() {
+        super::label::CONFIRM_LIMIT
+    } else {
+        limit
+    };
+    let entry: Entry = match parse_entry(body, limit) {
         Ok(entry) => entry,
         Err(status) => return status,
     };
@@ -189,12 +218,40 @@ pub(super) async fn save(
         Ok(acquisition) => acquisition,
         Err(status) => return status,
     };
+    #[cfg(feature = "ocr")]
+    let photo = match (thumbnail, entry.thumbnail_png.as_deref()) {
+        (Some(processor), Some(encoded)) => super::label::prepare_attachment(processor, encoded)
+            .await
+            .map(Some),
+        (None, None) => Ok(None),
+        _ => return StatusCode::UNPROCESSABLE_ENTITY,
+    };
+    // Recheck after thumbnail decoding, before exposing its result or starting a write.
     let sessions = match admit(address, sessions, headers).await {
         Ok(sessions) => sessions,
         Err(status) => return status,
     };
+    #[cfg(feature = "ocr")]
+    let photo = match photo {
+        Ok(photo) => photo,
+        Err(status) => return status,
+    };
     let pool = pool.clone();
     commit_admitted(sessions, async move {
+        #[cfg(feature = "ocr")]
+        if let Some(photo) = photo {
+            let result = crate::application::create_release_with_bottle_photo(
+                &pool,
+                ReleaseId(release),
+                &details,
+                BottleId(bottle),
+                contents,
+                acquisition,
+                photo,
+            )
+            .await;
+            return save_status(result, StatusCode::NOT_FOUND);
+        }
         let result = create_release_with_bottle(
             &pool,
             ReleaseId(release),
@@ -211,7 +268,7 @@ pub(super) async fn save(
 
 fn mapped_entry(body: &[u8]) -> Result<(BottleId, CatalogMapping, i64, Acquisition), StatusCode> {
     const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
-    let entry: MappedEntry = parse_entry(body)?;
+    let entry: MappedEntry = parse_entry(body, MAX_BODY)?;
     if !entry.confirm || entry.location.contains(['\r', '\n']) {
         return Err(INVALID);
     }

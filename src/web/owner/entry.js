@@ -16,6 +16,25 @@ const readbackId = root.querySelector('#entry-readback-id');
 const error = root.querySelector('#error');
 const result = root.querySelector('#result');
 let selected;
+const labelGet = id => root.querySelector(`#${id}`);
+const labelPanel = labelGet('label-panel');
+const photoReview = labelGet('label-photo-review');
+const encoder = new TextEncoder();
+const csrf = () => form.querySelector('input[name="csrf"]').value;
+const labelCheck = labelPanel && bindLabelRead(labelGet, async (png, signal) => {
+  const response = await fetch('/owner/new/ocr', {
+    method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    referrer: location.origin + '/', referrerPolicy: 'same-origin', signal,
+    headers: {'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf()}, body: png,
+  });
+  return response.status === 200 ? {...await response.json(), status: 200} : {status: response.status};
+}, undefined, value => typeof value === 'string' && encoder.encode(value).length <= 512
+  && !/^\p{White_Space}*$/u.test(value) && !/[\p{Cc}\p{Surrogate}]/u.test(value), encoder, (key, value) => {
+  const input = labelGet({names: 'release-name', brands: 'brand', volume_ml: 'capacity'}[key]);
+  input.value = String(value);
+  draftChanged({target: input});
+  input.focus();
+});
 
 if (template) {
   for (const button of document.querySelectorAll('button[data-release]')) {
@@ -41,6 +60,11 @@ let pageLeft = false;
 window.addEventListener('pagehide', () => {
   pageLeft = true;
   cancelDraftTab();
+  labelCheck?.reset();
+  if (draft?.thumbnail_png) {
+    delete draft.thumbnail_png;
+    photoReview.textContent = 'Thumbnail discarded when you left this page. Edit the draft to scan again.';
+  }
 });
 window.addEventListener('pageshow', event => {
   // Only an unsent or explicitly rejected review can resume. Never revive
@@ -173,6 +197,7 @@ function check(field, currencyChanged) {
 
 function draftChanged({target}) {
   if (fields.disabled) return;
+  labelCheck?.cancelRead();
   // The delegated navigation guard reads the state of the mounted form.
   form.dataset.draftState = 'dirty';
   const currencyChanged = (target === amount || target === currency) && priceCurrencyChanged();
@@ -208,6 +233,14 @@ form.addEventListener('submit', event => {
     if (draft[key] === '') delete draft[key];
   }
   if (selected) Object.assign(draft, selected);
+  if (labelCheck) {
+    const thumbnail = labelCheck.attachment();
+    if (thumbnail) draft.thumbnail_png = thumbnail;
+    photoReview.hidden = false;
+    photoReview.textContent = thumbnail ? 'The previewed thumbnail will be saved with this bottle.' : 'No label photo will be attached.';
+    labelCheck.clearResults();
+    labelCheck.show(false);
+  }
   const name = selected ? document.querySelector('#selected-name').textContent : draft.name;
   const brand = selected ? document.querySelector('#selected-brand').textContent : draft.brand;
   const price = draft.cost_minor === undefined ? 'Unknown' : priceLabel(draft.cost_minor, draft.currency);
@@ -229,6 +262,8 @@ edit.addEventListener('click', () => {
   review.hidden = true;
   fields.disabled = false;
   fields.hidden = false;
+  labelCheck?.show(true);
+  draft = undefined;
   clearError();
   fields.querySelector('input').focus();
 });
@@ -274,14 +309,19 @@ async function submit(addNext) {
   result.focus();
   let saved = false;
   try {
-    const response = await fetch(form.action, {
+    const withPhoto = Boolean(draft.thumbnail_png);
+    const headers = {'Content-Type': 'application/json'};
+    if (withPhoto) headers['X-Caskhead-Csrf'] = csrf();
+    const response = await fetch(withPhoto ? '/owner/new/label' : form.action, {
       method: 'POST', mode: 'same-origin', redirect: 'manual',
       referrer: location.origin + '/', referrerPolicy: 'same-origin',
-      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...draft, confirm: true}),
+      headers, body: JSON.stringify({...draft, confirm: true}),
     });
     if (pageLeft) return;
     if (response.type === 'opaqueredirect') {
       saved = true;
+      labelCheck?.reset();
+      draft = undefined;
       setReadback();
       delete form.dataset.draftState;
       review.hidden = true;

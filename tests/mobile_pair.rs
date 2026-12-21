@@ -62,6 +62,8 @@ async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
                     concat!(
                         include_str!("../src/web/price.js"),
                         "\n",
+                        include_str!("../src/web/label-review.js"),
+                        "\n",
                         include_str!("../src/web/mobile-entry.js")
                     )
                 );

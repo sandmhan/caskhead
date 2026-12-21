@@ -16,8 +16,10 @@ pub struct Candidate<T> {
 /// All candidates in source order, including repetitions and conflicts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LabelSuggestions {
-    /// Explicitly labelled release names, not inferred from other lines.
+    /// Explicitly labelled or tentatively inferred release names.
     pub names: Vec<Candidate<String>>,
+    /// Explicitly labelled or tentatively inferred brands.
+    pub brands: Vec<Candidate<String>>,
     /// Stated ages in whole years.
     pub age_years: Vec<Candidate<u16>>,
     /// Percentage values in the inclusive range 0–10000 basis points.
@@ -33,8 +35,10 @@ pub enum LabelError {
     TextTooLong,
 }
 
-/// Extract `Name:` lines and explicit year, `%`, `ml`, `cl`, and `l` quantities
-/// (ASCII case-insensitive). Decimal points must be `.`; conversions must be exact.
+/// Extract `Name:` and `Brand:` lines and explicit year, `%`, `ml`, `cl`, and `l`
+/// quantities (ASCII case-insensitive). When neither field is labelled, propose
+/// the first two plausible text lines as brand and name (or one as name only).
+/// Decimal points must be `.`; conversions must be exact.
 /// No candidate is selected or persisted. Spans refer to the supplied text,
 /// which the caller must retain for review. Missing OCR yields empty lists.
 ///
@@ -54,26 +58,71 @@ pub fn suggest_label(text: Option<&str>) -> Result<LabelSuggestions, LabelError>
     }
     let mut result = LabelSuggestions::default();
     let mut offset = 0;
+    let mut explicit = false;
+    let mut headings = Vec::new();
     for line in text.split_inclusive('\n') {
         let trimmed = line.trim();
-        if trimmed
-            .get(..5)
-            .is_some_and(|s| s.eq_ignore_ascii_case("name:"))
-        {
-            let name = trimmed[5..].trim();
-            if super::valid_text(name, 512) && !name.contains(char::is_control) {
-                let start = offset + line.len() - line.trim_start().len();
-                result.names.push(Candidate {
-                    value: name.to_owned(),
-                    source: start..start + trimmed.len(),
+        let start = offset + line.len() - line.trim_start().len();
+        let source = start..start + trimmed.len();
+        let labelled = trimmed.split_once(':').and_then(|(key, value)| {
+            if key.eq_ignore_ascii_case("name") {
+                Some((&mut result.names, value.trim()))
+            } else if key.eq_ignore_ascii_case("brand") {
+                Some((&mut result.brands, value.trim()))
+            } else {
+                None
+            }
+        });
+        if let Some((list, value)) = labelled {
+            explicit = true;
+            if super::valid_text(value, 512) && !value.contains(char::is_control) {
+                list.push(Candidate {
+                    value: value.to_owned(),
+                    source,
                 });
             }
         } else {
+            let before = quantity_count(&result);
             quantities(line, offset, &mut result);
+            if headings.len() < 2
+                && quantity_count(&result) == before
+                && plausible_heading(trimmed)
+                && !headings
+                    .iter()
+                    .any(|c: &Candidate<String>| c.value.eq_ignore_ascii_case(trimmed))
+            {
+                headings.push(Candidate {
+                    value: trimmed.to_owned(),
+                    source,
+                });
+            }
         }
         offset += line.len();
     }
+    if !explicit {
+        result.names.extend(headings.pop());
+        result.brands = headings;
+    }
     Ok(result)
+}
+
+fn quantity_count(result: &LabelSuggestions) -> usize {
+    result.age_years.len() + result.abv.len() + result.volume.len()
+}
+
+fn plausible_heading(line: &str) -> bool {
+    // Keep conservative guesses short, and skip quantity lines even when a
+    // damaged number wasn't parsed. Do not invent text or combine lines.
+    let words = line.split_whitespace();
+    let alphabetic = words
+        .clone()
+        .filter(|word| word.chars().any(char::is_alphabetic))
+        .count();
+    (3..=80).contains(&line.len())
+        && !line.contains([':', '%'])
+        && !line.contains(char::is_control)
+        && line.starts_with(char::is_alphabetic)
+        && (alphabetic >= 2 || (alphabetic == 1 && words.count() == 1))
 }
 
 // Don't reinterpret a denominator, range endpoint or grouped suffix as a

@@ -1,8 +1,8 @@
 // The phone page calls this after pairing. Its callbacks own transport and credentials.
 // Both save callbacks receive cost_minor and currency as strings, or neither for unknown prices.
 // scanPng(fileOrBlob, signal) returns {status, format, digits, gtin14} on 200.
-// Optional readLabel(file, signal) returns {status, text, names, age_years, abv,
-// volume_ml} on 200. Each list holds {value, source}, with source the exact text
+// Optional readLabel(file, signal) returns {status, text, names, brands, age_years,
+// abv, volume_ml, thumbnail_png} on 200. Each list holds {value, source}, with source the exact text
 // excerpt, not an offset. Both callbacks return {status} on other outcomes.
 // Call cleanup before mounting again; it does not undo a write.
 function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
@@ -48,7 +48,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   let manual;
   const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, signal, scanPng, () => labelCheck?.clear());
   const labelCheck = typeof readLabel === 'function'
-    ? bindLabelRead(get, readLabel, signal, validText, encoder, applySuggestion) : undefined;
+    ? bindLabelRead(get, readLabel, signal, validText, encoder, applySuggestion, {phone: true}) : undefined;
+  const photoReview = labelCheck && get('label-photo-review');
   labelCheck?.show(true);
 
   function setMatch(selection, awaitingChoice) {
@@ -210,7 +211,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   }
 
   function applySuggestion(field, value) {
-    const input = {names: name, volume_ml: capacity, age_years: age, abv}[field];
+    const input = {names: name, brands: brand, volume_ml: capacity, age_years: age, abv}[field];
     input.value = field === 'abv' ? (value / 100).toFixed(2) : String(value);
     draftEdited(input);
     input.focus();
@@ -286,8 +287,14 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     get('location-value').textContent = details.location || 'Not specified';
     priceValue.textContent = details.cost_minor === undefined
       ? 'Unknown' : priceLabel(details.cost_minor, details.currency);
+    if (photoReview) {
+      const thumbnail = !matched && labelCheck.attachment();
+      if (thumbnail) draft.payload.thumbnail_png = thumbnail;
+      photoReview.hidden = Boolean(matched);
+      photoReview.textContent = thumbnail ? 'The previewed thumbnail will be saved with this bottle.' : 'No label photo will be attached.';
+    }
     barcodeCheck.pause();
-    labelCheck?.clear();
+    labelCheck?.clearResults();
     labelCheck?.show(false);
     jump.hidden = true;
     fields.disabled = fields.hidden = barcode.hidden = true;
@@ -306,6 +313,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     if (submit.disabled || review.hidden || !draft) return;
     const {send, payload} = draft;
     draft = undefined;
+    labelCheck?.reset();
     edit.disabled = submit.disabled = true;
     result.textContent = 'Saving…';
     result.focus();
@@ -319,7 +327,6 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     if (signal.aborted) return;
     if (status === 201) {
       barcodeCheck.reset();
-      labelCheck?.reset();
       form.reset();
       currencyMismatch();
       showFields();
@@ -344,173 +351,6 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     labelCheck?.reset();
     draft = undefined;
     entry.remove();
-  };
-}
-
-async function hasPngSignature(file) {
-  // File.type can follow the extension. This only checks the signature;
-  // the server still validates the complete image.
-  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  try {
-    const header = new Uint8Array(await file.slice(0, signature.length).arrayBuffer());
-    return signature.every((byte, i) => header[i] === byte);
-  } catch {
-    return false;
-  }
-}
-
-function bindLabelRead(get, readLabel, signal, validText, encoder, apply) {
-  const panel = get('label-panel');
-  const input = get('label-file');
-  const button = get('label-read');
-  const status = get('label-status');
-  const results = get('label-results');
-  const text = get('label-text');
-  const options = get('label-options');
-  const maxTextBytes = 16 * 1024;
-  const maxImageBytes = 10 * 1024 * 1024;
-  const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-  const groups = [
-    ['names', validText, 'Name', String],
-    ['volume_ml', value => inRange(value, 1, 4294967295), 'Capacity', value => `${value} mL`],
-    ['age_years', value => inRange(value, 0, 65535), 'Age', value => `${value} ${value === 1 ? 'year' : 'years'}`],
-    ['abv', value => inRange(value, 0, 10000), 'ABV', value => `${(value / 100).toFixed(2)}%`],
-  ];
-  const readErrors = new Map([
-    [204, 'No readable label text was found.'],
-    [401, 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.'],
-    [403, 'Phone access was denied. Reload and ask the owner for a fresh PIN to pair again.'],
-    [404, 'Label reading is not available on this server.'],
-    [408, 'Label reading timed out. Try a smaller PNG.'],
-    [413, 'Image limits exceeded. Choose a smaller PNG.'],
-    [415, 'Choose a PNG image.'],
-    [422, 'Invalid or unsupported image. Choose a non-interlaced still PNG.'],
-    [429, 'The label reader is busy. Try again shortly.'],
-    [503, 'Label reading is not available on this server.'],
-  ]);
-  let pending;
-  let displayed;
-
-  function cancelRead() {
-    if (!pending) return;
-    const {controller} = pending;
-    pending = undefined;
-    status.textContent = '';
-    controller.abort();
-  }
-
-  function clear() {
-    cancelRead();
-    displayed = undefined;
-    status.textContent = text.textContent = '';
-    results.hidden = true;
-    options.replaceChildren();
-  }
-
-  function feedback(message) {
-    status.textContent = `${message} You can enter the bottle manually.`;
-  }
-
-  function current(request) {
-    if (signal.aborted || pending !== request) return false;
-    if (!panel.hidden && input.files[0] === request.file) return true;
-    clear();
-    return false;
-  }
-
-  function validResponse(response) {
-    const value = response.text;
-    return typeof value === 'string' && value.length <= maxTextBytes && encoder.encode(value).length <= maxTextBytes
-      && groups.every(([key, valid]) => Array.isArray(response[key]) && response[key].length <= value.length
-        && response[key].every(candidate => candidate && valid(candidate.value)
-          && typeof candidate.source === 'string' && candidate.source.length > 0
-          && candidate.source.length <= value.length));
-  }
-
-  input.addEventListener('change', clear, {signal});
-  button.addEventListener('click', async () => {
-    if (panel.hidden || pending) return;
-    clear();
-    const file = input.files[0];
-    const jpeg = file?.type === 'image/jpeg';
-    if ((!jpeg && file?.type !== 'image/png') || !inRange(file.size, 1, maxImageBytes)) {
-      feedback('Choose a nonempty PNG or JPEG up to 10 MiB.');
-      return;
-    }
-    const request = {controller: new AbortController(), file};
-    pending = request;
-    let upload;
-    if (jpeg) {
-      status.textContent = 'Preparing JPEG on this phone…';
-      try {
-        upload = await phoneJpegPng(file);
-      } catch {
-        // Never use the original JPEG as a fallback.
-      }
-      // Local conversion may finish after the read was cancelled.
-      if (!current(request)) return;
-      if (upload?.type !== 'image/png' || !(upload instanceof Blob) || !inRange(upload.size, 1, maxImageBytes)) {
-        pending = undefined;
-        feedback('Could not prepare this JPEG. Choose a supported JPEG up to 10 MiB and 20 MP, or choose a PNG.');
-        return;
-      }
-    } else {
-      status.textContent = 'Checking PNG on this phone…';
-      const validSignature = await hasPngSignature(file);
-      if (!current(request)) return;
-      if (!validSignature) {
-        pending = undefined;
-        feedback('Could not verify the PNG signature. Choose a PNG or JPEG.');
-        return;
-      }
-      upload = file;
-    }
-    status.textContent = 'Reading label…';
-    let response;
-    try {
-      response = await readLabel(upload, request.controller.signal);
-    } catch {
-      // Keep the draft usable and never retry or display internal errors.
-    }
-    if (!current(request)) return;
-    pending = undefined;
-    if (response?.status !== 200 || !validResponse(response)) {
-      feedback(readErrors.get(response?.status) ?? 'Label reading could not be confirmed.');
-      return;
-    }
-    text.textContent = response.text;
-    displayed = request;
-    let hasSuggestions = false;
-    for (const [key, , label, format] of groups) {
-      for (const {value, source} of response[key]) {
-        const row = document.createElement('li');
-        const use = document.createElement('button');
-        use.type = 'button';
-        use.textContent = `Use ${label}: ${format(value)} — Source: ${source}`;
-        use.addEventListener('click', () => {
-          if (panel.hidden || displayed !== request || input.files[0] !== request.file) return;
-          status.textContent = `${label} applied to the draft. Not saved yet.`;
-          apply(key, value);
-        });
-        row.append(use);
-        options.append(row);
-        hasSuggestions = true;
-      }
-    }
-    results.hidden = false;
-    if (hasSuggestions) status.textContent = 'Check the label text and suggestions. Nothing is applied automatically.';
-    else feedback('No suggestions were found.');
-  }, {signal});
-
-  return {
-    cancelRead,
-    clear,
-    show(visible, fallbackFocus) {
-      const moveFocus = !visible && !panel.hidden && fallbackFocus && panel.contains(document.activeElement);
-      panel.hidden = !visible;
-      if (moveFocus) fallbackFocus.focus();
-    },
-    reset() { clear(); input.value = ''; },
   };
 }
 

@@ -20,6 +20,10 @@ use sqlx::SqlitePool;
 use std::time::Instant;
 
 pub(super) const PATH: &str = "/owner/new";
+#[cfg(feature = "ocr")]
+pub(super) const LABEL_SCAN: &str = "/owner/new/ocr";
+#[cfg(feature = "ocr")]
+pub(super) const LABEL_SAVE: &str = "/owner/new/label";
 const INVALID: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
@@ -103,9 +107,25 @@ pub(super) fn page_session(
     Ok((owner.csrf.clone(), desktop))
 }
 
-pub(super) async fn form(State(state): State<Shared>, headers: HeaderMap) -> Reply {
+pub(super) async fn form(
+    State(state): State<Shared>,
+    #[cfg(feature = "ocr")] engine: Option<Extension<crate::media::ocr::Tesseract>>,
+    headers: HeaderMap,
+) -> Reply {
     let (csrf, desktop) = page_session(&state, &headers)?;
+    let (label_script, label_panel) = ("", "");
+    #[cfg(feature = "ocr")]
+    let (label_script, label_panel) = if engine.is_some() {
+        (
+            r#"<script defer src="/owner/label.js"></script>"#,
+            include_str!("label.html"),
+        )
+    } else {
+        (label_script, label_panel)
+    };
     let html = render_form(include_str!("entry.html"), &csrf, &draft::<32>()?)
+        .replace("{label_script}", label_script)
+        .replace("{label_panel}", label_panel)
         .replace("{draft_links_mode}", super::draft_links_mode(desktop))
         .replace("{draft_links}", super::DRAFT_LINKS_TEMPLATE);
     Ok(Html(editor_links(html, desktop)).into_response())
@@ -117,6 +137,8 @@ struct Entry {
     draft: String,
     confirm: bool,
     capacity_ml: u32,
+    #[cfg(feature = "ocr")]
+    thumbnail_png: Option<String>,
     location: String,
     purchase_date: Option<String>,
     cost_minor: Option<String>,
@@ -157,7 +179,31 @@ pub(super) async fn save(
     headers: HeaderMap,
     body: Bytes,
 ) -> Reply {
-    let entry = owner_json(&state, &headers, &body, |e: &Entry| &e.csrf)?;
+    save_entry(
+        &state,
+        &pool,
+        &headers,
+        &body,
+        #[cfg(feature = "ocr")]
+        None,
+    )
+    .await
+}
+
+async fn save_entry(
+    state: &Shared,
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+    body: &[u8],
+    #[cfg(feature = "ocr")] thumbnail: Option<&crate::media::PhotoProcessor>,
+) -> Reply {
+    let entry = owner_json(state, headers, body, |e: &Entry| &e.csrf)?;
+    #[cfg(feature = "ocr")]
+    if thumbnail.is_some() != entry.thumbnail_png.is_some()
+        || (thumbnail.is_some() && !matches!(entry.target, Target::New { .. }))
+    {
+        return Err(INVALID);
+    }
     if !entry.confirm || entry.location.contains(['\r', '\n']) {
         return Err(INVALID);
     }
@@ -182,14 +228,31 @@ pub(super) async fn save(
                 brand: (!brand.is_empty()).then_some(brand),
                 ..Default::default()
             };
-            create_release_with_bottle(&pool, release, &details, bottle, contents, acquisition)
+            #[cfg(feature = "ocr")]
+            if let (Some(processor), Some(encoded)) = (thumbnail, entry.thumbnail_png) {
+                details.validate().map_err(|_| INVALID)?;
+                let photo = crate::web::label::prepare_attachment(processor, &encoded).await;
+                super::authorize_read(state, headers)?;
+                crate::application::create_release_with_bottle_photo(
+                    pool,
+                    release,
+                    &details,
+                    bottle,
+                    contents,
+                    acquisition,
+                    photo?,
+                )
                 .await
+                .map_err(save_error)?;
+                return Ok(Redirect::to("/owner/collection").into_response());
+            }
+            create_release_with_bottle(pool, release, &details, bottle, contents, acquisition).await
         }
         Target::Existing { release, revision } => {
             let bottle = BottleId(uuid(&entry.draft)?);
             let release = ReleaseId(identifier(&release)?);
             create_bottle_at_revision(
-                &pool,
+                pool,
                 bottle,
                 release,
                 version(&revision)?,
@@ -201,6 +264,65 @@ pub(super) async fn save(
     }
     .map_err(save_error)?;
     Ok(Redirect::to("/owner/collection").into_response())
+}
+
+#[cfg(feature = "ocr")]
+pub(super) async fn save_scanned(
+    State(state): State<Shared>,
+    Extension(pool): Extension<SqlitePool>,
+    Extension(transfers): Extension<crate::web::MediaTransfers>,
+    request: axum::extract::Request,
+) -> Reply {
+    let (parts, body) = request.into_parts();
+    super::authorize_read(&state, &parts.headers)?;
+    let slot = transfers
+        .try_lock()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let body = axum::body::to_bytes(body, crate::web::label::CONFIRM_LIMIT).await;
+    super::authorize_read(&state, &parts.headers)?;
+    let body = body.map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    save_entry(&state, &pool, &parts.headers, &body, Some(&slot)).await
+}
+
+#[cfg(feature = "ocr")]
+pub(super) async fn scan_label(
+    State(state): State<Shared>,
+    Extension(transfers): Extension<crate::web::MediaTransfers>,
+    Extension(engine): Extension<crate::media::ocr::Tesseract>,
+    request: axum::extract::Request,
+) -> Reply {
+    use crate::web::{label, phone::read_photo_upload};
+    let (parts, body) = request.into_parts();
+    let headers = &parts.headers;
+    super::authorize_read(&state, headers)?;
+    let slot = transfers
+        .try_lock()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let input = read_photo_upload(headers, body).await;
+    super::authorize_read(&state, headers)?;
+    let photo = slot.prepare(input?).await;
+    super::authorize_read(&state, headers)?;
+    let photo = photo.map_err(label::photo_status)?;
+    let thumbnail = slot.label_thumbnail(&photo).await;
+    super::authorize_read(&state, headers)?;
+    let thumbnail = thumbnail.map_err(label::photo_status)?;
+    let review = engine.read(&photo).await;
+    super::authorize_read(&state, headers)?;
+    label::response(&review.map_err(label::ocr_status)?, &thumbnail)
+}
+
+#[cfg(feature = "ocr")]
+pub(super) async fn label_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        concat!(
+            include_str!("../mobile-jpeg.js"),
+            "\n",
+            include_str!("../mobile-convert.js"),
+            "\n",
+            include_str!("../label-review.js")
+        ),
+    )
 }
 
 pub(super) fn owner_json<T: serde::de::DeserializeOwned>(

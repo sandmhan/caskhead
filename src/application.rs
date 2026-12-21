@@ -20,6 +20,8 @@ pub mod phone_credentials;
 pub mod sets;
 mod tastings;
 mod wishlist;
+#[cfg(feature = "ocr")]
+pub(crate) use bottles::create_release_with_bottle_photo;
 pub use bottles::{
     BottleChange, bottle, bottle_metadata, bottle_photo, bottle_revision, change_bottle,
     create_bottle, create_bottle_at_revision, create_mapped_bottle, create_release_with_bottle,

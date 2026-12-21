@@ -25,7 +25,7 @@ const browserRecovery = 'Session expired. Restart Caskhead to sign in.';
 const nativeUnconfirmed = 'Save not confirmed. See the review for the proposed Bottle ID. Do not resubmit.';
 
 function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
-    get = () => ({status: 200, json: async () => original}), dataset = {}, draftOverride) {
+    get = () => ({status: 200, json: async () => original}), dataset = {}, draftOverride, labelScan) {
   const state = {focused: null, pageFocused: true, focusCalls: 0, scrolls: [], interactions: [], formDataCalls: 0, requests: [], navigation: []};
   const frames = [], tabScrolls = [];
   let scrollTop = 0;
@@ -159,6 +159,14 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     ] : []),
     ...['result', 'selected', 'selected-name', 'selected-brand', 'impact', 'confirm-impact', 'before', 'after'].map(id => new Element(id)),
   ].map(node => [node.id, node]));
+  if (labelScan) {
+    for (const id of ['panel', 'file', 'read', 'clear', 'status', 'results', 'text', 'options', 'photo', 'canvas', 'attach', 'photo-review']) {
+      nodes[`label-${id}`] = new Element(`label-${id}`);
+    }
+    nodes['label-canvas'].getContext = () => ({drawImage() { state.thumbnailDrawn = true; }});
+    nodes['label-photo'].hidden = true;
+    form.querySelector = selector => selector === 'fieldset' ? fields : {value: csrf};
+  }
   const content = {
     querySelector: selector => ({form, h1: title})[selector] ?? nodes[selector.slice(1)] ?? null,
   };
@@ -214,7 +222,8 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     scrollTop += top;
   };
   const priceSource = mode === 'shared' ? '' : readFileSync(join(__dirname, '../src/web/price.js'), 'utf8') + '\n';
-  runInNewContext(priceSource + readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
+  const labelSource = labelScan ? readFileSync(join(__dirname, '../src/web/label-review.js'), 'utf8') + '\n' : '';
+  runInNewContext(priceSource + labelSource + readFileSync(join(__dirname, '../src/web/owner', script), 'utf8'), {
     window, document,
     requestAnimationFrame: callback => frames.push(callback),
     getComputedStyle: target => ({outlineStyle: 'solid', outlineWidth: '3px', outlineOffset: target.outlineOffset ?? '4px'}),
@@ -228,7 +237,8 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
       for (const input of inputs) data.append(input.name, input.value);
       return data;
     },
-    TextEncoder,
+    TextEncoder, AbortController, Blob,
+    createImageBitmap: async () => ({width: 1, height: 1, close() {}}),
     location: {
       origin: 'http://localhost:8080',
       replace: path => {
@@ -242,6 +252,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     },
     fetch: async (url, options) => {
       state.requests.push({url, options});
+      if (url === '/owner/new/ocr') return labelScan();
       return options.method === 'POST' ? post() : get();
     },
   }, {filename: script});
@@ -259,6 +270,42 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
     paint: () => { for (const frame of frames.splice(0)) frame(); },
   };
 }
+
+test('native label scan never saves until confirmation and keeps the reviewed photo opt-in', async () => {
+  const thumbnail = '89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000a49444154789c6360020000040003726e2c180000000049454e44ae426082';
+  for (const attach of [false, true]) {
+    const labelScan = () => ({status: 200, json: async () => ({
+      text: 'North Oak\nCoastal Reserve\n0.75 L',
+      names: [{value: 'Coastal Reserve', source: 'Coastal Reserve'}],
+      brands: [{value: 'North Oak', source: 'North Oak'}],
+      volume_ml: [{value: 750, source: '0.75 L'}], thumbnail_png: thumbnail,
+    })});
+    const {nodes, form, state, csrf} = setup('new', undefined, undefined, undefined, undefined, nativeDataset, undefined, labelScan);
+    nodes['label-file'].files = [new Blob([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], {type: 'image/png'})];
+    nodes['label-file'].fire('change');
+    assert.equal(state.requests.length, 0);
+    nodes['label-read'].fire('click');
+    await settle();
+    assert.equal(state.thumbnailDrawn, true);
+    assert.equal(nodes['label-attach'].checked, false);
+    assert.deepEqual(state.requests.map(({url}) => url), ['/owner/new/ocr']);
+    for (const row of nodes['label-options'].children) row.children[0].fire('click');
+    assert.deepEqual([nodes['release-name'].value, nodes.brand.value, nodes.capacity.value], ['Coastal Reserve', 'North Oak', '750']);
+    nodes.brand.value = 'Edited Oak';
+    nodes['label-attach'].checked = attach;
+    form.fire('submit');
+    assert.equal(state.requests.length, 1);
+    nodes.save.fire('click');
+    await settle();
+    assert.equal(state.requests.length, 2);
+    const {url, options} = state.requests[1];
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.brand, 'Edited Oak');
+    assert.equal(payload.thumbnail_png, attach ? thumbnail : undefined);
+    assert.equal(url, attach ? '/owner/new/label' : '/owner/new');
+    assert.equal(options.headers['X-Caskhead-Csrf'], attach ? csrf : undefined);
+  }
+});
 
 function exerciseError(ui, input, values, corrected, other) {
   const {state, form, fields, review, error, nodes} = ui;

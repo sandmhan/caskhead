@@ -90,6 +90,8 @@ pub struct CollectionItem {
     pub release_revision: i64,
     /// Retired releases remain visible but cannot accept new purchases.
     pub release_archived: bool,
+    /// A photo is recorded; bytes still require a separate authorized, verified read.
+    pub has_photo: bool,
     /// Shared release name.
     pub name: String,
     /// Label brand, if known.

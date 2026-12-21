@@ -7,6 +7,59 @@ for (const button of document.querySelectorAll('button[data-bottle]')) {
   button.addEventListener('click', () => openPhoto(button));
 }
 
+// Cards only advertise saved images. Use the same verified, private read as the
+// dialog, one visible purchase at a time, without putting IDs in image URLs.
+if (typeof IntersectionObserver === 'function') {
+  const lifetime = new AbortController();
+  const {signal} = lifetime;
+  const previews = new Map();
+  let queue = Promise.resolve();
+  const observer = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      queue = queue.then(async () => {
+        if (signal.aborted) return;
+        const {canvas, button} = previews.get(target);
+        const {bottle, revision} = button.dataset;
+        const response = await fetch('/owner/photo', {
+          mode: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+          headers: {'X-Caskhead-Bottle': bottle, 'X-Caskhead-Csrf': csrf},
+        });
+        if (response.status !== 200 || response.headers.get('Content-Type') !== 'image/png' ||
+            response.headers.get('X-Caskhead-Revision') !== revision) {
+          await response.body?.cancel();
+          return;
+        }
+        const image = await createImageBitmap(await response.blob());
+        try {
+          if (signal.aborted) return;
+          const scale = Math.min(1, 192 / Math.max(image.width, image.height));
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          canvas.hidden = false;
+        } finally { image.close(); }
+      }).catch(() => {}); // Optional preview; Bottle photo provides errors and recovery.
+    }
+  });
+  for (const button of document.querySelectorAll('button[data-bottle]')) {
+    const card = button.closest('li');
+    const canvas = card.querySelector('.shelf-photo');
+    if (!canvas) continue;
+    previews.set(card, {canvas, button});
+    observer.observe(card);
+  }
+  window.addEventListener('pagehide', () => {
+    observer.disconnect();
+    lifetime.abort();
+    for (const {canvas} of previews.values()) {
+      canvas.hidden = true;
+      canvas.width = 0;
+    }
+  }, {once: true});
+}
+
 function openPhoto(button) {
   const {bottle, revision, archived} = button.dataset;
   const headers = {'X-Caskhead-Bottle': bottle, 'X-Caskhead-Csrf': csrf};

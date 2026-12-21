@@ -37,11 +37,16 @@
     </fieldset>
     <fieldset id="phone-entry-label-panel" hidden>
       <legend>Read a label (optional)</legend>
-      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG or JPEG up to 10 MiB. Choosing a file sends nothing. When you press Read label, your phone converts a JPEG of up to 20 megapixels to PNG locally, with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG. If you choose a PNG, it sends the entire original file, including any metadata. Both uploads go to your computer over unencrypted HTTP. Check age and ABV carefully: a percentage could describe the grain mix instead. Explicitly choose any suggestion you want to use, then review the editable draft before saving. Manual entry remains available.</p>
+      <p id="phone-entry-label-hint">Label OCR is optional and requires server support. Choose a PNG or JPEG up to 10 MiB. Choosing a file sends nothing. When you press Read label, your phone converts a JPEG of up to 20 megapixels to PNG locally, with a longest side of at most 2048 pixels. It sends only the converted PNG (up to 10 MiB), not the original JPEG. If you choose a PNG, it sends the entire original file, including any metadata. Both uploads go to your computer over unencrypted HTTP. Check age and ABV carefully: a percentage could describe the grain mix instead. Explicitly choose any suggestion you want to use, then review the editable draft before saving. No image is saved unless you choose to attach the metadata-free thumbnail and confirm. Manual entry remains available.</p>
       <p><label for="phone-entry-label-file">Label image (PNG or JPEG)</label>
         <input id="phone-entry-label-file" type="file" accept="image/png,image/jpeg" aria-describedby="phone-entry-label-hint"></p>
       <button id="phone-entry-label-read" type="button">Read label</button>
+      <button id="phone-entry-label-clear" type="button">Discard scan</button>
       <p id="phone-entry-label-status" role="status"></p>
+      <div id="phone-entry-label-photo" hidden>
+        <canvas id="phone-entry-label-canvas" role="img" width="0" height="0" aria-label="Sanitized thumbnail from the scanned label"></canvas>
+        <label><input id="phone-entry-label-attach" type="checkbox"> Attach this thumbnail when I save</label>
+      </div>
       <div id="phone-entry-label-results" hidden>
         <h3>Label text</h3>
         <pre id="phone-entry-label-text"></pre>
@@ -85,6 +90,7 @@
     <section id="phone-entry-review" hidden aria-labelledby="phone-entry-review-title">
       <h3 id="phone-entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h3>
       <p id="phone-entry-reviewed-code" hidden></p>
+      <p id="phone-entry-label-photo-review" hidden></p>
       <dl>
         <div><dt>Release name</dt><dd id="phone-entry-name-value"></dd></div>
         <div><dt>Brand</dt><dd id="phone-entry-brand-value"></dd></div>

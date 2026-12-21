@@ -31,8 +31,11 @@
   }
 
   function isLabelRead(result) {
-    if (!result || typeof result !== 'object' || Object.keys(result).length !== 5) return false;
-    const {text, names, age_years, abv, volume_ml} = result;
+    if (!result || typeof result !== 'object' || Object.keys(result).some(key =>
+      !['text', 'names', 'brands', 'age_years', 'abv', 'volume_ml', 'thumbnail_png'].includes(key))) return false;
+    const {text, names, brands, age_years, abv, volume_ml, thumbnail_png} = result;
+    if (thumbnail_png !== undefined && (typeof thumbnail_png !== 'string' || thumbnail_png.length > 2 * 160 * 1024
+      || thumbnail_png.length % 2 || !/^89504e470d0a1a0a[0-9a-f]+$/.test(thumbnail_png))) return false;
     const maxTextBytes = 16 * 1024;
     // Reject lone surrogates rather than counting TextEncoder's replacements as OCR text.
     const loneSurrogate = /[\uD800-\uDFFF]/u;
@@ -56,9 +59,11 @@
       return true;
     }
     const integer = (min, max) => value => Number.isInteger(value) && value >= min && value <= max;
-    return candidates(names, (name, source) => typeof name === 'string' && name.length <= 512 && source.endsWith(name)
+    const heading = (name, source) => typeof name === 'string' && name.length <= 512 && source.endsWith(name)
       && !/^\p{White_Space}*$/u.test(name) && !/\p{Cc}/u.test(name) && !loneSurrogate.test(name)
-      && encoder.encode(name).length <= 512)
+      && encoder.encode(name).length <= 512;
+    return candidates(names, heading)
+      && (brands === undefined || candidates(brands, heading))
       && candidates(age_years, integer(0, 65535))
       && candidates(abv, integer(0, 10000))
       && candidates(volume_ml, integer(1, 4294967295));
@@ -125,7 +130,7 @@
         return {status: inactive() ? 403 : 502};
       }
       unmount = mountPhoneEntry(
-        async draft => (await postJson('/bottles', draft))?.status ?? 403,
+        async draft => (await postJson(draft.thumbnail_png ? '/bottles/label' : '/bottles', draft))?.status ?? 403,
         async barcode => {
           try {
             const response = await postJson('/scan/choices', barcode);

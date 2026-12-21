@@ -37,6 +37,24 @@ impl Drop for DesktopAccess {
 /// Run an installed private app window against the owner's local collection.
 /// Without a supported and bundled helper, fail before touching the collection.
 pub async fn run(dir: &Path) -> io::Result<()> {
+    run_window(
+        dir,
+        #[cfg(feature = "ocr")]
+        None,
+    )
+    .await
+}
+
+/// Run the private desktop window with an explicitly configured local OCR engine.
+#[cfg(feature = "ocr")]
+pub async fn run_with_label(dir: &Path, engine: crate::media::ocr::Tesseract) -> io::Result<()> {
+    run_window(dir, Some(engine)).await
+}
+
+async fn run_window(
+    dir: &Path,
+    #[cfg(feature = "ocr")] engine: Option<crate::media::ocr::Tesseract>,
+) -> io::Result<()> {
     let helper = window::installed_helper()?;
     let pool = crate::storage::open(dir)
         .await
@@ -44,17 +62,34 @@ pub async fn run(dir: &Path) -> io::Result<()> {
             crate::storage::Error::Busy => io::Error::other("collection is already open"),
             _ => io::Error::other("cannot open the local collection"),
         })?;
-    let result = open_window(helper, &pool).await;
+    let result = open_window(
+        helper,
+        &pool,
+        #[cfg(feature = "ocr")]
+        engine,
+    )
+    .await;
     pool.close().await;
     result
 }
 
-async fn open_window(helper: &Path, pool: &sqlx::SqlitePool) -> io::Result<()> {
+async fn open_window(
+    helper: &Path,
+    pool: &sqlx::SqlitePool,
+    #[cfg(feature = "ocr")] engine: Option<crate::media::ocr::Tesseract>,
+) -> io::Result<()> {
     let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     socket.set_nonblocking(true)?;
     let listener = tokio::net::TcpListener::from_std(socket.try_clone()?)?;
     let owner = DesktopAccess::new()?;
-    let router = owner.router(socket.local_addr()?.port(), pool)?;
+    let port = socket.local_addr()?.port();
+    #[cfg(feature = "ocr")]
+    let router = match engine {
+        Some(engine) => owner.router_with_label(port, pool, engine)?,
+        None => owner.router(port, pool)?,
+    };
+    #[cfg(not(feature = "ocr"))]
+    let router = owner.router(port, pool)?;
     #[cfg(unix)]
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut window = window::Window::start(helper, socket, owner.credential())?;

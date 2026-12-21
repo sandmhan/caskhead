@@ -184,10 +184,18 @@ async fn paired_ocr_returns_all_sourced_suggestions_without_writes() {
         head.lines()
             .any(|line| line == "content-type: application/json")
     );
+    let mut result: serde_json::Value = serde_json::from_str(body).unwrap();
+    let preview = result
+        .as_object_mut()
+        .unwrap()
+        .remove("thumbnail_png")
+        .unwrap();
+    assert!(preview.as_str().unwrap().starts_with("89504e470d0a1a0a"));
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(body).unwrap(),
+        result,
         serde_json::json!({
             "text": TEXT,
+            "brands": [],
             "names": [{"value":"First","source":"Name: First"}, {"value":"Second","source":"Name: Second"}],
             "age_years": [{"value":12,"source":"12 years"}, {"value":15,"source":"15 years"}],
             "abv": [{"value":4600,"source":"46%"}, {"value":5000,"source":"50%"}],
@@ -216,6 +224,148 @@ async fn paired_ocr_returns_all_sourced_suggestions_without_writes() {
     assert_eq!(before, after, "OCR committed a database write");
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn opted_in_label_thumbnail_survives_restart_with_edited_bottle() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let _fixture = ENGINE_FIXTURE.lock().await;
+    let engine = engine(
+        dir.path(),
+        "printf 'North Oak\\nCoastal Reserve\\n75 cl\\n'",
+    );
+    let sessions = Arc::new(Mutex::new(PhoneSessions::default()));
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let router = web::phone_router_with_ocr(address, sessions.clone(), &pool, engine);
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        let _ = stopped.await;
+    }));
+    let (cookie, csrf) = paired(addr, &sessions).await;
+    let auth = format!("{ORIGIN}Cookie: {cookie}\r\nX-Caskhead-Csrf: {csrf}\r\n");
+    let png = image(384, 192, &vec![42; 384 * 192]);
+    let response = post_as(addr, "/ocr", &auth, "image/png", &png, 200).await;
+    let (_, body) = response.split_once("\r\n\r\n").unwrap();
+    let review: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(review["brands"][0]["value"], "North Oak");
+    assert_eq!(review["names"][0]["value"], "Coastal Reserve");
+    assert_eq!(review["volume_ml"][0]["value"], 750);
+    assert!(!dir.path().join("photos").exists());
+    let thumbnail = review["thumbnail_png"].as_str().unwrap();
+    let draft = "00112233445546778899aabbccddeeff1021324354654768899aabbccddeeff0";
+    let mut purchase = serde_json::json!({"draft": draft, "confirm": false,
+        "name":"Corrected Reserve", "brand":"Corrected Oak", "capacity_ml":751, "location":"",
+        "thumbnail_png":thumbnail});
+    post_as(
+        addr,
+        "/bottles/label",
+        &auth,
+        "application/json",
+        purchase.to_string().as_bytes(),
+        422,
+    )
+    .await;
+    purchase["confirm"] = true.into();
+    purchase["thumbnail_png"] = "89504e470d0a1a0a".into();
+    post_as(
+        addr,
+        "/bottles/label",
+        &auth,
+        "application/json",
+        purchase.to_string().as_bytes(),
+        422,
+    )
+    .await;
+    assert!(!dir.path().join("photos").exists());
+    purchase["thumbnail_png"] = thumbnail.into();
+    let json = purchase.to_string();
+    // A photo storage failure must not leave a partially saved bottle or release.
+    let photo_dir = dir.path().join("photos");
+    fs::write(&photo_dir, b"not a directory").unwrap();
+    post_as(
+        addr,
+        "/bottles/label",
+        &auth,
+        "application/json",
+        json.as_bytes(),
+        500,
+    )
+    .await;
+    fs::remove_file(&photo_dir).unwrap();
+    post_as(
+        addr,
+        "/bottles/label",
+        &auth,
+        "application/json",
+        json.as_bytes(),
+        201,
+    )
+    .await;
+    post_as(
+        addr,
+        "/bottles/label",
+        &auth,
+        "application/json",
+        json.as_bytes(),
+        409,
+    )
+    .await;
+    sessions.lock().await.revoke();
+    post_as(
+        addr,
+        "/bottles/label",
+        &auth,
+        "application/json",
+        json.as_bytes(),
+        403,
+    )
+    .await;
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    pool.close().await;
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let (name, brand, volume, id, revision, width, height): (
+        String,
+        String,
+        i64,
+        Vec<u8>,
+        i64,
+        i64,
+        i64,
+    ) = sqlx::query_as(
+        "SELECT r.name, r.brand, b.capacity_ml, b.id, b.revision, p.width, p.height
+         FROM release r JOIN bottle b ON r.id=b.release_id JOIN photo p ON p.bottle_id=b.id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (name.as_str(), brand.as_str(), volume, width, height),
+        ("Corrected Reserve", "Corrected Oak", 751, 192, 96)
+    );
+    let png = caskhead::application::bottle_photo(
+        &pool,
+        caskhead::domain::BottleId(id.try_into().unwrap()),
+        revision,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        png.iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>(),
+        thumbnail
+    );
+    assert_eq!(
+        std::fs::read_dir(dir.path().join("photos"))
+            .unwrap()
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]

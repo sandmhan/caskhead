@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- [Read a bottle label locally](docs/user/USER_GUIDE.md#scan-a-label-on-linux-desktop) with optional OCR on Linux desktop or a paired phone. Review editable name, brand and volume suggestions, and choose whether to save a thumbnail. Visible collection cards preview saved photos.
 - Explore an [isolated demo cellar](docs/user/DEMO.md) with 14 illustrated bottles, tasting notes, prices and wishes. Generate a verified ZIP and start fresh without replacing an existing collection.
 - Use [Bottle ID in Advanced filters](docs/user/USER_GUIDE.md#find-an-exact-bottle-id) to find one exact purchase, even when two bottles share a release. Include archived bottles when needed; checking an unconfirmed save this way does not resubmit it.
 - Use [Check saved mapping](docs/user/USER_GUIDE.md#if-a-barcode-save-is-not-confirmed) in the private desktop app to check one reviewed barcode mapping before saving or after an unconfirmed save, without writing or pairing a phone.

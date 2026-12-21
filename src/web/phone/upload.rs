@@ -13,7 +13,7 @@ const READ_BUDGET: Duration = Duration::from_secs(15);
 
 /// Collect a raw upload only after the caller checks authorization and reserves
 /// a transfer slot. The caller rechecks authorization before using the bytes.
-pub(super) async fn read(headers: &HeaderMap, body: Body) -> Result<Vec<u8>, StatusCode> {
+pub(in crate::web) async fn read(headers: &HeaderMap, body: Body) -> Result<Vec<u8>, StatusCode> {
     read_until(headers, body, Instant::now() + READ_BUDGET).await
 }
 

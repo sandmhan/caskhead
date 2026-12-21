@@ -13,6 +13,8 @@ mod scan;
 
 /// Maximum encoded photo size in bytes. Also enforce this while reading a body.
 pub const MAX_PHOTO_BYTES: usize = 10 * 1024 * 1024;
+#[cfg(feature = "ocr")]
+pub(crate) const LABEL_THUMBNAIL_SIDE: u32 = 192;
 const MAX_PIXELS: u64 = 20_000_000;
 const BUDGET: Duration = Duration::from_secs(10);
 
@@ -75,6 +77,16 @@ impl PhotoProcessor {
     /// # Ok(()) }
     /// ```
     pub async fn prepare(&self, input: Vec<u8>) -> Result<Photo, PhotoError> {
+        self.prepare_raster(input, u32::MAX).await
+    }
+
+    #[cfg(feature = "ocr")]
+    pub(crate) async fn label_thumbnail(&self, photo: &Photo) -> Result<Photo, PhotoError> {
+        self.prepare_raster(photo.png.to_vec(), LABEL_THUMBNAIL_SIDE)
+            .await
+    }
+
+    async fn prepare_raster(&self, input: Vec<u8>, max_side: u32) -> Result<Photo, PhotoError> {
         check_png_input(&input)?;
         let permit = self
             .0
@@ -86,7 +98,7 @@ impl PhotoProcessor {
             // Cancellation or timeout of the caller must not release capacity
             // while the synchronous codec is still running.
             let _permit = permit;
-            transcode(&input, deadline)
+            transcode_raster(&input, deadline, max_side)
         });
         tokio::time::timeout(BUDGET, worker)
             .await
@@ -187,27 +199,59 @@ fn check_png_end(cursor: &Cursor<&[u8]>) -> Result<(), PhotoError> {
     Ok(())
 }
 
+#[cfg(test)]
 fn transcode(input: &[u8], deadline: Instant) -> Result<Photo, PhotoError> {
+    transcode_raster(input, deadline, u32::MAX)
+}
+
+fn transcode_raster(input: &[u8], deadline: Instant, max_side: u32) -> Result<Photo, PhotoError> {
     let mut cursor = Cursor::new(input);
     let reader = open_png(&mut cursor, deadline)?;
     let (width, height) = (reader.info().width, reader.info().height);
+    let span = width.max(height);
+    let scale = |side: u32| {
+        ((u64::from(side) * u64::from(max_side.min(span))) / u64::from(span)).max(1) as u32
+    };
+    let (out_width, out_height) = (scale(width), scale(height));
     let mut output = LimitedOutput::default();
-    let mut encoder = png::Encoder::new(&mut output, width, height);
+    let mut encoder = png::Encoder::new(&mut output, out_width, out_height);
     let (color, depth) = reader.output_color_type();
     encoder.set_color(color);
     encoder.set_depth(depth);
     encoder.set_compression(png::Compression::Fast);
     let mut writer = encoder.write_header().map_err(encoding_error)?;
     let mut stream = writer.stream_writer().map_err(encoding_error)?;
+    let (mut source_y, mut target_y) = (0, 0);
+    let mut sampled = Vec::new();
+    let source_index = |target, source, extent| {
+        (u64::from(target) * u64::from(source) / u64::from(extent)) as usize
+    };
     read_png_rows(reader, deadline, |row| {
-        stream.write_all(row).map_err(io_error)
+        if width == out_width && height == out_height {
+            return stream.write_all(row).map_err(io_error);
+        }
+        if target_y < out_height && source_y == source_index(target_y, height, out_height) {
+            sampled.clear();
+            let channels = color.samples();
+            for x in 0..out_width {
+                let start = source_index(x, width, out_width) * channels;
+                let pixel = row
+                    .get(start..start + channels)
+                    .ok_or(PhotoError::Invalid)?;
+                sampled.extend_from_slice(pixel);
+            }
+            stream.write_all(&sampled).map_err(io_error)?;
+            target_y += 1;
+        }
+        source_y += 1;
+        Ok(())
     })?;
     check_png_end(&cursor)?;
     stream.finish().map_err(encoding_error)?;
     writer.finish().map_err(encoding_error)?;
     check_time(deadline)?;
     Ok(Photo {
-        dimensions: (width, height),
+        dimensions: (out_width, out_height),
         png: output.bytes,
     })
 }

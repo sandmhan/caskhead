@@ -154,6 +154,24 @@ impl DesktopAccess {
             true,
         ))
     }
+
+    #[cfg(feature = "ocr")]
+    pub(crate) fn router_with_label(
+        &self,
+        port: u16,
+        pool: &sqlx::SqlitePool,
+        engine: crate::media::ocr::Tesseract,
+    ) -> io::Result<Router> {
+        Ok(build_owner_routes(
+            port,
+            pool,
+            None,
+            Default::default(),
+            self.access(Instant::now())?,
+            true,
+            Some(engine),
+        ))
+    }
 }
 
 /// Add native owner sign-in to the health router. Only serve this on the IPv4
@@ -232,6 +250,27 @@ fn owner_routes(
     transfers: super::MediaTransfers,
     access: Access,
     desktop: bool,
+) -> Router {
+    build_owner_routes(
+        port,
+        pool,
+        sessions,
+        transfers,
+        access,
+        desktop,
+        #[cfg(feature = "ocr")]
+        None,
+    )
+}
+
+fn build_owner_routes(
+    port: u16,
+    pool: &sqlx::SqlitePool,
+    sessions: Option<Arc<tokio::sync::Mutex<PhoneSessions>>>,
+    transfers: super::MediaTransfers,
+    access: Access,
+    desktop: bool,
+    #[cfg(feature = "ocr")] engine: Option<crate::media::ocr::Tesseract>,
 ) -> Router {
     let state = Arc::new(Mutex::new(access));
     let host = if port == 80 {
@@ -402,7 +441,7 @@ fn owner_routes(
             photo::PATH,
             get(photo::current)
                 .post(photo::upload)
-                .layer(axum::Extension(transfers)),
+                .layer(axum::Extension(transfers.clone())),
         )
         .route(
             "/owner/export.csv",
@@ -423,6 +462,24 @@ fn owner_routes(
                 .layer(DefaultBodyLimit::max(pair::FORM_LIMIT))
                 .layer(axum::Extension(sessions)),
         )
+    } else {
+        owner
+    };
+    #[cfg(feature = "ocr")]
+    let owner = if let Some(engine) = engine {
+        owner
+            .route("/owner/label.js", get(entry::label_script))
+            .route(
+                entry::LABEL_SCAN,
+                post(entry::scan_label).layer(axum::Extension(transfers.clone())),
+            )
+            .route(
+                entry::LABEL_SAVE,
+                post(entry::save_scanned)
+                    .layer::<_, std::convert::Infallible>(axum::Extension(transfers))
+                    .layer(axum::Extension(pool.clone())),
+            )
+            .layer(axum::Extension(engine))
     } else {
         owner
     };
@@ -511,7 +568,9 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     let host = &policy.host;
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
-    let content_type = match req.uri().path() {
+    let path = req.uri().path();
+    let label_request = is_label_path(path);
+    let content_type = match path {
         filters::PATH
         | entry::PATH
         | contents::PATH
@@ -531,6 +590,10 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         | convert::PATH => "application/json",
         import::PREVIEW | import::COMMIT => "text/csv",
         photo::PATH => "image/png",
+        #[cfg(feature = "ocr")]
+        entry::LABEL_SCAN => "image/png",
+        #[cfg(feature = "ocr")]
+        entry::LABEL_SAVE => "application/json",
         _ => "application/x-www-form-urlencoded",
     };
     let mut response = if unique(headers, header::HOST) != Some(host.as_str())
@@ -543,16 +606,18 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     {
         StatusCode::FORBIDDEN.into_response()
     } else if req.method() == Method::POST
-        && unique(headers, header::CONTENT_TYPE) != Some(content_type)
+        && (unique(headers, header::CONTENT_TYPE) != Some(content_type)
+            || (label_request && headers.contains_key(header::CONTENT_ENCODING)))
     {
         StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()
     } else if let Err(status) = policy.admit(headers) {
         status.into_response()
     } else {
-        let path = req.uri().path();
         let collection_get =
             is_get && (path == "/owner/collection" || path.starts_with("/owner/collection/"));
-        match tokio::time::timeout(Duration::from_secs(5), next.run(req)).await {
+        // Leave time for the bounded local engine and stay below the socket deadline.
+        let budget = if label_request { 14 } else { 5 };
+        match tokio::time::timeout(Duration::from_secs(budget), next.run(req)).await {
             Ok(response) => response,
             Err(_) if collection_get => collection::timed_out(policy.desktop.is_some()),
             Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
@@ -579,6 +644,18 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     );
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
     response
+}
+
+fn is_label_path(path: &str) -> bool {
+    #[cfg(feature = "ocr")]
+    {
+        matches!(path, entry::LABEL_SCAN | entry::LABEL_SAVE)
+    }
+    #[cfg(not(feature = "ocr"))]
+    {
+        let _ = path;
+        false
+    }
 }
 
 async fn login(State(state): State<Shared>, body: Bytes) -> Reply {
