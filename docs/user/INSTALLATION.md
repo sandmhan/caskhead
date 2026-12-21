@@ -2,17 +2,11 @@
 
 ## Nix
 
-Use a Git checkout with a recent Nix and the `nix-command` and `flakes` features enabled. Start in the checkout directory. The first build needs internet access for pinned sources and tools. Run as your normal user.
+Use a recent Nix with `nix-command` and `flakes` enabled. The first build needs internet access. Run as your normal user. Only commands referencing `.` or `.#` require a Caskhead checkout. Native `.deb` and `.pkg` installers are not yet available.
 
 ### Linux desktop
 
-In a trusted graphical session, install the app into your user profile once:
-
-```sh
-nix profile install .#desktop
-```
-
-Open **Caskhead** from the applications menu. If the menu does not include Nix applications, check that the profile's `share` directory is in your desktop session's `XDG_DATA_DIRS` and sign back in to the desktop. You can also run `nix run .#desktop` from the checkout to try the app without installing. The profile keeps the installed build available offline. The package includes a private WebKitGTK viewer; a running service and a separate browser are not needed.
+Use a trusted graphical session. The desktop package includes a private WebKitGTK viewer; you don’t need a running service or a separate browser.
 
 **Switching from the browser preview?** Back up first and stop the old service. The app uses the [same data directory settings](CLI_REFERENCE.md). If you previously passed `--data-dir`, set `CASKHEAD_DATA_DIR` to that absolute path in your graphical session before launching from the menu, or use `nix run .#desktop -- --data-dir /absolute/private/path`. A different folder opens a different collection. Never copy a launch file. There is no desktop-specific data conversion.
 
@@ -27,6 +21,56 @@ caskhead-desktop --tesseract /absolute/path/to/tesseract --tessdata /absolute/pa
 From a source checkout you can instead run `nix run .#desktop -- --data-dir /absolute/private/test-cellar --tesseract /absolute/path/to/tesseract --tessdata /absolute/path/to/tessdata`. Replace all three example paths. Test with a synthetic PNG containing `Name: Winter Rye`, `Brand: Frost Valley` and `750 mL` on separate lines. **Add bottle** should offer **Scan a label**. If the engine or English model is unavailable, use manual entry.
 
 The model directory must contain `eng.traineddata`. Use the executable itself, not a wrapper. The menu launch without flags stays manual, and desktop OCR does not enable a LAN listener. See [scanning a label on desktop](USER_GUIDE.md#scan-a-label-on-linux-desktop).
+
+#### Declarative installation
+
+**Recommended for regular use.** Add this input to your configuration flake, not to Caskhead itself:
+
+```nix
+inputs.caskhead.url = "github:sandmhan/caskhead/develop";
+```
+
+Include `caskhead` in your `outputs` arguments. Add **one** of these inline modules to the appropriate `modules` list inside `outputs`, where `caskhead` is in scope.
+
+**NixOS** (system-wide) or **nix-darwin** ([macOS qualification only](#macos-desktop-preview)):
+
+```nix
+({ pkgs, ... }: {
+  environment.systemPackages = [
+    caskhead.packages.${pkgs.stdenv.hostPlatform.system}.desktop
+  ];
+})
+```
+
+**Home Manager** (one user):
+
+```nix
+({ pkgs, ... }: {
+  home.packages = [
+    caskhead.packages.${pkgs.stdenv.hostPlatform.system}.desktop
+  ];
+})
+```
+
+Apply your configuration as usual. Keep `flake.lock` to pin the selected revision until you update the input. On Linux, open **Caskhead** from the applications menu. If Nix applications are missing, check that the profile’s `share` directory is in `XDG_DATA_DIRS` and sign back in.
+
+#### Try without installing
+
+```sh
+nix run github:sandmhan/caskhead/develop#desktop
+```
+
+This runs the development branch. From a checkout, use `nix run .#desktop` for that revision. Neither changes your profile or system configuration. Nix may cache the build, and Caskhead saves your local collection. Garbage collection can remove an uninstalled build.
+
+#### Optional: imperative user profile installation
+
+If you installed Nix just for Caskhead or don’t maintain a Nix configuration, you can keep the app available offline this way. **This command persistently changes your user profile** outside your declarative configuration:
+
+```sh
+nix profile install github:sandmhan/caskhead/develop#desktop
+```
+
+From a checkout, the equivalent is `nix profile install .#desktop`. Use `nix profile list` to identify the entry and `nix profile remove <name>` to remove it. Removing the package does not delete your collection.
 
 ### macOS desktop preview
 

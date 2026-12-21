@@ -22,7 +22,7 @@ MUST implement every ID before v1 unless owner explicitly changes scope. SHOULD 
 | F17 | CLI | List/search/add/stats/wishlist/flight/export/import/backup/restore/serve; JSON output where applicable |
 | F18 | Printable catalog | Print CSS; filtered collection; private cost/notes excluded by default |
 | N01 | Offline runtime | Network-disabled smoke test; no CDN requests |
-| N02 | Packaging | Nix and Compose fresh install, restart, data persistence verified |
+| N02 | Packaging | Verify Nix and Compose fresh install, restart and persistence. Before tagging, verify graphical installation and launch without Nix or a terminal from the [native release installers](development/RELEASE_PROCESS.md#before-tagging). |
 | N03 | Security | Localhost default; opt-in LAN; pairing, CSRF, upload limits, revocation tested |
 | N04 | Accessibility | Keyboard, labels, focus, contrast, responsive layout; WCAG 2.2 AA target |
 | N05 | Maintainability | Locked builds, documented interfaces, migrations, tests and ADRs |
