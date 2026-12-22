@@ -26,7 +26,18 @@
 <label for="release-name">Release name</label>
 <input name="name" id="release-name" required>
 <label for="brand">Brand (optional)</label>
-<input name="brand" id="brand">
+<input name="brand" id="brand" aria-describedby="entry-brand-help">
+<p id="entry-brand-help">Use the name on the label, such as the winery, brewery or distillery.</p>
+<label for="entry-kind">Type (optional)</label>
+<input type="text" name="kind" id="entry-kind" aria-describedby="entry-kind-help">
+<p id="entry-kind-help">Type a category or style, use and edit a suggestion, or leave it blank.</p>
+<details id="entry-kind-suggestions">
+<summary>Type suggestions</summary>
+<button type="button" data-category="Wine">Use Wine</button>
+<button type="button" data-category="Beer">Use Beer</button>
+<button type="button" data-category="Spirits">Use Spirits</button>
+<button type="button" data-category="Whiskey">Use Whiskey</button>
+</details>
 <label for="capacity">Capacity in mL</label>
 <input name="capacity_ml" id="capacity" inputmode="numeric" required>
 <fieldset class="cellar-entry-purchase"><legend>Optional purchase details</legend>
@@ -46,7 +57,7 @@
 <section id="review" class="cellar-entry-review" aria-labelledby="entry-review-title" hidden>
 <h2 id="entry-review-title" tabindex="-1">Confirm new release and sealed bottle</h2>
 <p id="label-photo-review" hidden></p>
-<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
+<dl><dt>Release name</dt><dd></dd><dt>Brand</dt><dd></dd><dt>Type</dt><dd id="entry-kind-review"></dd><dt>Capacity</dt><dd></dd><dt>Purchase date</dt><dd></dd><dt>Price</dt><dd></dd><dt>Location</dt><dd></dd></dl>
 <div class="review-actions">
 <button id="edit">Edit</button>
 <button id="save">Save bottle</button>

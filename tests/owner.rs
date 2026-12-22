@@ -702,13 +702,20 @@ async fn collection_is_private_escaped_and_paged() {
             .split_once(r#"<ul class="cellar-grid" role="list">"#)
             .unwrap();
         let results = format!(r#"<p id="results" tabindex="-1">Results · Page {number}</p>"#);
+        let toggle = r#"<label class="shelf-toggle"><input type="checkbox" id="shelf-view" autocomplete="off"> Shelf view</label>"#;
         let notice = r#"<p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"#;
-        assert!(before_cards.contains(&format!("{results}</div>\n{notice}")));
+        let layout = format!(
+            "</div></details>\n<div class=\"cellar-results\">{results}{toggle}</div></div>\n{notice}"
+        );
+        let before_results = before_cards
+            .strip_suffix(&layout)
+            .expect("export controls, results and shelf toggle, then reload notice before cards");
+        assert_eq!(page.matches(r#"id="shelf-view""#).count(), 1);
         assert_eq!(page.matches(r#"id="filter-reload""#).count(), 1);
-        let before_notice = page.split_once(notice).unwrap().0;
         assert_eq!(
-            before_notice.matches("<fieldset").count(),
-            before_notice.matches("</fieldset>").count()
+            before_results.matches("<fieldset").count(),
+            before_results.matches("</fieldset>").count(),
+            "results and shelf toggle should be outside fieldsets on page {number}"
         );
         assert!(
             after_cards.contains(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#)

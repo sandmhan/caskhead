@@ -79,6 +79,14 @@ function renderNote(note) {
   return item;
 }
 
+function renderPurchase(date) {
+  const item = element('li', 'tasting-panel');
+  const time = element('time', 'tasting-date', date);
+  time.dateTime = date;
+  item.append(element('strong', '', 'Purchase · '), time);
+  return item;
+}
+
 function focusVisible(element) {
   element.focus();
   element.scrollIntoView({block: 'nearest'});
@@ -101,6 +109,7 @@ function openHistory(button) {
   const isLive = () => status.isConnected && !lifetime.signal.aborted;
   const headers = {'X-Caskhead-Csrf': csrf, 'X-Caskhead-Bottle': bottle, 'X-Caskhead-Revision': revision};
   let cursor;
+  let pendingPurchase;
   let loading = false;
 
   function showPage(message, items, next, focusFrom) {
@@ -113,6 +122,7 @@ function openHistory(button) {
     }
     cursor = next;
     older.hidden = cursor === undefined;
+    if (older.hidden) pendingPurchase = undefined;
   }
 
   async function load(before) {
@@ -151,8 +161,21 @@ function openHistory(button) {
       const next = page.more || page.notes.length > pageSize ? visible.at(-1)?.id : undefined;
       const items = visible.map(renderNote);
       const count = items.length;
-      const message = count ? `${count} tasting ${count === 1 ? 'note' : 'notes'}.` :
+      let message = count ? `${count} tasting ${count === 1 ? 'note' : 'notes'}.` :
         before === undefined ? 'No tasting notes for this bottle.' : 'No older tasting notes.';
+      if (before === undefined && typeof page.purchase_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(page.purchase_date)) {
+        pendingPurchase = page.purchase_date;
+      }
+      if (pendingPurchase !== undefined) {
+        // Stored YYYY-MM-DD strings sort by calendar date without a timezone.
+        // The purchase is not a tasting, so it never consumes a slot or cursor.
+        const index = visible.findIndex(note => note.date <= pendingPurchase);
+        if (index !== -1 || next === undefined) {
+          items.splice(index === -1 ? count : index, 0, renderPurchase(pendingPurchase));
+          pendingPurchase = undefined;
+          message += ' Purchase date shown.';
+        }
+      }
       showPage(message, items, next, before === undefined ? null : focusFrom);
     } catch {
       if (isLive()) showPage(cannotLoad, [], undefined, focusFrom);

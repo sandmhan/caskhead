@@ -2,6 +2,8 @@ use super::InventoryError;
 use crate::storage::{catalog_groups, inventory_totals, tasting_totals};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
+pub(crate) mod insights;
+
 pub use catalog_groups::{Breakdown, Category, Distillery, Summary as CatalogGroups};
 pub use inventory_totals::{CurrencyTotal, RecentEntry, Summary as InventoryTotals};
 pub use tasting_totals::{FlavorCount, Summary as TastingTotals};
@@ -43,6 +45,17 @@ pub async fn analytics_snapshot(pool: &SqlitePool) -> Result<AnalyticsSnapshot, 
     Ok(snapshot)
 }
 
+/// Read the existing aggregates and the owner-dashboard-only insights in one snapshot.
+pub(crate) async fn dashboard_snapshot(
+    pool: &SqlitePool,
+) -> Result<(AnalyticsSnapshot, insights::CollectionInsights), InventoryError> {
+    let mut tx = pool.begin().await?;
+    let snapshot = read_snapshot(&mut tx).await?;
+    let insights = insights::read(&mut tx).await?;
+    tx.commit().await?;
+    Ok((snapshot, insights))
+}
+
 async fn read_snapshot(tx: &mut Transaction<'_, Sqlite>) -> Result<AnalyticsSnapshot, sqlx::Error> {
     Ok(AnalyticsSnapshot {
         inventory: inventory_totals::read(tx).await?,
@@ -72,6 +85,83 @@ mod tests {
 
     const ARCHIVE: &str = "UPDATE bottle SET archive_at = '2024-02-02', revision = 2
         WHERE id = zeroblob(16)";
+
+    #[tokio::test]
+    async fn dashboard_insights_use_current_open_bottles_and_rated_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = storage::open(dir.path()).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO release(id, name, archive_at) VALUES (zeroblob(16), 'Shared', '2024-01-01');
+             WITH volumes(id, ml, status, archive_at) AS (VALUES
+                 (1,75,'opened',NULL), (2,30,'opened',NULL), (3,30,'opened',NULL),
+                 (4,50,'opened',NULL), (5,60,'opened',NULL), (6,70,'opened',NULL),
+                 (7,76,'opened',NULL), (8,0,'finished',NULL), (9,75,'sealed',NULL),
+                 (10,1,'opened','2024-02-02'))
+             INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status, archive_at)
+             SELECT unhex(printf('%032x', id)), zeroblob(16), 75 + (id <> 9) * 675,
+                    ml, status, archive_at FROM volumes;
+             INSERT INTO tasting(id, bottle_id, date, rating)
+             SELECT unhex(printf('%032x', id)), unhex(printf('%032x', bottle)), '2024-02-01', rating
+             FROM (SELECT 1 AS id, 1 AS bottle, 80 AS rating UNION ALL
+                   SELECT 2, 2, 92 UNION ALL SELECT 3, 2, 0 UNION ALL SELECT 4, 3, 92 UNION ALL
+                   SELECT 5, 4, NULL UNION ALL SELECT 6, 5, 79 UNION ALL SELECT 7, 7, 0 UNION ALL
+                   SELECT 8, 8, 100 UNION ALL SELECT 9, 9, 100 UNION ALL SELECT 10, 10, 100);",
+        )
+        .execute(&writer)
+        .await
+        .unwrap();
+        let reader = storage::open_current_read_only(dir.path()).await.unwrap();
+        let (_, insights) = super::dashboard_snapshot(&reader).await.unwrap();
+        let key = |id: crate::domain::BottleId| u128::from_be_bytes(id.0);
+        assert_eq!(insights.low_count, 6);
+        assert_eq!(
+            insights
+                .low_bottles
+                .iter()
+                .map(|row| (key(row.bottle.bottle_id), row.remaining_ml))
+                .collect::<Vec<_>>(),
+            [(2, 30), (3, 30), (4, 50), (5, 60), (6, 70)]
+        );
+        let suggestion = insights.suggestion.unwrap();
+        assert_eq!(
+            (key(suggestion.bottle.bottle_id), suggestion.rating_tenths),
+            (2, 92)
+        );
+        assert_eq!(suggestion.bottle.name, "Shared");
+
+        sqlx::query(
+            "UPDATE bottle SET archive_at = '2024-03-01', revision = revision + 1
+                     WHERE id IN (unhex(printf('%032x', 2)), unhex(printf('%032x', 3)))",
+        )
+        .execute(&writer)
+        .await
+        .unwrap();
+        let (_, insights) = super::dashboard_snapshot(&reader).await.unwrap();
+        assert_eq!(insights.low_count, 4);
+        let threshold = insights.low_bottles.last().unwrap();
+        assert_eq!(
+            (key(threshold.bottle.bottle_id), threshold.remaining_ml),
+            (1, 75)
+        );
+        let suggestion = insights.suggestion.unwrap();
+        assert_eq!(
+            (key(suggestion.bottle.bottle_id), suggestion.rating_tenths),
+            (1, 80)
+        );
+
+        sqlx::query(
+            "UPDATE bottle SET status = 'finished', remaining_ml = 0, revision = revision + 1
+                     WHERE status = 'opened' AND remaining_ml <= 75 AND archive_at IS NULL",
+        )
+        .execute(&writer)
+        .await
+        .unwrap();
+        let (_, insights) = super::dashboard_snapshot(&reader).await.unwrap();
+        assert_eq!(insights.low_count, 0);
+        assert!(insights.low_bottles.is_empty() && insights.suggestion.is_none());
+        reader.close().await;
+        writer.close().await;
+    }
 
     #[tokio::test]
     async fn analytics_uses_one_read_only_snapshot_across_a_committed_archive() {

@@ -4,6 +4,7 @@ const template = document.querySelector('#another');
 const root = template?.content ?? document;
 const form = root.querySelector('form');
 const fields = form.querySelector('fieldset');
+const kind = root.querySelector('#entry-kind');
 const date = root.querySelector('#entry-date');
 const amount = root.querySelector('#entry-amount');
 const currency = root.querySelector('#entry-currency');
@@ -185,6 +186,9 @@ function check(field, currencyChanged) {
     if (validity.valid && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 4294967295) return;
     return [field, 'enter whole mL from 1 to 4294967295 without leading zeros.'];
   }
+  if (field === kind && /\p{Cc}/u.test(value)) {
+    return [field, 'enter a single line without control characters or leave it blank.'];
+  }
   if (validity.valid && value.length <= 512 && !/^\p{White_Space}+$/u.test(value)) {
     // FormData and TextEncoder replace lone surrogates. Unicode mode skips intact pairs.
     if (/[\0\uD800-\uDFFF]/u.test(value)) {
@@ -211,6 +215,13 @@ function draftChanged({target}) {
   if (problem) showError(field, problem);
   else clearError();
 }
+root.querySelector('#entry-kind-suggestions')?.addEventListener('click', ({target}) => {
+  const value = target.dataset?.category;
+  if (!value || !draftIsLive()) return;
+  kind.value = value;
+  draftChanged({target: kind});
+  kind.focus();
+});
 form.addEventListener('input', draftChanged);
 form.addEventListener('change', draftChanged);
 form.addEventListener('submit', event => {
@@ -230,7 +241,7 @@ form.addEventListener('submit', event => {
   draft.capacity_ml = Number(draft.capacity_ml);
   // Only the reviewed draft uses wire units; Edit keeps the original input.
   draft.cost_minor = priceMinor(draft.cost_minor, draft.currency);
-  for (const key of ['purchase_date', 'cost_minor', 'currency']) {
+  for (const key of ['kind', 'purchase_date', 'cost_minor', 'currency']) {
     if (draft[key] === '') delete draft[key];
   }
   if (selected) Object.assign(draft, selected);
@@ -247,7 +258,10 @@ form.addEventListener('submit', event => {
   const price = draft.cost_minor === undefined ? 'Unknown' : priceLabel(draft.cost_minor, draft.currency);
   const values = [name, brand || 'Unknown', ...(selected ? [selected.release] : []),
     `${draft.capacity_ml} mL`, draft.purchase_date || 'Unknown', price, draft.location || 'Unknown'];
-  review.querySelectorAll('dd').forEach((field, i) => { field.textContent = values[i]; });
+  let index = 0;
+  review.querySelectorAll('dd').forEach(field => {
+    field.textContent = field.id === 'entry-kind-review' ? draft.kind || 'Unknown' : values[index++];
+  });
   form.dataset.draftState = 'dirty';
   fields.disabled = true;
   fields.hidden = true;

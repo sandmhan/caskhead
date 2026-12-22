@@ -56,7 +56,7 @@ for (const file of ['entry.html', 'another.html']) {
     const fields = form.match(/<fieldset class="cellar-entry-fields">([\s\S]*)<\/fieldset>\s*$/)?.[1] ?? '';
     const purchase = fields.match(/<fieldset class="cellar-entry-purchase">\s*<legend>Optional purchase details<\/legend>([\s\S]*?)<\/fieldset>/);
     assert.ok(purchase, 'optional purchase details have a native group name');
-    assert.deepEqual(controlIds(fields.slice(0, purchase.index)), [...(repeat ? [] : ['release-name', 'brand']), 'capacity']);
+    assert.deepEqual(controlIds(fields.slice(0, purchase.index)), [...(repeat ? [] : ['release-name', 'brand', 'entry-kind']), 'capacity']);
     assert.match(fields, /<input\b[^>]*id="capacity"[^>]*\brequired\b/);
     assert.deepEqual(controlIds(purchase[1]), ['entry-date', 'entry-amount', 'entry-currency', 'location']);
     assert.doesNotMatch(purchase[1], /<\/?(?:details|summary)\b|\b(?:required|disabled|hidden)\b/);
