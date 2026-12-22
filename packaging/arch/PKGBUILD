@@ -1,0 +1,29 @@
+# Local build from a trusted Caskhead checkout, not an AUR recipe.
+pkgname=caskhead
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Private local bottle collection and tasting journal'
+arch=('x86_64' 'aarch64')
+url='https://github.com/sandmhan/caskhead'
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'python' 'python-gobject' 'gtk3' 'webkit2gtk-4.1' 'libsoup3' 'gsettings-desktop-schemas' 'bubblewrap' 'xdg-dbus-proxy')
+makedepends=('cargo')
+
+build() {
+    cd "$startdir/../.." || return 1
+    python -I -c 'import sys, tomllib; sys.exit(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"] != sys.argv[1])' "$pkgver" || return 1
+    unset LIBSQLITE3_SYS_USE_PKG_CONFIG
+    export CASKHEAD_DESKTOP_HELPER=/usr/lib/caskhead/caskhead-window
+    cargo build --locked --release --features ocr --bin caskhead --target-dir "$srcdir/target"
+}
+
+package() {
+    local assets="$startdir/../debian"
+    install -Dm755 "$srcdir/target/release/caskhead" "$pkgdir/usr/bin/caskhead"
+    install -Dm755 "$assets/caskhead-desktop" "$pkgdir/usr/bin/caskhead-desktop"
+    install -Dm755 "$assets/caskhead-window" "$pkgdir/usr/lib/caskhead/caskhead-window"
+    install -Dm644 "$startdir/../../desktop/linux.py" "$pkgdir/usr/lib/caskhead/linux.py"
+    install -Dm644 "$assets/caskhead.desktop" "$pkgdir/usr/share/applications/caskhead.desktop"
+    install -Dm644 "$assets/caskhead.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/caskhead.svg"
+    install -Dm644 "$startdir/../../LICENSE" "$pkgdir/usr/share/licenses/caskhead/LICENSE"
+}

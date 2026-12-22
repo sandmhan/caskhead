@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Caskhead
+Comment=Open your local cellar
+Exec=/usr/bin/caskhead-desktop
+TryExec=/usr/bin/caskhead-desktop
+Icon=caskhead
+Terminal=false
+Categories=Office;Database;
