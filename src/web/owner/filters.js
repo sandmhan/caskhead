@@ -7,6 +7,17 @@ const textareas = new Set(filters.querySelectorAll('textarea[data-max-bytes]'));
 let pendingReveal;
 let nativeDisconnected = false;
 
+// Keep only the layout flag in tab-local storage across filter and page links.
+// The checkbox and CSS still work when the viewer blocks storage.
+const shelfView = document.querySelector('#shelf-view');
+if (shelfView) {
+  const key = 'caskhead.collection.shelf';
+  try { shelfView.checked = window.sessionStorage.getItem(key) === '1'; } catch {}
+  shelfView.addEventListener('change', () => {
+    try { window.sessionStorage.setItem(key, shelfView.checked ? '1' : '0'); } catch {}
+  });
+}
+
 // Fragment navigation can leave the focused results above the viewport in WebKit at zoom.
 for (const id of ['results', 'pages']) {
   const skip = document.querySelector(`.cellar-skip[href="#${id}"]`);

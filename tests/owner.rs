@@ -702,13 +702,20 @@ async fn collection_is_private_escaped_and_paged() {
             .split_once(r#"<ul class="cellar-grid" role="list">"#)
             .unwrap();
         let results = format!(r#"<p id="results" tabindex="-1">Results · Page {number}</p>"#);
+        let toggle = r#"<label class="shelf-toggle"><input type="checkbox" id="shelf-view" autocomplete="off"> Shelf view</label>"#;
         let notice = r#"<p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"#;
-        assert!(before_cards.contains(&format!("{results}</div>\n{notice}")));
+        let layout = format!(
+            "</div></details>\n<div class=\"cellar-results\">{results}{toggle}</div></div>\n{notice}"
+        );
+        let before_results = before_cards
+            .strip_suffix(&layout)
+            .expect("export controls, results and shelf toggle, then reload notice before cards");
+        assert_eq!(page.matches(r#"id="shelf-view""#).count(), 1);
         assert_eq!(page.matches(r#"id="filter-reload""#).count(), 1);
-        let before_notice = page.split_once(notice).unwrap().0;
         assert_eq!(
-            before_notice.matches("<fieldset").count(),
-            before_notice.matches("</fieldset>").count()
+            before_results.matches("<fieldset").count(),
+            before_results.matches("</fieldset>").count(),
+            "results and shelf toggle should be outside fieldsets on page {number}"
         );
         assert!(
             after_cards.contains(r#"<nav id="pages" tabindex="-1" aria-label="Collection pages">"#)
@@ -2066,6 +2073,63 @@ async fn entry_counts(pool: &sqlx::SqlitePool) -> (i64, i64, i64) {
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+#[tokio::test]
+async fn entry_kind_persists_only_for_the_new_release() {
+    use serde_json::json;
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    const RELEASE: &str = "00000000000040008000000000000001";
+    const FIRST: &str = "00000000000040008000000000000002";
+    const SECOND: &str = "00000000000040008000000000000003";
+    const KIND: &str = "Single malt";
+    let server = Server::start().await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    let cookie = server.login().await;
+    let headers = format!("{}{cookie}", server.origin());
+    let form = server.send("GET /owner/new", &cookie, "", 200).await;
+    let csrf = csrf_value(&form);
+    let mut entry = json!({"csrf":csrf,"confirm":true,"draft":format!("{RELEASE}{FIRST}"),
+        "name":"Synthetic release","brand":"","capacity_ml":700,"location":"First",
+        "kind":"Single\u{001b} malt"});
+    server
+        .request(POST, &headers, JSON, entry.to_string(), 422)
+        .await;
+    assert_eq!(entry_counts(&pool).await, (0, 0, 0));
+
+    entry["kind"] = KIND.into();
+    server
+        .request(POST, &headers, JSON, entry.to_string(), 303)
+        .await;
+    let saved = || {
+        sqlx::query_as::<_, (Option<String>, i64, i64, Option<String>)>(
+            "SELECT r.type, r.revision, b.revision, b.location FROM release r
+             JOIN bottle b ON b.release_id=r.id WHERE lower(hex(r.id))=? AND lower(hex(b.id))=?",
+        )
+        .bind(RELEASE)
+        .bind(FIRST)
+        .fetch_one(&pool)
+    };
+    let expected = (Some(KIND.to_owned()), 1, 1, Some("First".to_owned()));
+    assert_eq!(entry_counts(&pool).await, (1, 1, 0));
+    assert_eq!(saved().await.unwrap(), expected);
+
+    let mut another = json!({"csrf":csrf,"confirm":true,"draft":SECOND,"release":RELEASE,
+        "revision":"1","capacity_ml":500,"location":"Second","kind":"Rye"});
+    server
+        .request(POST, &headers, JSON, another.to_string(), 400)
+        .await;
+    assert_eq!(entry_counts(&pool).await, (1, 1, 0));
+    assert_eq!(saved().await.unwrap(), expected);
+
+    another.as_object_mut().unwrap().remove("kind");
+    server
+        .request(POST, &headers, JSON, another.to_string(), 303)
+        .await;
+    assert_eq!(entry_counts(&pool).await, (1, 2, 0));
+    assert_eq!(saved().await.unwrap(), expected);
+    pool.close().await;
 }
 
 #[tokio::test]

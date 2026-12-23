@@ -1,0 +1,6 @@
+#!/bin/sh
+# The Rust launcher supplies the private pipe and socket; preserve both FDs.
+umask 077
+unset GI_TYPELIB_PATH
+export XDG_DATA_DIRS="/usr/share:${XDG_DATA_DIRS:-/usr/local/share}"
+exec /usr/bin/python3 -I -B /usr/lib/caskhead/linux.py

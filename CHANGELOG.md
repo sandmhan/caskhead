@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Switch to the [photo-first shelf](docs/user/SHELF.md) without losing your filters, page, or bottle actions. Each card still shows the full Bottle ID.
+- [Add wine, beer, or other drinks](docs/user/DRINKS.md) on desktop using editable Type suggestions, your own type, or no type at all.
+- Open [a bottle’s timeline](docs/user/TIMELINE.md) from **Tasting history** to see its recorded purchase date alongside saved tastings.
+- See [collection insights](docs/user/INSIGHTS.md) on the dashboard: frequent flavor tags, a highly rated open bottle to revisit, and open bottles running low.
+- Follow the [upgrade guide](docs/user/UPGRADES.md) to back up before updating, verify your collection after restart, and recover to a separate directory if needed.
+- Try the [Debian and Ubuntu package recipe](docs/user/DEBIAN.md) or the [Arch Linux recipe](docs/user/ARCH.md) with synthetic data. Native installer and graphical checks are still pending.
 - Turn on **Christmas** in Collection or Add bottle for optional greenery, lights and falling snow. Reduced motion keeps the decorations still.
 - [Read a bottle label locally](docs/user/USER_GUIDE.md#scan-a-label-on-linux-desktop) with optional OCR on Linux desktop or a paired phone. Review editable name, brand and volume suggestions, and choose whether to save a thumbnail. Visible collection cards preview saved photos.
 - Explore an [isolated demo cellar](docs/user/DEMO.md) with 14 illustrated bottles, tasting notes, prices and wishes. Generate a verified ZIP and start fresh without replacing an existing collection.

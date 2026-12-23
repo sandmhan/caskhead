@@ -95,6 +95,7 @@ async function openRelease(button) {
       list.append(term, description);
     }
   }
+  let errorHint;
   function invalid(input, message) {
     function focusInvalid() {
       input.focus();
@@ -107,14 +108,18 @@ async function openRelease(button) {
     link.addEventListener('click', event => { event.preventDefault(); focusInvalid(); });
     input.after(error);
     error.replaceChildren(link);
+    errorHint = input.getAttribute('aria-describedby');
     input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', error.id);
+    input.setAttribute('aria-describedby', errorHint ? `${errorHint} ${error.id}` : error.id);
     focusInvalid();
   }
   function clearError() {
     const field = fields.querySelector('[aria-invalid]');
-    field?.removeAttribute('aria-invalid');
-    field?.removeAttribute('aria-describedby');
+    if (field) {
+      field.removeAttribute('aria-invalid');
+      if (errorHint === null) field.removeAttribute('aria-describedby');
+      else field.setAttribute('aria-describedby', errorHint);
+    }
     error.replaceChildren();
   }
   function readInput(input) {
@@ -150,6 +155,14 @@ async function openRelease(button) {
     form.dataset.draftState = 'dirty';
     if (target.hasAttribute('aria-invalid') && !readInput(target).message) clearError();
   }
+  get('kind-suggestions')?.addEventListener('click', ({target}) => {
+    const value = target.dataset?.category;
+    if (!value || !live() || fields.disabled) return;
+    const kind = get('kind');
+    kind.value = value;
+    draftChanged({target: kind});
+    kind.focus();
+  });
   form.addEventListener('input', draftChanged);
   form.addEventListener('change', draftChanged);
   form.addEventListener('submit', event => {

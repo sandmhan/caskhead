@@ -152,8 +152,15 @@ struct Entry {
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Target {
-    New { name: String, brand: String },
-    Existing { release: String, revision: String },
+    New {
+        name: String,
+        brand: String,
+        kind: Option<String>,
+    },
+    Existing {
+        release: String,
+        revision: String,
+    },
 }
 
 pub(super) fn purchase_price(
@@ -217,8 +224,15 @@ async fn save_entry(
     let contents = BottleContents::new(entry.capacity_ml, entry.capacity_ml, BottleStatus::Sealed)
         .map_err(|_| INVALID)?;
     match entry.target {
-        Target::New { name, brand } => {
-            if name.contains(['\r', '\n']) || brand.contains(['\r', '\n']) {
+        Target::New { name, brand, kind } => {
+            // The single-line Type field disallows controls, keeping the extra
+            // text within the existing body limit even with JSON escaping.
+            if name.contains(['\r', '\n'])
+                || brand.contains(['\r', '\n'])
+                || kind
+                    .as_deref()
+                    .is_some_and(|s| s.chars().any(char::is_control))
+            {
                 return Err(INVALID);
             }
             let (release, bottle) = entry.draft.split_at_checked(32).ok_or(INVALID)?;
@@ -227,6 +241,7 @@ async fn save_entry(
             let details = ReleaseDetails {
                 name,
                 brand: (!brand.is_empty()).then_some(brand),
+                kind,
                 ..Default::default()
             };
             #[cfg(feature = "ocr")]

@@ -139,6 +139,11 @@ fn render(
     };
     let page = query.page;
     let controls = filters::controls(query, csrf);
+    let view_toggle = if results.items.is_empty() {
+        ""
+    } else {
+        r#"<label class="shelf-toggle"><input type="checkbox" id="shelf-view" autocomplete="off"> Shelf view</label>"#
+    };
     let paged = page > 1 || results.has_more;
     let skip_pages = if paged {
         r##"<a class="cellar-skip" href="#pages">Skip to page controls</a>"##
@@ -219,7 +224,7 @@ fn render(
 <button type="button" aria-describedby="csv-scope" id="csv-download">Download CSV</button>
 <p id="csv-result" aria-live="polite" tabindex="-1"></p></fieldset>
 </div></details>
-<p id="results" tabindex="-1">Results · Page {page}</p></div>
+<div class="cellar-results"><p id="results" tabindex="-1">Results · Page {page}</p>{view_toggle}</div></div>
 <p id="filter-reload" role="status" hidden>Filters changed while the photo dialog was open. <a href="/owner/collection">Reload the collection</a> to see current results.</p>"##
     );
     if results.items.is_empty() {
@@ -254,9 +259,13 @@ fn render(
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
+            html.push_str(r#"<div class="shelf-media">"#);
             if item.has_photo {
-                html.push_str(r#"<canvas class="shelf-photo" role="img" aria-label="Saved bottle photo" hidden></canvas>"#);
+                html.push_str(r#"<canvas class="shelf-photo" role="img" aria-label="Saved bottle photo" hidden></canvas><span class="shelf-fallback">Photo preview unavailable</span>"#);
+            } else {
+                html.push_str(r#"<span class="shelf-fallback">No photo saved</span>"#);
             }
+            html.push_str("</div>");
             html.push_str(r#"<div class="bottle-actions">"#);
             if !item.bottle.archived {
                 html.push_str(&format!(
@@ -499,6 +508,7 @@ mod tests {
             assert!(empty.contains(guidance), "{empty}");
             assert!(empty.contains(link), "{empty}");
             assert!(!html.contains("class=\"cellar-grid\""));
+            assert!(!html.contains("id=\"shelf-view\""));
         }
     }
 
@@ -593,6 +603,7 @@ mod tests {
             false,
         )
         .unwrap();
+        assert!(html.contains(r#"<input type="checkbox" id="shelf-view" autocomplete="off">"#));
         let (_, grid) = html
             .split_once(r#"<ul class="cellar-grid" role="list">"#)
             .unwrap();
@@ -605,6 +616,11 @@ mod tests {
             let (primary, more) = card.split_once(r#"<details class="bottle-more">"#).unwrap();
             assert!(primary.contains("<h2>Rye  &lt;Reserve&gt;\nSecond line</h2><p>A &amp; B</p>"));
             assert_eq!(primary.contains(r#"class="shelf-photo""#), index == 1);
+            assert!(primary.contains(if index == 1 {
+                "Photo preview unavailable"
+            } else {
+                "No photo saved"
+            }));
             assert!(primary.contains("Opened · 350 of 750 mL remaining"));
             assert!(primary.contains("<p>Location: Rack  &lt;A&gt;\nUpper &amp; lower</p>"));
             assert!(primary.contains(&format!(

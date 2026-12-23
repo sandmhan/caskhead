@@ -18,9 +18,18 @@
 <label for="name">Name (required)</label>
 <textarea id="name" rows="1" required></textarea>
 <label for="brand">Brand</label>
-<textarea id="brand" rows="1"></textarea>
+<textarea id="brand" rows="1" aria-describedby="release-brand-help"></textarea>
+<p id="release-brand-help">Use the name on the label, such as the winery, brewery or distillery.</p>
 <label for="kind">Type</label>
-<textarea id="kind" rows="1"></textarea>
+<textarea id="kind" rows="1" aria-describedby="release-kind-help"></textarea>
+<p id="release-kind-help">Type a category or style, use and edit a suggestion, or leave it blank.</p>
+<details id="kind-suggestions">
+<summary>Type suggestions</summary>
+<button type="button" data-category="Wine">Use Wine</button>
+<button type="button" data-category="Beer">Use Beer</button>
+<button type="button" data-category="Spirits">Use Spirits</button>
+<button type="button" data-category="Whiskey">Use Whiskey</button>
+</details>
 <label for="age_years">Age in whole years</label>
 <input id="age_years" inputmode="numeric">
 <label for="abv_bp">ABV (%)</label>
@@ -34,7 +43,8 @@
 <label for="cask">Cask</label>
 <textarea id="cask" rows="2"></textarea>
 <label for="notes">Release notes</label>
-<textarea id="notes" rows="5"></textarea>
+<textarea id="notes" rows="5" aria-describedby="release-notes-help"></textarea>
+<p id="release-notes-help">For example, record a wine’s grape and vintage, a beer’s style and hops, or a spirit’s botanicals. Leave fields such as Mash bill and Cask blank when they don’t apply.</p>
 <button type="submit">Review changes</button>
 </fieldset></form>
 <section id="review" hidden>

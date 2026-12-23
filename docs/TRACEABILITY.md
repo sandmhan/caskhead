@@ -49,6 +49,25 @@ Inventory [#6](https://github.com/sandmhan/caskhead/issues/6) (F01, F04): [PR #2
 | N06 | 06 | [Offline PNG scan](#offline-png-scan) adds a library deadline and queue-time regressions. [10,000-purchase list and search](#owner-collection-at-scale) has a Linux VM measurement. Final hardware and decode qualification remain pending. | In progress |
 | N07 | 00, 06 | #2 `data_directory_precedence`, `no_silent_fallback`, `global_directory_before_or_after_serve`, `invalid_data_directory_fails_before_startup`. #3 `refuses_orphaned_sidecars_without_touching_files`, `pool_enforces_foreign_keys_and_survives_restart`, `upgrade_preserves_wal_data_and_recoverable_snapshot`, `private_files_and_no_database_symlinks` (Unix). [Command-line backup](#command-line-backup), [scratch restore](#scratch-restore) and [recovery to a new directory](#recovery-to-a-new-directory) exercise independent recovery from a ZIP. [Stopped collection replacement](#stopped-collection-replacement) retains the original directory. Cross-platform recovery pending. | In progress |
 
+## Photo shelf, drink types, timelines and insights
+
+Partial coverage from `7fa84cf0`, checked on `5c56c937`:
+
+- [#7](https://github.com/sandmhan/caskhead/issues/7) (F01–03, N04): the [photo shelf](user/SHELF.md) changes the card layout without changing filters or Bottle IDs. [Drink types](user/DRINKS.md) are editable on desktop entry and shared release edits; no schema change.
+- [#11](https://github.com/sandmhan/caskhead/issues/11) (F08): the [bottle timeline](user/TIMELINE.md) adds a recorded purchase date to the private, paginated tasting history for that Bottle ID.
+- [#12](https://github.com/sandmhan/caskhead/issues/12) (F10): [local insights](user/INSIGHTS.md) summarize flavor tags, highlight a highly rated open bottle and flag open bottles running low. Archived bottles are excluded.
+
+Recorded offline checks: 1,829 Node tests (including [shelf](../tests/shelf-view.test.cjs), [drink entry](../tests/drink-entry.test.cjs) and [timeline](../tests/bottle-timeline.test.cjs)), `cargo test --locked --lib` (516) and `cargo test --locked --test owner` (116). `cargo fmt --all -- --check` also passed on this revision. Graphical desktop and human accessibility checks for these changes remain pending.
+
+The VM follow-up adds [owner endpoint coverage](../tests/owner.rs) in `entry_kind_persists_only_for_the_new_release`: a new release retains its type in SQLite, a control character is rejected without writes, and a second purchase cannot change the shared type. All 117 owner tests passed, along with the library, upgrade, and Node suites.
+
+## Collection upgrades and native package candidates
+
+Partial coverage on `5c56c937`:
+
+- [#16](https://github.com/sandmhan/caskhead/issues/16) (F16, N07): the [upgrade guide](user/UPGRADES.md) covers backup, restart and separate rollback. The two [synthetic storage tests](../tests/collection_upgrade.rs) passed with `cargo test --locked --test collection_upgrade`: schema 5 to 12 preserves purchase history and a PNG through restart and separate rollback; a blocked startup leaves the old collection readable and succeeds after the writer releases its lock. This is not an interrupted migration or package upgrade test.
+- [#277](https://github.com/sandmhan/caskhead/issues/277) (N02): the [Arch recipe](user/ARCH.md) passed `bash tests/arch-package.sh` with placeholder executables in a temporary staging directory. On the VM, [Debian package checks](../tests/debian-package.sh) passed in an isolated Ubuntu 26.04.1 amd64 filesystem. The test substitutes a placeholder executable and checks that `dpkg` install, upgrade and purge preserve synthetic collection markers. It does not prove dependency installation or graphical launch. Real [native package](user/DEBIAN.md) qualification and the [pre-tag installer gate](development/RELEASE_PROCESS.md#before-tagging) remain pending.
+
 ## Locked development and container bootstrap
 
 N01, N02, N05 — [#260](https://github.com/sandmhan/caskhead/issues/260). The [development shell](user/INSTALLATION.md#development) supplies the tools used by the read-only Rust, browser and Compose checks. [CI boundaries](development/CI_CD.md#build-tools-and-host-boundaries) distinguish those tools from the host, release-tag checks and write-enabled jobs. The Linux [bootstrap](../bootstrap-docker.sh) launches only the health service. The [Compose smoke](../tests/compose-smoke.sh) starts it twice from an isolated archive and verifies private storage, persistence and network restrictions.

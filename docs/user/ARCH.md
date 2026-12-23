@@ -1,0 +1,7 @@
+# Arch Linux candidate
+
+This is a local `makepkg` recipe, not a published package or an AUR submission. Use a trusted, clean checkout and a disposable graphical Arch account with synthetic data. Install `base-devel`, Python and a current Rust toolchain. From `packaging/arch` run `makepkg -s` as a regular user. The recipe reads the checked-out sources two levels up, including the shared Linux assets in `packaging/debian`. Review the package contents with `pacman -Qlp ./<package-file>` and install the exact local file with `sudo pacman -U ./<package-file>`. Launch **Caskhead** from the menu as your regular user.
+
+Before upgrading, [verify a separate full backup and close the app](UPGRADES.md). Build a newer version or increment `pkgrel` for a packaging revision and install it over the earlier file using `pacman -U`. The recipe ships application files under `/usr` only and has no install or removal hooks. Keep user data outside package directories. Use the same data directory after upgrading; check the bottles and photos and restart. Removing the application with `sudo pacman -R caskhead` should leave user data intact.
+
+`bash tests/arch-package.sh` from the repository root checks staging with placeholder executables. A real Arch build, dependency resolution, menu launch, in-place upgrade and removal with pacman still require qualification. Do not use the candidate on your only collection.
