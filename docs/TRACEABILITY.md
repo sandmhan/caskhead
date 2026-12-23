@@ -59,12 +59,14 @@ Partial coverage from `7fa84cf0`, checked on `5c56c937`:
 
 Recorded offline checks: 1,829 Node tests (including [shelf](../tests/shelf-view.test.cjs), [drink entry](../tests/drink-entry.test.cjs) and [timeline](../tests/bottle-timeline.test.cjs)), `cargo test --locked --lib` (516) and `cargo test --locked --test owner` (116). `cargo fmt --all -- --check` also passed on this revision. Graphical desktop and human accessibility checks for these changes remain pending.
 
+The VM follow-up adds [owner endpoint coverage](../tests/owner.rs) in `entry_kind_persists_only_for_the_new_release`: a new release retains its type in SQLite, a control character is rejected without writes, and a second purchase cannot change the shared type. All 117 owner tests passed, along with the library, upgrade, and Node suites.
+
 ## Collection upgrades and native package candidates
 
 Partial coverage on `5c56c937`:
 
 - [#16](https://github.com/sandmhan/caskhead/issues/16) (F16, N07): the [upgrade guide](user/UPGRADES.md) covers backup, restart and separate rollback. The two [synthetic storage tests](../tests/collection_upgrade.rs) passed with `cargo test --locked --test collection_upgrade`: schema 5 to 12 preserves purchase history and a PNG through restart and separate rollback; a blocked startup leaves the old collection readable and succeeds after the writer releases its lock. This is not an interrupted migration or package upgrade test.
-- [#277](https://github.com/sandmhan/caskhead/issues/277) (N02): the [Arch recipe](user/ARCH.md) passed `bash tests/arch-package.sh` with placeholder executables in a temporary staging directory. The [Debian and Ubuntu recipe](user/DEBIAN.md) and package test received shell syntax checks only; `tests/debian-package.sh` could not run the lifecycle checks without `dpkg`. Real package builds, graphical installation and launch, upgrade and removal still need qualification. The [pre-tag installer gate](development/RELEASE_PROCESS.md#before-tagging) remains pending.
+- [#277](https://github.com/sandmhan/caskhead/issues/277) (N02): the [Arch recipe](user/ARCH.md) passed `bash tests/arch-package.sh` with placeholder executables in a temporary staging directory. On the VM, [Debian package checks](../tests/debian-package.sh) passed in an isolated Ubuntu 26.04.1 amd64 filesystem. The test substitutes a placeholder executable and checks that `dpkg` install, upgrade and purge preserve synthetic collection markers. It does not prove dependency installation or graphical launch. Real [native package](user/DEBIAN.md) qualification and the [pre-tag installer gate](development/RELEASE_PROCESS.md#before-tagging) remain pending.
 
 ## Locked development and container bootstrap
 
