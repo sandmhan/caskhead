@@ -132,4 +132,4 @@ The first Cargo build needs access to the locked crates. The last command checks
 
 ## Docker Compose
 
-Follow the [Linux container instructions](CONTAINERS.md) for Docker Compose or rootless Podman. Both launch the authenticated browser collection, not the native window or phone listener. Nix and Git are not required. Docker Desktop on macOS and Windows still needs qualification.
+Follow the [MacBook or Linux instructions](CONTAINERS.md) for Docker Desktop, Docker Compose, rootless Podman or the default local rootless Podman Machine. Both launch the authenticated browser collection, not the native window or phone listener. Nix and Git are not required. Docker Desktop on macOS and Windows still needs qualification.

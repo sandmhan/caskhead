@@ -247,8 +247,9 @@ jobs:
           docker compose version
           docker buildx version
           sqlite3 --version
-          shellcheck bootstrap-{docker,podman}.sh tests/compose-smoke.sh tests/compose-retry.sh
+          shellcheck bootstrap-{docker,podman}.sh tests/compose-{smoke,retry,mac}.sh
           bash tests/compose-retry.sh
+          bash tests/compose-mac.sh
           bash tests/compose-smoke.sh docker
   podman:
     needs: inspect

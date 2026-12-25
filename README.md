@@ -12,7 +12,7 @@
 
 ## Quickstart
 
-**Prefer containers?** On Linux, extract the [source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) into a private folder. Open a terminal there and run `bash bootstrap-docker.sh` (Docker Engine 28+ with Compose and Buildx) **or** `bash bootstrap-podman.sh` (rootless Podman). No Nix required. After startup open [Owner sign-in](http://127.0.0.1:8080/owner/login) and choose the newest `data/owner-8080-*.txt` within five minutes. Never share this file. **Keep the folder:** `data` holds your collection. See [stop, reopen, back up and upgrade](docs/user/CONTAINERS.md).
+**MacBook or Linux, without Nix:** extract the [source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) into a private folder under Home. On Mac start Docker Desktop and open Terminal in the extracted folder. Run `DOCKER_CONTEXT=desktop-linux bash bootstrap-docker.sh`. On Linux use `bash bootstrap-docker.sh` (Docker Engine 28+ with Compose and Buildx). Or run `bash bootstrap-podman.sh` with [rootless Podman or a local Podman Machine](docs/user/CONTAINERS.md). Mac engine qualification is pending. After startup open [Owner sign-in](http://127.0.0.1:8080/owner/login) and choose the newest `data/owner-8080-*.txt` within five minutes. Never share this file. **Keep the folder:** `data` holds your collection. See [stop, reopen, back up and upgrade](docs/user/CONTAINERS.md).
 
 **New to Caskhead? [Follow the first-run walkthrough](START_HERE.md).** It starts with the official Nix installer and a source ZIP (no Git needed), then takes you through opening your own private practice cellar, adding, editing and finding a bottle, recording a tasting, reopening the app, and verifying a backup in a separate restored copy.
 

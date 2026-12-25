@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- [Run the collection in your browser](docs/user/CONTAINERS.md) on Linux with Docker Compose or rootless Podman, without Nix. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.
+- [Run the collection in your browser](docs/user/CONTAINERS.md) without Nix using Docker Compose or rootless Podman, with preview launchers for Docker Desktop and local Podman Machine on Mac. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.
 - [Start a private practice cellar](START_HERE.md) or open a fresh illustrated Linux demo with `nix run .#demo`. The [searchable manual](docs/user/CASKHEAD.md) covers desktop, phone and command-line controls.
 - Switch to the [photo-first shelf](docs/user/SHELF.md) without losing your filters, page, or bottle actions.
 - [Add wine, beer, or other drinks](docs/user/DRINKS.md) on desktop using editable Type suggestions, your own type, or no type at all.
