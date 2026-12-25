@@ -6,5 +6,7 @@
 /result-ocr
 /playwright-report/
 /test-results/
+/review-artifacts/
+/docs/ui-redesign/g[1-9]/*.png
 /backups/
 *.log

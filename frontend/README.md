@@ -19,12 +19,28 @@ Use a dedicated Linux desktop or authenticated Xvfb display (light OS preference
 ```sh
 npm run build                    # strict tsc before production Vite
 npm test                         # starts and stops its own preview
-# Optional: replace the review set on a new candidate only
-GALLERY=../docs/ui-redesign/g1 npm test
+# Optional: use a fresh ignored directory per candidate
+mkdir -p ../review-artifacts
+GALLERY=$(mktemp -d ../review-artifacts/g1.XXXXXX) npm test
 npm audit --ignore-scripts       # online registry advisory check, not runtime
 ```
 
 `browser.mjs` uses W3C WebDriver directly, a private window and a dead HTTP proxy except 127.0.0.1. It checks component behavior in the real renderer (choices, inputs, modal focus cycle and return, validation, photo canvas, measured rows), then interactions, CSS token contrast, policy headers, no injected styles, resource paths and page width. The only tolerated CSP report is WebKit's automatic `/favicon.ico` probe, denied by `default-src 'none'`. A different browser version, local fonts, DPI or locale can change captures. Tested on WebKitGTK 2.54.3; no other engine qualified. See [gallery and limitations](../docs/ui-redesign/g1/README.md).
+
+## Review evidence and shipped images
+
+Screenshots are synthetic PR artifacts, never app assets. For G2+ replace the one-off G1 extraction step and branch filter: build the exact candidate and run the above isolated browser setup in CI, using a fresh `GALLERY`. Check the milestone's expected names and count, generate an offline index and checksums, and upload only that output with the head SHA. Never reuse G1 evidence for changed inputs.
+
+For licensed images shipped with the app, our default guardrail is **1 MiB or larger** per raster. Put these in `frontend/assets/large/` (reserved for LFS; attributes match paths, not sizes). Keep smaller files outside it in ordinary Git. Never add uploads, user data or captures there. From the repository root with Git LFS installed:
+
+```sh
+git lfs install --local  # in your own clone, not a shared worktree
+git add frontend/assets/large/
+python3 .github/check-app-images.py  # staged blobs; also checked by G1 CI
+git lfs status
+```
+
+Keep the LFS pre-push hook enabled. Before packaging from a clean clone, run `git lfs pull` and `git lfs fsck`; fail if either fails, if any shipped file still begins with `version https://git-lfs.github.com/spec/v1`, or if the image cannot be decoded. Check the actual build inputs and packaged output, not just the LFS cache. Hydrate before offline builds; a build that just copies pointers is not valid.
 
 ## Prototype stack decision
 
