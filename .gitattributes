@@ -1,0 +1,2 @@
+# Reserved for large shipped images, not generated review evidence.
+/frontend/assets/large/** filter=lfs diff=lfs merge=lfs -text
