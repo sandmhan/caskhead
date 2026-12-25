@@ -55,7 +55,11 @@ async fn desktop_pages_serve_their_local_assets() {
         (
             "GET /owner/dashboard",
             "<h1>Collection dashboard</h1>",
-            &["/owner/collection.css", "/owner/history.js"],
+            &[
+                "/owner/bottle-id.js",
+                "/owner/collection.css",
+                "/owner/history.js",
+            ],
         ),
     ];
     for (route, heading, expected) in pages {

@@ -1,5 +1,7 @@
 //! Bounded, read-only collection pages. Only page numbers go into URLs.
-use super::{Access, Reply, Shared, authenticate, convert, entry, filters, wish};
+use super::{
+    Access, Reply, Shared, authenticate, bottle_id::BottleIds, convert, entry, filters, wish,
+};
 use crate::{
     application,
     domain::{BottleStatus, CollectionPage, CollectionQuery},
@@ -185,7 +187,8 @@ fn render(
 <title>Collection · Page {page} · Caskhead</title>
 <script src="/owner/history.js"></script>
 <script type="module" src="/owner/wishlist.js"></script>
-<script defer src="/owner/filters.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
+<script defer src="/owner/filters.js"></script>
+<script defer src="/owner/bottle-id.js"></script>{entry_script}{bottle_scripts}{edit_scripts}
 <script type="module" src="/owner/wish.js"></script>
 <script type="module" src="/owner/convert.js"></script>
 <script defer src="/owner/draft-links.js"></script>
@@ -235,6 +238,7 @@ fn render(
         html.push_str("</section>");
     } else {
         html.push_str(r#"<ul class="cellar-grid" role="list">"#);
+        let ids = BottleIds::new(results.items.iter().map(|item| item.bottle.id.0));
         for (index, item) in results.items.into_iter().enumerate() {
             let archived = if item.bottle.archived {
                 "Archived · "
@@ -252,10 +256,13 @@ fn render(
             };
             let bottle = u128::from_be_bytes(item.bottle.id.0);
             let release = format!("{:032x}", u128::from_be_bytes(item.bottle.release_id.0));
-            // Editors read h2 and p nodes in order and use the first paragraph as the brand.
-            // Keep both IDs in the label groups even when More actions is closed.
+            // Editors read h2 and p nodes in order, including the full ID inside
+            // the disclosure. Action names reference only its compact summary.
+            let id_ref = ids.disclosure(item.bottle.id.0, Some(index));
+            let context =
+                format!("release-{index} volume-{index} bottle-ref-{index} location-{index}");
             html.push_str(&format!(
-                r#"<li class="bottle-card"><div id="release-{index}"><h2>{}</h2><p>{}</p><p class="bottle-id">Release ID: {release}</p></div><div id="details-{index}"><p>{archived}{status} · {remaining} of {capacity} mL remaining ({fill})</p><p class="bottle-id">Bottle ID: {bottle:032x}</p><p>Location: {}</p></div>"#,
+                r#"<li class="bottle-card"><div id="release-{index}"><h2>{}</h2><p>{}</p><p class="bottle-id">Release ID: {release}</p></div><div id="details-{index}"><p id="volume-{index}">{archived}{status} · {remaining} of {capacity} mL remaining ({fill})</p>{id_ref}<p id="location-{index}">Location: {}</p></div>"#,
                 text(&item.name), text(item.brand.as_deref().unwrap_or("Unknown brand")),
                 text(item.bottle.acquisition.location.as_deref().unwrap_or("Unknown")),
             ));
@@ -269,23 +276,23 @@ fn render(
             html.push_str(r#"<div class="bottle-actions">"#);
             if !item.bottle.archived {
                 html.push_str(&format!(
-                    r#"<button type="button" id="tasting-{index}" aria-labelledby="tasting-{index} release-{index} details-{index}" data-tasting="{bottle:032x}" data-revision="{}" data-draft="{}">Add tasting</button>"#,
+                    r#"<button type="button" id="tasting-{index}" aria-labelledby="tasting-{index} {context}" data-tasting="{bottle:032x}" data-revision="{}" data-draft="{}">Add tasting</button>"#,
                     item.bottle.revision,
                     entry::draft::<16>()?,
                 ));
             }
             html.push_str(&format!(
-                r#"<button type="button" id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{bottle:032x}" data-revision="{}">Tasting history</button></div>"#,
+                r#"<button type="button" id="tasting-history-{index}" aria-labelledby="tasting-history-{index} {context}" data-tasting-history="{bottle:032x}" data-revision="{}">Tasting history</button></div>"#,
                 item.bottle.revision
             ));
             html.push_str(&format!(
-                r#"<details class="bottle-more"><summary id="more-{index}" aria-labelledby="more-{index} release-{index} details-{index}">More actions</summary><div class="bottle-specialist"><div class="bottle-action-group"><h3>Shared release</h3>"#,
+                r#"<details class="bottle-more"><summary id="more-{index}" aria-labelledby="more-{index} {context}">More actions</summary><div class="bottle-specialist"><div class="bottle-action-group"><h3>Shared release</h3>"#,
             ));
             let (action, label) = if item.release_archived {
                 ("restore", "Restore shared release")
             } else {
                 html.push_str(&format!(
-                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} release-{index} details-{index}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
+                    r#"<button type="button" id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release}" data-revision="{revision}">Add another of this release</button><button type="button" id="shared-{index}" aria-labelledby="shared-{index} {context}" data-shared="{release}" data-revision="{revision}">Edit shared release</button>"#,
                     revision = item.release_revision
                 ));
                 html.push_str(&format!(
@@ -300,26 +307,26 @@ fn render(
                 ("retire", "Retire shared release")
             };
             html.push_str(&format!(
-                r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} release-{index} details-{index}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
+                r#"<button type="button" id="retirement-{index}" aria-labelledby="retirement-{index} {context}" data-retirement="{release}" data-revision="{}" data-action="{action}">{label}</button>"#,
                 item.release_revision
             ));
             html.push_str(r#"</div><div class="bottle-action-group"><h3>This bottle</h3>"#);
             if !item.bottle.archived {
                 html.push_str(&format!(
-                    r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} release-{index} details-{index}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
+                    r#"<button type="button" id="contents-{index}" aria-labelledby="contents-{index} {context}" data-contents="{bottle:032x}" data-revision="{}" data-status="{}" data-capacity="{}" data-remaining="{}">Edit contents</button>"#,
                     item.bottle.revision, status.to_ascii_lowercase(), contents.capacity_ml(), contents.remaining_ml()
                 ));
                 html.push_str(&format!(
-                    r#"<button type="button" id="purchase-{index}" aria-labelledby="purchase-{index} release-{index} details-{index}" data-purchase="{bottle:032x}" data-revision="{}">Edit purchase</button>"#,
+                    r#"<button type="button" id="purchase-{index}" aria-labelledby="purchase-{index} {context}" data-purchase="{bottle:032x}" data-revision="{}">Edit purchase</button>"#,
                     item.bottle.revision
                 ));
                 html.push_str(&format!(
-                    r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} release-{index} details-{index}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
+                    r#"<button type="button" id="metadata-{index}" aria-labelledby="metadata-{index} {context}" data-metadata="{bottle:032x}" data-revision="{}">Edit tags and fields</button>"#,
                     item.bottle.revision
                 ));
             }
             html.push_str(&format!(
-                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
+                r#"<button type="button" id="photo-{index}" aria-labelledby="photo-{index} {context}" aria-haspopup="dialog" data-bottle="{bottle:032x}" data-revision="{}" data-archived="{}">Bottle photo</button>"#,
                 item.bottle.revision, item.bottle.archived
             ));
             let (action, label) = if item.bottle.archived {
@@ -328,7 +335,7 @@ fn render(
                 ("archive", "Archive bottle")
             };
             html.push_str(&format!(
-                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></div></div></details></li>"#,
+                r#"<button type="button" id="archive-{index}" aria-labelledby="archive-{index} {context}" data-archive="{bottle:032x}" data-revision="{}" data-action="{action}">{label}</button></div></div></details></li>"#,
                 item.bottle.revision
             ));
         }
@@ -564,11 +571,13 @@ mod tests {
 
     #[test]
     fn cellar_cards_keep_exact_duplicate_identity_and_put_specialist_actions_behind_disclosure() {
-        let items = [0, 1, 2]
+        let ids = [0xc9_u128, 0xca, 0x10000c9];
+        let items = ids
             .into_iter()
-            .map(|index| CollectionItem {
+            .enumerate()
+            .map(|(index, id)| CollectionItem {
                 bottle: Bottle {
-                    id: BottleId([index + 1; 16]),
+                    id: BottleId(id.to_be_bytes()),
                     release_id: ReleaseId([if index == 2 { 4 } else { 3 }; 16]),
                     contents: BottleContents::new(750, 350, BottleStatus::Opened).unwrap(),
                     acquisition: Acquisition {
@@ -611,7 +620,8 @@ mod tests {
         let cards: Vec<_> = grid.split(r#"<li class="bottle-card">"#).skip(1).collect();
         assert_eq!(cards.len(), 3);
         for (index, card) in cards.into_iter().enumerate() {
-            let bottle = format!("{:02x}", index + 1).repeat(16);
+            let bottle = format!("{:032x}", ids[index]);
+            let short = ["…00000c9", "…0000ca", "…10000c9"][index];
             let release = if index == 2 { "04" } else { "03" }.repeat(16);
             let (primary, more) = card.split_once(r#"<details class="bottle-more">"#).unwrap();
             assert!(primary.contains("<h2>Rye  &lt;Reserve&gt;\nSecond line</h2><p>A &amp; B</p>"));
@@ -622,22 +632,35 @@ mod tests {
                 "No photo saved"
             }));
             assert!(primary.contains("Opened · 350 of 750 mL remaining"));
-            assert!(primary.contains("<p>Location: Rack  &lt;A&gt;\nUpper &amp; lower</p>"));
+            assert!(primary.contains(&format!(
+                "<p id=\"location-{index}\">Location: Rack  &lt;A&gt;\nUpper &amp; lower</p>"
+            )));
             assert!(primary.contains(&format!(
                 r#"<p class="bottle-id">Release ID: {release}</p>"#
             )));
-            assert!(primary.contains(&format!(r#"<p class="bottle-id">Bottle ID: {bottle}</p>"#)));
+            let id_ref = primary
+                .split_once(r#"<details class="bottle-id-reference">"#)
+                .unwrap()
+                .1
+                .split_once("</details>")
+                .unwrap()
+                .0;
+            assert!(id_ref.starts_with(&format!(
+                r#"<summary id="bottle-ref-{index}">Bottle ID: {short}</summary>"#
+            )));
+            assert!(id_ref.contains(&format!(r#"<p class="bottle-id">Bottle ID: {bottle}</p>"#)));
+            assert!(id_ref.contains(&format!(r#"data-copy-bottle-id="{bottle}""#)));
             assert!(primary.contains(r#"<div class="bottle-actions">"#));
             assert!(primary.contains(&format!(
-                r#"aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{bottle}" data-revision="9007199254740993""#
+                r#"aria-labelledby="tasting-history-{index} release-{index} volume-{index} bottle-ref-{index} location-{index}" data-tasting-history="{bottle}" data-revision="9007199254740993""#
             )));
             assert_eq!(primary.contains("Add tasting</button>"), index < 2);
             assert_eq!(primary.contains("Archived · Opened"), index == 2);
             assert!(more.starts_with(&format!(
-                r#"<summary id="more-{index}" aria-labelledby="more-{index} release-{index} details-{index}">More actions</summary>"#
+                r#"<summary id="more-{index}" aria-labelledby="more-{index} release-{index} volume-{index} bottle-ref-{index} location-{index}">More actions</summary>"#
             )));
             assert!(more.contains(&format!(
-                r#"aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{bottle}" data-revision="9007199254740993""#
+                r#"aria-labelledby="photo-{index} release-{index} volume-{index} bottle-ref-{index} location-{index}" aria-haspopup="dialog" data-bottle="{bottle}" data-revision="9007199254740993""#
             )));
             assert_eq!(
                 more.contains(&format!(r#"data-release="{release}" data-revision="7""#)),

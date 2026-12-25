@@ -83,7 +83,7 @@ fn assert_card(page: &str, id: &str, revision: u32, status: &str, remaining_ml: 
         .expect("selected purchase missing from collection");
     assert!(
         card.contains(&format!(
-            "<p>{status} · {remaining_ml} of 750 mL remaining ({fill})</p>"
+            ">{status} · {remaining_ml} of 750 mL remaining ({fill})</p>"
         )),
         "expected rendered {status} state with {remaining_ml} of 750 mL remaining ({fill})"
     );

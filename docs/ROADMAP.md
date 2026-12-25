@@ -2,6 +2,8 @@
 
 [Acceptance dashboard](ACCEPTANCE.md) — evidence, outstanding work and qualification gaps for all 25 requirements.
 
+The work packages below describe v1 scope and gates, not the current feature list. The Linux desktop Alpha is runnable now; see [installation](user/INSTALLATION.md) and the [implemented reference](user/CASKHEAD.md). The Alpha does not certify native release installers, physical phone capture, human accessibility or cross-platform recovery.
+
 Gate sign-off stays sequential. Independent implementation may proceed ahead of a blocked gate when its actual technical prerequisites are met. Record missing evidence and keep downstream sign-off pending. See [queue and execution rules](development/AGENT_WORKFLOW.md).
 
 - [00_FOUNDATION](phases/00_FOUNDATION.md): Initialize Cargo, module skeleton, config, health endpoint, migrations harness, flake/lock, Docker/Compose, CI, test fixtures and asset provenance. Prototype decoder on target platforms; ADR selection.

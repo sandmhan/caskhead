@@ -4,6 +4,6 @@ On a **Collection** page with results, check **Shelf view** beside the page numb
 
 Switching views doesn't reload the page or change your search, filters, sort order or page. The selected view carries across pages and filter changes in the same tab or window when session storage is available. Print and CSV still use the applied filters, not the layout.
 
-Every card retains the bottle name, status, location and full **Bottle ID**. Compare the Bottle ID to distinguish purchases of the same release. Tasting buttons and **More actions**, including **Bottle photo**, work in either view.
+Every card retains the bottle name, status, location and **Bottle ID**. Use the [full ID for an exact comparison](USER_GUIDE.md#find-an-exact-bottle-id) when purchases share a release. Tasting buttons and **More actions**, including **Bottle photo**, work in either view.
 
 **No photo saved** means no photo was recorded for that bottle when the page loaded. **Photo preview unavailable** appears while a preview loads or when it can't be shown; this doesn't mean the original is missing. Use **More actions** → **Bottle photo** on that card to check the current image or [add a photo](USER_GUIDE.md#bottle-photos).

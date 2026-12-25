@@ -41,6 +41,10 @@ pub(super) async fn check(server: &Server, cookie: &str) {
     assert!(dashboard.contains("<dt>Total bottles</dt><dd>2</dd>"));
     assert_eq!(
         offline_assets::check(server, &dashboard).await,
-        ["/owner/collection.css", "/owner/history.js"]
+        [
+            "/owner/bottle-id.js",
+            "/owner/collection.css",
+            "/owner/history.js"
+        ]
     );
 }

@@ -1,6 +1,6 @@
 # Native desktop adapters
 
-[Install the app](../docs/user/INSTALLATION.md#linux-desktop) to open the collection directly. The native window uses the same local data directory as the CLI. Close the previous process before switching modes. Nothing about the data format changes.
+[Start here](../START_HERE.md) for the Nix-only Linux setup, a private first collection, and a separate synthetic demo. See [installation options](../docs/user/INSTALLATION.md#linux-desktop) for a menu entry or for opening an existing collection. The native window uses the same local data directory as the CLI. Close the previous process before switching modes. Nothing about the data format changes.
 
 ## Process and access boundaries
 
@@ -22,6 +22,8 @@ The [Mac desktop package](darwin.nix) builds its own Rust executable with a fixe
 The same descriptor lease and app origin apply. The helper must set up a private data store, owner-only content rules and an authenticated, single-destination loopback connection before installing any cookie. A credential-free request must first return 401 through that connection. This does not change system proxy settings. File selection and downloads are not supported in this preview.
 
 ## Verification
+
+From the source root, enter `nix develop` for Python and Cargo (use the flake flags from [setup](../START_HERE.md#1-get-nix-and-the-source) if needed). These adapter checks are for contributors; a normal desktop launch does not require entering the development shell.
 
 Run `python3 -B desktop/test_linux.py Policy PageZoom CatalogPrint ExportChooser`, the same suite selected by the Linux offline flake check. It covers URI, initial collection response, flight-return, launch-record, zoom, catalog print and export chooser rules without opening a GTK dialog. The chooser uses WebKitGTK 2.40+ support for deferring the destination until a response.
 
@@ -51,6 +53,8 @@ Run the [router tests](../src/desktop/owner_tests.rs) and [launcher tests](../sr
 `cargo test --locked --lib native_photo_lost_reply_requires_fresh_session_and_read_after_restart` exercises the native owner router without a viewer. It discards the response to a committed photo upload, revokes the old session, reopens the store and reads back the processed photo using fresh credentials. See [interrupted save traceability](../docs/TRACEABILITY.md#interrupted-native-save-across-leases) for the distinction between this and the graphical checks.
 
 `cargo test --locked --lib simultaneous_desktop_sessions_disconnect_independently` uses two separate routers against one temporary collection. Each must reject the other session’s cookie and CSRF token. Disconnecting one must revoke it without revoking the other. This checks router authorization, not window teardown.
+
+For a [packaged demo](../START_HERE.md#try-the-demo) smoke test on Linux, run `nix run .#demo` from the source root in a trusted graphical session. Check for 14 fictional bottles and both Starlit Rye photos. Make a synthetic edit, close the window and reopen the printed directory’s `collection` with `nix run .#desktop -- --data-dir PATH` (substitute the absolute path). The edit should persist. Run the demo again and check that it prints a different directory and opens an unedited collection. This does not test migration or qualify another platform.
 
 Test the packaged entry on a fresh private synthetic directory: confirm a write, disconnect, close and relaunch. Check that a separate HTTP client receives no session. Exercise draft cancellation, **Back to private flight** and, on Linux, private exports. Record [observations and outstanding qualification](../docs/TRACEABILITY.md#private-linux-desktop-adapter) separately from physical device and human accessibility evidence.
 

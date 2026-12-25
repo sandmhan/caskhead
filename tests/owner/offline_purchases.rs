@@ -156,8 +156,8 @@ async fn confirmed_entries_keep_purchase_details_and_notes_separate() {
     ] {
         let card = purchase_card(&page, &bottle);
         assert!(card.contains(&format!("<h2>{name}</h2>")));
-        assert!(card.contains("<p>Sealed · 700 of 700 mL remaining (100%)</p>"));
-        assert!(card.contains(&format!("<p>Location: {location}</p>")));
+        assert!(card.contains(">Sealed · 700 of 700 mL remaining (100%)</p>"));
+        assert!(card.contains(&format!(">Location: {location}</p>")));
         let revision = attribute(
             card,
             &format!(r#" data-purchase="{bottle}" data-revision=""#),

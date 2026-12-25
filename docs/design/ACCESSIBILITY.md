@@ -1,5 +1,5 @@
 # Accessibility
-WCAG 2.2 AA target. Semantic headings, landmarks, labels, fieldset/legend, keyboard navigation, focus restoration after HTMX swaps, aria-live for status, error summary linked to inputs. Do not rely on hover or color. Test at 320 CSS px and 200% zoom, dark/light contrast, keyboard-only, screen reader smoke test and automated axe checks. Provide manual barcode entry and textual chart equivalents. Automated checks do not establish full conformance.
+WCAG 2.2 AA target. Semantic headings, landmarks, labels, fieldset/legend, keyboard navigation, focus restoration after local form and view updates, aria-live for status, error summary linked to inputs. Do not rely on hover or color. Test at 320 CSS px and 200% zoom, dark/light contrast, keyboard-only, screen reader smoke test and automated axe checks. Provide manual barcode entry and textual chart equivalents. Automated checks do not establish full conformance.
 
 ## Human keyboard and screen-reader qualification
 

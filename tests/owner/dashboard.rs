@@ -1,7 +1,11 @@
 use super::{Server, csrf_value, logout_during_owner_read, offline_assets};
 
 const GET: &str = "GET /owner/dashboard";
-const ASSETS: [&str; 2] = ["/owner/collection.css", "/owner/history.js"];
+const ASSETS: [&str; 3] = [
+    "/owner/bottle-id.js",
+    "/owner/collection.css",
+    "/owner/history.js",
+];
 
 fn assert_dashboard_shell(html: &str, heading: &str) {
     let (_, body) = html.split_once("<body>").expect("dashboard body");

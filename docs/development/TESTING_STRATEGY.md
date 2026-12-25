@@ -1,6 +1,16 @@
 # Testing strategy
 Unit: domain invariants, GTIN normalization, money/volume, infinity math, filtering, validation. Integration: temporary real SQLite, migrations from prior fixtures, transactions, concurrency, CRUD, CSV/JSON, backup/restore. HTTP: Axum router tests for auth, CSRF, errors, upload limits and HTMX. Contract: decoder/OCR fixtures, CLI exit codes/JSON, export schemas. E2E: Playwright desktop/mobile viewport, add/edit/search/export, pair/scan, import/restore, flight reveal; no external network. Accessibility: axe plus manual keyboard/screen reader. Packaging: Nix build/run, Compose build/start/health/persist/restart; offline runtime with network denied (loopback allowed). Security: malformed input, traversal, archive bomb, Host/Origin, replay, privilege. Performance: seeded 10k records and timed p95; report machine. Use synthetic fixtures and temp directories; no personal data. Target >=80% domain line coverage as signal, not substitute for behavior; critical invariants require boundary tests. Regression test every bug. CI failures block merge; skipped platform checks documented and manually verified before release.
 
+## README-only first run
+
+For a desktop Alpha candidate, give a fresh tester only the [README](../../README.md) and the candidate source archive matching its download layout. Use a clean graphical Linux profile, synthetic data and Nix as the only project tool. No Git checkout, prior build links, developer shell, source inspection, coaching or undocumented commands. Follow only the README and its links. Before integration, test the candidate archive in place of the moving `develop` download; record that substitution and verify the published branch after integration.
+
+1. Obtain and unpack the source, build and launch the private window. Confirm an empty collection without sign-in. Launch the separate demo, check 14 bottles, find both Starlit Rye purchases, expand and copy their distinct full IDs, then confirm the private collection is still empty.
+2. In the private window add a fictional bottle, find it, change its contents, and log a tasting. Check the saved name, amount and note after closing and reopening the same collection.
+3. Back up, verify the ZIP and restore to a **new** directory. Open the recovered collection, check the same values and edit the copy. Reopen the original and verify it is unchanged.
+
+Record revision, OS, Nix version, profile/cache conditions, links followed, commands, observed values, failures and skipped checks. Fix missing instructions and repeat affected steps from a clean profile. A link check, CLI-only test or demonstration by someone using source knowledge is not first-time-user acceptance. This test does not qualify native installers or other platforms.
+
 ## N01 private offline desktop qualification
 
 Run `cargo test --locked --test owner offline_` for the loopback companion checks: local script and stylesheet delivery, two confirmed purchases, photo upload and readback, filtered CSV and duplicate skip, and the filtered print and whole-collection dashboard views before and after reopening the store. See [coverage and limits](../TRACEABILITY.md#owner-http-workflow-companion). The suite does not deny external networking, run browser JavaScript or observe browser requests; run the browser drill below separately.

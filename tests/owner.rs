@@ -794,7 +794,12 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
             .expect("release wrapper ends at heading");
         let card = after.split_once("</li>").expect("card end").0;
         assert!(card.contains(&format!(
-            r#"<div id="details-{index}"><p>Sealed · 700 of 700 mL remaining (100%)</p><p class="bottle-id">Bottle ID: {bottle_id}</p><p>Location: {location}</p></div>"#
+            r#"<div id="details-{index}"><p id="volume-{index}">Sealed · 700 of 700 mL remaining (100%)</p>"#
+        )));
+        let short = &bottle_id[26..];
+        assert!(card.contains(&format!(r#"<summary id="bottle-ref-{index}">Bottle ID: …{short}</summary><p class="bottle-id">Bottle ID: {bottle_id}</p>"#)));
+        assert!(card.contains(&format!(
+            r#"<p id="location-{index}">Location: {location}</p>"#
         )));
         let button = format!(
             r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="{release_id}" data-revision="1">Add another of this release</button>"#
@@ -2435,7 +2440,9 @@ async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
     let csrf = csrf_value(&page);
     assert_eq!(page.matches("Archive bottle</button>").count(), 2);
     assert!(page.contains(r#"data-archive="00000000000000000000000000000000" data-revision="9007199254740993" data-action="archive""#));
-    assert!(page.contains(r#"aria-labelledby="archive-0 release-0 details-0""#));
+    assert!(
+        page.contains(r#"aria-labelledby="archive-0 release-0 volume-0 bottle-ref-0 location-0""#)
+    );
     assert!(page.contains("/owner/archive.js") && page.contains("Include archived bottles"));
     let script = server.send("GET /owner/archive.js", "", "", 200).await;
     assert!(script.contains("text/javascript") && !script.contains(csrf));
@@ -2526,7 +2533,9 @@ async fn tasting_uses_reviewed_bottle_and_draft_once() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     let csrf = csrf_value(&page);
     assert!(page.contains("tasting-editor") && page.contains("/owner/tasting.js"));
-    assert!(page.contains(r#"aria-labelledby="tasting-0 release-0 details-0""#));
+    assert!(
+        page.contains(r#"aria-labelledby="tasting-0 release-0 volume-0 bottle-ref-0 location-0""#)
+    );
     assert!(page.contains("Location: Archived"));
     assert_eq!(page.matches("data-tasting=").count(), 2);
     let draft = |bottle, revision| {
@@ -2862,7 +2871,9 @@ async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase(
     assert!(html.contains("Archived · Opened") && !html.contains("Shelf B"));
     assert!(html.contains(r#"<script type="module" src="/owner/tasting-history.js"></script>"#));
     assert!(html.contains(r#"<template id="tasting-history">"#));
-    assert!(html.contains(r#"aria-labelledby="tasting-history-0 release-0 details-0""#));
+    assert!(html.contains(
+        r#"aria-labelledby="tasting-history-0 release-0 volume-0 bottle-ref-0 location-0""#
+    ));
     let bottle = "0".repeat(32);
     assert!(html.contains(&format!(
         r#"data-tasting-history="{bottle}" data-revision="{REVISION}""#
@@ -3138,7 +3149,9 @@ async fn metadata_controls_only_target_active_bottles() {
     ).execute(&pool).await.unwrap();
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(page.contains("Edit tags and fields</button>"));
-    assert!(page.contains(r#"aria-labelledby="metadata-0 release-0 details-0""#));
+    assert!(
+        page.contains(r#"aria-labelledby="metadata-0 release-0 volume-0 bottle-ref-0 location-0""#)
+    );
     assert!(page.contains(
         r#"data-metadata="00000000000000000000000000000000" data-revision="9007199254740993""#
     ));
@@ -3477,7 +3490,11 @@ async fn retirement_needs_current_impact_and_never_archives_bottles() {
     );
     let retired = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert_eq!(retired.matches("<h2>Shared</h2>").count(), 2);
-    assert!(page.contains(r#"aria-labelledby="retirement-0 release-0 details-0""#));
+    assert!(
+        page.contains(
+            r#"aria-labelledby="retirement-0 release-0 volume-0 bottle-ref-0 location-0""#
+        )
+    );
     assert!(page.contains(&format!(r#"data-retirement="{id}" data-revision="{rev}" data-action="retire">Retire shared release</button>"#)));
     assert_eq!(
         retired.matches("Restore shared release</button>").count(),
@@ -3731,7 +3748,9 @@ async fn shared_release_requires_reviewed_revision_and_purchase_count() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(!page.contains("Private") && !page.contains("Grain"));
     assert!(page.contains("Edit shared release</button>"));
-    assert!(page.contains(r#"aria-labelledby="shared-0 release-0 details-0""#));
+    assert!(
+        page.contains(r#"aria-labelledby="shared-0 release-0 volume-0 bottle-ref-0 location-0""#)
+    );
     assert!(page.contains(
         r#"data-shared="00000000000000000000000000000000" data-revision="9007199254740993""#
     ));
@@ -3895,7 +3914,9 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
     let page = server.send("GET /owner/collection", &cookie, "", 200).await;
     assert!(!page.contains("9223372036854775807") && !page.contains("2024-02-29"));
     assert!(page.contains("Edit purchase</button>"));
-    assert!(page.contains(r#"aria-labelledby="purchase-0 release-0 details-0""#));
+    assert!(
+        page.contains(r#"aria-labelledby="purchase-0 release-0 volume-0 bottle-ref-0 location-0""#)
+    );
     assert!(page.contains(
         r#"data-purchase="00000000000000000000000000000000" data-revision="9007199254740993""#
     ));
@@ -4213,15 +4234,27 @@ fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool)
         let prefix = if archived { "Archived · " } else { "" };
         let location = "&lt;Shelf&gt;  A\nUpper &amp; lower";
         assert!(card.starts_with(&format!(
-            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p class="bottle-id">Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p>{prefix}Sealed · 700 of 700 mL remaining (100%)</p><p class="bottle-id">Bottle ID: {id:032x}</p><p>Location: {location}</p></div>"#
-        )), "card {index} should show its own bottle ID before Location");
+            r#"<div id="release-{index}"><h2>Sample &lt;Rye&gt;</h2><p>A  &amp; B</p><p class="bottle-id">Release ID: 11111111111111111111111111111111</p></div><div id="details-{index}"><p id="volume-{index}">{prefix}Sealed · 700 of 700 mL remaining (100%)</p>"#
+        )), "card {index} starts with its own release and contents");
+        assert!(card.contains(&format!(r#"<p class="bottle-id">Bottle ID: {id:032x}</p>"#)));
         assert!(card.contains(&format!(
-            r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} details-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#
+            r#"<p id="location-{index}">Location: {location}</p>"#
         )));
         assert!(card.contains(&format!(
-            r#"id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} details-{index}" data-tasting-history="{id:032x}" data-revision="{revision}">Tasting history</button>"#
+            r#"id="photo-{index}" aria-labelledby="photo-{index} release-{index} volume-{index} bottle-ref-{index} location-{index}" aria-haspopup="dialog" data-bottle="{id:032x}" data-revision="{revision}" data-archived="{archived}">Bottle photo</button>"#
         )));
-        for target in ["photo", "tasting-history", "release", "details"] {
+        assert!(card.contains(&format!(
+            r#"id="tasting-history-{index}" aria-labelledby="tasting-history-{index} release-{index} volume-{index} bottle-ref-{index} location-{index}" data-tasting-history="{id:032x}" data-revision="{revision}">Tasting history</button>"#
+        )));
+        for target in [
+            "photo",
+            "tasting-history",
+            "release",
+            "details",
+            "volume",
+            "bottle-ref",
+            "location",
+        ] {
             assert_eq!(
                 page.matches(&format!(r#"id="{target}-{index}""#)).count(),
                 1
@@ -4233,7 +4266,7 @@ fn assert_twin_card_actions(page: &str, twin_revision: i64, twin_archived: bool)
             ("archive", "Archive bottle")
         };
         assert!(card.contains(&format!(
-            r#"id="archive-{index}" aria-labelledby="archive-{index} release-{index} details-{index}" data-archive="{id:032x}" data-revision="{revision}" data-action="{action}">{label}</button>"#
+            r#"id="archive-{index}" aria-labelledby="archive-{index} release-{index} volume-{index} bottle-ref-{index} location-{index}" data-archive="{id:032x}" data-revision="{revision}" data-action="{action}">{label}</button>"#
         )));
         assert!(card.contains(&format!(
             r#"id="another-{index}" aria-labelledby="another-{index} release-{index}" data-release="11111111111111111111111111111111" data-revision="1">Add another of this release</button>"#

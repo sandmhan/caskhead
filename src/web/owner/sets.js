@@ -53,10 +53,11 @@ function setup(form) {
       ? `${summary}\n\n${saved ? 'Saved' : 'Proposed'} Set ID: ${set}` : summary;
   }
   for (const button of form.querySelectorAll('button')) {
+    const action = button.id;
+    if (!['create', 'link', 'unlink'].includes(action)) continue;
     button.addEventListener('click', () => {
       if (!live() || !review.hidden) return;
       clear();
-      const action = button.id;
       if (action === 'create') {
         const field = form.elements.namedItem('name');
         const name = field.value;
@@ -72,14 +73,15 @@ function setup(form) {
         const slot = form.querySelector('input[name=position]:checked');
         if (!slot) return report(form.querySelector('input[name=position]'), 'Choose a slot.');
         const position = Number(slot.value);
-        const current = slot.labels[0].textContent.trim();
+        const current = slot.labels[0].textContent.trim() +
+          (slot.dataset.bottle ? ` · Bottle ID: ${slot.dataset.bottle}` : '');
         if (action === 'link') {
           const target = form.querySelector('input[name=bottle]:checked');
           if (!target) return report(form.querySelector('input[name=bottle]'), 'Choose an owned bottle.');
           const {bottleRevision, releaseRevision} = target.dataset;
           draft = {action, revision, position, bottle: target.value,
             bottle_revision: bottleRevision, release_revision: releaseRevision};
-          summary = `Replace the current slot contents:\n${current}\nWith this bottle:\n${target.labels[0].textContent.trim()}`;
+          summary = `Replace the current slot contents:\n${current}\nWith this bottle:\n${target.labels[0].textContent.trim()} · Bottle ID: ${draft.bottle}`;
         } else if (action === 'unlink') {
           if (slot.dataset.linked !== 'true') return report(slot, 'Choose a slot that has a linked bottle.');
           draft = {action, revision, position};
