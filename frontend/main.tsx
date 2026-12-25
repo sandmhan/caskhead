@@ -95,12 +95,13 @@ function App() {
     const close = () => dialog(undefined),
         show: Show = (title, body, cancel = "Cancel") =>
             dialog({ title, body, cancel });
-    function navigate(next: Page, message = "") {
+    function navigate(next: Page, viaNavigation = false) {
         function leave() {
+            if (viaNavigation) restore.current = null;
             close();
             mark(false);
             set(next);
-            tell(message);
+            tell("");
         }
         if (dirty) {
             show(
@@ -194,8 +195,7 @@ function App() {
                 const name = link.hash.slice(1);
                 if (Object.hasOwn(links, name)) {
                     e.preventDefault();
-                    restore.current = null;
-                    navigate(name as Page);
+                    navigate(name as Page, true);
                 }
             }}
         >

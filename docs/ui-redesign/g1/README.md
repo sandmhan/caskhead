@@ -28,7 +28,7 @@ Compare the two Starlit Rye suffixes, locations and quantities. Search `Starlit`
 ![New tasting with optional rating, tags and notes disclosure](tasting.png)
 ![Frozen tasting review](review.png)
 
-Open the first purchase, Tab to View photo, Escape, Tab to Add tasting. Unlike G0, there is no edit-saved-note contract or pencil. The example typed during testing echoes an existing note to compare typography. Exact rating plus Clear replaces the slider. Try `10.1`, follow the error, clear to Unrated or enter `0`, add tags with Enter, review, then Keep editing. Cancel a dirty draft to see the discard prompt. Finish preview makes no write. Back returns to the chosen result. Full purchase ID is visible; editing volume, releases and metadata is outside this step.
+Open the first purchase, Tab to View photo, press Enter then Escape, Tab to Add tasting. The photo control and its focus ring now sit below the well rather than over the image. Unlike G0, there is no edit-saved-note contract or pencil. The example typed during testing echoes an existing note to compare typography. Exact rating plus Clear replaces the slider. Try `10.1`, follow the error, clear to Unrated or enter `0`, add tags with Enter, review, then Keep editing. Cancel a dirty draft to see the discard prompt. Finish preview makes no write. Back returns to the chosen result. Full purchase ID is visible; editing volume, releases and metadata is outside this step.
 
 ## D · Narrow navigation and reflow
 

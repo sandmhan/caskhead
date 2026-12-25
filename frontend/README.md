@@ -14,7 +14,7 @@ After acquisition `npm ci --offline --ignore-scripts` works with a populated npm
 
 ## Reproduce checks
 
-Use a dedicated Linux desktop or authenticated Xvfb display (96 dpi, at least 1600×1200). Stop the preview. Run `WebKitWebDriver --port=9587` on loopback with a new private HOME, a working display and local fonts. MiniBrowser's native toolbar can otherwise impose a 447 px minimum: in that *temporary HOME only*, use `.config/gtk-3.0/gtk.css` containing `toolbar *, headerbar *, entry, button, image {min-width:0; margin:0; padding:0; font-size:9px;}`. This changes browser chrome, not document CSS. No sandbox or TLS exceptions. Use the same display environment for the driver as for MiniBrowser.
+Use a dedicated Linux desktop or authenticated Xvfb display (light OS preference for the gallery, 96 dpi, at least 1600×1200). Stop the preview. Run `WebKitWebDriver --port=9587` on loopback with a new private HOME, a working display and local fonts. MiniBrowser's native toolbar can otherwise impose a 447 px minimum: in that *temporary HOME only*, use `.config/gtk-3.0/gtk.css` containing `toolbar *, headerbar *, entry, button, image {min-width:0; margin:0; padding:0; font-size:9px;}`. This changes browser chrome, not document CSS. No sandbox or TLS exceptions. Use the same display environment for the driver as for MiniBrowser.
 
 ```sh
 npm run build                    # strict tsc before production Vite

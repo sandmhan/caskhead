@@ -172,6 +172,12 @@ try {
         ),
         8,
     );
+    assert(
+        await get(
+            'document.querySelector("#root > div").classList.contains("Paper")',
+        ),
+        "Start gallery with light OS preference",
+    );
     await shot("collection");
     await key(tab);
     assert(await active("#add"));
@@ -217,6 +223,15 @@ try {
     await key(enter);
     await key(esc);
     assert(await active("#photo"));
+    const checkPhotoFocus = async () => {
+        assert(await active("#photo"));
+        assert(
+            await get(
+                'document.querySelector("#photo").getBoundingClientRect().top - document.querySelector(".portrait .well").getBoundingClientRect().bottom >= 6',
+            ),
+        );
+    };
+    await checkPhotoFocus();
     await shot("details");
     await click("#photo");
     assert(await active("dialog h2"));
@@ -252,7 +267,7 @@ try {
     assert(await active("dialog h2"));
     await shot("review");
     await key(esc);
-    await click("#cancel");
+    await click('aside a[href="#overview"]');
     await key(esc);
     assert.equal(
         await get('document.querySelector("#nose").value'),
@@ -264,6 +279,11 @@ try {
     assert(await active(".bottle"));
     await click("aside #theme");
     await click('aside a[href="#overview"]');
+    assert(
+        await get(
+            'document.querySelector("#root > div").classList.contains("Night")',
+        ),
+    );
     await shot("overview");
     await click('aside a[href="#collection"]');
     await shot("night");
@@ -288,11 +308,19 @@ try {
     await click("label[for=table]");
     await shot("small-table");
     await click(".bottle");
+    await key(tab);
+    await checkPhotoFocus();
     await shot("small-detail");
-    await click("#taste");
+    await key(tab);
+    assert(await active("#taste"));
+    await key(enter);
     await send(await find("#nose"), "ملاحظات التذوق · 柑橘 · é ".repeat(5));
     await click("#review");
     await shot("small-review");
+    await key(tab);
+    assert(await active("dialog button.bg-primary"));
+    await key(tab);
+    assert(await active("dialog button:last-child"));
     await key(esc);
     await click("#clear");
     await send(await find("#rating"), "0");

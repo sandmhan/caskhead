@@ -41,7 +41,6 @@ export function Details({
                     <Photo b={b} />
                     <Button
                         id="photo"
-                        title="View photo"
                         onClick={() =>
                             show(
                                 `Photo · ${b.name}`,
@@ -50,7 +49,7 @@ export function Details({
                             )
                         }
                     >
-                        <Expand /> <span className="sr-only">View photo</span>
+                        <Expand /> View photo
                     </Button>
                 </div>
                 <div>
