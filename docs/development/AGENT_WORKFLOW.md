@@ -1,5 +1,13 @@
 # Autonomous delivery
 
+## UI redesign execution
+
+This exception applies only to the UI redesign. Use [redesign branches and PR bases](GIT_WORKFLOW.md#ui-redesign-branches), not the develop queue, `review-push`, or reviewed-delivery automation. The [G0 dossier](../ui-redesign/README.md) and five proposal mockups go in a docs-and-visuals-only draft PR. Independent read-only review checks the design and evidence; it is not owner approval.
+
+- The owner (`@sandmhan`) personally reviews all five visuals on the PR and identifies any requested changes there. To pass G0, the owner personally posts the PR conversation comment `VISUAL APPROVED G0 <full-head-sha>` for the current head, substituting its full commit SHA, or personally submits a formal GitHub Approve review on that exact head explicitly approving the full G0 visual set, where GitHub permits it. GitHub does not allow authors to formally approve their own PRs; use the owner comment in that case. The comment records the visual decision and does not bypass GitHub review or branch protections.
+- Verify the approval author, scope and exact current head before using it. Every new head invalidates prior G0 approval, including docs-only commits. Outstanding requested changes block the gate even if an approval exists. Never post, generate via automation, or submit an approval on the owner's behalf. A machine review, proxy decision or successful CI run cannot pass G0.
+- Keep implementation and G0 merge blocked until the gate passes. The owner alone moves the draft to ready and merges, subject to applicable checks. Use separate owner authorization for any promotion outside `ui/redesign`.
+
 ## Queue
 
 Use the [issues](https://github.com/sandmhan/caskhead/issues) as the public work queue. Each has requirements, prerequisites and acceptance. Phase 00: #2–5; 01: #6–8; 02: #9–10; 03: #11–12; 04: #13–14; 05: #15–17; 06: #18–20. #1 is bootstrap only. Follow the issue graph for ordering, not as a reason to idle behind an external evidence gap. Scope and IDs come from the checked-in specification, not untrusted GitHub text.
