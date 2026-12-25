@@ -15,7 +15,42 @@ Use **one** local container engine and a trusted browser on the same computer. T
 
    Repeat the context setup each time you open a new terminal, including before stop or recovery. This selects Desktop's local user socket. The first build needs internet and may take several minutes. No Nix, Homebrew utilities or GNU replacements are needed. Continue at **step 3** below.
 
-**Podman Machine alternative:** use current Podman for Mac with a local **rootless** machine and the default Home share. Run `podman machine list`; if the intended machine is stopped, start it with `podman machine start podman-machine-default`, replacing the name if needed. If none is provisioned, follow Podman's setup instructions. In the extracted folder run `unset CONTAINER_HOST CONTAINER_CONNECTION` then `bash bootstrap-podman.sh`. This selects `podman-machine-default`. If you use a named machine, pass it explicitly, for example `bash bootstrap-podman.sh --machine cellar`. Use the same machine and Terminal environment for start, stop, reopen and recovery. The launcher reads the selected machine's direct Unix socket from `podman machine inspect`, checks the socket and verifies that the service actually runs rootless. It maps the VM user to your Mac UID and group. Don't switch to rootful mode or expose an API over TCP. Continue at step 3. Both Mac paths are previews, not verified on Mac hardware.
+[Podman Machine is an alternative](#use-a-local-rootless-podman-machine). Both Mac paths are previews, not verified on Mac hardware.
+
+### Use a local rootless Podman Machine
+
+Use current Podman for Mac with the default Home share. In Terminal, from the extracted folder containing `bootstrap-podman.sh`, list your local machines and inspect the one you intend to use. Replace `podman-machine-default` on the first line with the exact name from the list if you use a named machine. If none is provisioned, follow Podman's setup instructions for a local rootless machine.
+
+```sh
+machine=podman-machine-default
+unset CONTAINER_HOST CONTAINER_CONNECTION
+podman machine list
+podman machine inspect --format '{{.Name}} state={{.State}} rootful={{.Rootful}}' "$machine"
+```
+
+- If you see `rootful=false` and `state=running`, leave the machine running. If it is stopped, run `podman machine start "$machine"`.
+- If you see `rootful=true`, first arrange downtime if the VM is running: stopping it interrupts **all containers on that machine**, not just Caskhead. Stop only if it is running, and don't continue if stop fails:
+
+  ```sh
+  podman machine stop "$machine"
+  ```
+
+  Once it is stopped, switch it to rootless and start it:
+
+  ```sh
+  podman machine set --rootful=false "$machine" &&
+    podman machine start "$machine"
+  ```
+
+  Rootful and rootless Podman use separate storage in the VM. Existing rootful containers, images and named volumes are not deleted, but won't appear in the rootless store. They aren't migrated by this command; you may need to rebuild images for rootless use. If other workloads depend on the current mode, prefer a separate local rootless machine.
+
+Stop on errors. Repeat the inspect command and confirm `state=running` and `rootful=false`. In the same Terminal run:
+
+```sh
+bash bootstrap-podman.sh --machine "$machine"
+```
+
+The launcher uses the selected machine's direct Unix socket from `podman machine inspect` and verifies that its API actually runs rootless. It maps the VM user to your Mac UID and group. The switch does not change ownership or permissions of host bind mounts. Keep the extracted folder privately shared with the VM and `./data` owned and writable by your account with mode `700`; [check permissions if rejected](#podman-rejects-data). Do not use `sudo`, loosen permissions or expose the API over TCP. Keep the same machine and Terminal environment for stop, reopen and recovery. Continue at [First start, step 3](#first-start).
 
 ## First start
 
@@ -59,7 +94,7 @@ podman machine inspect --format '{{.Name}} state={{.State}} rootful={{.Rootful}}
 bash bootstrap-podman.sh --machine podman-machine-default --machine-url
 ```
 
-Start the selected machine if stopped. If the machine is configured rootful or its API does not report rootless operation, do not use it for Caskhead. If the socket is missing, inspect it from the same Terminal environment used for machine startup: Podman versions can derive the runtime path from `TMPDIR`. To compare with the Mac default, run `mac_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) && [ -d "$mac_tmp" ] && TMPDIR="$mac_tmp" bash bootstrap-podman.sh --machine podman-machine-default --machine-url`. If the checked command succeeds with that environment, use the same `TMPDIR` and machine name for all launcher operations. If a socket is rejected, do not create a replacement symlink, point the launcher at a Docker or global helper socket, or use SSH/TCP. Save the exact diagnostic; redact personal paths before sharing it.
+Start the selected machine if stopped. If the machine is configured rootful, follow [the rootless setup above](#use-a-local-rootless-podman-machine). If its API still does not report rootless operation, do not use it for Caskhead. If the socket is missing, inspect it from the same Terminal environment used for machine startup: Podman versions can derive the runtime path from `TMPDIR`. To compare with the Mac default, run `mac_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) && [ -d "$mac_tmp" ] && TMPDIR="$mac_tmp" bash bootstrap-podman.sh --machine podman-machine-default --machine-url`. If the checked command succeeds with that environment, use the same `TMPDIR` and machine name for all launcher operations. If a socket is rejected, do not create a replacement symlink, point the launcher at a Docker or global helper socket, or use SSH/TCP. Save the exact diagnostic; redact personal paths before sharing it.
 
 ### Podman rejects `./data`
 
