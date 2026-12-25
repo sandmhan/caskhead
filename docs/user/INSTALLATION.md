@@ -80,6 +80,25 @@ The [Debian/Ubuntu](DEBIAN.md) and [Arch Linux](ARCH.md) recipes are for develop
 
 ### macOS desktop preview
 
+**Retry after `test_listener` aborts in `caskhead-window` (#293).** The practice folder was created before the build failed. From a checkout containing the fix, use the original terminal or set `CELLAR_HOME` to the absolute private practice folder printed earlier. Don’t create a second folder or disable checks. For synthetic data only:
+
+```sh
+test -d "${CELLAR_HOME:?Set CELLAR_HOME to the existing practice folder}" &&
+  nix --extra-experimental-features 'nix-command flakes' build .#desktop \
+    --out-link "$CELLAR_HOME/desktop" &&
+  "$CELLAR_HOME/desktop/bin/caskhead-desktop" --data-dir "$CELLAR_HOME/collection"
+```
+
+**Browser workaround:** With the desktop closed, the separate default Mac CLI skips the viewer build. In the same folder and terminal:
+
+```sh
+test -d "${CELLAR_HOME:?Set CELLAR_HOME to the existing practice folder}" &&
+  nix --extra-experimental-features 'nix-command flakes' run . -- \
+    serve --owner --data-dir "$CELLAR_HOME/collection"
+```
+
+Follow [browser sign-in](USER_GUIDE.md#desktop-sign-in-native-only) using only the printed `127.0.0.1` URL. Keep the code private. Press Ctrl-C to stop the server before retrying the desktop.
+
 For qualification on macOS 14 or newer, use a separate test account and synthetic data only. The Mac build and graphical launch have not been verified. From the checkout, run `nix build .#desktop`. In Finder, open **Caskhead** under `result/Applications`. Keep the build link in place for offline use. The default Mac CLI package does not include the viewer.
 
 The preview targets direct access to the local collection without a browser, launch file or code. If the private window cannot establish its isolated connection, stop there. Do not change system proxy settings or try to visit the local address. The preview does not support picking files or saving downloads. Use the [CLI](CLI_REFERENCE.md) for backups after closing the window. See the [desktop checks](../../desktop/README.md) before testing.

@@ -85,24 +85,47 @@ bool ch_read_lease(int fd, char record[CH_RECORD_BYTES], int timeout_ms) {
     return ch_valid_record(record, used) && ch_lease_live(fd);
 }
 
+static bool is_listening(int fd) {
+#ifdef __APPLE__
+    // XNU sets SO_ACCEPTCONN on listen but doesn't expose it via getsockopt.
+    // Require both the socket flag and TCP state from the same kernel snapshot.
+    struct socket_fdinfo info;
+    const int size = (int)sizeof info;
+    if (proc_pidfdinfo(getpid(), fd, PROC_PIDFDSOCKETINFO, &info, size) != size)
+        return false;
+    return info.psi.soi_kind == SOCKINFO_TCP && (info.psi.soi_options & SO_ACCEPTCONN) &&
+           info.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN;
+#else
+    int listening = 0;
+    socklen_t size = sizeof listening;
+    return getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listening, &size) == 0 &&
+           size == sizeof listening && listening != 0;
+#endif
+}
+
+uint16_t ch_loopback_port(const struct sockaddr_in *addr) {
+    if (addr->sin_family != AF_INET || addr->sin_addr.s_addr != htonl(INADDR_LOOPBACK))
+        return 0;
+    return ntohs(addr->sin_port);
+}
+
 uint16_t ch_listener_port(int fd) {
     struct sockaddr_storage addr = {0};
     socklen_t length = sizeof addr;
-    int type = 0, listening = 0;
+    int type = 0;
     socklen_t size = sizeof type;
     if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == -1 || type != SOCK_STREAM)
         return 0;
-    size = sizeof listening;
-    if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listening, &size) == -1 || !listening ||
+    if (size != sizeof type || !is_listening(fd) ||
         getsockname(fd, (struct sockaddr *)&addr, &length) == -1 || addr.ss_family != AF_INET ||
         length != sizeof(struct sockaddr_in))
         return 0;
     struct sockaddr_in ipv4;
     memcpy(&ipv4, &addr, sizeof ipv4);
-    if (ipv4.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || ipv4.sin_port == 0 ||
-        fcntl(fd, F_SETFD, FD_CLOEXEC) == -1)
+    const uint16_t port = ch_loopback_port(&ipv4);
+    if (!port || fcntl(fd, F_SETFD, FD_CLOEXEC) == -1)
         return 0;
-    return ntohs(ipv4.sin_port);
+    return port;
 }
 
 static bool path_character(char c) {
