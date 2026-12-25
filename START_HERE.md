@@ -1,5 +1,7 @@
 # Start here: your first Caskhead cellar
 
+**Already use Docker or Podman?** Follow [Start a browser cellar from the ZIP](docs/user/CONTAINERS.md) instead. You can skip Nix and use your local browser for the collection, tasting journal and backups.
+
 This walkthrough is for the **Linux desktop Alpha** in a trusted graphical session. Use a fictional bottle for the whole exercise. Caskhead opens in its own window: no account, separate server, or phone pairing is needed. [macOS 14+ is a synthetic-data preview only](docs/user/INSTALLATION.md#macos-desktop-preview), not an alternative for a real collection.
 
 ## 1. Get Nix and the source

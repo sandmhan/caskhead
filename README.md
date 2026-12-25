@@ -12,6 +12,8 @@
 
 ## Quickstart
 
+**MacBook or Linux, without Nix:** extract the [source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) into a private folder under Home. On Mac start Docker Desktop and open Terminal in the extracted folder. Run `DOCKER_CONTEXT=desktop-linux bash bootstrap-docker.sh`. On Linux use `bash bootstrap-docker.sh` (Docker Engine 28+ with Compose and Buildx). Or run `bash bootstrap-podman.sh` with [rootless Podman or a local Podman Machine](docs/user/CONTAINERS.md). Mac engine qualification is pending. After startup open [Owner sign-in](http://127.0.0.1:8080/owner/login) and choose the newest `data/owner-8080-*.txt` within five minutes. Never share this file. **Keep the folder:** `data` holds your collection. See [stop, reopen, back up and upgrade](docs/user/CONTAINERS.md).
+
 **New to Caskhead? [Follow the first-run walkthrough](START_HERE.md).** It starts with the official Nix installer and a source ZIP (no Git needed), then takes you through opening your own private practice cellar, adding, editing and finding a bottle, recording a tasting, reopening the app, and verifying a backup in a separate restored copy.
 
 On a trusted graphical Linux desktop, **Nix is the only project tool you need to install** to build and run Caskhead. The first build needs internet access; the app runs offline once built and available locally. Native `.deb` and `.pkg` installers are not available in Alpha. The [graphical installer release checks](docs/development/RELEASE_PROCESS.md#before-tagging) remain required before tagging a release.
@@ -75,7 +77,7 @@ The separate [browser owner preview](docs/user/USER_GUIDE.md#desktop-sign-in-nat
 
 ### Try the health check
 
-From the source folder, run `nix --extra-experimental-features 'nix-command flakes' run . -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. [Docker Compose](docs/user/INSTALLATION.md#docker-compose) also runs only the health service. For contributors with a Rust toolchain, `cargo run --locked -- serve` is the CLI-only alternative; it does not provide the private desktop window.
+From the source folder, run `nix --extra-experimental-features 'nix-command flakes' run . -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. The [container launchers](docs/user/CONTAINERS.md) start the authenticated browser UI instead. For contributors with a Rust toolchain, `cargo run --locked -- serve` is the CLI-only alternative; it does not provide the private desktop window.
 
 ## Contributing
 

@@ -10,7 +10,7 @@ Use a trusted graphical session. The desktop package includes a private WebKitGT
 
 **Switching from the browser preview?** Back up first and stop the old service. The app uses the [same data directory settings](CLI_REFERENCE.md). If you previously passed `--data-dir`, set `CASKHEAD_DATA_DIR` to that absolute path in your graphical session before launching from the menu, or use `nix run .#desktop -- --data-dir /absolute/private/path`. A different folder opens a different collection. Never copy a launch file. There is no desktop-specific data conversion.
 
-Windows, Docker and plain Cargo builds do not include a private window. A native CLI with `serve --owner` can start the [separate browser preview](USER_GUIDE.md#desktop-sign-in-native-only); it does not inherit a desktop session. The Compose image exposes only health.
+Windows, Docker and plain Cargo builds do not include a private window. A native CLI with `serve --owner` can start the [separate browser preview](USER_GUIDE.md#desktop-sign-in-native-only); it does not inherit a desktop session. [Compose and rootless Podman](CONTAINERS.md) offer the browser collection with a separate private sign-in.
 
 ### Optional local label reading
 
@@ -151,17 +151,4 @@ The first Cargo build needs access to the locked crates. The last command checks
 
 ## Docker Compose
 
-Use a current Docker installation (Engine 28+ with standard bridge networking and Compose v2 or newer) and a fresh Git checkout. Use Linux containers on Docker Desktop. These development instructions target Linux; macOS and Windows Docker Desktop checks are still pending. Use synthetic data only.
-
-This starts a **health service only**, not the native app, owner UI or phone pairing. Use a trusted checkout as a regular Linux user with access to a local Docker Engine, Buildx and Compose with `up --wait`. The script needs Bash, GNU coreutils and curl. The development shell supplies the client tools if you use Nix; Nix is not required for Docker.
-
-```sh
-./bootstrap-docker.sh
-docker compose -f compose.yaml ps
-```
-
-The launcher creates `./data` if absent and checks that it is private (mode `700`), writable, owned by you and not a symlink. It passes your user and group IDs to Compose for the `/data` bind mount. It builds and starts in the background, waits for health and prints `ok` after checking the loopback response. If startup fails, check `docker compose -f compose.yaml ps`, ownership, sharing settings and daemon user mapping. Never set the user to root or grant everyone write access. For a manual Docker Desktop trial, share the checkout, create a private `data` folder and use `docker compose -f compose.yaml up --build` with the defaults (`1000:1000`) if the mount is writable; the Linux script does not check Desktop file permissions.
-
-The first build needs internet access. Check `docker compose ps` for `healthy` and open http://127.0.0.1:8080/healthz for `ok`. If port 8080 is occupied, stop the conflicting development instance or use native `serve --port 0` instead. Do **not** change the mapping to a public address, use host networking or attach other containers to this network. There is no LAN mode.
-
-Stop with `docker compose -f compose.yaml down`. To restart offline from the same directory with the built image still present, run `./bootstrap-docker.sh --no-build` on Linux or `docker compose -f compose.yaml up --no-build --pull never` manually. The SQLite database stays in `./data` even when containers are removed. Keep that directory when replacing the checkout; deleting the checkout also deletes its data. Never run two instances against it. [Back up before upgrades](BACKUP_RESTORE.md).
+Follow the [MacBook or Linux instructions](CONTAINERS.md) for Docker Desktop, Docker Compose, rootless Podman or the default local rootless Podman Machine. Both launch the authenticated browser collection, not the native window or phone listener. Nix and Git are not required. Docker Desktop on macOS and Windows still needs qualification.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the smoke script's failure paths without starting a Docker daemon.
+# Exercise build failure and launcher behavior without a container engine.
 set -euo pipefail
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -7,6 +7,15 @@ export scratch
 
 # Stand in for the CLI, including the shape checked before the image build.
 docker() {
+    if [[ $* == 'context inspect --format {{.Endpoints.docker.Host}}' ]]; then
+        echo unix:///var/run/docker.sock
+        return 0
+    fi
+    if [[ $* == "compose -f compose.yaml up ${docker_image_args:-} --wait --wait-timeout 60" ]]; then
+        [[ $(stat -c %a data) == 700 && $CASKHEAD_UID == "$(id -u)" && $CASKHEAD_GID == "$(id -g)" ]] || return 98
+        echo docker-up >> "$scratch/launches"
+        return 0
+    fi
     case ${6:-} in
         config)
             jq -n --arg data "${5%/*}/data" '{services:{caskhead:{
@@ -43,3 +52,78 @@ check $'error[E0308]: mismatched types\n'"$transient" 'build failed'
 check $'401 Unauthorized\n'"$transient" 'registry access'
 check $'error: could not compile package\n'"$transient" 'build failed'
 check $'429 Too Many Requests\n'"$transient" 'registry rate limit'
+
+# Copy only the launchers into a synthetic checkout. Never touch live ./data.
+launch="$scratch/launcher checkout"
+mkdir "$launch"
+cp bootstrap-docker.sh bootstrap-podman.sh "$launch/"
+
+podman() {
+    case "$*" in
+        '--remote=false info --format {{.Host.Security.Rootless}}') echo "$test_rootless" ;;
+        '--remote=false build --tag localhost/caskhead-owner:local .')
+            echo podman-build >> "$scratch/launches"
+            return "$test_build_status" ;;
+        '--remote=false network inspect --format {{.Driver}}:{{.Labels.caskhead}} caskhead-owner')
+            echo "${test_network:-bridge:owner}" ;;
+        '--remote=false network create --ignore --driver bridge --label caskhead=owner caskhead-owner')
+            echo podman-network >> "$scratch/launches" ;;
+        *)
+            [[ $(stat -c %a data) == 700 ]] || return 98
+            local -a expected=(--remote=false run --detach --rm --name caskhead-owner
+                --network caskhead-owner --publish 127.0.0.1:8080:8080 --pull never
+                --userns keep-id --user "$(id -u):$(id -g)"
+                --read-only --read-only-tmpfs=false --cap-drop ALL --security-opt no-new-privileges
+                --volume "$PWD/data:/data:Z" localhost/caskhead-owner:local container-serve --owner)
+            (( $# == ${#expected[@]} )) || return 99
+            local arg
+            for arg in "${expected[@]}"; do
+                [[ $1 == "$arg" ]] || return 99
+                shift
+            done
+            echo podman-run >> "$scratch/launches" ;;
+    esac
+}
+curl() {
+    [[ $* == "--noproxy * --fail --silent"*' http://127.0.0.1:8080/healthz' ]] || return 99
+    printf '%s\n' "$test_health"
+}
+unset DOCKER_HOST
+export -f docker podman curl
+export test_health=ok test_rootless=true test_build_status=0 docker_image_args=--build
+
+: > "$scratch/launches"
+if DOCKER_HOST=tcp://remote.invalid bash "$launch/bootstrap-docker.sh" > "$scratch/log" 2>&1; then exit 1; fi
+[[ $(bash "$launch/bootstrap-docker.sh") == ok ]]
+export docker_image_args='--no-build --pull never'
+[[ $(bash "$launch/bootstrap-docker.sh" --no-build) == ok ]]
+if test_health=wrong bash "$launch/bootstrap-docker.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
+[[ $(< "$scratch/launches") == $'docker-up\ndocker-up\ndocker-up' ]]
+
+: > "$scratch/launches"
+[[ $(bash "$launch/bootstrap-podman.sh") == ok ]]
+[[ $(bash "$launch/bootstrap-podman.sh" --no-build) == ok ]]
+status=0
+test_build_status=47 bash "$launch/bootstrap-podman.sh" > "$scratch/log" 2>&1 || status=$?
+[[ $status == 47 ]]
+if test_rootless=false bash "$launch/bootstrap-podman.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
+[[ $(< "$scratch/launches") == $'podman-build\npodman-network\npodman-run\npodman-network\npodman-run\npodman-build' ]]
+
+if test_network=bridge:other bash "$launch/bootstrap-podman.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
+grep -Fq 'dedicated Caskhead bridge' "$scratch/log"
+
+# Both launchers reject insecure directory modes and symlinks before launch.
+: > "$scratch/launches"
+chmod 755 "$launch/data"
+for engine in docker podman; do
+    if bash "$launch/bootstrap-$engine.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
+    grep -Fq 'private ./data directory' "$scratch/log"
+done
+mv "$launch/data" "$launch/synthetic-data"
+chmod 700 "$launch/synthetic-data"
+ln -s synthetic-data "$launch/data"
+for engine in docker podman; do
+    if bash "$launch/bootstrap-$engine.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
+    grep -Fq 'non-symlink data directory' "$scratch/log"
+done
+[[ ! -s $scratch/launches ]]

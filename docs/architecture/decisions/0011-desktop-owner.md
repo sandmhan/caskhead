@@ -1,6 +1,6 @@
 # ADR 0011: Native owner sign-in
 
-Accepted for the N03 prerequisite of #7. The default listener and Compose still expose only health. The original browser-based owner path remains available in `serve --owner`; phone pairing is a separate, explicit service opt-in ([ADR 0012](0012-pairing-gate.md)).
+Accepted for the N03 prerequisite of #7. The default `serve` listener exposes only health. For the subsequent container opt-in see [ADR 0003](0003-compose-bridge.md). The original browser-based owner path remains available in `serve --owner`; phone pairing is a separate, explicit service opt-in ([ADR 0012](0012-pairing-gate.md)).
 
 ## Private Linux desktop adapter (#204, partial)
 

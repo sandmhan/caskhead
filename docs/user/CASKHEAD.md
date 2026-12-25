@@ -8,6 +8,8 @@
 
 ## Synopsis
 
+**Container alternative:** [Start, sign in, restart and recover](CONTAINERS.md) with Docker Compose or rootless Podman. Use the collection screens below in your browser; **Owner session** replaces **Desktop settings**.
+
 ```text
 caskhead [--data-dir PATH] COMMAND [OPTIONS]
 caskhead --help
@@ -33,7 +35,7 @@ Commands that read or write a collection generally require a valid, already init
 | `serve --owner [--port PORT]` | Enables the separate browser owner preview, using a private one-time sign-in file and the exact printed loopback URL. |
 | `serve --owner --lan IP:PORT --accept-plaintext [--port PORT]` | Adds a separate phone-only HTTP listener on the specified private IPv4 address. Use an address assigned to this computer (10/8, 172.16/12, 192.168/16); LAN port 1–65535 with no leading zeros. `--port` still controls loopback. All three opt-in flags are required for LAN. |
 | `serve --owner --lan IP:PORT --accept-plaintext --tesseract PATH --tessdata DIR` | On the OCR-enabled service build, also enables paired-phone label reading. Supply both absolute paths. The default CLI builds without the OCR flags. |
-| `container-serve` | Internal health service command in the Compose image only (Cargo feature `container`). Listens on all container IPv4 interfaces at port 8080; the Compose host mapping remains loopback-only. Not a native launch command. |
+| `container-serve [--owner]` | Internal to the image (Cargo feature `container`). Health only without the flag; both launchers request authenticated browser access. Listens on all container IPv4 interfaces at port 8080; the Compose host mapping remains loopback-only. Not a native launch command. |
 
 For the OCR paths, use a trusted executable (not a wrapper) and local model. A missing engine or model prevents recognition, not manual entry. See [local label setup](INSTALLATION.md#optional-local-label-reading) and [paired OCR setup](INSTALLATION.md#optional-nix-ocr-build).
 
@@ -132,7 +134,7 @@ Only available via explicit `serve --owner --lan … --accept-plaintext`. On the
 | `photos/`, `pre-upgrade-*/snapshot.sqlite3` | Private committed PNG versions and database-only upgrade snapshots. Snapshots don't include photos and are not independent backups. |
 | `owner-PORT-*.txt` | Short-lived private browser sign-in file for `serve --owner`, not for native desktop. Use **Choose your sign-in file** or paste just the code; never share it or use it on the phone. Use it within five minutes. |
 | `TMPDIR`, `caskhead-preview-*`, `restore-*` | Scratch storage for verification/staging; crashes may leave private files. Don't treat staging directories as completed collections. |
-| Compose `./data` → `/data` | Private persistent bind mount for the health-only container. Not a desktop installer or LAN mode. |
+| Docker / Podman `./data` → `/data` | Private persistent bind mount for the database, photos and temporary sign-in file. Not a desktop installer or LAN mode. |
 
 ## Examples
 
@@ -160,6 +162,6 @@ Use an existing private backup folder and a new recovery directory. In the resto
 ## Safety and platforms
 
 - **Linux desktop Alpha:** Nix is the app tool prerequisite. The installed native window works offline once the build is local. Lock your screen or close all windows when away. The ordinary desktop does not enable a phone listener. Linux Debian/Ubuntu and Arch recipes are [candidates](INSTALLATION.md#native-installer-candidates), not release installers.
-- **macOS 14+ preview:** not qualified; use synthetic data. It can show saved photos and the print catalog, but cannot pick/import files, save GUI downloads, or print. Use the appropriate CLI or separate browser workflow when needed. Windows has no native window here; Compose is health-only, with Docker Desktop qualification still pending.
+- **macOS 14+ preview:** not qualified; use synthetic data. It can show saved photos and the print catalog, but cannot pick/import files, save GUI downloads, or print. Use the appropriate CLI or separate browser workflow when needed. Windows has no native window here; Docker Desktop qualification is still pending.
 - **Phone preview:** use trusted private Wi-Fi and a trusted phone only. Never forward ports, use host networking, or expose Caskhead to the internet. Physical Android and iOS testing remains open.
 - **Files:** the ZIP, CSV and JSON exports are unencrypted. A ZIP includes archived data and photo history; ZIP and JSON expose unrevealed flight assignments. Linux native exports are only offered as new owner-only files; browser downloads follow browser policy. Keep verified copies on separate protected storage; don't rely on CSV, logical JSON or an upgrade snapshot as a full backup. [Security policy](../../SECURITY.md) · [Acceptance status](../ACCEPTANCE.md).

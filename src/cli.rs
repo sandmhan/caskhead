@@ -442,9 +442,13 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Compose only: listen on all container IPv4 interfaces, port 8080.
+    /// Isolated container bridge only: listen on container port 8080; publish only to host 127.0.0.1:8080.
     #[cfg(feature = "container")]
-    ContainerServe,
+    ContainerServe {
+        /// Enable owner sign-in with a private, one-time file in the data directory (default: health only).
+        #[arg(long)]
+        owner: bool,
+    },
 }
 
 /// Formats supported by the local export command.
@@ -820,18 +824,28 @@ mod tests {
     #[cfg(feature = "container")]
     #[test]
     fn container_serve_remains_separate_from_lan_opt_in() {
-        let cli = Cli::try_parse_from(["caskhead", "container-serve"]).unwrap();
-        assert!(matches!(cli.command, Command::ContainerServe));
+        for owner in [false, true] {
+            let cli = Cli::try_parse_from(
+                ["caskhead", "container-serve"]
+                    .into_iter()
+                    .chain(owner.then_some("--owner")),
+            )
+            .unwrap();
+            assert!(
+                matches!(cli.command, Command::ContainerServe { owner: enabled } if enabled == owner)
+            );
+        }
         for flags in [
             &["--lan", "192.168.1.2:8080"][..],
             &["--accept-plaintext"],
+            &["--port", "18080"],
             &["--owner"],
             &["--tesseract", "/nonexistent/caskhead-ocr"],
             &["--tessdata", "/nonexistent/caskhead-ocr"],
         ] {
             assert!(
                 Cli::try_parse_from(
-                    ["caskhead", "container-serve"]
+                    ["caskhead", "container-serve", "--owner"]
                         .into_iter()
                         .chain(flags.iter().copied())
                 )

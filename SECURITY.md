@@ -10,6 +10,7 @@ Include the affected revision and platform, launch mode (private desktop, browse
 
 - Prefer the [Linux desktop app](docs/user/INSTALLATION.md#linux-desktop). It opens only a per-window loopback listener. Lock your screen or close every window when away. The separate browser preview requires a private one-time sign-in file.
 - Enable the [phone preview](docs/user/USER_GUIDE.md#pair-a-phone-native-preview) only on trusted private Wi-Fi. Pairing doesn't encrypt HTTP. Never use public Wi-Fi, forward a port, use host networking or expose Caskhead to the internet. Revoke phone access before signing out, or stop the service. Browser owner sign-out alone does not revoke a phone session.
+- Use the [container launchers](docs/user/CONTAINERS.md) only on a trusted local engine with a dedicated bridge, loopback publishing and no direct routing. Protect `data` and the one-time file. A bridge is not an authentication boundary; never attach untrusted workloads or forward the owner port.
 - Keep the data directory local and private. ZIP, JSON and CSV transfers are unencrypted; use separate protected storage and [verify backups](docs/user/BACKUP_RESTORE.md#verify-a-backup). Never open raw CSV in a spreadsheet, and restore only a trusted archive. Checksums detect damage; they do not authenticate a sender.
 
 See the [threat model](docs/architecture/NETWORK_SECURITY.md) and [qualification status](docs/ACCEPTANCE.md) for boundaries and outstanding checks.

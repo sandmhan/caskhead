@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Linux: start the loopback health service, not the native owner UI.
+# Docker Desktop for Mac or local Linux Engine. Host loopback only.
 set -euo pipefail
-cd -- "$(dirname -- "$0")"
+cd -- "$(dirname "$0")"
 if (( $# == 0 )); then
     image=(--build)
 elif (( $# == 1 )) && [[ $1 == --no-build ]]; then
@@ -14,9 +14,26 @@ if (( EUID == 0 )) || [[ -L data ]]; then
     echo 'Use a regular account and a non-symlink data directory.' >&2
     exit 1
 fi
+# Publishing on a remote daemon's loopback would expose the wrong host.
+endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+if [[ $endpoint != unix:///* || ${DOCKER_HOST:-$endpoint} != "$endpoint" ]]; then
+    echo 'Use a local Docker Engine with a Unix socket.' >&2
+    exit 1
+fi
 umask 077
 mkdir -p data
-if [[ ! -O data || ! -w data || $(stat -c %a data) != 700 ]]; then
+if [[ $(uname -s) == Darwin ]]; then
+    socket=$HOME/.docker/run/docker.sock
+    if [[ $endpoint != "unix://$socket" || ! -S $socket || ! -O $socket ||
+          $(docker info --format '{{.OperatingSystem}}') != 'Docker Desktop' ]]; then
+        echo 'Start Docker Desktop and use its local desktop-linux context.' >&2
+        exit 1
+    fi
+    mode=$(stat -f %Lp data)
+else
+    mode=$(stat -c %a data)
+fi
+if [[ ! -O data || ! -w data || $mode != 700 ]]; then
     echo 'Expected a writable, private ./data directory owned by you (mode 700).' >&2
     exit 1
 fi
@@ -29,4 +46,13 @@ if [[ $health != ok ]]; then
     echo 'Unexpected response from the local health service.' >&2
     exit 1
 fi
+if [[ $(uname -s) == Darwin ]]; then
+    for file in data/owner-8080-*.txt; do
+        if [[ ! -f $file || -L $file || ! -O $file || ! -r $file || $(stat -f %Lp "$file") != 600 ]]; then
+            echo 'No private sign-in file available. Stop Compose, check Home folder sharing and reopen.' >&2
+            exit 1
+        fi
+    done
+fi
+echo 'Open http://127.0.0.1:8080/owner/login and choose the newest owner-8080-*.txt in ./data (valid for five minutes after server start).' >&2
 echo ok
