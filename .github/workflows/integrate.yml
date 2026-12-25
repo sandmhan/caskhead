@@ -239,8 +239,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build and test Compose, then run the same image without networking
+      - name: Install locked browser test tools (no elevated permissions)
+        run: &install-browser |
+          set -euo pipefail
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+      - name: Reload and test the Compose image, including rendered browser and offline checks
         shell: *dev-shell
+        env:
+          CASKHEAD_BROWSER_SMOKE: '1'
         run: |
           set -euo pipefail
           docker version
@@ -250,7 +257,18 @@ jobs:
           shellcheck bootstrap-{docker,podman}.sh tests/compose-{smoke,retry,mac}.sh
           bash tests/compose-retry.sh
           bash tests/compose-mac.sh
+          node --check tests/browser/owner.cjs
           bash tests/compose-smoke.sh docker
+      - name: Keep only the tested Docker image and its checksum
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: caskhead-linux-amd64-docker-${{ github.sha }}
+          path: |
+            target/container/caskhead.docker.tar
+            target/container/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
   podman:
     name: podman (${{ matrix.arch }})
     needs: inspect
@@ -271,9 +289,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Install locked browser test tools on amd64
+        if: matrix.arch == 'amd64'
+        run: *install-browser
       - name: Build natively once, then verify the prebuilt OCI archive with rootless Podman
         env:
           IMAGE_ARCH: ${{ matrix.arch }}
+          CASKHEAD_BROWSER_SMOKE: ${{ matrix.arch == 'amd64' && '1' || '0' }}
         run: |
           set -euo pipefail
           podman --remote=false version

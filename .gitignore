@@ -6,5 +6,6 @@
 /result-ocr
 /playwright-report/
 /test-results/
+/tests/browser/node_modules/
 /backups/
 *.log
