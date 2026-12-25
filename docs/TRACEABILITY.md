@@ -2,6 +2,8 @@
 
 ## Container browser delivery
 
+See [portable OCI qualification](ACCEPTANCE.md#portable-oci-qualification) for the separate versioned prebuilt target and pending engine/host evidence. The checks below retain their original scope.
+
 [#204](https://github.com/sandmhan/caskhead/issues/204), N02–03, N07, F01–03, F08, F16 (partial), Linux x86-64 on base `0d0588c4`. [Runbook](user/CONTAINERS.md) · [bridge decision](architecture/decisions/0003-compose-bridge.md) · [engine gates](development/CI_CD.md#compose-package-and-provenance).
 
 - Local rootless Podman 5.8.7, private temporary root filesystem with the debug container-feature binary, keep-id, read-only root and isolated bridge. Port 8080 was occupied; published `127.0.0.1:18080` to container 8080 and supplied the expected `Host: 127.0.0.1:8080`. [HTTP drill](../tests/container-owner-http.py) with that transport adjustment: rejected missing session, wrong Host, Origin, token and CSRF; signed in with a one-time file, created two purchases, searched, edited location, saved a photo and tasting, recreated, downloaded the full backup, verified and restored offline to a new directory, reopened and checked the photo and tasting. `--network none` without `--owner`: health 200, login 404, zero effective capabilities and no-new-privileges.
