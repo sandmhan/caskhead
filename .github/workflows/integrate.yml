@@ -262,7 +262,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build and test rootless Podman and reload the OCI archive
+      - name: Build once, then verify the prebuilt OCI archive with rootless Podman
         run: |
           set -euo pipefail
           podman --remote=false version
