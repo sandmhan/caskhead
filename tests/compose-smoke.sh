@@ -5,9 +5,24 @@ set -Eeuo pipefail
 # commands, environment values, Docker diagnostics or temporary paths.
 trap 'printf "::error file=tests/compose-smoke.sh,line=%d::Compose smoke failed (exit %d)\n" "$LINENO" "$?" >&2' ERR
 engine=${1:-docker}
-if (( $# > 1 )) || [[ $engine != docker && $engine != podman ]]; then
-    echo 'Usage: bash tests/compose-smoke.sh [docker|podman]' >&2
+if (( $# > 2 )) || [[ $engine != docker && $engine != podman ]] ||
+    [[ $engine == docker && $# -gt 1 ]]; then
+    echo 'Usage: bash tests/compose-smoke.sh [docker | podman [amd64|arm64]]' >&2
     exit 2
+fi
+if [[ $engine == podman ]]; then
+    test "$(uname -s)" = Linux
+    host_machine=$(uname -m)
+    case "$host_machine" in
+        x86_64) host_arch=amd64 ;;
+        aarch64) host_arch=arm64 ;;
+        *) printf 'Unsupported Linux runner architecture: %s\n' "$host_machine" >&2; exit 2 ;;
+    esac
+    expected_arch=${2-$host_arch}
+    if [[ $host_arch != "$expected_arch" ]]; then
+        printf 'Expected native Linux %s, got %s.\n' "$expected_arch" "$host_arch" >&2
+        exit 2
+    fi
 fi
 umask 077
 tmp=$(mktemp -d)
@@ -153,6 +168,11 @@ start_owner() {
     test "$(curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8080/healthz)" = ok
     test "$(curl --noproxy '*' -sS --max-time 5 -H 'Host: untrusted.invalid' -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/healthz)" = 400
     image=$(jq -er '.[0].Image' <<< "$metadata")
+    if [[ $engine == podman ]]; then
+        # The launcher, recreation and restored copy must use the loaded artifact.
+        test "$image" = "$built_image"
+        test "$("${cli[@]}" exec "$cid" uname -m)" = "$host_machine"
+    fi
 }
 
 stop_owner() {
@@ -199,6 +219,9 @@ else
     (cd "$tmp/artifact" && sha256sum -c SHA256SUMS)
     "${cli[@]}" load -i "$tmp/artifact/caskhead.oci.tar"
     test "$("${cli[@]}" image inspect --format '{{.Id}}' "$podman_image")" = "$built_image"
+    loaded_platform=$("${cli[@]}" image inspect --format '{{.Os}}/{{.Architecture}}' "$podman_image")
+    printf 'Native runner: linux/%s; loaded OCI image: %s\n' "$host_arch" "$loaded_platform"
+    test "$loaded_platform" = "linux/$expected_arch"
     start_owner --no-build
 fi
 first_cid=$cid

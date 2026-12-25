@@ -135,12 +135,25 @@ Only proceed on success. The original collection isn't mounted. To inspect the r
 
 Verify and practice restoring a full backup first. Keep the old source, data and ZIP. Repeat the restore-to-new procedure above with the **new** source in a separate folder, building from it rather than using `--no-build`. Check the migrated copy before making new entries. If it fails, stop the new container and rebuild from the old source with the untouched old folder. Never point an older image at migrated data. Changes made only in the new copy won't appear in the old one.
 
-## Optional prebuilt image (Podman, Linux x86-64)
+## Optional prebuilt image (rootless Podman on Linux)
 
-This preview needs a regular user with local rootless Podman on **Linux x86-64**, but no source compilation, Nix or Rust. Use a fresh private folder and fictional data. Do not replace the tag used for another collection.
+This preview needs local rootless Podman on Linux (see [prerequisites above](#first-start)), but no source compilation, Nix or Rust. Use a private, non-synced folder and fictional data. Do not replace the local image tag used for another collection.
 
-1. In a successful [Reviewed delivery run](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml) with a passing `podman` job, find the `caskhead-linux-amd64-oci-<commit>` artifact. Download it while available (GitHub sign-in required) and obtain the source ZIP for that **same full commit**, not the current `develop` ZIP. You only need the matching ZIP for the launcher and instructions. Check the repository, run result and full commit before trusting the downloads.
-2. Unpack the artifact separately and run `sha256sum -c SHA256SUMS` from its folder. Stop if verification fails. Then run `podman --remote=false load -i caskhead.oci.tar`. This imports `localhost/caskhead-owner:local`; stop if the load fails.
-3. In the extracted source folder, run `bash bootstrap-podman.sh --no-build` and continue at [First start, step 3](#first-start) for private browser sign-in. Use the Podman commands under [Stop and reopen](#stop-and-reopen); to open a separate recovered copy with this same locally loaded image, use `--no-build` from the new folder as well. If the local image is gone, re-import the verified archive rather than rebuilding for this preview.
+1. Run `uname -m`. In a successful [Reviewed delivery run](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml), find the passing `podman` job and artifact for your Linux host:
 
-The checksum checks transfer integrity, not authorship. This short-lived CI build is not a signed release, a versioned upgrade path, or evidence for Docker, arm64 or macOS.
+   | `uname -m` | Job | Artifact |
+   |---|---|---|
+   | `x86_64` | `podman (amd64)` | `caskhead-linux-amd64-oci-<commit>` |
+   | `aarch64` | `podman (arm64)` | `caskhead-linux-arm64-oci-<commit>` |
+
+   Do not force emulation if neither matches. Download the artifact while available (seven days; GitHub sign-in required). Download the run's source ZIP for the **same full commit** (select that commit in GitHub, then **Code → Download ZIP**), not the current `develop` ZIP. The matching source ZIP supplies the launcher and instructions. Check the repository, run result and full commit before trusting either download.
+2. Unpack the artifact separately, open a terminal in its folder and run:
+
+   ```sh
+   sha256sum -c SHA256SUMS && podman --remote=false load -i caskhead.oci.tar
+   ```
+
+   Stop on any failure. The load imports `localhost/caskhead-owner:local`. Run `podman --remote=false image inspect --format '{{.Os}}/{{.Architecture}}' localhost/caskhead-owner:local` and check for `linux/amd64` or `linux/arm64` as selected above. Stop if it does not match.
+3. In the extracted source folder, run `bash bootstrap-podman.sh --no-build`. After `ok`, open [Owner sign-in](http://127.0.0.1:8080/owner/login) and follow [First start, step 3](#first-start) to select the private one-time file. Use the Podman commands under [Stop and reopen](#stop-and-reopen); keep the same `data` folder to retain your collection. To open a separate recovered copy with the same loaded image, use `--no-build` from the new folder as well. If the image is gone, re-import the verified archive rather than rebuilding for this preview.
+
+The checksum checks transfer integrity, not authorship. These short-lived, commit-specific CI images are not signed releases, a versioned upgrade path, or evidence for Docker, macOS, or rendered browser qualification.

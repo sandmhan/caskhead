@@ -252,27 +252,38 @@ jobs:
           bash tests/compose-mac.sh
           bash tests/compose-smoke.sh docker
   podman:
+    name: podman (${{ matrix.arch }})
     needs: inspect
     if: needs.inspect.outputs.docs_only != '1'
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build once, then verify the prebuilt OCI archive with rootless Podman
+      - name: Build natively once, then verify the prebuilt OCI archive with rootless Podman
+        env:
+          IMAGE_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           podman --remote=false version
           sqlite3 --version
           test "$(id -u)" != 0
-          bash tests/compose-smoke.sh podman
+          bash tests/compose-smoke.sh podman "$IMAGE_ARCH"
       - name: Keep only the tested Linux image and its checksum
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: caskhead-linux-amd64-oci-${{ github.sha }}
+          name: caskhead-linux-${{ matrix.arch }}-oci-${{ github.sha }}
           path: |
             target/container/caskhead.oci.tar
             target/container/SHA256SUMS
@@ -281,6 +292,7 @@ jobs:
           compression-level: 0
   verify:
     # Required branch check: only an inspected docs-only diff permits skips.
+    # The Podman matrix must succeed (both native runners; no continue-on-error).
     needs: [record, inspect, preflight, nix, nix-ocr, compose, podman]
     if: always()
     runs-on: ubuntu-latest

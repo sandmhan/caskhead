@@ -18,7 +18,7 @@ This dashboard reconciles the [normative requirements](PRODUCT_REQUIREMENTS.md) 
 
 | Check | Evidence and gaps |
 |---|---|
-| Clean README-only start, prebuilt image, private owner sign-in | [Linux amd64 Podman CI](TRACEABILITY.md#container-browser-delivery) has a short-lived OCI archive and a partial reload check. Versioned artifact first run with Podman and Docker Compose on `linux/arm64` and `linux/amd64`, including the recipient's rootless Mac Podman Machine, is not established. |
+| Clean README-only start, prebuilt image, private owner sign-in | [Historical Linux amd64 Podman CI](TRACEABILITY.md#container-browser-delivery) has a short-lived archive and a reload check. The [native Linux Podman matrix](development/CI_CD.md#compose-package-and-provenance) tests commit-specific amd64 and arm64 archives; check the matching CI results before relying on either artifact. Versioned first run via Podman and Docker Compose, including the recipient's rootless Mac Podman Machine, is not established. |
 | Browser workflows, recreation, upgrade and isolated recovery | [Synthetic Linux engine HTTP checks](TRACEABILITY.md#container-browser-delivery) cover collection changes, photos, tasting, recreation and restore. Rendered browser, versioned upgrades and target platform workflows remain pending. |
 | Evidence, review and CI | Record sanitized outcomes for the exact candidate, including failures and not-run checks, then link independent review and green CI. Existing platform, security, native installer and owner release gates remain open where evidence is missing. No publication or release sign-off. |
 
