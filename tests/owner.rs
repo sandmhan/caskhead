@@ -329,6 +329,53 @@ async fn owner_pair_controls_are_absent_by_default() {
 }
 
 #[tokio::test]
+async fn phone_rejections_deliver_status_without_resetting_in_flight_bodies() {
+    use caskhead::web::{self, lan_address::LanAddress};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
+    let router = web::phone_router_with_entry(address, Default::default(), &pool);
+    let listener = web::bind(0).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(web::serve(listener, router, async {
+        stopped.await.unwrap()
+    }));
+
+    timeout(Duration::from_secs(5), async {
+        let body = [b' '; 12 * 1024 + 1];
+        for (status, origin, media, length, late) in [
+            (403, "", "application/json", 173, true),
+            (415, phone_http::ORIGIN, "text/plain", body.len(), true),
+            (403, "", "application/json", body.len() - 1, false),
+            (413, phone_http::ORIGIN, "application/json", body.len(), false),
+        ] {
+            let mut socket = TcpStream::connect(addr).await.unwrap();
+            let head = format!(
+                "POST /bottles HTTP/1.1\r\nHost: {}\r\n{origin}Content-Type: {media}\r\nContent-Length: {length}\r\n\r\n",
+                phone_http::HOST
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            if late {
+                // Force the early response to race the separate body write.
+                assert_ne!(socket.peek(&mut [0]).await.unwrap(), 0);
+            }
+            socket.write_all(&body[..length]).await.unwrap();
+            let mut response = String::new();
+            socket.read_to_string(&mut response).await.unwrap();
+            assert!(response.starts_with(&format!("HTTP/1.1 {status} ")));
+            assert!(response.ends_with("\r\n\r\n"));
+            // Linux can deliver EOF yet leave EPIPE pending after a reset.
+            assert_eq!(socket.take_error().unwrap().map(|e| e.kind()), None, "{status}");
+        }
+        stop.send(()).unwrap();
+        server.await.unwrap().unwrap();
+    })
+    .await
+    .expect("phone rejection or shutdown stalled");
+}
+
+#[tokio::test]
 async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending_pin() {
     use caskhead::web::{self, lan_address::LanAddress};
     let dir = tempfile::tempdir().unwrap();

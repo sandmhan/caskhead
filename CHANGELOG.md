@@ -143,6 +143,7 @@
 - Run Linux Nix and Compose in parallel after Rust checks. Both must pass before integration. Verify macOS Nix on release tags before publication.
 
 ### Fixed
+- Reduce connection resets when a phone sends a request body just as the server rejects its headers ([#303](https://github.com/sandmhan/caskhead/issues/303)).
 
 - On macOS, the [Podman launcher](docs/user/CONTAINERS.md#mac-podman-machine-does-not-connect) uses the inspected local machine's private Unix socket, supports explicitly named rootless machines, and distinguishes machine, socket and service failures. It also verifies exact privacy modes and reports ownership, write access and mode errors without changing existing data.
 - macOS desktop preview: validate the reserved TCP listener using Darwin socket metadata so the helper no longer rejects a valid loopback listener during the build or at startup ([#293](https://github.com/sandmhan/caskhead/issues/293)).
