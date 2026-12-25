@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- The [portable distribution criteria](docs/ACCEPTANCE.md#portable-oci-qualification) now distinguish the existing container previews from the versioned prebuilt browser distribution target. The recipient’s local rootless Podman Machine on macOS is the first priority; existing release checks still apply.
+
 ### Added
 - [Run the collection in your browser](docs/user/CONTAINERS.md) without Nix using Docker Compose or rootless Podman, with preview launchers for Docker Desktop and local Podman Machine on Mac. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.
 - [Start a private practice cellar](START_HERE.md) or open a fresh illustrated Linux demo with `nix run .#demo`. The [searchable manual](docs/user/CASKHEAD.md) covers desktop, phone and command-line controls.

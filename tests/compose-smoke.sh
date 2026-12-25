@@ -185,7 +185,21 @@ else
     podman_unused container "$podman_name"
     podman_unused network "$podman_name"
     podman_unused image "$podman_image"
-    start_owner
+    # Build once in CI, then exercise the recipient path from a clean store.
+    # Export the image, never a running container or its collection.
+    started=1
+    "${cli[@]}" build --tag "$podman_image" "$tmp"
+    built_image=$("${cli[@]}" image inspect --format '{{.Id}}' "$podman_image")
+    test -n "$built_image"
+    mkdir "$tmp/artifact"
+    "${cli[@]}" save --format oci-archive -o "$tmp/artifact/caskhead.oci.tar" "$podman_image"
+    (cd "$tmp/artifact" && sha256sum caskhead.oci.tar > SHA256SUMS)
+    "${cli[@]}" image rm "$podman_image"
+    podman_unused image "$podman_image"
+    (cd "$tmp/artifact" && sha256sum -c SHA256SUMS)
+    "${cli[@]}" load -i "$tmp/artifact/caskhead.oci.tar"
+    test "$("${cli[@]}" image inspect --format '{{.Id}}' "$podman_image")" = "$built_image"
+    start_owner --no-build
 fi
 first_cid=$cid
 first_image=$image
@@ -241,15 +255,6 @@ restore=("${cli[@]}" run --rm --network none "${run_options[@]}" -e TMPDIR=/reco
 test "$("${restore[@]}" --preview --json)" = '{"verified":true}'
 test "$("${restore[@]}" --to-new /recover/restored --yes --json)" = '{"restored":true}'
 check_row
-if [[ $engine == podman ]]; then
-    # Export the immutable build, never commit a running container. Prove
-    # that the recipient can import the archive and open the recovery copy.
-    archive=$tmp/caskhead.oci.tar
-    "${cli[@]}" save --format oci-archive -o "$archive" "$podman_image"
-    "${cli[@]}" image rm "$podman_image"
-    "${cli[@]}" load -i "$archive"
-    "${cli[@]}" image exists "$podman_image"
-fi
 mv "$tmp/data" "$tmp/original-data"
 mv "$tmp/recovery/restored" "$tmp/data"
 start_owner --no-build
@@ -258,7 +263,6 @@ stop_owner
 check_row
 if [[ $engine == podman ]]; then
     mkdir -p target/container
-    mv "$archive" target/container/caskhead.oci.tar
-    (cd target/container && sha256sum caskhead.oci.tar > SHA256SUMS)
+    mv "$tmp/artifact/"{caskhead.oci.tar,SHA256SUMS} target/container/
 fi
 printf '%s\n' "$engine loopback, owner workflow, recreation, offline health and backup recovery passed"

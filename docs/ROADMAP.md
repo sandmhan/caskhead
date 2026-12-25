@@ -4,6 +4,13 @@
 
 The work packages below describe v1 scope and gates, not the current feature list. The Linux desktop Alpha is runnable now; see [installation](user/INSTALLATION.md) and the [implemented reference](user/CASKHEAD.md). The Alpha does not certify native release installers, physical phone capture, human accessibility or cross-platform recovery.
 
+## Current delivery priority
+
+1. Unblock the recipient on macOS with local rootless Podman Machine. The urgent launcher fix leads delivery; recipient workflow verification is still required.
+2. Make the versioned prebuilt OCI browser application the primary portable distribution, with Docker Compose standard and rootless Podman first-class. Defer new features. The [source-build container previews](user/CONTAINERS.md) and the temporary Linux amd64 Podman CI artifact are available paths, not [portable acceptance](ACCEPTANCE.md#portable-oci-qualification). Nix remains the reproducible development and native path; graphical installers are additional and their release gates still apply.
+
+## v1 work packages
+
 Gate sign-off stays sequential. Independent implementation may proceed ahead of a blocked gate when its actual technical prerequisites are met. Record missing evidence and keep downstream sign-off pending. See [queue and execution rules](development/AGENT_WORKFLOW.md).
 
 - [00_FOUNDATION](phases/00_FOUNDATION.md): Initialize Cargo, module skeleton, config, health endpoint, migrations harness, flake/lock, Docker/Compose, CI, test fixtures and asset provenance. Prototype decoder on target platforms; ADR selection.

@@ -137,4 +137,10 @@ Verify and practice restoring a full backup first. Keep the old source, data and
 
 ## Optional prebuilt image (Podman, Linux x86-64)
 
-For a successful reviewed delivery, use the matching commit's source ZIP and the `caskhead-linux-amd64-oci-<commit>` Actions artifact while available. Check the repository, run result and full commit before trusting either. Extract the artifact separately, then run `sha256sum -c SHA256SUMS` there. On success, `podman --remote=false load -i caskhead.oci.tar` imports `localhost/caskhead-owner:local` (replaces the local tag). Run `bash bootstrap-podman.sh --no-build` from the matching source folder. The checksum checks transfer integrity, not authorship. This is a short-lived CI build, not a signed release or registry publication.
+This preview needs a regular user with local rootless Podman on **Linux x86-64**, but no source compilation, Nix or Rust. Use a fresh private folder and fictional data. Do not replace the tag used for another collection.
+
+1. In a successful [Reviewed delivery run](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml) with a passing `podman` job, find the `caskhead-linux-amd64-oci-<commit>` artifact. Download it while available (GitHub sign-in required) and obtain the source ZIP for that **same full commit**, not the current `develop` ZIP. You only need the matching ZIP for the launcher and instructions. Check the repository, run result and full commit before trusting the downloads.
+2. Unpack the artifact separately and run `sha256sum -c SHA256SUMS` from its folder. Stop if verification fails. Then run `podman --remote=false load -i caskhead.oci.tar`. This imports `localhost/caskhead-owner:local`; stop if the load fails.
+3. In the extracted source folder, run `bash bootstrap-podman.sh --no-build` and continue at [First start, step 3](#first-start) for private browser sign-in. Use the Podman commands under [Stop and reopen](#stop-and-reopen); to open a separate recovered copy with this same locally loaded image, use `--no-build` from the new folder as well. If the local image is gone, re-import the verified archive rather than rebuilding for this preview.
+
+The checksum checks transfer integrity, not authorship. This short-lived CI build is not a signed release, a versioned upgrade path, or evidence for Docker, arm64 or macOS.
