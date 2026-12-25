@@ -1,0 +1,29 @@
+{
+    "name": "caskhead-g1",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "packageManager": "npm@11.19.0",
+    "engines": {
+        "node": "24.20.0"
+    },
+    "scripts": {
+        "build": "python3 -B demo.py && tsc && vite build",
+        "start": "node serve.mjs",
+        "test": "node browser.mjs"
+    },
+    "dependencies": {
+        "lucide-react": "1.96.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1"
+    },
+    "devDependencies": {
+        "@tailwindcss/vite": "4.3.5",
+        "@types/react": "19.3.4",
+        "@types/react-dom": "19.3.0",
+        "prettier": "3.10.3",
+        "tailwindcss": "4.3.5",
+        "typescript": "7.1.2",
+        "vite": "8.4.6"
+    }
+}

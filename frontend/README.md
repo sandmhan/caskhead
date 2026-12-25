@@ -1,0 +1,33 @@
+# G1 · standalone synthetic owner preview
+
+No owner service, collection, data directory, paired phone or authenticated session. Use a **fresh private profile**: loopback cookies are not isolated by port. Do not enter personal data. Run from this directory in the repository, not against a live Caskhead instance.
+
+```sh
+# Node 24.20.0, npm 11.19.0, Python 3 (tested 3.14.7)
+npm ci --ignore-scripts
+npm run build
+npm start
+# Open http://127.0.0.1:4178/ ; Ctrl-C to stop.
+```
+
+After acquisition `npm ci --offline --ignore-scripts` works with a populated npm cache for the same platform. Rebuild after edits. `demo.py` imports only checked-in fixture definitions, not the generator's backup command. `demo.json`, `dist` and `node_modules` are disposable. No Vite dev server: HMR and style injection are not representative of the owner policy. `serve.mjs` serves only the compiled manifest entry and assets on loopback. No cookies accepted, no persistence, API, service worker or inline bootstrap. This test listener is **not** an application packaging decision.
+
+## Reproduce checks
+
+Use a dedicated Linux desktop or authenticated Xvfb display (96 dpi, at least 1600×1200). Stop the preview. Run `WebKitWebDriver --port=9587` on loopback with a new private HOME, a working display and local fonts. MiniBrowser's native toolbar can otherwise impose a 447 px minimum: in that *temporary HOME only*, use `.config/gtk-3.0/gtk.css` containing `toolbar *, headerbar *, entry, button, image {min-width:0; margin:0; padding:0; font-size:9px;}`. This changes browser chrome, not document CSS. No sandbox or TLS exceptions. Use the same display environment for the driver as for MiniBrowser.
+
+```sh
+npm run build                    # strict tsc before production Vite
+npm test                         # starts and stops its own preview
+# Optional: replace the review set on a new candidate only
+GALLERY=../docs/ui-redesign/g1 npm test
+npm audit --ignore-scripts       # online registry advisory check, not runtime
+```
+
+`browser.mjs` uses W3C WebDriver directly, a private window and a dead HTTP proxy except 127.0.0.1. It checks component behavior in the real renderer (choices, inputs, modal focus cycle and return, validation, photo canvas, measured rows), then interactions, CSS token contrast, policy headers, no injected styles, resource paths and page width. The only tolerated CSP report is WebKit's automatic `/favicon.ico` probe, denied by `default-src 'none'`. A different browser version, local fonts, DPI or locale can change captures. Tested on WebKitGTK 2.54.3; no other engine qualified. See [gallery and limitations](../docs/ui-redesign/g1/README.md).
+
+## Prototype stack decision
+
+- React for coordinated transient views and frozen review; no client router, server calls, authentication or store. TS strict, exact optional properties and checked indexed access. Python derives demo data and staging paths from repository fixtures; only approved demo art is clipped. `View photo` shows the full original. No image URLs in markup: bounded local fixture PNGs fetched as bytes and decoded to canvas. This is not an upload validator or production transfer lane.
+- Vite production graph with manifest and no inlined assets, Tailwind static utility scan limited to TSX. Reset applies only inside this isolated document. CSS roles in `style.css`, narrow layouts in `responsive.css`. Only OS fonts. Lucide SVGs and original local barrel/landscape geometry; no runtime registry, external fonts or dynamic styles. Vite warns about Lucide's `use client` directive: this entire entry is already client-only.
+- Adapted [shadcn Button and Input](https://github.com/shadcn-ui/ui/tree/7d685c2bd1f478c9227ccf762c5724d98d15bbcd/apps/v4/registry/new-york-v4/ui) in `ui.tsx` ([MIT](SHADCN-LICENSE.md)). Inspected the source, removed polymorphic Slot, variant runtime, shadow/opacity focus defaults and class merging. Fixed utility variants and native elements only; native dialog, select, disclosure, table and radio groups avoid portal styles. No registry CLI. [Locked inventory and notices](DEPENDENCIES.md) includes build-only tools and platform variants. No shipping decision: repeat licensing, advisories, reproducibility and native WebKit checks before integration.
