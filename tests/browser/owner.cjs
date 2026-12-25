@@ -52,9 +52,15 @@ async function addBottle(page, bottle) {
 }
 
 async function search(page) {
+  stage = 'find unfiltered decoy';
   await page.getByRole('heading', { name: decoy, exact: true }).waitFor();
-  await page.getByLabel('Search name or brand').fill('Browser Rye');
-  await page.locator('.cellar-search').getByRole('button', { name: 'Apply filters', exact: true }).click();
+  stage = 'submit collection search';
+  const form = page.getByRole('search', { name: 'Collection search', exact: true });
+  await form.getByLabel('Search name or brand').fill('Browser Rye');
+  // The primary submit is a sibling of the search input wrapper. The
+  // advanced submit is hidden while its details section is closed.
+  await form.getByRole('button', { name: 'Apply filters', exact: true }).click();
+  stage = 'check filtered collection';
   await page.getByRole('heading', { name: decoy, exact: true }).waitFor({ state: 'detached' });
   const card = page.locator('.bottle-card').filter({ has: page.getByRole('heading', { name, exact: true }) });
   await card.waitFor();
@@ -93,7 +99,9 @@ async function populate(page, card) {
   await dialog.getByRole('button', { name: 'Save photo', exact: true }).click();
   await dialog.getByText('Photo saved.', { exact: false }).waitFor();
   await verifyPhoto(dialog);
-  await dialog.getByRole('link', { name: 'Reload collection', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  // Browser users reload the page; the dialog's reload link is native-only.
+  await page.reload();
   await card.waitFor();
 
   stage = 'save tasting';
