@@ -18,8 +18,11 @@ function fields(
 function text(x: unknown, max = 512): x is string {
     return (
         typeof x === "string" &&
-        !!x.trim() &&
-        !x.includes("\0") &&
+        x.length <= max &&
+        // Match Rust valid_text: NEL is whitespace, BOM is not. TextEncoder
+        // alone would silently replace lone surrogates with U+FFFD.
+        /\P{White_Space}/u.test(x) &&
+        !/[\0\uD800-\uDFFF]/u.test(x) &&
         new TextEncoder().encode(x).length <= max
     );
 }

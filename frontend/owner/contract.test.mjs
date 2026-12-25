@@ -6,6 +6,23 @@ const fixture = JSON.parse(
 );
 assert.deepEqual(decode(fixture, 1), fixture);
 const item = fixture.items[0];
+for (const location of [
+    "\uFEFF",
+    "🥃".repeat(128),
+    "\u0085",
+    "\uD800",
+    "\uDFFF",
+    "🥃".repeat(129),
+]) {
+    const valid = location === "\uFEFF" || location === "🥃".repeat(128);
+    for (const data of [
+        { ...fixture, items: [{ ...item, location }] },
+        { ...fixture, applied: { ...fixture.applied, location } },
+    ]) {
+        if (valid) assert.deepEqual(decode(data, 1), data);
+        else assert.throws(() => decode(data, 1));
+    }
+}
 for (const patch of [
     { bottle: "a" },
     { release: "A".repeat(32) },
