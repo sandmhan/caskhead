@@ -225,6 +225,12 @@ try {
     assert(await active("#photo"));
     const checkPhotoFocus = async () => {
         assert(await active("#photo"));
+        assert.deepEqual(
+            await get(
+                "[getComputedStyle(document.activeElement).outlineStyle, getComputedStyle(document.activeElement).outlineWidth, getComputedStyle(document.activeElement).outlineOffset]",
+            ),
+            ["solid", "3px", "3px"],
+        );
         assert(
             await get(
                 'document.querySelector("#photo").getBoundingClientRect().top - document.querySelector(".portrait .well").getBoundingClientRect().bottom >= 6',
@@ -276,7 +282,10 @@ try {
     await click("#cancel");
     await click("#discard");
     await click("#back");
-    assert(await active(".bottle"));
+    assert.equal(
+        await get("document.activeElement.dataset.purchase"),
+        "000000000000000000000000000000c9",
+    );
     await click("aside #theme");
     await click('aside a[href="#overview"]');
     assert(
@@ -309,6 +318,9 @@ try {
     await shot("small-table");
     await click(".bottle");
     await key(tab);
+    await key(enter);
+    assert(await active("dialog h2"));
+    await key(esc);
     await checkPhotoFocus();
     await shot("small-detail");
     await key(tab);
