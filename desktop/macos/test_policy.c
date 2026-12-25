@@ -86,17 +86,27 @@ static void test_listener(void) {
     assert(listen(fd, 1) == 0);
     socklen_t len = sizeof addr;
     assert(getsockname(fd, (struct sockaddr *)&addr, &len) == 0);
+    assert(len == sizeof addr && addr.sin_family == AF_INET && addr.sin_port != 0);
+    assert(addr.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
     assert(ch_listener_port(fd) == ntohs(addr.sin_port));
     assert((fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0);
+    // An accepted stream has the same local endpoint but is not a listener.
+    const int client = socket(AF_INET, SOCK_STREAM, 0);
+    assert(client >= 0 && connect(client, (struct sockaddr *)&addr, sizeof addr) == 0);
+    const int peer = accept(fd, NULL, NULL);
+    assert(peer >= 0 && ch_listener_port(peer) == 0);
+    assert(ch_listener_port(client) == 0);
+    assert(ch_listener_port(fd) == ntohs(addr.sin_port));
+    close(peer);
+    close(client);
     close(fd);
-    const int wildcard = socket(AF_INET, SOCK_STREAM, 0);
-    assert(wildcard >= 0);
+
+    // Exercise the address gate without opening a listener on every interface.
+    assert(ch_loopback_port(&addr) == ntohs(addr.sin_port));
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    addr.sin_port = 0;
-    assert(bind(wildcard, (struct sockaddr *)&addr, sizeof addr) == 0);
-    assert(listen(wildcard, 1) == 0);
-    assert(ch_listener_port(wildcard) == 0);
-    close(wildcard);
+    assert(ch_loopback_port(&addr) == 0);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK + 1);
+    assert(ch_loopback_port(&addr) == 0);
 }
 
 static void test_navigation(void) {

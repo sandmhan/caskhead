@@ -13,6 +13,9 @@ bool ch_prepare_lease(int fd);
 bool ch_read_lease(int fd, char record[CH_RECORD_BYTES], int timeout_ms);
 /* A live pipe has no additional data, EOF, or error pending. Never renew. */
 bool ch_lease_live(int fd);
+struct sockaddr_in;
+/* Address check only; does not establish listener state. */
+uint16_t ch_loopback_port(const struct sockaddr_in *addr);
 /* Returns zero unless fd is the reserved IPv4 loopback TCP listener. */
 uint16_t ch_listener_port(int fd);
 bool ch_app_url(const char *origin, const char *url);

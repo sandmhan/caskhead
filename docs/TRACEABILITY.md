@@ -1,5 +1,11 @@
 # Requirement traceability
 
+## macOS listener validation (#293, N02/N03 partial)
+
+[Issue #293](https://github.com/sandmhan/caskhead/issues/293) reports an abort at `test_policy.c:89` on macOS. In Apple XNU, [`sogetoptlock`](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/uipc_socket.c#L5863-L5895) omits `SO_ACCEPTCONN` (default `ENOPROTOOPT`), while [socket metadata](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/socket_info.c#L78-L158) contains the flag and TCP state. The [helper](../desktop/macos/policy.c) requires both on Darwin, retaining the exact IPv4 length, loopback address, nonzero port and close-on-exec checks.
+
+On Linux, the original policy passed; simulating `ENOPROTOOPT` only for `SO_ACCEPTCONN` reproduced exit 134 at line 89. All ten [patched policy groups](../desktop/macos/test_policy.c) passed on Linux, including bound-only, listening and connected streams and synthetic wildcard rejection. The [branch workflow](../.github/workflows/macos-listener.yml) separately checks the original assertion, patched Darwin policy and locked desktop build. Linux does not verify those results or graphical startup.
+
 ## Christmas Alpha first run
 
 Linux x86-64, synthetic data, application revision `c3a3b366` on `5468796e`. The [README walkthrough](../START_HERE.md), [manual](user/CASKHEAD.md) and [test protocol](development/TESTING_STRATEGY.md#readme-only-first-run) are distinct from installer qualification. A separate read-only tester traced the documentation route, not the graphical run. The coordinator used a clean practice collection in WebKitGTK on Xvfb with loopback only, a temporary empty mount over this VM’s inaccessible `/usr/local`, and the sandbox enabled. Initial observations used `cargo build --locked --features ocr` with a cached Nix helper whose Python source matched `desktop/linux.py`.
