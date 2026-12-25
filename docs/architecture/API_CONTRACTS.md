@@ -1,6 +1,8 @@
 # Interface contracts
 The [owner router](../../src/web/owner.rs) serves HTML and local JavaScript, with HTML, JSON and file responses described below. No HTMX is used. GET doesn't mutate collection records. POST handlers validate the route's credentials, body and revision where applicable. Generic errors don't disclose internal details. “Owner” means the private desktop window or a signed-in loopback browser session (`serve --owner` or [bridged `container-serve --owner`](decisions/0003-compose-bridge.md)) unless a route specifies one mode. The paired phone has separate routes and cannot browse the collection.
 
+For collection routes below, **native owner** means the application's owner router, not a restriction to a native window. Docker Compose and rootless Podman use the same browser sign-in, cookie, Origin and CSRF rules as `serve --owner`. Neither container launcher enables the native service's phone opt-in (`/owner/pair.js`, challenge, revoke or a phone listener) or the desktop window's private launch capability.
+
 | Route | Scope |
 |---|---|
 | POST /bottles | Paired phone only on the opt-in entry router. New release with one sealed bottle. |
