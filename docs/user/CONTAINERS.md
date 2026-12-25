@@ -15,7 +15,7 @@ Use **one** local container engine and a trusted browser on the same computer. T
 
    Repeat the context setup each time you open a new terminal, including before stop or recovery. This selects Desktop's local user socket. The first build needs internet and may take several minutes. No Nix, Homebrew utilities or GNU replacements are needed. Continue at **step 3** below.
 
-**Podman Machine alternative:** use current Podman for Mac with a local **rootless** `podman-machine-default` and the default Home share. If not provisioned, follow Podman's setup instructions; if stopped, run `podman machine start podman-machine-default`. In the extracted folder run `unset CONTAINER_HOST CONTAINER_CONNECTION` then `bash bootstrap-podman.sh`. The launcher pins the running machine's local API socket, not an arbitrary default connection. It maps the VM user to your Mac UID and group. Don't switch to rootful mode or expose an API over TCP. Continue at step 3. Both Mac paths are previews, not verified on Mac hardware.
+**Podman Machine alternative:** use current Podman for Mac with a local **rootless** machine and the default Home share. Run `podman machine list`; if the intended machine is stopped, start it with `podman machine start podman-machine-default`, replacing the name if needed. If none is provisioned, follow Podman's setup instructions. In the extracted folder run `unset CONTAINER_HOST CONTAINER_CONNECTION` then `bash bootstrap-podman.sh`. This selects `podman-machine-default`. If you use a named machine, pass it explicitly, for example `bash bootstrap-podman.sh --machine cellar`. Use the same machine and Terminal environment for start, stop, reopen and recovery. The launcher reads the selected machine's direct Unix socket from `podman machine inspect`, checks the socket and verifies that the service actually runs rootless. It maps the VM user to your Mac UID and group. Don't switch to rootful mode or expose an API over TCP. Continue at step 3. Both Mac paths are previews, not verified on Mac hardware.
 
 ## First start
 
@@ -43,7 +43,23 @@ Choose **Cellar menu → Owner session → Sign out** and close the tabs. Closin
 
 Sign in with the **new** file and search for your bottle and tasting. Do the same stop/reopen if the code expires or you sign out. Sessions end on restart, after 30 minutes idle or after eight hours. If the image is gone, build again from the same source. Podman uses a fixed container, bridge and local image name; reserve `caskhead-owner` for this app. Don't repurpose an existing network.
 
+For a named Mac Podman Machine, keep `--machine NAME` before `--stop` or `--no-build` (for example, `bash bootstrap-podman.sh --machine cellar --stop`).
+
 If nothing opens, check `docker compose -f compose.yaml ps`, `podman machine list` (Mac) or `podman --remote=false ps` (Linux), free disk space, the port and ownership. On Mac make sure the VM shares the extracted Home folder read/write and **only** `127.0.0.1` is forwarded, not all interfaces. If the sign-in file isn't readable or the service is exposed elsewhere, stop immediately. Do not copy credentials out of a VM. Stop a failed instance before retrying. Use a real local directory, not a symlink. On SELinux Linux hosts the launchers request `:Z` for private labeling; use only a dedicated app directory. If the engine or policy denies access, check UID mapping and private bind labels with your administrator. Never disable enforcement, run as root or make the directory world-writable.
+
+### Mac Podman Machine does not connect
+
+From the extracted folder use these commands to check the default machine; replace `podman-machine-default` if you use a named machine. This does not start a container or read sign-in files:
+
+```sh
+unset CONTAINER_HOST CONTAINER_CONNECTION
+podman --version
+podman machine list
+podman machine inspect --format '{{.Name}} state={{.State}} rootful={{.Rootful}}{{with .ConnectionInfo.PodmanSocket}} socket={{.Path}}{{end}}' podman-machine-default
+bash bootstrap-podman.sh --machine podman-machine-default --machine-url
+```
+
+Start the selected machine if stopped. If the machine is configured rootful or its API does not report rootless operation, do not use it for Caskhead. If the socket is missing, inspect it from the same Terminal environment used for machine startup: Podman versions can derive the runtime path from `TMPDIR`. To compare with the Mac default, run `mac_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) && [ -d "$mac_tmp" ] && TMPDIR="$mac_tmp" bash bootstrap-podman.sh --machine podman-machine-default --machine-url`. If the checked command succeeds with that environment, use the same `TMPDIR` and machine name for all launcher operations. If a socket is rejected, do not create a replacement symlink, point the launcher at a Docker or global helper socket, or use SSH/TCP. Save the exact diagnostic; redact personal paths before sharing it.
 
 ### Podman rejects `./data`
 
@@ -100,7 +116,10 @@ recover=(docker run --rm --network none --pull never --read-only --cap-drop ALL 
 client=(podman --remote=false)
 mapping=keep-id
 if [[ $(uname -s) == Darwin ]]; then
-  client=(podman --url "unix://${TMPDIR%/}/podman/podman-machine-default-api.sock")
+  unset CONTAINER_HOST CONTAINER_CONNECTION
+  machine=podman-machine-default # Replace only if you started with a named machine.
+  url=$(bash bootstrap-podman.sh --machine "$machine" --machine-url) || exit 1
+  client=(podman --url "$url")
   mapping="keep-id:uid=$(id -u),gid=$(id -g)"
 fi
 recover=("${client[@]}" run --rm --network none --pull never --read-only --read-only-tmpfs=false --cap-drop ALL --security-opt no-new-privileges --userns "$mapping" --user "$(id -u):$(id -g)" -e TMPDIR=/recover -v "$recovery:/recover$label" localhost/caskhead-owner:local restore /recover/owner.zip)

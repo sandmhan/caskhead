@@ -101,6 +101,13 @@ if test_health=wrong bash "$launch/bootstrap-docker.sh" --no-build > "$scratch/l
 [[ $(< "$scratch/launches") == $'docker-up\ndocker-up\ndocker-up' ]]
 
 : > "$scratch/launches"
+for option in --machine --machine-url; do
+    args=("$option")
+    if [[ $option == --machine ]]; then args+=(cellar); fi
+    status=0
+    bash "$launch/bootstrap-podman.sh" "${args[@]}" > "$scratch/log" 2>&1 || status=$?
+    [[ $status == 2 && ! -s $scratch/launches ]]
+done
 [[ $(bash "$launch/bootstrap-podman.sh") == ok ]]
 [[ $(bash "$launch/bootstrap-podman.sh" --no-build) == ok ]]
 status=0
