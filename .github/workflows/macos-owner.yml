@@ -29,19 +29,20 @@ jobs:
           for attempt in {1..10}; do
             echo "Baseline attempt $attempt"
             if ! cargo test --locked --release --test owner "$OWNER_TEST" -- --exact >probe.log 2>&1; then
-              grep -E 'reading phone POST .*Connection reset by peer .*os error 54' probe.log
+              reset=$(grep -Eo 'reading phone POST \(expected [0-9]+, [0-9]+ request bytes\): Connection reset by peer \(os error 54\)' probe.log)
+              echo "::notice::Baseline attempt $attempt: $reset"
               exit 0
             fi
             grep -F "test $OWNER_TEST ... ok" probe.log
           done
-          echo 'No reset reproduced in ten baseline attempts.'
+          echo '::notice::No reset reproduced in ten baseline attempts.'
       - name: Require repeated clean responses and full pairing controls on candidate
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           for attempt in {1..10}; do
             echo "Candidate attempt $attempt"
-            cargo test --locked --release --test owner "$OWNER_TEST" phone_rejections_deliver_status_without_resetting_in_flight_bodies -- --exact | tee "$RUNNER_TEMP/result"
+            cargo test --locked --release --test owner -- --exact "$OWNER_TEST" phone_rejections_deliver_status_without_resetting_in_flight_bodies | tee "$RUNNER_TEMP/result"
             grep -F 'test result: ok. 2 passed;' "$RUNNER_TEMP/result"
           done
   desktop:
