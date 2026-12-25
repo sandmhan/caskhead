@@ -2,7 +2,7 @@ services:
   caskhead:
     build: .
     user: "${CASKHEAD_UID:-1000}:${CASKHEAD_GID:-1000}"
-    command: ["container-serve"]
+    command: ["container-serve", "--owner"]
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -11,6 +11,11 @@ services:
         target: /data
         bind:
           create_host_path: false
+          selinux: Z
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+networks:
+  default:
+    driver: bridge

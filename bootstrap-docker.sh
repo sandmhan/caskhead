@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux: start the loopback health service, not the native owner UI.
+# Linux: start the owner collection on the host loopback only.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 if (( $# == 0 )); then
@@ -12,6 +12,12 @@ else
 fi
 if (( EUID == 0 )) || [[ -L data ]]; then
     echo 'Use a regular account and a non-symlink data directory.' >&2
+    exit 1
+fi
+# Publishing on a remote daemon's loopback would expose the wrong host.
+endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+if [[ $endpoint != unix:///* || ${DOCKER_HOST:-$endpoint} != unix:///* ]]; then
+    echo 'Use a local Docker Engine with a Unix socket.' >&2
     exit 1
 fi
 umask 077
@@ -29,4 +35,5 @@ if [[ $health != ok ]]; then
     echo 'Unexpected response from the local health service.' >&2
     exit 1
 fi
+echo 'Open http://127.0.0.1:8080/owner/login and choose the newest owner-8080-*.txt in ./data (valid for five minutes after server start).' >&2
 echo ok

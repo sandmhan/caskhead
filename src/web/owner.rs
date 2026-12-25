@@ -1,4 +1,4 @@
-//! One native owner per process. No bridge or LAN access.
+//! One owner per process, through native loopback or isolated loopback-only publication.
 mod acquisition;
 mod archive;
 mod barcode;
@@ -176,9 +176,12 @@ impl DesktopAccess {
     }
 }
 
-/// Add native owner sign-in to the health router. Only serve this on the IPv4
-/// loopback listener returned by [`super::bind`], with its actual port and a
-/// pool from [`crate::storage::open`] in a private directory. Never attach to the Compose bridge.
+/// Add private owner sign-in to the health router, using a pool from
+/// [`crate::storage::open`] in a private directory. Use the IPv4 loopback
+/// listener returned by [`super::bind`] and its actual port. The only other
+/// supported deployment is the isolated container bridge with the same port
+/// published exclusively on host IPv4 loopback. Never serve on a LAN or public
+/// interface, or use this router behind a proxy that rewrites Host or Origin.
 ///
 /// ```no_run
 /// # async fn example(pool: &sqlx::SqlitePool) -> std::io::Result<()> {
@@ -900,10 +903,12 @@ mod tests {
     async fn sign_in_lands_on_collection_and_reuses_only_a_current_owner_session() {
         use axum::{
             body::{Body, to_bytes},
+            extract::ConnectInfo,
             http::Request,
         };
         use hyper::service::Service;
         use hyper_util::service::TowerToHyperService;
+        use std::net::SocketAddr;
 
         let dir = tempfile::tempdir().unwrap();
         let pool = crate::storage::open(dir.path()).await.unwrap();
@@ -918,8 +923,22 @@ mod tests {
                     .starts_with("owner-8080-")
             })
             .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                launch_file.metadata().unwrap().permissions().mode() & 0o077,
+                0
+            );
+        }
         let code = std::fs::read_to_string(&launch_file).unwrap();
-        let send = |request| TowerToHyperService::new(router.clone()).call(request);
+        // A host-loopback publication can arrive from a non-loopback bridge
+        // peer. Neither the peer address nor forwarding headers confer access.
+        let peer = "192.0.2.1:40001".parse::<SocketAddr>().unwrap();
+        let send = |mut request: Request<Body>| {
+            request.extensions_mut().insert(ConnectInfo(peer));
+            TowerToHyperService::new(router.clone()).call(request)
+        };
         let get = |path, cookie: Option<&str>| {
             let mut request = Request::get(path).header(header::HOST, "127.0.0.1:8080");
             if let Some(cookie) = cookie {
@@ -938,9 +957,40 @@ mod tests {
             request.body(Body::from(body)).unwrap()
         };
         let login = || post("/owner/login", format!("token={}", code.trim_end()), None);
+        assert_eq!(
+            send(get("/healthz", None)).await.unwrap().status(),
+            StatusCode::OK
+        );
         let initial = send(get("/owner/login", None)).await.unwrap();
         assert_eq!(initial.status(), StatusCode::OK);
         assert!(launch_file.exists());
+        for (name, value, status) in [
+            (
+                header::HOST,
+                "untrusted.invalid:8080",
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                header::ORIGIN,
+                "http://untrusted.invalid:8080",
+                StatusCode::FORBIDDEN,
+            ),
+        ] {
+            let mut request = login();
+            request
+                .headers_mut()
+                .insert(name, HeaderValue::from_static(value));
+            request.headers_mut().insert(
+                "forwarded",
+                HeaderValue::from_static("for=127.0.0.1;host=\"127.0.0.1:8080\";proto=http"),
+            );
+            request.headers_mut().insert(
+                "x-forwarded-host",
+                HeaderValue::from_static("127.0.0.1:8080"),
+            );
+            assert_eq!(send(request).await.unwrap().status(), status);
+            assert!(launch_file.exists());
+        }
 
         let signed_in = send(login()).await.unwrap();
         assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
@@ -976,6 +1026,13 @@ mod tests {
         let html = std::str::from_utf8(&bytes).unwrap();
         assert!(html.contains("<a href=\"/owner\">Owner session</a>"));
         assert!(html.contains("<script src=\"/owner/history.js\"></script>"));
+        assert!(html.contains("id=\"christmas-toggle\""));
+        for path in ["/owner/new", "/owner/dashboard", "/owner/import"] {
+            assert_eq!(
+                send(get(path, Some(cookie))).await.unwrap().status(),
+                StatusCode::OK
+            );
+        }
 
         let account = send(get("/owner", Some(cookie))).await.unwrap();
         assert_eq!(account.status(), StatusCode::OK);
@@ -988,6 +1045,17 @@ mod tests {
             .split('"')
             .next()
             .unwrap();
+        for path in ["/owner/pair.js", "/mobile"] {
+            assert_eq!(
+                send(get(path, Some(cookie))).await.unwrap().status(),
+                StatusCode::NOT_FOUND
+            );
+        }
+        let denied = send(post("/owner/logout", "csrf=invalid".into(), Some(cookie)))
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert!(!denied.headers().contains_key(header::SET_COOKIE));
         let signed_out = send(post("/owner/logout", format!("csrf={csrf}"), Some(cookie)))
             .await
             .unwrap();

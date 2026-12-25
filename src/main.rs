@@ -410,13 +410,16 @@ async fn serve(command: Command, pool: &sqlx::SqlitePool) -> io::Result<()> {
             unreachable!("desktop and file commands do not use the service opener")
         }
         #[cfg(feature = "container")]
-        Command::ContainerServe => {
+        Command::ContainerServe { owner } => {
             eprintln!(
                 "Container bridge: publish only on host 127.0.0.1:8080; never use host networking"
             );
+            if owner {
+                eprintln!("With Compose, the private sign-in file is under ./data on the host.");
+            }
             (
                 tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 8080)).await?,
-                false,
+                owner,
                 None,
             )
         }
