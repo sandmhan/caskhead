@@ -348,6 +348,8 @@ legend { font-weight: bold; }
 .ledger-records > li p { margin: 0.125rem 0; }
 .ledger-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.625rem; border-block-end: 1px solid var(--line); padding: 0.25rem; }
 .ledger-choice:has(:checked) { background: var(--wash); }
+.bottle-choice > .ledger-choice:has(+ .bottle-id-reference) { border-block-end: 0; }
+.bottle-choice > .bottle-id-reference { padding-inline-start: 1.75rem; border-block-end: 1px solid var(--line); }
 .ledger-choice-detail { display: block; color: var(--muted); font-size: 0.875rem; }
 #flight textarea { color: var(--text); background: var(--surface); }
 .sort { margin-top: 1rem; padding: 0; border: 0; }
@@ -365,9 +367,9 @@ h2 { font-size: 1.4rem; font-weight: 600; }
 .bottle-card [id^="release-"] > p:not(.bottle-id) { margin-block: 0 0.5rem; color: var(--muted); }
 .bottle-card [id^="details-"] { display: flex; flex-direction: column; font-size: 0.875rem; }
 .bottle-card [id^="details-"] p { margin: 0.125rem 0; }
-.bottle-card [id^="details-"] p:first-child { color: var(--text); font-weight: 650; }
-.bottle-card [id^="details-"] p:last-child { color: var(--muted); }
-.bottle-card [id^="details-"] .bottle-id { order: 1; }
+.bottle-card [id^="details-"] > p:first-child { color: var(--text); font-weight: 650; }
+.bottle-card [id^="details-"] > p:last-child { color: var(--muted); }
+.bottle-card .bottle-id-reference { order: 1; }
 /* Keep release identity in accessible names and expose it for specialist actions. */
 .bottle-card:has(.bottle-more:not([open])) [id^="release-"] .bottle-id {
   position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%);
@@ -380,6 +382,14 @@ h2 { font-size: 1.4rem; font-weight: 600; }
 .bottle-action-group + .bottle-action-group { border-block-start: 1px solid var(--line); padding-block-start: 0.5rem; }
 .bottle-action-group h3 { flex-basis: 100%; margin: 0; font-size: 0.875rem; color: var(--muted); }
 .bottle-id { color: var(--muted); font: 0.8125rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.bottle-id-reference { min-inline-size: 0; overflow-wrap: anywhere; white-space: normal; }
+.bottle-id-reference > summary {
+  color: var(--muted); cursor: pointer; padding-block: 0.25rem;
+  font: 0.8125rem/1.5 ui-monospace, monospace;
+}
+.bottle-id-reference > .bottle-id { user-select: text; }
+.bottle-id-reference > button { font-size: 0.875rem; }
+.bottle-id-reference [role="status"] { font-size: 0.875rem; }
 .bottle-actions button, .bottle-action-group button { padding-inline: 0.625rem; font-size: 0.875rem; margin: 0; }
 .bottle-actions [data-tasting] { background: var(--wash); font-weight: 650; }
 .bottle-actions [data-tasting-history] { border-color: transparent; text-decoration: underline; text-underline-offset: 0.18em; }

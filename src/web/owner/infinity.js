@@ -47,10 +47,11 @@ function setup(form) {
   form.addEventListener('input', changed);
   form.addEventListener('change', changed);
   for (const button of form.querySelectorAll('button')) {
+    const action = button.id;
+    if (!['create', 'add', 'withdraw'].includes(action)) continue;
     button.addEventListener('click', () => {
       if (!live() || !review.hidden) return;
       clear();
-      const action = button.id;
       const creating = action === 'create';
       const input = form.elements.namedItem(creating ? 'capacity_ml' : 'volume_ml');
       const ml = Number(input.value);
@@ -75,7 +76,7 @@ function setup(form) {
         }
         draft = {action, revision, volume_ml: ml, source: source.value,
           bottle_revision: bottleRevision, release_revision: releaseRevision};
-        description = `Deduct ${ml} mL from this bottle and add it to the blend: ${source.labels[0].textContent.trim()}`;
+        description = `Deduct ${ml} mL from this bottle and add it to the blend: ${source.labels[0].textContent.trim()} · Bottle ID: ${source.value}`;
       } else if (action === 'withdraw') {
         if (ml > Number(form.dataset.volume)) return report(input, 'Withdrawal exceeds the volume in the blend.');
         draft = {action, revision, volume_ml: ml};

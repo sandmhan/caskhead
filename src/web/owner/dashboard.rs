@@ -1,7 +1,7 @@
 //! Read-only collection analytics on the native owner listener.
 use super::{
-    Reply, Shared, authenticate, collection::text, dashboard_catalog, dashboard_inventory,
-    dashboard_tastings, recheck,
+    Reply, Shared, authenticate, bottle_id::BottleIds, collection::text, dashboard_catalog,
+    dashboard_inventory, dashboard_tastings, recheck,
 };
 use crate::application::analytics::{
     AnalyticsSnapshot, FlavorCount, RecentEntry, dashboard_snapshot,
@@ -48,13 +48,31 @@ pub(super) async fn page(
 }
 
 fn render(report: &AnalyticsSnapshot, collection_insights: &CollectionInsights) -> String {
+    let ids = BottleIds::new(
+        report
+            .recent
+            .iter()
+            .map(|entry| entry.bottle_id.0)
+            .chain(
+                collection_insights
+                    .suggestion
+                    .iter()
+                    .map(|item| item.bottle.bottle_id.0),
+            )
+            .chain(
+                collection_insights
+                    .low_bottles
+                    .iter()
+                    .map(|item| item.bottle.bottle_id.0),
+            ),
+    );
     document(
         "Collection dashboard",
         &format!(
             "<p class=\"ledger-lead\">All nonarchived bottles and their tasting notes. Collection filters do not apply.</p>\n{}\n{}\n{}\n{}\n{}",
-            insights(&report.tastings.top_flavors, collection_insights),
+            insights(&report.tastings.top_flavors, collection_insights, &ids),
             dashboard_inventory::render(report),
-            recent(&report.recent),
+            recent(&report.recent, &ids),
             dashboard_catalog::render(report),
             dashboard_tastings::render(report),
         ),
@@ -68,7 +86,8 @@ fn document(title: &'static str, content: &str) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
-<script src="/owner/history.js"></script></head>
+<script src="/owner/history.js"></script>
+<script defer src="/owner/bottle-id.js"></script></head>
 <body><header class="cellar-header dashboard"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Cellar navigation">
 <a class="cellar-skip" href="#dashboard-content">Skip to content</a>
@@ -81,7 +100,7 @@ fn document(title: &'static str, content: &str) -> String {
     )
 }
 
-fn insights(flavors: &[FlavorCount], report: &CollectionInsights) -> String {
+fn insights(flavors: &[FlavorCount], report: &CollectionInsights, ids: &BottleIds) -> String {
     let mut html = String::from("<section><h2>Collection insights</h2><h3>Taste profile</h3>");
     if flavors.is_empty() {
         html.push_str(
@@ -105,11 +124,11 @@ fn insights(flavors: &[FlavorCount], report: &CollectionInsights) -> String {
     html.push_str("<h3>Revisit a highly rated bottle</h3>");
     if let Some(suggestion) = &report.suggestion {
         let name = text(&suggestion.bottle.name);
-        let id = u128::from_be_bytes(suggestion.bottle.bottle_id.0);
+        let id_ref = ids.disclosure(suggestion.bottle.bottle_id.0, None);
         let rating = rating(suggestion.rating_tenths);
         let _ = write!(
             html,
-            r#"<p class="purchase-values">{name} received {rating}/10, the highest recorded rating among your open bottles. Revisit it or compare its tasting notes.</p><p>Bottle ID: <code class="bottle-id">{id:032x}</code></p>"#,
+            r#"<p class="purchase-values">{name} received {rating}/10, the highest recorded rating among your open bottles. Revisit it or compare its tasting notes.</p>{id_ref}"#,
         );
     } else {
         let minimum = rating(MIN_RATING_TENTHS);
@@ -134,10 +153,10 @@ fn insights(flavors: &[FlavorCount], report: &CollectionInsights) -> String {
         );
         for low in &report.low_bottles {
             let name = text(&low.bottle.name);
-            let id = u128::from_be_bytes(low.bottle.bottle_id.0);
+            let id_ref = ids.disclosure(low.bottle.bottle_id.0, None);
             let _ = write!(
                 html,
-                r#"<tr><th scope="row" class="purchase-values">{name}</th><td><code class="bottle-id">{id:032x}</code></td><td>{}</td></tr>"#,
+                r#"<tr><th scope="row" class="purchase-values">{name}</th><td>{id_ref}</td><td>{}</td></tr>"#,
                 low.remaining_ml,
             );
         }
@@ -154,7 +173,7 @@ fn rating(tenths: u8) -> String {
     format!("{}.{}", tenths / 10, tenths % 10)
 }
 
-fn recent(entries: &[RecentEntry]) -> String {
+fn recent(entries: &[RecentEntry], ids: &BottleIds) -> String {
     let mut html = String::from("<section><h2>Recent bottles</h2>");
     if entries.is_empty() {
         html.push_str(
@@ -167,10 +186,10 @@ fn recent(entries: &[RecentEntry]) -> String {
         );
         for entry in entries {
             let name = text(&entry.name);
-            let id = u128::from_be_bytes(entry.bottle_id.0);
+            let id_ref = ids.disclosure(entry.bottle_id.0, None);
             let _ = write!(
                 html,
-                r#"<tr><th scope="row" class="purchase-values">{name}</th><td><code class="bottle-id">{id:032x}</code></td></tr>"#,
+                r#"<tr><th scope="row" class="purchase-values">{name}</th><td>{id_ref}</td></tr>"#,
             );
         }
         html.push_str("</tbody></table>");
@@ -181,7 +200,7 @@ fn recent(entries: &[RecentEntry]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::recent;
+    use super::{BottleIds, recent};
     use crate::{application::analytics::RecentEntry, domain::BottleId};
 
     #[test]
@@ -190,7 +209,7 @@ mod tests {
             FlavorCount,
             insights::{CollectionInsights, LowBottle, Suggestion},
         };
-        let empty = super::insights(&[], &CollectionInsights::default());
+        let empty = super::insights(&[], &CollectionInsights::default(), &BottleIds::new([]));
         assert!(empty.contains("No flavor tags recorded"));
         assert!(empty.contains("No open bottle has a recorded rating of 8.0/10 or higher"));
         assert!(empty.contains("No open bottles have 75 mL or less recorded"));
@@ -216,6 +235,7 @@ mod tests {
                     rating_tenths: 83,
                 }),
             },
+            &BottleIds::new([bottle().bottle_id.0]),
         );
         assert!(html.contains("&lt;oak&gt;: 2 notes"));
         assert_eq!(html.matches("&lt;Rye&gt; &amp; oak").count(), 2);
@@ -232,11 +252,14 @@ mod tests {
             bottle_id: BottleId(id.to_be_bytes()),
             name: "<Rye>\n &  oak".into(),
         });
-        let html = recent(&entries);
+        let html = recent(
+            &entries,
+            &BottleIds::new(entries.iter().map(|entry| entry.bottle_id.0)),
+        );
         assert_eq!(html.matches("&lt;Rye&gt;\n &amp;  oak").count(), 2);
         assert!(!html.contains("<Rye>"));
         let position = |id| {
-            html.find(&format!("<code class=\"bottle-id\">{id:032x}</code>"))
+            html.find(&format!(r#"<p class="bottle-id">Bottle ID: {id:032x}</p>"#))
                 .unwrap()
         };
         assert!(position(2) < position(1));

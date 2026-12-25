@@ -1,5 +1,8 @@
 //! Native, host-operated flight setup, private pouring order and anonymous display.
-use super::{Reply, Shared, collection::text, entry, flight_controls, flight_sheet, recheck};
+use super::{
+    Reply, Shared, bottle_id::BottleIds, collection::text, entry, flight_controls, flight_sheet,
+    recheck,
+};
 use crate::{
     application::flights::{FlightError, SavedFlight, load_flight, load_flight_in},
     domain::FlightId,
@@ -66,7 +69,8 @@ pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
 <title>{title} · Caskhead</title>
 <link rel="stylesheet" href="/owner/collection.css">
 <script src="/owner/history.js"></script>
-<script defer src="/owner/draft-links.js"></script></head>
+<script defer src="/owner/draft-links.js"></script>
+<script defer src="/owner/bottle-id.js"></script></head>
 <body><header class="cellar-header dashboard collector-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Cellar navigation">
 <a class="cellar-skip" href="#collector-content">Skip to content</a>
@@ -212,10 +216,11 @@ fn render(
 <p><a href="/owner/flights/{key:032x}/sheet"{target}>Show anonymous score sheet{destination}</a></p>
 <table><caption>Private pouring order</caption><thead><tr><th scope="col">Slot</th><th scope="col">Release and bottle ID</th><th scope="col">Location</th></tr></thead><tbody>"#
     );
+    let ids = BottleIds::new(flight.assignments().iter().map(|bottle| bottle.0));
     for (index, (bottle, label)) in flight.assignments().iter().zip(labels).enumerate() {
         let slot = index + 1;
         let name = text(&label.name);
-        let bottle = u128::from_be_bytes(bottle.0);
+        let id_ref = ids.disclosure(bottle.0, None);
         let location = text(label.location.as_deref().unwrap_or("Unknown"));
         let archived = if label.archived {
             "<strong>Archived bottle</strong><br>"
@@ -224,7 +229,7 @@ fn render(
         };
         let _ = write!(
             body,
-            r#"<tr><th scope="row">{slot}</th><td class="purchase-values">{archived}{name}<br><code>{bottle:032x}</code></td><td class="purchase-values">{location}</td></tr>"#
+            r#"<tr><th scope="row">{slot}</th><td class="purchase-values">{archived}{name}{id_ref}</td><td class="purchase-values">{location}</td></tr>"#
         );
     }
     body.push_str("</tbody></table>");

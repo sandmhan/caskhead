@@ -35,7 +35,10 @@ async fn collection(service: &NativeService, cookie: &str) -> String {
 }
 
 fn assert_ids(html: &str, expected: &[&str]) {
-    let ids: Vec<_> = html
+    let cards = html
+        .split_once(r#"<ul class="cellar-grid" role="list">"#)
+        .map_or("", |(_, grid)| grid.split_once("</ul>").unwrap().0);
+    let ids: Vec<_> = cards
         .split(r#"<p class="bottle-id">Bottle ID: "#)
         .skip(1)
         .map(|rest| rest.split_once("</p>").unwrap().0)
@@ -62,6 +65,8 @@ async fn native_exact_bottle_filter_is_validated_and_window_local() {
     let service = TowerToHyperService::new(first.router(8080, &pool).unwrap());
     let start = collection(&service, &cookie).await;
     assert_ids(&start, &[FIRST, SECOND]);
+    assert!(start.contains("Bottle ID: 0…ddeeff</summary>"));
+    assert!(start.contains("Bottle ID: 1…ddeeff</summary>"));
     let csrf = start
         .split_once(r#"action="/owner/filters""#)
         .unwrap()
@@ -83,7 +88,7 @@ async fn native_exact_bottle_filter_is_validated_and_window_local() {
     let applied = collection(&service, &cookie).await;
     assert_ids(&applied, &[SECOND]);
     assert!(applied.contains(&format!(
-        r#"<li class="filter-chip">Bottle ID: {SECOND}</li>"#
+        r#"<li class="filter-chip"><details class="bottle-id-reference"><summary>Bottle ID: …{}</summary><p class="bottle-id">Bottle ID: {SECOND}</p>"#, &SECOND[26..]
     )));
 
     for invalid in [

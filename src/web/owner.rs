@@ -2,6 +2,7 @@
 mod acquisition;
 mod archive;
 mod barcode;
+mod bottle_id;
 mod collection;
 mod contents;
 mod convert;
@@ -354,6 +355,7 @@ fn build_owner_routes(
         .route("/owner/flights/{id}", get(flights::host))
         .route("/owner/flights/{id}/sheet", get(flights::sheet))
         .route("/owner/collection.css", get(collection::style))
+        .route("/owner/bottle-id.js", get(bottle_id_script))
         .route("/owner/christmas.css", get(christmas_style))
         .route("/owner/christmas.js", get(christmas_script))
         .route("/owner/logout", post(logout))
@@ -781,6 +783,13 @@ async fn christmas_style() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
         include_str!("owner/christmas.css"),
+    )
+}
+
+async fn bottle_id_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("owner/bottle-id.js"),
     )
 }
 

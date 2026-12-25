@@ -14,7 +14,7 @@ async function openRelease(button) {
   const card = button.closest('li');
   const cardText = selector => [...card.querySelectorAll(selector)].map(el => el.textContent).join(' · ');
   const selected = cardText('[id^="release-"] > h2, [id^="release-"] > p');
-  const source = cardText('[id^="details-"] > p');
+  const source = cardText('[id^="details-"] p');
   const main = document.querySelector('main');
   main.className = 'session';
   main.replaceChildren(document.querySelector('#release-editor').content);

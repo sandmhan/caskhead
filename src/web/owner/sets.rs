@@ -1,6 +1,7 @@
 //! Native owner pages for collectible sets. Only set IDs and page numbers go into paths.
 use super::{
     Reply, Shared,
+    bottle_id::BottleIds,
     collection::text,
     entry,
     flights::document,
@@ -216,11 +217,7 @@ fn bottle_label(b: &BottleLabel) -> String {
         .as_deref()
         .map(text)
         .unwrap_or_else(|| "No location".into());
-    format!(
-        "{archived}{} · {location} · {:032x}",
-        text(&b.name),
-        u128::from_be_bytes(b.id)
-    )
+    format!("{archived}{} · {location}", text(&b.name))
 }
 
 pub(super) async fn detail(
@@ -255,10 +252,17 @@ pub(super) async fn detail(
         set.revision,
         set.revision
     );
+    let shown_choices = choices.iter().take(set_bottles::PAGE_SIZE);
+    let ids = BottleIds::new(
+        linked
+            .iter()
+            .map(|row| row.bottle.id)
+            .chain(shown_choices.clone().map(|b| b.id)),
+    );
     let mut labels = linked.iter();
-    for slot in &set.slots {
+    for (index, slot) in set.slots.iter().enumerate() {
         let position = slot.position;
-        let current = if let Some(bottle) = slot.bottle_id {
+        let (current, reference, attrs) = if let Some(bottle) = slot.bottle_id {
             let row = labels.next().ok_or(INTERNAL)?;
             if usize::from(row.position) != position
                 || row.bottle.id != bottle.0
@@ -266,13 +270,20 @@ pub(super) async fn detail(
             {
                 return Err(INTERNAL);
             }
-            bottle_label(&row.bottle)
+            (
+                bottle_label(&row.bottle),
+                ids.disclosure(bottle.0, Some(index)),
+                format!(
+                    r#" aria-describedby="bottle-ref-{index}" data-bottle="{:032x}""#,
+                    u128::from_be_bytes(bottle.0)
+                ),
+            )
         } else {
-            "Empty".into()
+            ("Empty".into(), String::new(), String::new())
         };
         let _ = write!(
             body,
-            r#"<label class="purchase-values ledger-choice"><input type="radio" name="position" value="{position}" data-linked="{}"><span><strong>{position}. {}</strong> <span class="ledger-choice-detail">{current}</span></span></label>"#,
+            r#"<div class="bottle-choice"><label class="purchase-values ledger-choice"><input type="radio" name="position" value="{position}" data-linked="{}"{attrs}><span><strong>{position}. {}</strong> <span class="ledger-choice-detail">{current}</span></span></label>{reference}</div>"#,
             slot.bottle_id.is_some(),
             text(&slot.label)
         );
@@ -290,10 +301,12 @@ pub(super) async fn detail(
             body,
             "</fieldset><fieldset><legend>Choose an owned bottle · page {number}</legend>"
         );
-        for b in choices.iter().take(set_bottles::PAGE_SIZE) {
+        for (offset, b) in shown_choices.enumerate() {
+            let index = set.slots.len() + offset;
+            let reference = ids.disclosure(b.id, Some(index));
             let _ = write!(
                 body,
-                r#"<label class="purchase-values ledger-choice"><input type="radio" name="bottle" value="{:032x}" data-bottle-revision="{}" data-release-revision="{}"><span>{}</span></label>"#,
+                r#"<div class="bottle-choice"><label class="purchase-values ledger-choice"><input type="radio" name="bottle" value="{:032x}" data-bottle-revision="{}" data-release-revision="{}" aria-describedby="bottle-ref-{index}"><span>{}</span></label>{reference}</div>"#,
                 u128::from_be_bytes(b.id),
                 b.bottle_revision,
                 b.release_revision,

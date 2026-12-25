@@ -186,7 +186,7 @@ function setup(mode, post = () => saved, cardIdentity = original, cardIndex = 0,
       querySelector: selector => selector === 'h2' ? identity[0] : identity[1],
       querySelectorAll: selector => ({
         '[id^="release-"] > h2, [id^="release-"] > p': identity,
-        '[id^="details-"] > p': source,
+        '[id^="details-"] p': source,
         'h2, p': [...identity, ...source, {textContent: 'Other card text'}],
       })[selector] ?? [],
     };

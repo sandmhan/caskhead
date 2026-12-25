@@ -1,7 +1,7 @@
 //! Native owner pages for saved blends. Only opaque container IDs and page numbers are in URLs.
 use super::{
-    Reply, Shared, collection::text, entry, flights::document, infinity_command, infinity_summary,
-    recheck,
+    Reply, Shared, bottle_id::BottleIds, collection::text, entry, flights::document,
+    infinity_command, infinity_summary, recheck,
 };
 use crate::storage::{
     infinity_pages::{self, PAGE_SIZE},
@@ -257,13 +257,16 @@ fn editor(
     );
     if can_add && !choices.is_empty() {
         body.push_str("<fieldset><legend>Source for additions only</legend>");
-        for choice in choices.iter().take(PAGE_SIZE) {
+        let shown = choices.iter().take(PAGE_SIZE);
+        let ids = BottleIds::new(shown.clone().map(|choice| choice.id));
+        for (index, choice) in shown.enumerate() {
             let id = u128::from_be_bytes(choice.id);
+            let reference = ids.disclosure(choice.id, Some(index));
             let bp = choice.abv_bp;
             let ml = choice.remaining_ml;
             let _ = write!(
                 body,
-                r#"<label class="archive"><input type="radio" name="source" value="{id:032x}" data-bottle-revision="{}" data-release-revision="{}" data-remaining="{ml}"><span class="purchase-values">{} · {}.{:02}% ABV · {ml} mL left · Location: {} · ID {id:032x}</span></label>"#,
+                r#"<div class="bottle-choice"><label class="ledger-choice"><input type="radio" name="source" value="{id:032x}" data-bottle-revision="{}" data-release-revision="{}" data-remaining="{ml}" aria-describedby="bottle-ref-{index}"><span class="purchase-values">{} · {}.{:02}% ABV · {ml} mL left · Location: {}</span></label>{reference}</div>"#,
                 choice.bottle_revision,
                 choice.release_revision,
                 text(&choice.name),

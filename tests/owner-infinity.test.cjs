@@ -27,6 +27,7 @@ test('infinity forms wire the exact review and readback IDs outside live feedbac
 
 const desktopRecovery = 'Desktop disconnected. Unsaved edits won’t carry over. Close this window and reopen Caskhead.';
 const blendIds = ['00112233445546778899aabbccddeeff', 'ffeeddccbbaa49888766554433221100'];
+const sourceId = '0123456789abcdef0123456789abcdef';
 
 function setup(action, nativeRecovery, infinity = blendIds[0]) {
   let active, focused = true, resolveFetch, rejectFetch;
@@ -44,10 +45,11 @@ function setup(action, nativeRecovery, infinity = blendIds[0]) {
   const form = nodes.blend, review = nodes.review;
   form.dataset = {csrf: 'fixture', infinity, revision: '2', space: '500', volume: '300'};
   const fields = {name: {value: 'Example'}, capacity_ml: {value: '700'}, volume_ml: {value: '100'}};
-  const source = {value: 'source-id', dataset: {bottleRevision: '3', releaseRevision: '4', remaining: '200'}, labels: [{textContent: ' Source '}]};
+  const source = {value: sourceId, dataset: {bottleRevision: '3', releaseRevision: '4', remaining: '200'}, labels: [{textContent: ' Source '}]};
   form.elements = {namedItem: name => fields[name]};
   const button = new Element(action);
-  form.querySelectorAll = () => [button];
+  const copy = new Element('copy');
+  form.querySelectorAll = () => [button, copy];
   form.querySelector = () => source;
   let reviewHidden = true;
   Object.defineProperty(review, 'hidden', {
@@ -69,7 +71,7 @@ function setup(action, nativeRecovery, infinity = blendIds[0]) {
     calls.push({path, options});
     return new Promise((resolve, reject) => { resolveFetch = resolve; rejectFetch = reject; });
   }});
-  return {nodes, fields, button, calls, focusCalls, scrolls, location,
+  return {nodes, fields, button, copy, calls, focusCalls, scrolls, location,
     active: () => active,
     background: () => { focused = false; },
     leave: () => window.dispatchEvent(new Event('pagehide')),
@@ -78,6 +80,16 @@ function setup(action, nativeRecovery, infinity = blendIds[0]) {
     start() { button.click(); nodes.confirm.click(); },
   };
 }
+
+test('copy controls inside the infinity form do not validate or change the draft', () => {
+  const {nodes, fields, copy, calls} = setup('add');
+  fields.volume_ml.value = '';
+  nodes.problem.textContent = 'Keep the existing form feedback';
+  copy.click();
+  assert.equal(nodes.problem.textContent, 'Keep the existing form feedback');
+  assert.equal(nodes.review.hidden, true);
+  assert.equal(calls.length, 0);
+});
 
 for (const action of ['create', 'add', 'withdraw']) {
   test(`${action}: native review keeps the exact Infinity ID for an unconfirmed save`, async () => {
@@ -89,9 +101,11 @@ for (const action of ['create', 'add', 'withdraw']) {
       const idLine = `${label}: ${infinity}`;
       ui.button.click();
       assert.ok(summary.textContent.includes(idLine), 'ID can be noted before leaving a pending save');
+      if (action === 'add') assert.ok(summary.textContent.includes(`Bottle ID: ${sourceId}`));
       assert.equal(ui.calls.length, 0);
       confirm.click();
       assert.equal(JSON.parse(ui.calls[0].options.body).infinity, infinity);
+      if (action === 'add') assert.equal(JSON.parse(ui.calls[0].options.body).source, sourceId);
       assert.equal(progress.textContent, 'Saving…');
       ui.finish(index === 0 ? 0 : 408);
       await ui.settle();

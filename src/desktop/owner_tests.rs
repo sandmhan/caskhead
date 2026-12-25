@@ -1841,9 +1841,11 @@ async fn native_set_link_lost_reply_survives_restart_without_replay() {
         r#"<p hidden id="check"><a href="{detail}">Check saved set</a></p>"#
     )));
     assert!(html.contains("1 of 2 filled · Revision 2"));
+    assert!(html.contains(r#"1. First</strong> <span class="ledger-choice-detail">Synthetic release · Synthetic shelf</span>"#));
     assert!(html.contains(&format!(
-        r#"1. First</strong> <span class="ledger-choice-detail">Synthetic release · Synthetic shelf · {BOTTLE}</span>"#
+        r#"aria-describedby="bottle-ref-0" data-bottle="{BOTTLE}""#
     )));
+    assert!(html.contains(r#"<summary id="bottle-ref-0">Bottle ID: …000000</summary>"#));
     assert!(html.contains(r#"2. Second</strong> <span class="ledger-choice-detail">Empty</span>"#));
     let rows: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(
         "SELECT position, bottle_id FROM slot WHERE set_id = x'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa' ORDER BY position",
@@ -2487,7 +2489,17 @@ async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
             "00000000000000000000000000000002" => ("Synthetic South", "South shelf"),
             _ => panic!("unexpected bottle in draw"),
         };
-        assert!(html.contains(&format!("<tr><th scope=\"row\">{slot}</th><td class=\"purchase-values\">{name}<br><code>{bottle}</code></td><td class=\"purchase-values\">{location}</td></tr>")));
+        let (_, row) = html
+            .split_once(&format!(
+                r#"<tr><th scope="row">{slot}</th><td class="purchase-values">{name}"#
+            ))
+            .unwrap();
+        let row = row.split_once("</tr>").unwrap().0;
+        assert!(row.contains(&format!(
+            r#"<summary>Bottle ID: …{}</summary><p class="bottle-id">Bottle ID: {bottle}</p>"#,
+            &bottle[26..]
+        )));
+        assert!(row.ends_with(&format!(r#"<td class="purchase-values">{location}</td>"#)));
     }
     let page = service.call(read(&sheet, Some(&cookie))).await.unwrap();
     assert_eq!(page.status(), StatusCode::OK);

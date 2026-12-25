@@ -76,7 +76,7 @@ async fn changing_then_clearing_filters_invalidates_in_flight_numbered_page() {
     assert!(first.contains(r#"href="/owner/collection/2">Next page"#));
     let second = server.send(SECOND, &cookie, "", 200).await;
     assert!(second.contains(">Results · Page 2</p>"));
-    assert!(second.contains("<p>Location: Second-page shelf</p>"));
+    assert!(second.contains(">Location: Second-page shelf</p>"));
 }
 
 #[tokio::test]

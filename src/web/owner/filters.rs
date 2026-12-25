@@ -1,5 +1,5 @@
 //! Session-only filters: keep search terms and exact bottle IDs out of URLs.
-use super::{Reply, Shared, authenticate, collection::text, entry};
+use super::{Reply, Shared, authenticate, bottle_id::BottleIds, collection::text, entry};
 use crate::domain::{BottleId, BottleStatus, CollectionQuery, CollectionSort};
 use axum::{
     body::Bytes,
@@ -133,7 +133,7 @@ fn checked(on: bool) -> &'static str {
     if on { " checked" } else { "" }
 }
 
-fn applied_filters(query: &CollectionQuery, bottle_id: &str) -> String {
+fn applied_filters(query: &CollectionQuery) -> String {
     let status = query.status.map(|status| match status {
         BottleStatus::Sealed => "Sealed",
         BottleStatus::Opened => "Opened",
@@ -150,7 +150,6 @@ fn applied_filters(query: &CollectionQuery, bottle_id: &str) -> String {
         ("Type", query.kind.as_deref()),
         ("Location", query.location.as_deref()),
         ("Tag", query.tag.as_deref()),
-        ("Bottle ID", Some(bottle_id)),
         ("Status", status),
         ("Sort", sort),
     ] {
@@ -160,6 +159,10 @@ fn applied_filters(query: &CollectionQuery, bottle_id: &str) -> String {
                 text(value)
             ));
         }
+    }
+    if let Some(id) = query.bottle_id {
+        let reference = BottleIds::new([id.0]).disclosure(id.0, None);
+        items.push_str(&format!(r#"<li class="filter-chip">{reference}</li>"#));
     }
     if query.include_archived {
         items.push_str(r#"<li class="filter-chip">Include archived bottles</li>"#);
@@ -180,7 +183,7 @@ pub(super) fn controls(query: &CollectionQuery, csrf: &str) -> String {
     let bottle_id = query.bottle_id.map_or_else(String::new, |id| {
         format!("{:032x}", u128::from_be_bytes(id.0))
     });
-    let applied = applied_filters(query, &bottle_id);
+    let applied = applied_filters(query);
     let tag = text(query.tag.as_deref().unwrap_or_default());
     // HTML drops one LF after each textarea start tag; supply it explicitly so
     // a leading LF in the applied filter survives parsing.
@@ -367,10 +370,12 @@ mod tests {
                 format!("\n{expected}")
             );
             if id.is_some() {
-                assert_eq!(
-                    chips(&html),
-                    format!(r#"<li class="filter-chip">Bottle ID: {expected}</li>"#)
-                );
+                let chip = chips(&html);
+                assert!(chip.starts_with(r#"<li class="filter-chip"><details class="bottle-id-reference"><summary>Bottle ID: …000000</summary>"#));
+                assert!(chip.contains(&format!(
+                    r#"<p class="bottle-id">Bottle ID: {expected}</p>"#
+                )));
+                assert!(chip.ends_with("</details></li>"));
             } else {
                 assert!(!html.contains("Applied filters"));
             }
@@ -572,17 +577,24 @@ mod tests {
         let html = controls(&query, "test");
         let (summary, _) = html.split_once("<form").unwrap();
         assert!(summary.contains(r#"id="applied-filters-label"><strong>Applied filters</strong>"#));
+        let (fields, bottle) = chips(summary)
+            .split_once(r#"<li class="filter-chip"><details class="bottle-id-reference">"#)
+            .unwrap();
         assert_eq!(
-            chips(summary),
+            fields,
             concat!(
                 r#"<li class="filter-chip">Search: Sample</li>"#,
                 r#"<li class="filter-chip">Type: Rye</li>"#,
                 r#"<li class="filter-chip">Location: Shelf 2</li>"#,
                 r#"<li class="filter-chip">Tag: Gift</li>"#,
-                r#"<li class="filter-chip">Bottle ID: abababababababababababababababab</li>"#,
                 r#"<li class="filter-chip">Status: Opened</li>"#,
                 r#"<li class="filter-chip">Sort: Least remaining</li>"#,
-                r#"<li class="filter-chip">Include archived bottles</li>"#,
+            )
+        );
+        assert!(bottle.starts_with("<summary>Bottle ID: …ababab</summary>"));
+        assert!(
+            bottle.ends_with(
+                r#"</details></li><li class="filter-chip">Include archived bottles</li>"#
             )
         );
     }

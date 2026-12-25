@@ -20,7 +20,7 @@ function editor(action = 'link', nativeRecovery, setId = set) {
   const controls = {}, focusCalls = [], scrollCalls = [];
   let activeElement, pageFocused = true;
   for (const id of ['set', 'create', 'link', 'unlink', 'edit', 'confirm', 'review', 'heading',
-    'problem', 'progress', 'check', 'collection']) {
+    'problem', 'progress', 'check', 'collection', 'copy']) {
     controls[id] = Object.assign(new EventTarget(), {
       id, focus() { activeElement = this; focusCalls.push(id); },
       scrollIntoView() { scrollCalls.push(id); },
@@ -35,7 +35,7 @@ function editor(action = 'link', nativeRecovery, setId = set) {
   const buttons = action === 'unlink' ? [controls.unlink, controls.link] : [controls[action]];
   Object.assign(controls.set, {isConnected: true, dataset: action === 'create' ? {set: setId, csrf} : {set: setId, csrf, revision},
     elements: {namedItem: name => fields[name]}, querySelector: selector => choices[selector],
-    querySelectorAll: () => buttons});
+    querySelectorAll: () => [...buttons, controls.copy]});
   const summary = {};
   controls.review.querySelector = tag => tag === 'p' ? summary : controls.heading;
   let reviewHidden = true;
@@ -66,6 +66,15 @@ function editor(action = 'link', nativeRecovery, setId = set) {
     leave: () => window.dispatchEvent(new Event('pagehide'))};
 }
 
+test('copy controls inside the set form do not run the review handler', () => {
+  const {click, controls, requests} = editor();
+  controls.problem.textContent = 'Keep the existing form feedback';
+  click('copy');
+  assert.equal(controls.problem.textContent, 'Keep the existing form feedback');
+  assert.equal(controls.review.hidden, true);
+  assert.equal(requests.length, 0);
+});
+
 test('link confirms the reviewed slot and exact revision strings once, not later control values', async () => {
   const {click, controls, summary, slot, target, requests, navigations, href} = editor();
   click('link');
@@ -74,6 +83,7 @@ test('link confirms the reviewed slot and exact revision strings once, not later
   assert.equal(requests.length, 0);
   click('link');
   assert.match(summary.textContent, /2\. Reserve · Empty[\s\S]*Rye <A>/);
+  assert.ok(summary.textContent.includes(`Bottle ID: ${bottle}`));
   slot.value = '4';
   target.value = '11'.repeat(16);
   click('confirm');
