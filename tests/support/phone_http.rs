@@ -28,7 +28,15 @@ pub async fn post_as(
     socket.write_all(request.as_bytes()).await.unwrap();
     socket.write_all(body).await.unwrap();
     let mut response = String::new();
-    socket.read_to_string(&mut response).await.unwrap();
+    socket
+        .read_to_string(&mut response)
+        .await
+        .unwrap_or_else(|error| {
+            panic!(
+                "reading phone POST (expected {status}, {} request bytes): {error}",
+                body.len()
+            )
+        });
     assert!(
         response.starts_with(&format!("HTTP/1.1 {status} ")),
         "expected {status}"

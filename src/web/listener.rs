@@ -11,12 +11,14 @@ use hyper_util::{
     service::TowerToHyperService,
 };
 use std::{io, time::Duration};
-use tokio::{net::TcpListener, task::JoinSet, time::timeout};
+use tokio::{io::AsyncReadExt, net::TcpListener, task::JoinSet, time::timeout};
 
 const CONNECTIONS: usize = 32;
 const HEADER_BYTES: usize = 16 * 1024;
 const HEADERS: Duration = Duration::from_secs(5);
 const LIFETIME: Duration = Duration::from_secs(15);
+const DISCARD_BYTES: u64 = 16 * 1024;
+const DISCARD_GRACE: Duration = Duration::from_millis(100);
 
 /// Serve one HTTP/1 request per connection. Drop excess sockets without
 /// reading them. On shutdown, stop accepting and drain existing connections
@@ -63,7 +65,7 @@ pub async fn serve(
                     request.extensions_mut().insert(ConnectInfo(peer));
                     service.call(request)
                 });
-                active.spawn(async move {
+                active.spawn(timeout(LIFETIME, async move {
                     let connection = http1::Builder::new()
                         .keep_alive(false)
                         .max_headers(64)
@@ -72,12 +74,17 @@ pub async fn serve(
                         .timer(TokioTimer::new())
                         .header_read_timeout(HEADERS)
                         .serve_connection(TokioIo::new(&mut socket), service);
-                    let _ = timeout(LIFETIME, connection).await;
-                    // Closing with unread input can reset TCP and lose a 431.
-                    // Discard one bounded chunk already queued by the kernel;
-                    // never wait for more input or parse a second request.
-                    let _ = socket.try_read(&mut [0; 8192]);
-                });
+                    let _ = connection.await;
+                    // Hyper shuts down writes after the response. Keep the read
+                    // half briefly: a rejected POST body can arrive just after
+                    // the headers, and dropping unread input can reset TCP.
+                    // Neither a trickle nor a second request extends the deadline.
+                    let mut tail = socket.take(DISCARD_BYTES);
+                    let _ = timeout(
+                        DISCARD_GRACE,
+                        tokio::io::copy(&mut tail, &mut tokio::io::sink()),
+                    ).await;
+                }));
             }
         }
     };
