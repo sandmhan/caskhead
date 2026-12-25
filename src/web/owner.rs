@@ -33,6 +33,8 @@ mod set_command;
 mod sets;
 mod tasting;
 mod tasting_history;
+#[cfg(feature = "owner-ui")]
+mod ui;
 mod wish;
 mod wishlist;
 use crate::{application::phone_credentials::PhoneSessions, desktop::DesktopAccess};
@@ -297,13 +299,25 @@ fn build_owner_routes(
     } else {
         Router::new().route("/owner/login", get(login_page).post(login))
     };
+    let collection_routes = || {
+        Router::new()
+            .route("/owner/collection", get(collection::page))
+            .route("/owner/collection/{page}", get(collection::page))
+    };
+    #[cfg(feature = "owner-ui")]
+    let collection_routes = || {
+        if std::env::var("CASKHEAD_UI").as_deref() == Ok("candidate") {
+            ui::routes()
+        } else {
+            collection_routes()
+        }
+    };
     let owner = owner
+        .merge(collection_routes())
         .route(
             "/owner",
             get(move |state, headers| account(state, headers, pairing, desktop)),
         )
-        .route("/owner/collection", get(collection::page))
-        .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
         .route("/owner/import", get(import::page))
         .route("/owner/import.js", get(import::script))
@@ -621,8 +635,10 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     } else if let Err(status) = policy.admit(headers) {
         status.into_response()
     } else {
-        let collection_get =
-            is_get && (path == "/owner/collection" || path.starts_with("/owner/collection/"));
+        let collection_get = is_get
+            && (path == "/owner/collection"
+                || path.starts_with("/owner/collection/")
+                || path.starts_with("/owner/ui/legacy/"));
         // Leave time for the bounded local engine and stay below the socket deadline.
         let budget = if label_request { 14 } else { 5 };
         match tokio::time::timeout(Duration::from_secs(budget), next.run(req)).await {

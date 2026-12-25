@@ -22,12 +22,28 @@ pub(super) async fn style() -> impl IntoResponse {
     )
 }
 
+pub(super) fn number(uri: &Uri) -> Option<u32> {
+    if uri.path() == "/owner/collection" {
+        return Some(1);
+    }
+    let raw = uri.path().rsplit('/').next()?;
+    raw.parse::<u32>()
+        .ok()
+        .filter(|n| *n > 0 && n.to_string() == raw)
+}
+
 pub(super) async fn page(
     State(state): State<Shared>,
     Extension(pool): Extension<SqlitePool>,
     headers: HeaderMap,
     uri: Uri,
 ) -> Reply {
+    #[cfg(feature = "owner-ui")]
+    let projection = uri.path().starts_with("/owner/ui/collection/");
+    #[cfg(feature = "owner-ui")]
+    if projection {
+        super::authorize_read(&state, &headers)?;
+    }
     let (mut query, filter_version, desktop) = {
         let mut access = state
             .lock()
@@ -36,18 +52,15 @@ pub(super) async fn page(
         let owner = authenticate(&mut access, &headers, Instant::now())?;
         (owner.filters.clone(), owner.filter_version, desktop)
     };
-    let page = match uri.path().strip_prefix("/owner/collection/") {
-        None => 1,
-        Some(s) => match s.parse::<u32>() {
-            Ok(n) if n > 0 && n.to_string() == s => n,
-            _ => {
-                return Ok(problem(
-                    StatusCode::BAD_REQUEST,
-                    "Invalid page number",
-                    desktop,
-                ));
-            }
-        },
+    let failure = |status: StatusCode, title| {
+        #[cfg(feature = "owner-ui")]
+        if projection {
+            return status.into_response();
+        }
+        problem(status, title, desktop)
+    };
+    let Some(page) = number(&uri) else {
+        return Ok(failure(StatusCode::BAD_REQUEST, "Invalid page number"));
     };
     query.page = page;
     let result = application::collection(&pool, &query).await;
@@ -59,16 +72,14 @@ pub(super) async fn page(
         let now = Instant::now();
         let owner = authenticate(&mut access, &headers, now)?;
         if owner.filter_version != filter_version {
-            return Ok(problem(
-                StatusCode::CONFLICT,
-                "Collection filters changed",
-                desktop,
-            ));
+            return Ok(failure(StatusCode::CONFLICT, "Collection filters changed"));
         }
         owner.last = now;
         owner.csrf.clone()
     };
     match result {
+        #[cfg(feature = "owner-ui")]
+        Ok(items) if projection => super::ui::project(&query, filter_version, items),
         Ok(items) => Ok(Html(render(
             &query,
             filter_version,
@@ -79,10 +90,9 @@ pub(super) async fn page(
             desktop && cfg!(target_os = "macos"),
         )?)
         .into_response()),
-        Err(_) => Ok(problem(
+        Err(_) => Ok(failure(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Collection unavailable",
-            desktop,
         )),
     }
 }
@@ -99,7 +109,11 @@ fn settings_label(desktop: bool) -> &'static str {
     }
 }
 
-fn problem(status: StatusCode, title: &'static str, desktop: bool) -> axum::response::Response {
+pub(super) fn problem(
+    status: StatusCode,
+    title: &'static str,
+    desktop: bool,
+) -> axum::response::Response {
     let owner_label = settings_label(desktop);
     let html = format!(
         r#"<!doctype html>

@@ -96,6 +96,9 @@ mod snapshot_csv;
 mod snapshot_photos;
 #[path = "owner/snapshot_writer.rs"]
 mod snapshot_writer;
+#[cfg(feature = "owner-ui")]
+#[path = "owner/ui.rs"]
+mod ui;
 #[path = "owner/wish.rs"]
 mod wish;
 #[cfg(unix)]

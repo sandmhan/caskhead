@@ -1,0 +1,98 @@
+:root {
+    color-scheme: light;
+    --canvas: #f8f6f1;
+    --surface: #fffefa;
+    --ink: #252722;
+    --quiet: #606259;
+    --action: #914720;
+    --line: #dedad1;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+        --canvas: #20221f;
+        --surface: #2a2d29;
+        --ink: #f5f2ea;
+        --quiet: #bec1b6;
+        --action: #f2b686;
+        --line: #434740;
+    }
+}
+body {
+    margin: auto;
+    max-width: 48rem;
+    padding: 0 clamp(1rem, 5vw, 3rem);
+    background: var(--canvas);
+    color: var(--ink);
+    font:
+        1rem/1.5 "Liberation Sans",
+        system-ui,
+        sans-serif;
+    overflow-wrap: anywhere;
+}
+header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--line);
+}
+strong,
+h1,
+h2 {
+    font-family: Georgia, "Liberation Serif", serif;
+}
+strong {
+    font-size: 1.5rem;
+}
+a {
+    display: inline-block;
+    padding: 0.65rem 0;
+    color: var(--action);
+    font-weight: bold;
+    text-underline-offset: 0.2em;
+}
+a:focus-visible {
+    outline: 3px solid;
+    outline-offset: 3px;
+}
+p {
+    margin: 0;
+    color: var(--quiet);
+}
+.label {
+    margin-top: clamp(2rem, 6vw, 4rem);
+    letter-spacing: 0.06em;
+    font-weight: bold;
+    color: var(--action);
+}
+h1 {
+    font-size: clamp(2.5rem, 7vw, 4rem);
+    line-height: 1.15;
+    margin: 0.3rem 0 1.5rem;
+}
+section {
+    padding: clamp(1rem, 4vw, 2rem);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+}
+section p:first-child {
+    font-weight: bold;
+    color: var(--ink);
+}
+section p + p {
+    border-top: 1px solid var(--line);
+    padding-top: 1.25rem;
+    margin-top: 1.25rem;
+}
+h2 {
+    margin: 0.25rem 0;
+    font-size: 1.75rem;
+    line-height: 1.25;
+}
+footer {
+    margin: 1rem 0 2rem;
+}

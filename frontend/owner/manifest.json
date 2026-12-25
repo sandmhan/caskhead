@@ -1,0 +1,14 @@
+[
+  {
+    "path": "/owner/ui/assets/owner.js",
+    "mime": "text/javascript",
+    "bytes": 7521,
+    "sha256": "1c081530e0b3258d4ca724028bef71ae94458ab2b4f65fc5260cea2489dcda35"
+  },
+  {
+    "path": "/owner/ui/assets/owner.css",
+    "mime": "text/css",
+    "bytes": 1883,
+    "sha256": "8a57d215a2607b6c599905c26fe4a25760469724922d640fffe1d402c746a82d"
+  }
+]
