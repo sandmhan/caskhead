@@ -1,14 +1,50 @@
-# User guide
+# Use Caskhead for the first time
+
+This tutorial takes a fictional bottle from first launch to recovery in a separate collection. Use a graphical Linux session with [Nix and flakes enabled](INSTALLATION.md#linux-desktop). Nix is the only app tool you need for this tutorial. You don't need a separate browser, server, checkout, phone or OCR engine. The first run needs internet access to obtain the app.
+
+1. In a terminal, create a private practice folder and start Caskhead. Keep the same terminal open for the later commands. For a walkthrough that keeps a fixed build and uses the terminal for backup, follow [Start here](../../START_HERE.md) instead.
+
+   ```sh
+   umask 077
+   practice=$(mktemp -d "${TMPDIR:-/tmp}/caskhead-first-run.XXXXXXXX") &&
+     printf 'Practice folder: %s\n' "$practice" &&
+     printf 'Practice folder: %s\n' "$practice" &&
+     nix run github:sandmhan/caskhead/develop#desktop -- --data-dir "$practice/cellar"
+   ```
+
+2. In **Collection**, choose **Add bottle**. Enter `Winter Rye` as the **Release name**, `Frost Valley` as **Brand**, and `750` for **Capacity in mL**. Under **Optional purchase details**, enter `Practice shelf` for **Location**. Choose **Review bottle**, check the details, then choose **Save bottle** once. After **Bottle saved**, choose **Return to collection**.
+3. Enter `Winter` in **Search name or brand** and choose **Apply filters**. On the matching card, choose **More actions** → **Edit contents**. Set the status to **Opened** and the remaining amount to `720` mL. Choose **Review changes** and **Save changes**, then return to the collection. The card should show 720 of 750 mL remaining.
+4. On that card, choose **Add tasting**. Enter a date, optionally enter a rating such as `8.5`, and add a fictional note such as `Orange peel and toasted oak`. Choose **Review tasting** → **Save tasting**. Return to the card and use **Tasting history** to check the note and rating. A purchase date, if recorded, appears in the same [bottle timeline](TIMELINE.md).
+5. Close Caskhead. Reopen the same practice collection from the same terminal, then check the bottle and its tasting again. Filters start fresh; the saved bottle and note remain.
+
+   ```sh
+   nix run github:sandmhan/caskhead/develop#desktop -- --data-dir "$practice/cellar"
+   ```
+
+6. In **Collection**, open **Cellar menu** → **Desktop settings**. In **Full backup**, check **I will keep this backup private**, then choose **Download full backup**. In **Save private export**, save a new file called `practice.zip` directly in the practice folder printed in step 1 (not in `cellar`). Confirm the ZIP exists and close the app. The ZIP is not encrypted.
+7. Verify the ZIP, restore into a new directory, then open that recovered copy. If a command fails, the next one won't run. Leave the original `cellar` directory and ZIP untouched.
+
+   ```sh
+   nix run github:sandmhan/caskhead/develop -- restore "$practice/practice.zip" --preview &&
+     nix run github:sandmhan/caskhead/develop -- restore "$practice/practice.zip" --to-new "$practice/recovered" --yes &&
+     nix run github:sandmhan/caskhead/develop#desktop -- --data-dir "$practice/recovered"
+   ```
+
+8. In the recovered copy, check the bottle, 720 mL remaining, and its tasting. Changes you make here stay in the recovered collection. To return to the practice original, close the window and launch again with `--data-dir "$practice/cellar"`. When finished, close Caskhead before discarding only the temporary folder you created.
+
+Next: browse the [illustrated demo](DEMO.md), look up controls and commands in the [Caskhead reference](CASKHEAD.md), or read [backup and restore](BACKUP_RESTORE.md) before upgrading or moving a real collection.
 
 ## Christmas decorations
 
-In **Collection** or **Add bottle**, select **Christmas** at the top right (or focus it and press Space or Enter). The switch starts off. Select it again to stop the snow and remove the greenery without changing your draft or light/dark theme. Reduced motion keeps the snow still. Only the on/off preference is kept for navigation in this tab when session storage is available.
+In **Collection** or **Add bottle**, select **Christmas mode** at the top right (or focus it and press Space or Enter). The switch starts off. Select it again to stop the snow and remove the greenery without changing your draft or light/dark theme. Reduced motion keeps the snow still. Only the on/off preference is kept for navigation in this tab when session storage is available.
 
-[Open the Linux app](#open-the-linux-app), or use the [separate browser preview](#desktop-sign-in-native-only). On desktop you can [save a barcode for a release](#save-a-barcode-for-a-release). The optional [paired phone preview](#pair-a-phone-native-preview) can check a [typed barcode](#check-a-barcode), [JPEG photo](#scan-a-jpeg) or [saved PNG](#check-a-saved-png) against your local catalog. To add another bottle of an existing release without a matching barcode, use the desktop collection. The JPEG picker can offer camera capture. Scanning has not yet been verified on Android or iOS.
+## More tasks
 
-On native desktop, you can [add a private wish](#add-a-wish) without adding an owned bottle. Choose [View wishlist](#view-wishlist) to check saved wishes. When you buy one, [convert the wish to a sealed bottle](#convert-a-wish-to-a-sealed-bottle). The [CLI can list saved wishes](CLI_REFERENCE.md#list-saved-wishes); there is no paired-phone wishlist.
-
-You can also [set up a blind flight](#set-up-a-blind-flight) on native desktop. Keep the pouring order and backups private.
+- **Inventory:** [Open the Linux app](#open-the-linux-app), [add another purchase of a release](#add-a-sealed-bottle), [find bottles](#finding-bottles), or [save a photo](#bottle-photos).
+- **Tastings and wishes:** [Record a tasting](#add-a-tasting), [read its history](#view-tasting-history), or [convert a wish to a purchase](#convert-a-wish-to-a-sealed-bottle).
+- **Collector tools:** [Set up a blind flight](#set-up-a-blind-flight), [blend pours](#manage-infinity-bottles), or [track a set](#manage-collectible-sets).
+- **Other launch modes:** [Sign in to the separate browser preview](#sign-in-to-the-browser-preview) or [pair a phone](#pair-a-phone-native-preview). Typed barcodes and manual entry remain available if camera capture is unavailable. Physical Android and iOS scanning remains unverified.
+- **Recovery and sharing:** [Back up and restore](BACKUP_RESTORE.md), [export CSV](#exporting-a-collection), or [print a catalog](#print-a-catalog). Keep private data and unrevealed flight assignments out of shared copies.
 
 ## Open the Linux app
 
@@ -21,9 +57,11 @@ After [installation](INSTALLATION.md#linux-desktop), open **Caskhead** from your
 
 Zoom changes the size of the current page in 25-point steps without reloading or submitting a draft. It applies only to the current window. In the separate browser preview, use your browser’s zoom controls.
 
-## Desktop sign-in (native only)
+<a id="desktop-sign-in-native-only"></a>
 
-The `serve --owner` browser preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
+## Sign in to the browser preview
+
+The separate `serve --owner` browser preview lets you sign in, browse bottles, add sealed bottles to new or existing releases, [save a barcode for a release](#save-a-barcode-for-a-release), [edit a shared release](#edit-a-shared-release), [retire or restore a release](#retire-or-restore-a-release), [edit contents](#bottle-contents), [update purchase details](#purchase-details), [manage tags and fields](#tags-and-custom-fields), [archive and restore bottles](#archive-and-restore-bottles), [manage bottle photos](#bottle-photos), [add a tasting](#add-a-tasting) and [view tasting history](#view-tasting-history). Other edits to saved bottles are not available in the browser yet. Use a trusted computer and a private local data folder outside the checkout. Avoid running other local web services alongside Caskhead: browsers share cookies across ports on the same host.
 
 1. Start `caskhead serve --owner`. Open the printed `127.0.0.1` sign-in URL in a browser with JavaScript and cookies enabled. Do not substitute `localhost` or another address.
 2. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` matching the printed port in your [data directory](CLI_REFERENCE.md). The browser reads the file on this device; nothing is sent until you choose **Sign in**. If you prefer to paste, open the file and copy just the code into **One-time code**, then clear your clipboard. Choose **Sign in** within five minutes of launch. Never share, copy to another device, back up or put the code in a URL. The file is normally removed on sign-in.
@@ -106,9 +144,9 @@ In **Collection**, open **Dashboard**. This is a read-only summary of all nonarc
 - **Categories and distilleries:** Counts bottles in the top ten known groups for each breakdown. **Other** counts bottles in the remaining known groups, and **Unknown** counts bottles without that value. Distillery IDs distinguish matching names.
 - **Tastings:** Counts notes for those bottles. A rating of `0.0` is different from an unrated note. The table shows only ratings with at least one note, at their exact tenths. One note can count toward several flavor tags. The omitted flavor total counts tag occurrences outside the top ten, not separate notes.
 
-The numeric tables give the exact values also shown by the category and flavor bars. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics).
+The numeric tables give the exact values also shown by the category and flavor bars. [Collection insights](INSIGHTS.md) summarizes recorded flavors and identifies opened bottles you may want to revisit or check for low volume. The dashboard includes private acquisition totals. It is not available on the paired phone. For a local text or JSON summary without recent entries, use [`collection stats`](CLI_REFERENCE.md#collection-statistics).
 
-With the keyboard, Tab to **Skip to content** and press Enter to jump to the report. If the dashboard is unavailable, the same shortcut jumps to **Dashboard unavailable** and its **Try the dashboard again** link. **View collection** and **Owner session** are also available on that page. No records were changed by the read.
+With the keyboard, Tab to **Skip to content** and press Enter to jump to the report. If the dashboard is unavailable, the same shortcut jumps to **Dashboard unavailable** and its **Try the dashboard again** link. **View collection** and **Desktop settings** (**Owner session** in the browser preview) are also available on that page. No records were changed by the read.
 
 ## Pair a phone (native preview)
 
@@ -176,7 +214,7 @@ This option appears in the paired manual draft only if the owner [enabled local 
 ## Add a sealed bottle
 
 1. Check the collection first. On a matching bottle, open **More actions** and choose **Add another of this release** to reuse its catalog entry. Check the name, brand and Release ID against the card before saving. The new bottle does not inherit the old bottle’s capacity, purchase date, price, location or history. Retired releases do not offer this action. For a different release, choose **Add bottle** and enter a name and optional brand. This always creates a new release, even for a matching name.
-2. Enter the full capacity in whole mL (for example, `700`). The date, price, currency and location are grouped under **Optional purchase details**. Leave the optional brand or location empty if unknown; spaces alone are not valid. Leave the purchase date empty if unknown, or use `YYYY-MM-DD` (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each, not 512 characters; some characters use more than one byte.
+2. Enter the full capacity in whole mL (for example, `700`). For a new release, optionally enter a [Type](DRINKS.md) or open **Type suggestions**; another purchase of an existing release uses its saved Type. The date, price, currency and location are grouped under **Optional purchase details**. Leave the optional brand or location empty if unknown; spaces alone are not valid. Leave the purchase date empty if unknown, or use `YYYY-MM-DD` (for example, `2024-02-29`). Name, brand and location accept up to 512 UTF-8 bytes each, not 512 characters; some characters use more than one byte.
 3. To record a price, choose a currency and enter the amount. For USD, enter dollars and cents (for example, `12.50`); for other currencies, enter whole minor units. Use `0` with a currency for a free bottle. If the price is unknown, leave it blank and keep currency set to **Unknown**. Clear the price before switching currencies.
 4. Choose **Review bottle** and check the purchase date, exact amount and currency, and other details. No data is saved yet. In either form, a warning appears beside the invalid field and puts focus on that field. Use the warning link to return to it. For an invalid name, brand or location containing a pasted invisible null character or broken character, clear and retype the affected value instead of pasting it again. Leave an optional field empty if you do not need it. Choose **Review bottle** again.
 5. Choose **Edit** to correct the draft or **Return to collection** and **Discard draft** to leave without saving. To confirm, choose **Save bottle** to stay on the page and see **Bottle saved**, or **Save and add next** to open a blank form for a new release after a successful save. For another bottle of the same release, return to the collection and choose **Add another of this release** again.
@@ -193,7 +231,7 @@ If no ID is shown (for example, in the browser preview), check the release and p
 
 ### Scan a label on Linux desktop
 
-[Launch the Linux desktop app with local OCR enabled](INSTALLATION.md#linux-desktop), then choose **Add bottle**. In **Scan a label (optional)**, pick a clear PNG or JPEG and select **Read label**. The reader runs on this computer. Use and edit the proposed name, brand and capacity as needed. To keep the preview, select **Attach this thumbnail when I save**, then **Review bottle** and confirm. The original is never saved. Use **Discard scan** to clear the image without losing your form edits, or skip scanning and enter everything by hand. This is for new releases only; it does not change an existing release or its bottle photos.
+[Launch the Linux desktop app with local OCR enabled](INSTALLATION.md#optional-local-label-reading), then choose **Add bottle**. In **Scan a label (optional)**, pick a clear PNG or JPEG and select **Read label**. The reader runs on this computer. Use and edit the proposed name, brand and capacity as needed. To keep the preview, select **Attach this thumbnail when I save**, then **Review bottle** and confirm. Caskhead does not save the original scan. Use **Discard scan** to clear the image without losing your form edits, or skip scanning and enter everything by hand. This is for new releases only; it does not change an existing release or its bottle photos.
 
 ## Add a wish
 
@@ -230,7 +268,7 @@ In the separate browser service, keep the tasting ID from the status message whe
 
 Choose **Tasting history** on the desktop card for the purchase you want. Check the bottle name, location and full Bottle ID in the selected bottle summary to distinguish purchases of the same release. Open **Release ID and location** to check the shared catalog entry and shelf. To find an archived bottle, select **Include archived bottles** and apply the filters.
 
-The history shows up to ten notes at a time, newest tasting date first. Notes from the same day are separate and ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current notes with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes, return to the collection and reopen the bottle’s history.
+The [bottle timeline](TIMELINE.md) shows the purchase date, if recorded, and up to ten tasting notes per page. Notes appear by tasting date, newest first; notes on the same date are ordered by tasting ID, not time of entry. **Show next page of tastings** replaces the current events with older ones. The top navigation has **Skip to content**, **Collection** and **Desktop settings** (**Owner session** in the browser service). To check for newly saved notes, return to the collection and reopen the bottle’s history.
 
 If the native history view reports **Bottle changed**, the selected details are marked as earlier information and the old notes and paging control are cleared. Open a fresh Caskhead window with the same collection, apply filters with **Include archived bottles** selected, and reopen history for the same Bottle ID. The app does not repeat the read automatically. In the browser service, return to the collection and reopen the current bottle’s history.
 
@@ -254,7 +292,7 @@ If the catalog changed, check the current release before reviewing a new purchas
 
 For a read-only summary in a local terminal, use [`caskhead wishlist list`](CLI_REFERENCE.md#list-saved-wishes). Use the desktop view for prices, notes and references.
 
-From the signed-in desktop collection, choose **View wishlist**. Expand **Wish details** for the full Wish ID and references. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
+From **Collection**, choose **View wishlist**. Expand **Wish details** for the full Wish ID and references. It works even when the collection has no bottles or its filters match none. Viewing wishes does not change them. The list is independent of collection filters. It shows up to ten wishes at a time, newest saved first. Choose **Show next page of wishes** for older entries, or **Return to collection** to leave and start again from the newest page.
 
 The wishlist, wish editor and conversion editor all have **Collection** and **Desktop settings** (**Owner session** in the browser service) links at the top, even during review. With a keyboard, use **Skip to content** to focus the current view’s heading. These links do not submit a draft. Wishlist reads, wish saves and conversions still report their results if you switch tabs or windows, without jumping to the status message.
 
@@ -369,13 +407,13 @@ On a linked bottle, **Restore shared release** means the release is retired; **R
 
 ## Finding bottles
 
-**Add bottle** is next to the **Collection** heading. Use **Dashboard** or **View wishlist** directly. Open **Cellar menu** for collector tools, CSV import and **Desktop settings** (**Owner session** in the browser service). **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
+**Add bottle** is next to the **Collection** heading. Use **Dashboard** or **View wishlist** directly. On a page with results, select [**Shelf view**](SHELF.md) to put photo previews first without changing the result set. Open **Cellar menu** for collector tools, CSV import and **Desktop settings** (**Owner session** in the browser service). **Add tasting** (active bottles) and **Tasting history** are shown directly on the card. Open **More actions** on the card to see the full Release ID and find purchase or release edits, duplicates, barcode mappings, photos and archive or restore actions.
 
 Collection cards and desktop action summaries show saved line breaks and repeated spaces in release names, brands and locations. Check these details before confirming an action. This does not change which values the filters or add form accept.
 
 Two catalog entries can have the same name and brand. Compare the full **Release ID** on the card with the one shown when adding another bottle or a catalog wish. All purchases linked to that entry share the same Release ID.
 
-On the native private collection, each card shows a **Bottle ID** of 32 lowercase hexadecimal characters. Compare the entire ID to distinguish purchases even when release, status and location are identical. The ID is also included in the accessible names of purchase-specific card actions. It stays visible in **Bottle photo**, **Add tasting** and its review, **Tasting history**, and **Archive bottle** or **Restore bottle** review. In those views, open **Release ID** to check the shared catalog entry without changing the selected purchase. Check the Bottle ID before acting on a purchase. The ID identifies a collection record, not a physical label: match the record to the actual bottle using your own trusted method. The name-or-brand search does not search bottle IDs.
+Use **Bottle ID** to distinguish purchases even when release, status and location match. Use **Release ID** for the shared catalog entry. For an exact match or recovery, use the full ID, not its short suffix. Expand **Bottle ID** on the card and choose **Copy full Bottle ID**. If automatic copying fails, copy the selected digits with Ctrl+C (Command+C on macOS), or select the 32 digits manually first. The short form can lengthen to distinguish similar purchases in the displayed results; the stored ID never changes. The name-or-brand search does not search IDs.
 
 At the top of **Collection**, press Tab to reveal **Skip to results** and use it to move past the filters and export controls. When more than one page is available, choose **Skip to page controls** to bypass the bottle cards. With a keyboard, press Enter on the shortcut, then Tab to reach the first available action there.
 
@@ -391,7 +429,7 @@ Separate native windows each have their own filters, even when they open the sam
 
 In the separate browser service, tabs in the same session share filters. Page links use the current filters, not the ones in effect when the links were created. If you apply, reapply or clear filters in another tab while the page loads, you may see **Collection filters changed**. Choose **Try the first page** and check **Applied filters** and the results. Reload older tabs to see the latest selection. Signing out or restarting clears the filters. If you sign out while the page loads, you’ll need to sign in again instead.
 
-The collection list omits prices and notes. The [library operation](../../src/application.rs) returns private acquisition details and resets with `CollectionQuery::default()`.
+The collection list omits individual prices and notes. Use **More actions** → **Edit purchase** or **Tasting history** on the selected card.
 
 While the request is pending, **Apply filters** moves focus to **Applying filters…** and **Clear filters** moves it to **Clearing filters…**. You can still tab to other collection actions. If the request fails, the form keeps what you typed. Focus moves to the error only if you’re still on the progress message in the active tab. If Caskhead can’t confirm the change, choose **Reload collection** in the desktop app or reload the browser tab. This discards unapplied edits without applying or clearing filters again. Check **Applied filters** and the results before trying again. If the app reports **Desktop disconnected**, close and reopen it instead.
 

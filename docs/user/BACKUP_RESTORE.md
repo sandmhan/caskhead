@@ -1,5 +1,7 @@
 # Backup and restore
 
+Use a **full ZIP** for recovery. It includes the whole database and referenced photos, including older versions. CSV, logical JSON and database-only upgrade snapshots are not substitutes. ZIP downloads are available in the Linux app; verification and restore use the CLI. If you launched through Nix without installing a CLI, replace `caskhead` in the terminal commands with `nix run github:sandmhan/caskhead/develop --` (or `nix run . --` from the matching checkout). For a first practice restore with fictional data, follow the [Linux tutorial](USER_GUIDE.md).
+
 ## Download a full backup (native desktop)
 
 In the macOS desktop preview, **Desktop settings** explains why ZIP downloads are unavailable. Close the app, then start `caskhead serve --owner --data-dir PATH` with the same data directory. [Sign in to the separate browser service](USER_GUIDE.md#desktop-sign-in-native-only) and open **Owner session**, or use the [local backup command](#create-a-backup-from-the-command-line) instead.
@@ -87,13 +89,15 @@ caskhead restore "/private/backups/cellar-01.zip" --to-new "/private/recovered" 
 
 The [recovery command](CLI_REFERENCE.md#recover-to-a-new-directory) verifies the ZIP again before saving the copy. It ignores the configured data directory. It does not start the server or switch a running instance. Add `--json` for a machine-readable confirmation.
 
-Keep the ZIP and the original collection. Stop the old instance before starting `caskhead serve --data-dir "/private/recovered"`. An older restored database may be upgraded on first start. Check your counts, archived purchases and photos. To go back, stop the server and restart with the original directory and matching build. Changes made to the recovered copy do not transfer back.
+Keep the ZIP and the original collection. Close the original app or stop its service. Open `caskhead desktop --data-dir "/private/recovered"` on Linux, or use `serve --owner --data-dir "/private/recovered"` for the browser preview. An older restored database may be upgraded on first open. Check your counts, archived purchases and photos. To go back, close the recovered copy and open the original directory with the matching build. Changes made to the recovered copy do not transfer back.
 
 If recovery fails, check the [exit code](CLI_REFERENCE.md#recover-to-a-new-directory) and the destination before retrying. A lost confirmation does not mean the copy failed. Never use an incomplete `restore-*` staging folder.
 
-### Practice: desktop ZIP recovery
+<a id="practice-desktop-zip-recovery"></a>
 
-Use a separate, initially empty private directory for this synthetic collection, not your real cellar. Substitute your own private paths below. Keep the unencrypted CSV, ZIP and recovered data in private local folders. This is a manual comparison, not a substitute for preview or a guarantee against future data loss.
+### Practice: compare CSV and ZIP recovery in the browser preview
+
+This older drill uses the separate browser service rather than the Linux native window. For the short native exercise, see the [first-use tutorial](USER_GUIDE.md). Use a separate, initially empty private directory for this synthetic collection, not your real cellar. Substitute your own private paths below. Keep the unencrypted CSV, ZIP and recovered data in private local folders. This is a manual comparison, not a substitute for preview or a guarantee against future data loss.
 
 1. Start the synthetic collection with `caskhead serve --data-dir "/private/practice" --owner` and [sign in](USER_GUIDE.md#desktop-sign-in-native-only). [Add two purchases of the same release](USER_GUIDE.md#add-a-sealed-bottle), with different prices and locations. Give only the first a distinctive tag, a text field such as `Mark` = `001`, and a synthetic PNG [photo](USER_GUIDE.md#bottle-photos). Note both full Bottle IDs and their details privately, then [archive the second](USER_GUIDE.md#archive-and-restore-bottles).
 2. Apply the first bottle's tag filter in **View collection**, leaving archived bottles excluded. Check **Applied filters**, then **Download CSV**. It should contain the first purchase, not its archived sibling. Use the default spreadsheet-safe mode; [CSV](USER_GUIDE.md#exporting-a-collection) omits photos, custom fields and archive state. Without editing the collection between downloads, return to **Owner session** and [download the full backup](#download-a-full-backup-native-desktop). Keep both files and identify the completed ZIP by its actual download path.

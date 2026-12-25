@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 ### Added
-- Switch to the [photo-first shelf](docs/user/SHELF.md) without losing your filters, page, or bottle actions. Each card still shows the full Bottle ID.
+- [Start a private practice cellar](START_HERE.md) or open a fresh illustrated Linux demo with `nix run .#demo`. The [searchable manual](docs/user/CASKHEAD.md) covers desktop, phone and command-line controls.
+- Switch to the [photo-first shelf](docs/user/SHELF.md) without losing your filters, page, or bottle actions.
 - [Add wine, beer, or other drinks](docs/user/DRINKS.md) on desktop using editable Type suggestions, your own type, or no type at all.
 - Open [a bottle’s timeline](docs/user/TIMELINE.md) from **Tasting history** to see its recorded purchase date alongside saved tastings.
 - See [collection insights](docs/user/INSIGHTS.md) on the dashboard: frequent flavor tags, a highly rated open bottle to revisit, and open bottles running low.
@@ -103,6 +104,7 @@
 - Compare UPC/EAN decoders offline with synthetic barcodes. Check for incorrect readings under simulated blur, glare and obstruction, and test a PNG through photo validation.
 
 ### Changed
+- Distinguish purchases by short Bottle IDs on collection cards. Expand a reference to see or copy the full ID for exact searches. Stored IDs and exports are unchanged.
 - The [Alpha quickstart](README.md#quickstart) explains declarative installation, a temporary demo and optional profile setup. The [visual tour](README.md#visual-tour) shows the illustrated cellar, photo viewer, label review and dashboard.
 - Estimate remaining contents with a percentage slider or type exact mL. Compare both on review and on the shelf. Add, rename and remove tasting tags as chips, then check your notes in the journal. Dashboard and wishlist are now one step from the collection.
 - Open **Cellar tools** in desktop settings or your browser session to reach specialist views. Backup privacy guidance, sign-in recovery and the phone’s final **Save bottle** action are easier to find.

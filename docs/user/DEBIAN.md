@@ -8,7 +8,7 @@ Open the trusted `.deb` in your graphical package installer and choose **Install
 
 Installing does not create a collection. On first launch, Caskhead uses `$XDG_DATA_HOME/caskhead`, or `~/.local/share/caskhead` if `XDG_DATA_HOME` is unset. To continue using a collection from another install, close that copy first. The app uses [the same data-directory settings](CLI_REFERENCE.md#available-now): set `CASKHEAD_DATA_DIR` to the absolute path in your graphical session for a menu launch, or run `caskhead-desktop --data-dir /absolute/private/path` as your normal user. Choosing a different directory opens a different collection.
 
-Caskhead works offline after the app and its dependencies are installed. Label OCR is optional and requires a trusted local Tesseract executable and English model; neither is installed or downloaded by Caskhead. See the [Linux desktop OCR setup](INSTALLATION.md#linux-desktop). A standard menu launch uses manual entry. If the private window cannot open, check that the desktop session and declared dependencies are available; do not disable the WebKit sandbox, run Caskhead as root or switch to a browser to open the private window.
+Caskhead works offline after the app and its dependencies are installed. Label OCR is optional and requires a trusted local Tesseract executable and English model; neither is installed or downloaded by Caskhead. See the [Linux desktop OCR setup](INSTALLATION.md#optional-local-label-reading). A standard menu launch uses manual entry. If the private window cannot open, check that the desktop session and declared dependencies are available; do not disable the WebKit sandbox, run Caskhead as root or switch to a browser to open the private window.
 
 ## Upgrade or remove
 

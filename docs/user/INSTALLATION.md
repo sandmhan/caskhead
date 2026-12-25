@@ -2,7 +2,7 @@
 
 ## Nix
 
-Use a recent Nix with `nix-command` and `flakes` enabled. The first build needs internet access. Run as your normal user. Only commands referencing `.` or `.#` require a Caskhead checkout. Native `.deb` and `.pkg` installers are not yet available.
+For the Linux Alpha app, use a graphical session and a recent Nix with `nix-command` and `flakes` enabled. Nix is the only app tool prerequisite: you don't need Git, Docker, Rust, Python or Tesseract to open and use the collection. The first run needs internet access. Run as your normal user. Commands using `.` or `.#` assume a Caskhead checkout; the GitHub flake URL does not. No native release installers have been published.
 
 ### Linux desktop
 
@@ -10,9 +10,11 @@ Use a trusted graphical session. The desktop package includes a private WebKitGT
 
 **Switching from the browser preview?** Back up first and stop the old service. The app uses the [same data directory settings](CLI_REFERENCE.md). If you previously passed `--data-dir`, set `CASKHEAD_DATA_DIR` to that absolute path in your graphical session before launching from the menu, or use `nix run .#desktop -- --data-dir /absolute/private/path`. A different folder opens a different collection. Never copy a launch file. There is no desktop-specific data conversion.
 
-Windows, Docker and plain Cargo builds do not include a private window. The [separate browser service](USER_GUIDE.md#desktop-sign-in-native-only) still requires explicit owner access; no browser receives a desktop session.
+Windows, Docker and plain Cargo builds do not include a private window. A native CLI with `serve --owner` can start the [separate browser preview](USER_GUIDE.md#desktop-sign-in-native-only); it does not inherit a desktop session. The Compose image exposes only health.
 
-The Linux desktop package supports optional local label OCR. Install a trusted Tesseract executable and English model separately, then launch from the installed profile with both absolute paths:
+### Optional local label reading
+
+The Linux desktop package supports optional local label OCR. This is not required to add bottles, attach a PNG photo or use the rest of the app. Provide a trusted local Tesseract executable and English model separately, then launch with both absolute paths:
 
 ```sh
 caskhead-desktop --tesseract /absolute/path/to/tesseract --tessdata /absolute/path/to/tessdata
@@ -22,7 +24,7 @@ From a source checkout you can instead run `nix run .#desktop -- --data-dir /abs
 
 The model directory must contain `eng.traineddata`. Use the executable itself, not a wrapper. The menu launch without flags stays manual, and desktop OCR does not enable a LAN listener. See [scanning a label on desktop](USER_GUIDE.md#scan-a-label-on-linux-desktop).
 
-#### Declarative installation
+### Declarative installation
 
 **Recommended for regular use.** Add this input to your configuration flake, not to Caskhead itself:
 
@@ -54,15 +56,15 @@ Include `caskhead` in your `outputs` arguments. Add **one** of these inline modu
 
 Apply your configuration as usual. Keep `flake.lock` to pin the selected revision until you update the input. On Linux, open **Caskhead** from the applications menu. If Nix applications are missing, check that the profile’s `share` directory is in `XDG_DATA_DIRS` and sign back in.
 
-#### Try without installing
+### Try without installing
 
 ```sh
 nix run github:sandmhan/caskhead/develop#desktop
 ```
 
-This runs the development branch. From a checkout, use `nix run .#desktop` for that revision. Neither changes your profile or system configuration. Nix may cache the build, and Caskhead saves your local collection. Garbage collection can remove an uninstalled build.
+This runs the development branch. From a checkout, use `nix run .#desktop` for that revision. Neither changes your profile or system configuration. Nix may cache the build, and Caskhead saves your local collection. For reliable offline use, keep an installed profile entry or run `nix build .#desktop` from a checkout while online and keep its `result` link. Launch `./result/bin/caskhead-desktop` from that checkout later. An uninstalled, unrooted build can disappear from the store.
 
-#### Optional: imperative user profile installation
+### Optional: imperative user profile installation
 
 If you installed Nix just for Caskhead or don’t maintain a Nix configuration, you can keep the app available offline this way. **This command persistently changes your user profile** outside your declarative configuration:
 
@@ -70,7 +72,11 @@ If you installed Nix just for Caskhead or don’t maintain a Nix configuration, 
 nix profile install github:sandmhan/caskhead/develop#desktop
 ```
 
-From a checkout, the equivalent is `nix profile install .#desktop`. Use `nix profile list` to identify the entry and `nix profile remove <name>` to remove it. Removing the package does not delete your collection.
+From a checkout, the equivalent is `nix profile install .#desktop`. This installs the launcher, not a `caskhead` command on `PATH`; use `nix run github:sandmhan/caskhead/develop -- COMMAND` or run the CLI from the matching checkout. Use `nix profile list` to identify the entry and `nix profile remove <name>` to remove it. Removing the package does not delete your collection. Before changing revisions, read [Upgrade Caskhead](UPGRADES.md).
+
+### Native installer candidates
+
+The [Debian/Ubuntu](DEBIAN.md) and [Arch Linux](ARCH.md) recipes are for development qualification, not the Alpha quickstart. There is no published `.deb`, macOS `.pkg` or Arch/AUR release. See the [installer release gate](../development/RELEASE_PROCESS.md#before-tagging).
 
 ### macOS desktop preview
 

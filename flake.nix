@@ -69,9 +69,11 @@
                 ./LICENSE
               ];
             };
-            # Compile the installed executable normally; keep release semantics but
-            # spend less time optimizing the application's many test executables.
-            cargoTestExtraArgs = "--config profile.release.package.caskhead.opt-level=1";
+            # Leave the installed binary alone. Keep all tests, but limit optimization
+            # and strip symbols from the many temporary integration-test executables.
+            cargoTestExtraArgs = ''
+              --config profile.release.package.caskhead.opt-level=1 --config 'profile.release.package.caskhead.strip="symbols"'
+            '';
             meta = {
               license = lib.licenses.mit;
               mainProgram = manifest.name;
@@ -135,6 +137,33 @@
                 shortcut
               ];
               meta.mainProgram = "caskhead-desktop";
+            };
+          demo =
+            let
+              fixtures = lib.fileset.toSource {
+                root = ./.;
+                fileset = lib.fileset.unions [
+                  ./fixtures/demo/generate.py
+                  ./fixtures/demo/artwork
+                ];
+              };
+              cli = lib.getExe self.packages.${system}.ocr;
+            in
+            pkgs.writeShellApplication {
+              name = "caskhead-demo";
+              runtimeInputs = [ pkgs.coreutils ];
+              text = ''
+                if [ "$#" -ne 0 ]; then
+                  printf 'Usage: caskhead-demo (no arguments; opens a new synthetic cellar)\n' >&2
+                  exit 2
+                fi
+                umask 077
+                demo_dir=$(mktemp -d "''${TMPDIR:-/tmp}/caskhead-demo.XXXXXXXX")
+                printf 'Synthetic demo directory: %s\n' "$demo_dir"
+                ${lib.getExe pkgs.python3} ${fixtures}/fixtures/demo/generate.py ${cli} "$demo_dir/demo.zip"
+                ${cli} restore "$demo_dir/demo.zip" --to-new "$demo_dir/collection" --yes
+                exec ${lib.getExe self.packages.${system}.desktop} --data-dir "$demo_dir/collection"
+              '';
             };
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {

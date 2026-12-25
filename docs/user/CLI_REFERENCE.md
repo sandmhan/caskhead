@@ -1,8 +1,10 @@
-# CLI reference
+# CLI reference: detailed output and error behavior
+
+For a consolidated synopsis, option inventory and equivalent GUI controls where available, see [caskhead(1)](CASKHEAD.md). This page describes command output, format details and exit codes for scripts. The Linux desktop tutorial uses the [CLI through Nix](USER_GUIDE.md) without a separate profile install.
 
 ## Available now
 
-`caskhead desktop [--data-dir PATH]` opens the collection in a private window on the default Linux Nix build. The [desktop entry](INSTALLATION.md#linux-desktop) invokes the same command. No launch file or login URL is created. The viewer uses a temporary loopback port; service flags such as `--owner`, `--port` and `--lan` are not accepted. Close the window to quit. Builds without the bundled viewer fail instead of opening an external browser.
+`caskhead desktop [--data-dir PATH]` opens the collection in a private window on the default Linux Nix build. The Linux `#desktop` app launcher uses the OCR-enabled build; pass both absolute OCR paths to enable [local label reading](INSTALLATION.md#optional-local-label-reading). The [desktop entry](INSTALLATION.md#linux-desktop) invokes the same command. No launch file or login URL is created. The viewer uses a temporary loopback port; service flags such as `--owner`, `--port` and `--lan` are not accepted. Close the window to quit. Builds without the bundled viewer fail instead of opening an external browser.
 
 `caskhead serve [--data-dir PATH] [--port PORT] [--owner [--lan IP:PORT --accept-plaintext]]` opens or creates the SQLite database, then starts the local health check. `--data-dir` also works before `serve`. Malformed `serve` options exit 2 before storage opens. The diagnostic suggests `serve --help` without repeating your input. Arguments may still appear in shell history and process listings. From a source checkout, see the [quickstart](../../README.md#try-the-health-check).
 
@@ -181,7 +183,7 @@ Choose a trusted [version 1 export](#export-the-collection-as-json) outside the 
 - **1**: file, database or reporting failure. If the command says the import committed, or the response was lost, check the destination before retrying.
 - **2**: invalid arguments, oversized, invalid or unsupported input, or a nonempty destination. A refusal does not import any records.
 
-Errors go to stderr without file paths or record values. Start `serve --owner` with the same destination to inspect the result.
+Errors go to stderr without file paths or record values. Open the desktop with `--data-dir PATH` to inspect the destination, or use `serve --owner` for the separate browser preview.
 
 ### Preview a CSV import
 

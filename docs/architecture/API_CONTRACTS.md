@@ -1,13 +1,10 @@
 # Interface contracts
-Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET is read-only. POST create/update/archive actions use CSRF, revision and validation; redirect 303 after normal form submission; HTMX returns fragment with accessible status. 400 malformed, 401 unauthenticated, 403 forbidden, 404 missing, 409 revision conflict, 413 oversized, 422 validation, 429 throttled. Never expose internal errors. Route names below are target contracts; document actual fields and examples in phase implementation.
+The [owner router](../../src/web/owner.rs) serves HTML and local JavaScript, with HTML, JSON and file responses described below. No HTMX is used. GET doesn't mutate collection records. POST handlers validate the route's credentials, body and revision where applicable. Generic errors don't disclose internal details. “Owner” means the private desktop window or a signed-in loopback `serve --owner` session unless a route specifies one mode. The paired phone has separate routes and cannot browse the collection.
 
 | Route | Scope |
 |---|---|
-| GET /, /collection, /bottles/:id | owner; limited mobile collection view |
-| GET /bottles/new; POST /bottles/:id/edit, /archive | owner (planned) |
 | POST /bottles | Paired phone only on the opt-in entry router. New release with one sealed bottle. |
 | POST /bottles/mapped | Paired phone only on the opt-in entry router. Confirm one sealed bottle for a reviewed barcode choice. |
-| GET /catalog; POST /catalog/releases | owner; paired creation during entry |
 | GET /owner/pair.js | Static script, opt-in native owner router only. No credentials in this asset. |
 | POST /owner/pair/challenge; POST /owner/pair/revoke | Authenticated native owner, phone opt-in only. Issue an eight-digit PIN or revoke access. |
 | POST /pair/redeem | Anonymous PIN submission on the separate phone router only. |
@@ -18,11 +15,8 @@ Server-rendered HTML with HTMX partials; versioned JSON only where needed. GET i
 | POST /scan/png | Paired phone only on the opt-in entry router. Decode one raw PNG offline without catalog lookup or storage. |
 | POST /ocr | [Paired phone only, explicitly configured native OCR build](#read-a-paired-label). Read-only PNG label suggestions and thumbnail. |
 | POST /owner/new/ocr, /owner/new/label; /bottles/label | [Opt-in label review and thumbnail confirmation](#desktop-label-review-and-thumbnail-confirmation). Owner and paired routes are separate. |
-| GET/POST /sets | owner (planned) |
-| GET /export.csv, /export.json | owner |
 | GET /owner/import | Native loopback owner only. Private CSV file picker and review page. `/owner/import.js` is a public static asset without credentials. |
 | POST /owner/import/preview, /owner/import/commit | [Native owner CSV import](#import-raw-csv). No phone or Compose access. |
-| POST /backup, /restore | owner only |
 | GET /owner/login | Native `serve --owner` only. Public login page without a valid owner session; otherwise 303 `/owner/collection` without refreshing the session itself. `/owner/form.js` is a public local script. |
 | POST /owner/login | One `token` field (64 lowercase hex digits from private launch file). No file upload. Success sets the HttpOnly cookie and returns 303 `/owner/collection`. |
 | GET /owner | Current owner session only. Collection link and sign-out (service) or disconnect (desktop) form with private CSRF value. Unauthenticated account and collection GETs return 401 with static sign-in or disconnected instructions, never the form. |
@@ -157,7 +151,7 @@ When CSV or ZIP staging finishes within the request deadline, the server recheck
 
 The entry form sends `application/json` up to 12 KiB. One object: `csrf` (current token), `draft` (64 hex digits from the form: release then bottle UUID without separators), `confirm: true`, `name`, `brand`, `location` (single-line, NUL-free strings up to 512 UTF-8 bytes each; only brand and location may be empty, and whitespace alone is invalid), `capacity_ml` (positive u32). Unexpected, missing, duplicate or mistyped fields return 400. Unconfirmed or invalid entries return 422. [Review and recovery](../user/USER_GUIDE.md#add-a-sealed-bottle). Never retry automatically.
 
-For an existing release, the collection supplies a separate draft. Send the same common fields (`csrf`, `confirm`, `capacity_ml`, `location`), but `draft` is just the new bottle UUID (32 hex digits). Replace `name` and `brand` with `release` (32 hex digits from the card) and `revision` (positive decimal i64 string, no leading zeros). The two shapes cannot be mixed. Missing release: 404. Changed or archived release, or replayed bottle ID: 409. No release is created or edited.
+For an existing release, the collection supplies a separate draft. Send the same common fields (`csrf`, `confirm`, `capacity_ml`, `location`), but `draft` is just the new bottle UUID (32 hex digits). Replace `name` and `brand` with `release` (32 hex digits from the card) and `revision` (positive decimal i64 string, no leading zeros). The two shapes cannot be mixed. Only the new-release shape accepts optional `kind`: omit it or send `null` for unknown; otherwise send nonblank text up to 512 UTF-8 bytes with no control characters. Missing release: 404. Changed or archived release, or replayed bottle ID: 409. No release is created or edited.
 
 Both `POST /owner/new` shapes accept optional fields for the new bottle only:
 
@@ -231,13 +225,13 @@ The collection supplies an inert conversion form and a static module. The editor
 
 `GET /owner/tastings` requires the native owner cookie and one each of `X-Caskhead-Csrf`, `X-Caskhead-Bottle` and `X-Caskhead-Revision` as for photo upload. Omit `X-Caskhead-Before` for the newest page. For older notes, send it exactly once with the last displayed tasting ID (32 hex digits, no separators). No body or query is needed. The current bottle revision, cursor and notes are checked in one snapshot. Archived bottles are readable at their current revision.
 
-Success is `200 application/json` with `Cache-Control: no-store`. Each page has up to ten `notes`, ordered by descending tasting date, then descending ID bytes. `more` is `true` only if an older note exists in that snapshot. The cursor is exclusive and must belong to the selected bottle. Each request reads a fresh snapshot; a newly added tasting may not appear during an older-page traversal. Start again from the first page to check for recent additions.
+Success is `200 application/json` with `Cache-Control: no-store`. Each page has up to ten `notes`, ordered by descending tasting date, then descending ID bytes. On the first page only, `purchase_date` is present when known, using the selected bottle revision. The client interleaves that date with tastings for the timeline; the date is not a note or cursor. `more` is `true` only if an older note exists in that snapshot. The cursor is exclusive and must belong to the selected bottle. Each request reads a fresh snapshot; a newly added tasting may not appear during an older-page traversal. Start again from the first page to check for recent additions.
 
 ```json
 {"notes":[{"id":"00000000000000000000000000000001","date":"2024-02-29","rating":"0.0","nose":"Oak","palate":null,"finish":null,"notes":null,"tags":["oak"]}],"more":false}
 ```
 
-An unrated note has `rating: null`; ratings are strings with one decimal place. Absent observations are `null` and no tags is `[]`. A bottle with no matching notes returns `{"notes":[],"more":false}`. Missing or duplicate selector headers or an invalid request target: 400 (the cursor header is optional). Missing or expired owner session, including sign-out while the read is pending: 401. Missing or invalid CSRF: 403. Missing bottle or unknown/foreign cursor: 404. Stale bottle revision: 409. Invalid ID or revision spelling: 422. Timeout: 408. Storage failure: 500. Errors do not return notes or reflect selectors. No phone or Compose route.
+An unrated note has `rating: null`; ratings are strings with one decimal place. Absent observations are `null` and no tags is `[]`. With no matching notes, `notes` is empty and `more` is `false`; the first page can still carry `purchase_date`. Missing or duplicate selector headers or an invalid request target: 400 (the cursor header is optional). Missing or expired owner session, including sign-out while the read is pending: 401. Missing or invalid CSRF: 403. Missing bottle or unknown/foreign cursor: 404. Stale bottle revision: 409. Invalid ID or revision spelling: 422. Timeout: 408. Storage failure: 500. Errors do not return notes or reflect selectors. No phone or Compose route.
 
 ### Read wishlist
 

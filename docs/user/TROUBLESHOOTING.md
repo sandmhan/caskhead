@@ -1,13 +1,21 @@
 # Troubleshooting
 
-**Linux desktop window closes during startup:** If the initial collection response cannot be opened, Caskhead exits rather than retrying or opening a browser. Check the [Linux desktop installation](INSTALLATION.md#linux-desktop) and your graphical session, then reopen Caskhead. If the window instead shows a collection error, choose **Try the first page** to retry the read.
+## The app closes or looks empty
 
-**Phone cannot connect:** Check the [native phone preview instructions](USER_GUIDE.md#pair-a-phone-native-preview). If the server did not print a phone URL, check the launch flags and whether the computer still has the requested private address. Compose does not provide phone access. Use only trusted private Wi-Fi, not a public network. Check guest isolation and firewall rules without disabling the firewall or forwarding the port.
+- **Linux window closes during startup:** Check that you're in a graphical session and using the [Linux desktop build](INSTALLATION.md#linux-desktop). The private window exits if it can't establish its connection; it doesn't open a browser instead. If the window stays open and reports a collection error, choose **Try the first page** to retry the read.
+- **The collection looks empty:** Check the [data directory](CASKHEAD.md#configuration-and-files) first, especially if you used `--data-dir` before. Use **Clear filters** and, if needed, apply **Include archived bottles**. Don't delete either data folder or import over an existing collection to correct a path mistake.
+- **Database locked or permission denied:** Wait for the competing operation or close other instances. Check the directory owner, permissions and available space. Keep SQLite sidecars; don't bypass the lock or run the app as root.
+- **Port occupied:** In the separate `serve` command, use `--port 0` for a free loopback port. The private native window already uses a temporary port.
 
-**Pairing declined:** Reload the phone page and request a fresh PIN on the desktop. If a save was interrupted, check the desktop collection before entering it again.
+## A change or export has an uncertain result
 
-**JPEG scan unavailable or no barcode found:** Choose a JPEG (not HEIC) within the size limits, with the whole barcode in focus and without glare. If processing is busy, wait and choose the file again before scanning, or [type the code](USER_GUIDE.md#check-a-barcode). Manual bottle entry works without a scan.
+**Save not confirmed** does not mean the write failed. Note the full IDs from the locked review where supplied. Reopen the same collection and [check the affected record](USER_GUIDE.md#if-the-desktop-disconnects) without resubmitting. **Backup prepared** and **CSV prepared** do not mean the file was saved. Check the completed file in the location you selected. If the ZIP download is too large or times out, [use the command-line backup](BACKUP_RESTORE.md#create-a-backup-from-the-command-line). If restore fails, keep the original, ZIP and any completed copy; [check the exit status and destination](BACKUP_RESTORE.md#recover-to-a-new-directory).
 
-**Label reader missing or unavailable:** It appears only in a paired manual draft with [local OCR enabled](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api). If the phone cannot prepare a JPEG, try a [supported PNG](USER_GUIDE.md#read-a-label-optional). If a valid PNG cannot be read, check that the local engine is executable and the English model is available. You can continue manual entry without a scan or label read.
+## The phone or scanner is unavailable
 
-Database locked: stop duplicate processes and retry; do not delete WAL. Permission denied: check data mount ownership. Port occupied: choose another port. Restore failure: retain original and inspect validation message. Report OS, version, command and redacted logs; never attach private database by default.
+- **Phone cannot connect:** Check the [explicit LAN flags and printed URL](USER_GUIDE.md#pair-a-phone-native-preview). Compose doesn't provide phone access. Check the computer still has the requested private address, both devices are on trusted private Wi-Fi and the firewall allows just the chosen connection. Don't disable the firewall or forward ports.
+- **Pairing declined:** Ask the owner for a fresh PIN. If a save was interrupted, check the desktop collection first instead of entering the purchase again.
+- **Barcode unreadable:** Use a well-lit JPEG or supported PNG with the complete barcode in focus. If capture fails, [type the code](USER_GUIDE.md#check-a-barcode) or enter bottle details manually. HEIC isn't supported.
+- **Label reader missing:** It appears only in an explicitly configured [Linux desktop](INSTALLATION.md#optional-local-label-reading) or [paired phone](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api) manual draft. Check the local executable and English model, or continue with manual entry. Barcode reading doesn't need OCR.
+
+For a bug report, provide the revision, OS, launch mode and steps using fictional records. Don't attach a database, photos, credentials, backups or unsanitized logs. Report vulnerabilities [privately](../../SECURITY.md).
