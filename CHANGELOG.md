@@ -143,6 +143,7 @@
 
 ### Fixed
 
+- On macOS, the [Podman launcher](docs/user/CONTAINERS.md#mac-podman-machine-does-not-connect) uses the inspected local machine's private Unix socket, supports explicitly named rootless machines, and distinguishes machine, socket and service failures. It also verifies exact privacy modes and reports ownership, write access and mode errors without changing existing data.
 - macOS desktop preview: validate the reserved TCP listener using Darwin socket metadata so the helper no longer rejects a valid loopback listener during the build or at startup ([#293](https://github.com/sandmhan/caskhead/issues/293)).
 - If a native [bottle edit save is unconfirmed](docs/user/USER_GUIDE.md#if-a-native-bottle-edit-save-is-not-confirmed), the purchase, contents, or tags and fields review stays open with the Bottle ID and proposal. Check the same bottle in a fresh window without resubmitting.
 - Native [flight reviews](docs/user/USER_GUIDE.md#if-a-native-flight-save-is-not-confirmed) keep the Flight ID visible after an unconfirmed save so you can check the exact flight without drawing or saving again. **Stay here** keeps the locked review; a missing readback links to **Saved flights**.
