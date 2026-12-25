@@ -1,5 +1,7 @@
 # Upgrade Caskhead without losing your collection
 
+**Docker Compose or Podman:** follow [Change versions](CONTAINERS.md#change-versions) instead. Keep the extracted folder: its `data` subdirectory is the collection.
+
 ## Before updating
 
 1. Note the [data directory](CLI_REFERENCE.md#available-now) your current app uses. Keep it separate from the app, installer or source checkout. If you chose a custom path, use that same path on the first launch of the new version.

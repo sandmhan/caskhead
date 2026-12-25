@@ -24,7 +24,7 @@ Optional native `--owner` also enables [one-time sign-in](USER_GUIDE.md#desktop-
 
 For the [native phone preview](USER_GUIDE.md#pair-a-phone-native-preview), `--owner --lan IP:PORT --accept-plaintext` opens a separate, phone-only HTTP listener. Use a private IPv4 address assigned to this computer (10/8, 172.16/12 or 192.168/16) and a decimal port from 1 through 65535 without leading zeros. `--port` still controls loopback only. A failed bind stops startup; there is no fallback address. **Unencrypted: trusted private Wi-Fi only.** Read the precautions before opting in.
 
-The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. Only Compose publishes the host loopback port. Never use this command directly on your computer or with host networking.
+The [Compose image](INSTALLATION.md#docker-compose) also includes `container-serve` (Cargo feature `container` only). This is an internal command for the isolated Compose bridge, **not** a native launch option. It listens on all container IPv4 interfaces, port 8080. The [Docker and Podman launchers](CONTAINERS.md) pass `--owner` for the browser collection and publish only to host loopback. Without the flag this command serves only health. Never use this command directly on your computer or with host networking.
 
 ### Enable the optional paired OCR API
 

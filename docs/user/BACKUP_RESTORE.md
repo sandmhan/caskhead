@@ -2,6 +2,8 @@
 
 Use a **full ZIP** for recovery. It includes the whole database and referenced photos, including older versions. CSV, logical JSON and database-only upgrade snapshots are not substitutes. ZIP downloads are available in the Linux app; verification and restore use the CLI. If you launched through Nix without installing a CLI, replace `caskhead` in the terminal commands with `nix run github:sandmhan/caskhead/develop --` (or `nix run . --` from the matching checkout). For a first practice restore with fictional data, follow the [Linux tutorial](USER_GUIDE.md).
 
+**Docker or Podman?** Follow the [container backup and recovery steps](CONTAINERS.md#back-up-verify-and-recover) to verify and restore without installing a host CLI.
+
 ## Download a full backup (native desktop)
 
 In the macOS desktop preview, **Desktop settings** explains why ZIP downloads are unavailable. Close the app, then start `caskhead serve --owner --data-dir PATH` with the same data directory. [Sign in to the separate browser service](USER_GUIDE.md#desktop-sign-in-native-only) and open **Owner session**, or use the [local backup command](#create-a-backup-from-the-command-line) instead.
