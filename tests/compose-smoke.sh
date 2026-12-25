@@ -30,6 +30,7 @@ project="caskhead-${tmp##*.}"
 compose=(docker compose -p "${project,,}" -f "$tmp/compose.yaml")
 podman_name=caskhead-owner
 podman_image=localhost/caskhead-owner:local
+docker_archive_tag=localhost/caskhead-owner:local
 cli=("$engine")
 run_options=(--read-only --cap-drop ALL --security-opt no-new-privileges --pull never)
 label=
@@ -43,6 +44,7 @@ cleanup() {
     if [[ -n ${started:-} ]]; then
         if [[ $engine == docker ]]; then
             "${compose[@]}" down --rmi local || true
+            if [[ ${docker_archive_tagged:-} == 1 ]]; then docker image rm "$docker_archive_tag" || true; fi
         else
             "${cli[@]}" rm -f "$podman_name" >/dev/null 2>&1 || true
             "${cli[@]}" network rm "$podman_name" >/dev/null 2>&1 || true
@@ -89,6 +91,29 @@ build_docker() {
     }
     # Never export the decoder test image or run it with user data.
     docker buildx build --builder default --target decoder-test --output=type=cacheonly "$tmp"
+}
+
+load_docker_archive() {
+    local name existing
+    name=$("${compose[@]}" config --images)
+    test -n "$name"
+    existing=$(docker image ls --quiet --filter "reference=$docker_archive_tag")
+    test -z "$existing"
+    built_image=$(docker image inspect --format '{{.Id}}' "$name")
+    docker image tag "$name" "$docker_archive_tag"
+    docker_archive_tagged=1
+    mkdir "$tmp/artifact"
+    docker image save --output "$tmp/artifact/caskhead.docker.tar" "$docker_archive_tag"
+    (cd "$tmp/artifact" && sha256sum caskhead.docker.tar > SHA256SUMS)
+    docker image rm "$name" "$docker_archive_tag"
+    existing=$(docker image ls --quiet --filter "reference=$name" --filter "reference=$docker_archive_tag")
+    test -z "$existing"
+    (cd "$tmp/artifact" && sha256sum -c SHA256SUMS)
+    docker image load --input "$tmp/artifact/caskhead.docker.tar"
+    test "$(docker image inspect --format '{{.Id}}' "$docker_archive_tag")" = "$built_image"
+    test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$docker_archive_tag")" = linux/amd64
+    # Match the recipient's private folder/project name without editing Compose.
+    docker image tag "$docker_archive_tag" "$name"
 }
 
 podman_unused() {
@@ -168,9 +193,9 @@ start_owner() {
     test "$(curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8080/healthz)" = ok
     test "$(curl --noproxy '*' -sS --max-time 5 -H 'Host: untrusted.invalid' -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/healthz)" = 400
     image=$(jq -er '.[0].Image' <<< "$metadata")
+    # The launcher, recreation and restored copy must use the loaded artifact.
+    test "$image" = "$built_image"
     if [[ $engine == podman ]]; then
-        # The launcher, recreation and restored copy must use the loaded artifact.
-        test "$image" = "$built_image"
         test "$("${cli[@]}" exec "$cid" uname -m)" = "$host_machine"
     fi
 }
@@ -198,6 +223,7 @@ stop_owner() {
 
 if [[ $engine == docker ]]; then
     build_docker
+    load_docker_archive
     start_owner --no-build
 else
     test "$("${cli[@]}" info --format '{{.Host.Security.Rootless}}')" = true
@@ -284,8 +310,19 @@ start_owner --no-build
 python3 tests/container-owner-http.py restored "$tmp" "$engine" "$cid"
 stop_owner
 check_row
-if [[ $engine == podman ]]; then
-    mkdir -p target/container
-    mv "$tmp/artifact/"{caskhead.oci.tar,SHA256SUMS} target/container/
+if [[ ${CASKHEAD_BROWSER_SMOKE:-} == 1 ]]; then
+    # Keep the HTTP/auth and restore drill intact. Start the browser drill
+    # with a separate empty store and use only rendered user controls.
+    mv "$tmp/data" "$tmp/http-restored-data"
+    start_owner --no-build
+    browser_cid=$cid
+    node tests/browser/owner.cjs populate "$tmp/data"
+    stop_owner
+    start_owner --no-build
+    test "$cid" != "$browser_cid"
+    node tests/browser/owner.cjs reopened "$tmp/data"
+    stop_owner
 fi
+mkdir -p target/container
+mv "$tmp/artifact/"{caskhead.*.tar,SHA256SUMS} target/container/
 printf '%s\n' "$engine loopback, owner workflow, recreation, offline health and backup recovery passed"

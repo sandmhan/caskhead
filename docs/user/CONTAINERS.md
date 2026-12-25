@@ -156,4 +156,20 @@ This preview needs local rootless Podman on Linux (see [prerequisites above](#fi
    Stop on any failure. The load imports `localhost/caskhead-owner:local`. Run `podman --remote=false image inspect --format '{{.Os}}/{{.Architecture}}' localhost/caskhead-owner:local` and check for `linux/amd64` or `linux/arm64` as selected above. Stop if it does not match.
 3. In the extracted source folder, run `bash bootstrap-podman.sh --no-build`. After `ok`, open [Owner sign-in](http://127.0.0.1:8080/owner/login) and follow [First start, step 3](#first-start) to select the private one-time file. Use the Podman commands under [Stop and reopen](#stop-and-reopen); keep the same `data` folder to retain your collection. To open a separate recovered copy with the same loaded image, use `--no-build` from the new folder as well. If the image is gone, re-import the verified archive rather than rebuilding for this preview.
 
-The checksum checks transfer integrity, not authorship. These short-lived, commit-specific CI images are not signed releases, a versioned upgrade path, or evidence for Docker, macOS, or rendered browser qualification.
+The checksum checks transfer integrity, not authorship. These short-lived, commit-specific CI artifacts are not signed releases, a versioned upgrade path or macOS qualification.
+
+## Optional prebuilt image (Docker Compose on Linux x86-64)
+
+Use the same [local Docker Engine and Compose prerequisites](#first-start) as the build path. This preview uses a separate Docker archive, not the Podman tar. Use a new private, non-synced source folder and fictional data. Keep port 8080 free and use a trusted local Unix-socket context. Do not replace the local tag used for another collection.
+
+1. Confirm `uname -m` is `x86_64`. In a successful [Reviewed delivery run](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml), download `caskhead-linux-amd64-docker-<commit>` from the passing `compose` job and the source ZIP for that **same full commit**. Follow the [download safeguards above](#optional-prebuilt-image-rootless-podman-on-linux).
+2. Unpack the artifact separately and run `sha256sum -c SHA256SUMS && docker image load --input caskhead.docker.tar` from that folder. Stop on any failure. `docker image inspect --format '{{.Os}}/{{.Architecture}}' localhost/caskhead-owner:local` must report `linux/amd64`.
+3. In the matching, extracted source folder, bind that image to this folder's Compose project and start it without building or pulling:
+
+   ```sh
+   image=$(docker compose -f compose.yaml config --images) && test -n "$image" &&
+     docker image tag localhost/caskhead-owner:local "$image" &&
+     bash bootstrap-docker.sh --no-build
+   ```
+
+   Stop if any command fails. After `ok`, follow [First start, step 3](#first-start) for private sign-in. Keep `data` when stopping and recreating. Reload the verified archive and repeat the tag step if the image is missing. This does not qualify Docker on ARM64 or Docker Desktop.
