@@ -45,6 +45,30 @@ Sign in with the **new** file and search for your bottle and tasting. Do the sam
 
 If nothing opens, check `docker compose -f compose.yaml ps`, `podman machine list` (Mac) or `podman --remote=false ps` (Linux), free disk space, the port and ownership. On Mac make sure the VM shares the extracted Home folder read/write and **only** `127.0.0.1` is forwarded, not all interfaces. If the sign-in file isn't readable or the service is exposed elsewhere, stop immediately. Do not copy credentials out of a VM. Stop a failed instance before retrying. Use a real local directory, not a symlink. On SELinux Linux hosts the launchers request `:Z` for private labeling; use only a dedicated app directory. If the engine or policy denies access, check UID mapping and private bind labels with your administrator. Never disable enforcement, run as root or make the directory world-writable.
 
+### Podman rejects `./data`
+
+Podman needs a real directory you own and can write to, with mode `700`. The launcher does not change an existing directory's permissions. On Mac, paste the following in Terminal **from the extracted folder containing `bootstrap-podman.sh`**. It reads metadata only and does not start Podman or open sign-in files:
+
+```sh
+/bin/bash <<'BASH'
+printf 'Bash %s; uid=%s\n' "$BASH_VERSION" "$(/usr/bin/id -u)"
+if [[ ! -f ./bootstrap-podman.sh ]]; then
+    echo 'Open Terminal in the folder containing bootstrap-podman.sh.'
+    exit 1
+fi
+/bin/ls -ldeO ./data
+if [[ -L ./data || ! -d ./data ]]; then
+    echo './data is missing, a symlink, or not a directory.'
+    exit 1
+fi
+[[ -O ./data ]] && echo 'Owned by this account: yes' || echo 'Owned by this account: no'
+[[ -w ./data ]] && echo 'Writable by this account: yes' || echo 'Writable by this account: no'
+/usr/bin/stat -f 'Full octal mode=%Op' ./data
+BASH
+```
+
+On Mac, full mode `40700` (or `040700`) means directory mode `700`. If the full mode is `40755` (or `040755`) and this is your own writable directory in a private local folder, `chmod 700 ./data` changes only the directory's mode, not its contents. Do not use `sudo` or recursive `chmod`, and do not delete or replace `./data`. If the launcher still rejects the directory, keep the exact launcher error and diagnostic output for troubleshooting; redact personal details and never send a sign-in file or its contents.
+
 ## Back up, verify and recover
 
 In **Cellar menu → Owner session → Full backup**, check **I will keep this backup private**, then **Download full backup**. Choose a private destination outside the app folder. This ZIP contains sensitive data including older photos and is **not encrypted**. Keep a verified copy on separate protected storage. CSV is not a full backup. See [limits and recovery precautions](BACKUP_RESTORE.md).

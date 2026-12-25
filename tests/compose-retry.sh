@@ -117,8 +117,12 @@ grep -Fq 'dedicated Caskhead bridge' "$scratch/log"
 chmod 755 "$launch/data"
 for engine in docker podman; do
     if bash "$launch/bootstrap-$engine.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
-    grep -Fq 'private ./data directory' "$scratch/log"
+    case $engine in
+        docker) grep -Fq 'private ./data directory' "$scratch/log" ;;
+        podman) grep -Fq './data has mode 755; expected 700.' "$scratch/log" ;;
+    esac
 done
+[[ $(stat -c %a "$launch/data") == 755 ]]
 mv "$launch/data" "$launch/synthetic-data"
 chmod 700 "$launch/synthetic-data"
 ln -s synthetic-data "$launch/data"
@@ -126,4 +130,9 @@ for engine in docker podman; do
     if bash "$launch/bootstrap-$engine.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
     grep -Fq 'non-symlink data directory' "$scratch/log"
 done
-[[ ! -s $scratch/launches ]]
+test -L "$launch/data"
+rm "$launch/data"
+printf 'synthetic file\n' > "$launch/data"
+if bash "$launch/bootstrap-podman.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
+grep -Fq './data exists but is not a directory.' "$scratch/log"
+[[ $(< "$launch/data") == 'synthetic file' && ! -s $scratch/launches ]]
