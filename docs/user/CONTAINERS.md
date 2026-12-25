@@ -15,7 +15,42 @@ Use **one** local container engine and a trusted browser on the same computer. T
 
    Repeat the context setup each time you open a new terminal, including before stop or recovery. This selects Desktop's local user socket. The first build needs internet and may take several minutes. No Nix, Homebrew utilities or GNU replacements are needed. Continue at **step 3** below.
 
-**Podman Machine alternative:** use current Podman for Mac with a local **rootless** machine and the default Home share. Run `podman machine list`; if the intended machine is stopped, start it with `podman machine start podman-machine-default`, replacing the name if needed. If none is provisioned, follow Podman's setup instructions. In the extracted folder run `unset CONTAINER_HOST CONTAINER_CONNECTION` then `bash bootstrap-podman.sh`. This selects `podman-machine-default`. If you use a named machine, pass it explicitly, for example `bash bootstrap-podman.sh --machine cellar`. Use the same machine and Terminal environment for start, stop, reopen and recovery. The launcher reads the selected machine's direct Unix socket from `podman machine inspect`, checks the socket and verifies that the service actually runs rootless. It maps the VM user to your Mac UID and group. Don't switch to rootful mode or expose an API over TCP. Continue at step 3. Both Mac paths are previews, not verified on Mac hardware.
+[Podman Machine is an alternative](#use-a-local-rootless-podman-machine). Both Mac paths are previews, not verified on Mac hardware.
+
+### Use a local rootless Podman Machine
+
+Use current Podman for Mac with the default Home share. In Terminal, from the extracted folder containing `bootstrap-podman.sh`, list your local machines and inspect the one you intend to use. Replace `podman-machine-default` on the first line with the exact name from the list if you use a named machine. If none is provisioned, follow Podman's setup instructions for a local rootless machine.
+
+```sh
+machine=podman-machine-default
+unset CONTAINER_HOST CONTAINER_CONNECTION
+podman machine list
+podman machine inspect --format '{{.Name}} state={{.State}} rootful={{.Rootful}}' "$machine"
+```
+
+- If you see `rootful=false` and `state=running`, leave the machine running. If it is stopped, run `podman machine start "$machine"`.
+- If you see `rootful=true`, first arrange downtime if the VM is running: stopping it interrupts **all containers on that machine**, not just Caskhead. Stop only if it is running, and don't continue if stop fails:
+
+  ```sh
+  podman machine stop "$machine"
+  ```
+
+  Once it is stopped, switch it to rootless and start it:
+
+  ```sh
+  podman machine set --rootful=false "$machine" &&
+    podman machine start "$machine"
+  ```
+
+  Rootful and rootless Podman use separate storage in the VM. Existing rootful containers, images and named volumes are not deleted, but won't appear in the rootless store. They aren't migrated by this command; you may need to rebuild images for rootless use. If other workloads depend on the current mode, prefer a separate local rootless machine.
+
+Stop on errors. Repeat the inspect command and confirm `state=running` and `rootful=false`. In the same Terminal run:
+
+```sh
+bash bootstrap-podman.sh --machine "$machine"
+```
+
+The launcher uses the selected machine's direct Unix socket from `podman machine inspect` and verifies that its API actually runs rootless. It maps the VM user to your Mac UID and group. The switch does not change ownership or permissions of host bind mounts. Keep the extracted folder privately shared with the VM and `./data` owned and writable by your account with mode `700`; [check permissions if rejected](#podman-rejects-data). Do not use `sudo`, loosen permissions or expose the API over TCP. Keep the same machine and Terminal environment for stop, reopen and recovery. Continue at [First start, step 3](#first-start).
 
 ## First start
 
@@ -59,7 +94,7 @@ podman machine inspect --format '{{.Name}} state={{.State}} rootful={{.Rootful}}
 bash bootstrap-podman.sh --machine podman-machine-default --machine-url
 ```
 
-Start the selected machine if stopped. If the machine is configured rootful or its API does not report rootless operation, do not use it for Caskhead. If the socket is missing, inspect it from the same Terminal environment used for machine startup: Podman versions can derive the runtime path from `TMPDIR`. To compare with the Mac default, run `mac_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) && [ -d "$mac_tmp" ] && TMPDIR="$mac_tmp" bash bootstrap-podman.sh --machine podman-machine-default --machine-url`. If the checked command succeeds with that environment, use the same `TMPDIR` and machine name for all launcher operations. If a socket is rejected, do not create a replacement symlink, point the launcher at a Docker or global helper socket, or use SSH/TCP. Save the exact diagnostic; redact personal paths before sharing it.
+Start the selected machine if stopped. If the machine is configured rootful, follow [the rootless setup above](#use-a-local-rootless-podman-machine). If its API still does not report rootless operation, do not use it for Caskhead. If the socket is missing, inspect it from the same Terminal environment used for machine startup: Podman versions can derive the runtime path from `TMPDIR`. To compare with the Mac default, run `mac_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) && [ -d "$mac_tmp" ] && TMPDIR="$mac_tmp" bash bootstrap-podman.sh --machine podman-machine-default --machine-url`. If the checked command succeeds with that environment, use the same `TMPDIR` and machine name for all launcher operations. If a socket is rejected, do not create a replacement symlink, point the launcher at a Docker or global helper socket, or use SSH/TCP. Save the exact diagnostic; redact personal paths before sharing it.
 
 ### Podman rejects `./data`
 
@@ -156,4 +191,20 @@ This preview needs local rootless Podman on Linux (see [prerequisites above](#fi
    Stop on any failure. The load imports `localhost/caskhead-owner:local`. Run `podman --remote=false image inspect --format '{{.Os}}/{{.Architecture}}' localhost/caskhead-owner:local` and check for `linux/amd64` or `linux/arm64` as selected above. Stop if it does not match.
 3. In the extracted source folder, run `bash bootstrap-podman.sh --no-build`. After `ok`, open [Owner sign-in](http://127.0.0.1:8080/owner/login) and follow [First start, step 3](#first-start) to select the private one-time file. Use the Podman commands under [Stop and reopen](#stop-and-reopen); keep the same `data` folder to retain your collection. To open a separate recovered copy with the same loaded image, use `--no-build` from the new folder as well. If the image is gone, re-import the verified archive rather than rebuilding for this preview.
 
-The checksum checks transfer integrity, not authorship. These short-lived, commit-specific CI images are not signed releases, a versioned upgrade path, or evidence for Docker, macOS, or rendered browser qualification.
+The checksum checks transfer integrity, not authorship. These short-lived, commit-specific CI artifacts are not signed releases, a versioned upgrade path or macOS qualification.
+
+## Optional prebuilt image (Docker Compose on Linux x86-64)
+
+Use the same [local Docker Engine and Compose prerequisites](#first-start) as the build path. This preview uses a separate Docker archive, not the Podman tar. Use a new private, non-synced source folder and fictional data. Keep port 8080 free and use a trusted local Unix-socket context. Do not replace the local tag used for another collection.
+
+1. Confirm `uname -m` is `x86_64`. In a successful [Reviewed delivery run](https://github.com/sandmhan/caskhead/actions/workflows/integrate.yml), download `caskhead-linux-amd64-docker-<commit>` from the passing `compose` job and the source ZIP for that **same full commit**. Follow the [download safeguards above](#optional-prebuilt-image-rootless-podman-on-linux).
+2. Unpack the artifact separately and run `sha256sum -c SHA256SUMS && docker image load --input caskhead.docker.tar` from that folder. Stop on any failure. `docker image inspect --format '{{.Os}}/{{.Architecture}}' localhost/caskhead-owner:local` must report `linux/amd64`.
+3. In the matching, extracted source folder, bind that image to this folder's Compose project and start it without building or pulling:
+
+   ```sh
+   image=$(docker compose -f compose.yaml config --images) && test -n "$image" &&
+     docker image tag localhost/caskhead-owner:local "$image" &&
+     bash bootstrap-docker.sh --no-build
+   ```
+
+   Stop if any command fails. After `ok`, follow [First start, step 3](#first-start) for private sign-in. Keep `data` when stopping and recreating. Reload the verified archive and repeat the tag step if the image is missing. This does not qualify Docker on ARM64 or Docker Desktop.
