@@ -164,6 +164,29 @@ fn bridge_command_requires_container_build() {
         .unwrap();
     let expected = if cfg!(feature = "container") { 0 } else { 2 };
     assert_eq!(output.status.code(), Some(expected));
+    if cfg!(feature = "container") {
+        let help = String::from_utf8(output.stdout).unwrap();
+        assert!(help.contains("--owner"));
+        for native_only in ["--port", "--lan", "--accept-plaintext", "--tesseract"] {
+            assert!(!help.contains(native_only));
+        }
+    }
+}
+
+#[test]
+fn bridge_owner_option_requires_container_build_and_valid_storage() {
+    let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .args(["container-serve", "--owner"])
+        .env("CASKHEAD_DATA_DIR", "")
+        .output()
+        .unwrap();
+    // The empty path stops a valid command before any socket can be bound.
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).contains("data directory"),
+        cfg!(feature = "container"),
+    );
 }
 
 #[tokio::test]

@@ -145,6 +145,7 @@ jobs:
           cargo test --locked
           cargo clippy --locked --all-targets --features container -- -D warnings
           cargo test --locked --features container --test serve
+          cargo test --locked --features container --lib container_serve
           cargo clippy --locked --all-targets --features ocr -- -D warnings
           cargo test --locked --features ocr --lib --test ocr --test phone_ocr --test serve
           cargo build --locked
@@ -246,12 +247,41 @@ jobs:
           docker compose version
           docker buildx version
           sqlite3 --version
-          shellcheck bootstrap-docker.sh tests/compose-smoke.sh tests/compose-retry.sh
+          shellcheck bootstrap-{docker,podman}.sh tests/compose-{smoke,retry,mac}.sh
           bash tests/compose-retry.sh
-          bash tests/compose-smoke.sh
+          bash tests/compose-mac.sh
+          bash tests/compose-smoke.sh docker
+  podman:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build and test rootless Podman and reload the OCI archive
+        run: |
+          set -euo pipefail
+          podman --remote=false version
+          sqlite3 --version
+          test "$(id -u)" != 0
+          bash tests/compose-smoke.sh podman
+      - name: Keep only the tested Linux image and its checksum
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: caskhead-linux-amd64-oci-${{ github.sha }}
+          path: |
+            target/container/caskhead.oci.tar
+            target/container/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
   verify:
     # Required branch check: only an inspected docs-only diff permits skips.
-    needs: [record, inspect, preflight, nix, nix-ocr, compose]
+    needs: [record, inspect, preflight, nix, nix-ocr, compose, podman]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -264,17 +294,19 @@ jobs:
           NIX: ${{ needs.nix.result }}
           OCR: ${{ needs.nix-ocr.result }}
           COMPOSE: ${{ needs.compose.result }}
+          PODMAN: ${{ needs.podman.result }}
         run: |
           set -euo pipefail
           test "$RECORD" = success
           test "$INSPECT" = success
           expected=success
           if [[ $DOCS_ONLY == 1 ]]; then expected=skipped; fi
-          printf 'Expected %s: Rust=%s, Nix=%s, OCR=%s, Compose=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$OCR" "$COMPOSE"
+          printf 'Expected %s: Rust=%s, Nix=%s, OCR=%s, Compose=%s, Podman=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$OCR" "$COMPOSE" "$PODMAN"
           test "$PREFLIGHT" = "$expected"
           test "$NIX" = "$expected"
           test "$OCR" = "$expected"
           test "$COMPOSE" = "$expected"
+          test "$PODMAN" = "$expected"
   integrate:
     needs: [record, verify]
     if: ${{ !cancelled() && needs.record.result == 'success' && needs.verify.result == 'success' }}
