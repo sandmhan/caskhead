@@ -171,6 +171,7 @@ export function collection(
     const fallback = document.querySelector<HTMLAnchorElement>("footer a")!;
     const show = api.photoLane(csrf, expire);
     function clear() {
+        observer?.takeRecords();
         observer?.disconnect();
         request?.abort();
         void show();
@@ -246,6 +247,8 @@ export function collection(
     function startTiles() {
         if (typeof IntersectionObserver !== "undefined") {
             observer = new IntersectionObserver((entries) => {
+                if (!region.isConnected || listing.hidden || grid.hidden)
+                    return;
                 for (const e of entries)
                     watch.get(e.target)?.(e.isIntersecting);
             });
@@ -485,11 +488,31 @@ export function collection(
         message.textContent =
             "Not applied. Results and print still use the applied filters.";
     };
-    function display() {
+    function display(draft?: FormData) {
         filters();
         fallback.href = `/owner/ui/legacy/${page.page}`;
-        dirty = false;
+        dirty = !!draft;
         message.replaceChildren();
+        if (draft) {
+            for (const input of fields.querySelectorAll(
+                "input,textarea,select",
+            )) {
+                if (
+                    input instanceof HTMLInputElement &&
+                    input.type === "checkbox"
+                )
+                    input.checked = draft.has(input.name);
+                else if (
+                    input instanceof HTMLInputElement ||
+                    input instanceof HTMLTextAreaElement ||
+                    input instanceof HTMLSelectElement
+                )
+                    input.value = String(draft.get(input.name) ?? "");
+            }
+            advanced.open = true;
+            message.textContent =
+                "Showing the current session filters below. Your edits are not applied. Check them before applying.";
+        }
         controls.replaceChildren(
             views,
             el("span", `Page ${page.page} · ${page.items.length} shown`),
@@ -507,20 +530,22 @@ export function collection(
         renderRows();
         if (page.items[0]) select(page.items[0]);
     }
-    async function update(n: number, reset?: boolean) {
-        if (fields.disabled) return;
-        if (reset === undefined && dirty) {
+    async function update(n: number, reset?: boolean, draft?: FormData) {
+        if (fields.disabled && !draft) return;
+        if (reset === undefined && dirty && !draft) {
             message.textContent =
                 "Apply or clear your edits before changing page.";
             message.focus();
             return;
         }
+        const prior = selected;
+        const values = draft ?? new FormData(form);
         const payload = reset
             ? { csrf, clear: true }
             : {
                   csrf,
-                  ...Object.fromEntries(new FormData(form)),
-                  archived: new FormData(form).has("archived"),
+                  ...Object.fromEntries(values),
+                  archived: values.has("archived"),
               };
         clear();
         stopTiles();
@@ -552,8 +577,10 @@ export function collection(
             const next = await api.read(n, csrf, op.signal);
             if (!region.isConnected) return;
             if (
+                !draft &&
                 BigInt(next.filter_version) !==
-                BigInt(page.filter_version) + (reset === undefined ? 0n : 1n)
+                    BigInt(page.filter_version) +
+                        (reset === undefined ? 0n : 1n)
             )
                 throw Error("409");
             history.replaceState(
@@ -563,33 +590,37 @@ export function collection(
             );
             page = next;
             controls.hidden = grid.hidden = pages.hidden = false;
-            display();
-            scrollTo(0, 0);
-            views
-                .querySelector<HTMLButtonElement>("[aria-pressed=true]")
-                ?.focus({ preventScroll: true });
+            display(draft);
+            if (draft) message.focus();
+            else
+                views
+                    .querySelector<HTMLButtonElement>("[aria-pressed=true]")
+                    ?.focus();
         } catch (e) {
             const code = e instanceof Error ? e.message : "";
             if (code === "401" || code === "403") {
                 expire();
                 return;
             }
-            if (["400", "422", "413"].includes(code)) {
+            if (!draft && ["400", "422", "413"].includes(code)) {
                 advanced.open = true;
                 message.textContent =
                     "Check filters. Use exact values and a 32-character lowercase hexadecimal Bottle ID.";
                 controls.hidden = grid.hidden = pages.hidden = false;
                 renderRows();
-                if (page.items[0]) select(page.items[0]);
+                if (prior) select(prior);
+                message.focus();
             } else {
                 message.replaceChildren(
                     code === "409"
                         ? "Filters changed in another tab. Your edits remain here. "
                         : "Cannot confirm the current selection. ",
-                    link(
-                        "Reload and check applied filters",
-                        "/owner/collection",
+                    button(
+                        "Refresh and keep edits",
+                        () => void update(1, undefined, values),
                     ),
+                    " ",
+                    link("Discard edits and reload", "/owner/collection"),
                 );
                 return;
             }

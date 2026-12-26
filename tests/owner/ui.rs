@@ -188,7 +188,8 @@ async fn filtered_order() {
 }
 
 async fn withheld_after_logout_and_deadline() {
-    for logout in [true, false] {
+    let actions = "GET /owner/ui/actions/0/1";
+    for (url, logout) in [(API, true), (API, false), (actions, false)] {
         let (server, started, resume) = paused_collection().await;
         let cookie = server.login().await;
         let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
@@ -211,12 +212,14 @@ async fn withheld_after_logout_and_deadline() {
             }
         };
         let (reply, ()) = tokio::join!(
-            server.send(API, &headers, "", if logout { 401 } else { 408 }),
+            server.send(url, &headers, "", if logout { 401 } else { 408 }),
             change
         );
         assert!(!reply.contains("Private sample") && !reply.contains(csrf));
         if logout {
             assert!(reply.contains("Sign-in required"));
+        } else if url == actions {
+            assert!(reply.contains("Try the first page"));
         }
     }
 }
