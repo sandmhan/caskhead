@@ -16,6 +16,7 @@ pub(super) fn routes() -> Router<Shared> {
         .route("/owner/collection", get(shell))
         .route("/owner/collection/{page}", get(shell))
         .route("/owner/ui/legacy/{page}", get(collection::page))
+        .route("/owner/ui/actions/{version}/{page}", get(collection::page))
         .route("/owner/ui/collection/{page}", get(collection::page))
         .route("/owner/ui/assets/owner.js", get(asset))
         .route("/owner/ui/assets/owner.css", get(asset))

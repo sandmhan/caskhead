@@ -140,7 +140,9 @@ async function purchase(
         const price =
             data.cost_minor === ""
                 ? "Unknown"
-                : `${data.currency} ${data.cost_minor} minor units`;
+                : data.currency === "USD"
+                  ? `$${data.cost_minor.padStart(3, "0").slice(0, -2)}.${data.cost_minor.padStart(3, "0").slice(-2)} USD`
+                  : `${data.currency} ${data.cost_minor} minor units`;
         box.textContent = `Purchased: ${data.purchase_date || "Unknown"} · Cost: ${price}`;
     } catch {
         box.textContent = "Purchase details unavailable.";
@@ -183,7 +185,7 @@ export function collection(
     }
     window.addEventListener("pagehide", clear, { once: true });
     function original() {
-        return `/owner/ui/legacy/${page.page}`;
+        return `/owner/ui/actions/${page.filter_version}/${page.page}`;
     }
     const previews = new Map<Element, () => void>();
     function select(i: Item, force = false) {
@@ -485,7 +487,7 @@ export function collection(
     };
     function display() {
         filters();
-        fallback.href = original();
+        fallback.href = `/owner/ui/legacy/${page.page}`;
         dirty = false;
         message.replaceChildren();
         controls.replaceChildren(

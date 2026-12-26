@@ -148,6 +148,16 @@ async fn filtered_order() {
             409,
         )
         .await;
+    for (version, expected) in [("0", 409), ("1", 200), ("01", 409)] {
+        server
+            .send(
+                &format!("GET /owner/ui/actions/{version}/2"),
+                &cookie,
+                "",
+                expected,
+            )
+            .await;
+    }
     for n in [1, 2, 40, 41] {
         let legacy = server
             .send(&format!("GET /owner/ui/legacy/{n}"), &cookie, "", 200)
