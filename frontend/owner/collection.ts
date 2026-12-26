@@ -270,7 +270,7 @@ export function collection(
             if ([401, 403].includes(response.status)) return expire();
             if (response.status === 409) {
                 result.textContent =
-                    "Filters changed. Reload Collection and check the applied scope.";
+                    "Filters changed. Open Collection again and check the applied scope.";
                 return;
             }
             if (response.status === 429) {
@@ -310,8 +310,9 @@ export function collection(
                     : "");
         } catch {
             if (region.isConnected)
-                result.textContent =
-                    "No file confirmed. Check the service and reload.";
+                result.textContent = native
+                    ? "No file confirmed. Check your destination. If disconnected, close this window and reopen Caskhead."
+                    : "No file confirmed. Check the service and reload.";
         } finally {
             clearTimeout(timer);
             transfer = undefined;
@@ -334,7 +335,13 @@ export function collection(
         clear();
         release();
         document.body.replaceChildren(
-            link("Access ended. Reopen collection", "/owner/collection"),
+            native
+                ? el(
+                      "p",
+                      document.documentElement.dataset.nativeRecovery ??
+                          "Disconnected. Close the window and reopen Caskhead.",
+                  )
+                : link("Access ended. Reopen collection", "/owner/collection"),
         );
     }
     window.addEventListener(

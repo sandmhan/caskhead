@@ -83,7 +83,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   }
 
   const template = {
-    hasAttribute: name => (labelEnabled && name === 'data-label-reader') || (explicitChoice && name === 'data-explicit-choice'),
+    hasAttribute: name => labelEnabled && name === 'data-label-reader',
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
@@ -114,6 +114,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
           nodes['label-panel'].append(nodes['label-file'], nodes['label-read'], nodes['label-status'], nodes['label-results']);
         }
         nodes.choice = new Select(prefix + 'choice');
+        if (explicitChoice) nodes.choice.setAttribute('data-explicit-choice', '');
         nodes.review.hidden = nodes.matches.hidden = nodes['reviewed-code'].hidden = true;
         nodes.legend.textContent = 'New release and sealed bottle';
         nodes['review-title'].textContent = 'Confirm new release and sealed bottle';
@@ -2197,6 +2198,31 @@ for (const dispatchChange of [true, false]) {
     cleanup();
   });
 }
+
+test('candidate replacement scans cannot carry an old package through failure or denial', async () => {
+  for (const status of [204, 403, 422, 0]) {
+    const {mount, state} = setup({explicitChoice: true});
+    const cleanup = mount(assert.fail, async () => matches(single), assert.fail, async () => ({status}));
+    const {nodes} = state.mounted;
+    fill(nodes, {name: 'Manual rye', capacity: '700', location: 'Shelf C'});
+    await lookup(nodes);
+    pick(nodes, '0');
+    assert.equal(nodes.capacity.value, '750');
+    const scan = scanner(nodes);
+    scan.choose(status ? png : {...png, size: 0});
+    scan.scan();
+    await turn();
+    assert.equal(nodes.matches.hidden, true);
+    assert.equal(nodes.choice.options.length, 0);
+    assert.equal(nodes.name.value, 'Manual rye');
+    assert.equal(nodes.capacity.value, '700');
+    assert.equal(nodes.location.value, 'Shelf C');
+    nodes.form.fire('submit');
+    assert.equal(nodes.review.hidden, false);
+    assert.equal(nodes['reviewed-code'].hidden, true);
+    cleanup();
+  }
+});
 
 test('scan failures explain recovery without clobbering typed code or a manual bottle draft', async () => {
   const {mount, state} = setup();

@@ -22,7 +22,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const inputs = inputIds.map(get);
   const amount = get('amount');
   const currency = get('currency');
-  const explicitChoice = template.hasAttribute('data-explicit-choice');
+  const explicitChoice = get('choice').hasAttribute('data-explicit-choice');
   if (explicitChoice) currency.value = 'USD';
   const currencyMismatch = priceCurrencyGuard(amount, currency);
   const priceValue = get('price-value');
@@ -578,8 +578,17 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel, ex
       [422, 'Invalid or unsupported image. Choose a non-interlaced still PNG.'],
       [429, 'The scanner is busy. Try again shortly.'],
     ]);
+    function startReplacement() {
+      clearScan();
+      // Invalidate before even local file checks. A failed replacement must not
+      // leave a mapped purchase selected or let an older lookup reselect it.
+      if (explicitChoice) {
+        clearResult();
+        discardLookup();
+      }
+    }
     for (const input of [scanFile, cameraFile]) {
-      input.addEventListener('change', () => { clearScan(); cancelLabel(); }, {signal});
+      input.addEventListener('change', () => { startReplacement(); cancelLabel(); }, {signal});
     }
     signal.addEventListener('abort', () => pending?.controller?.abort(), {once: true});
     get('scan-button').addEventListener('click', () => scan(scanFile, scanStatus), {signal});
@@ -587,7 +596,7 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel, ex
 
     async function scan(input, feedback) {
       if (panel.hidden || pending?.file) return;
-      clearScan();
+      startReplacement();
       const jpeg = input === cameraFile;
       const kind = jpeg ? 'JPEG' : 'PNG';
       const failScan = message => { feedback.textContent = `${message} ${fallback}`; };

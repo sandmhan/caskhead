@@ -27,10 +27,18 @@ pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap, uri: U
     } else {
         "Owner session"
     };
-    let import = if desktop && cfg!(target_os = "macos") {
-        "File selection and downloads are unavailable here. Use the separate browser service for files. Print is preview only."
+    let (import, export, backup) = if desktop && cfg!(target_os = "macos") {
+        (
+            "File selection and downloads are unavailable here. Use the separate browser service for files.",
+            "Preview release details for all matches. Use the separate browser service to print or download CSV.",
+            "Command-line backup instructions",
+        )
     } else {
-        r#"<a href="/owner/import">Preview CSV</a>"#
+        (
+            r#"<a href="/owner/import">Preview CSV</a>"#,
+            "Print release details or download private CSV for all matches, across pages.",
+            "Backup settings",
+        )
     };
     let (title, content, tools, transfers) = if uri.path() == "/owner/ui/tools" {
         (
@@ -46,9 +54,9 @@ pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap, uri: U
                 r#"
 <p>Keep files in a private location outside your data folder.</p>
 <section><h2>Full backup</h2><p>A private, unencrypted ZIP of the database and photos. Includes archived bottles and notes regardless of filters. Verify and restore with the command line only.</p>
-<a href="/owner#full-backup">Backup settings</a></section>
+<a href="/owner#full-backup">{backup}</a></section>
 <section><h2>Bring in purchases</h2><p>Back up first. Preview raw Caskhead CSV, then reject or skip existing purchases. No overwrites. CSV omits photos, tastings and collector records.</p>{import}</section>
-<section><h2>Print or export</h2><p>Check applied filters in Collection. Print release details or download private CSV for all matches, across pages. JSON transfer is command-line only.</p>
+<section><h2>Print or export</h2><p>Check applied filters in Collection. {export} JSON transfer is command-line only.</p>
 <a href="/owner/collection">Review collection scope</a></section>"#
             ),
             "",

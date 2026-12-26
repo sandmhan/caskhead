@@ -198,16 +198,19 @@ fn mobile_page(page: Page) -> Response {
         } else {
             ""
         };
-        let choice = if super::candidate() {
-            " data-explicit-choice"
-        } else {
-            ""
-        };
         let form = form.replacen(
             r#"<template id="mobile-entry">"#,
-            &format!(r#"<template id="mobile-entry"{reader}{choice}>"#),
+            &format!(r#"<template id="mobile-entry"{reader}>"#),
             1,
         );
+        let form = if super::candidate() {
+            form.replace(
+                r#"<select id="phone-entry-choice">"#,
+                r#"<select id="phone-entry-choice" data-explicit-choice>"#,
+            )
+        } else {
+            form
+        };
         let html = template
             .replace(
                 "<!--entry-assets-->",

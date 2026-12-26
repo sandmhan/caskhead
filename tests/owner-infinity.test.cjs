@@ -81,6 +81,18 @@ function setup(action, nativeRecovery, infinity = blendIds[0]) {
   };
 }
 
+test('candidate review shows irreversible source debit and proportional withdrawal totals without posting', () => {
+  for (const action of ['add', 'withdraw']) {
+    const {nodes, button, calls} = setup(action);
+    nodes.blend.dataset.previewVolume = '';
+    button.click();
+    const text = nodes.summary.textContent;
+    if (action === 'add') assert.match(text, /Source after: 100 mL.*Blend after: 400 mL/s);
+    else assert.match(text, /proportionally.*Blend after: 200 mL/s);
+    assert.equal(calls.length, 0);
+  }
+});
+
 test('copy controls inside the infinity form do not validate or change the draft', () => {
   const {nodes, fields, copy, calls} = setup('add');
   fields.volume_ml.value = '';
