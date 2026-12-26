@@ -107,12 +107,17 @@ fn legacy(snapshot: Option<&Snapshot>) -> String {
 pub(super) fn overview_document(snapshot: Option<&Snapshot>) -> String {
     let content = if let Some((report, insight)) = snapshot {
         let ids = references(report, insight);
+        let lookup = if report.recent.is_empty() {
+            ""
+        } else {
+            " · Your filters stay in place. Expand a Bottle ID to copy it. Clear conflicting filters before looking it up in Filters &amp; sort."
+        };
         format!(
             r#"<div class="bar"><h1>Overview</h1><a class="primary" href="/owner/new">Add bottle</a></div>
 <p>All nonarchived bottles and their tasting notes. Collection filters do not apply.</p>
 {}
 <div class="overview-pair">{}<section class="insights"><h2>Collection insights</h2>{}
-<p><a href="/owner/collection">Go to collection</a> · Your filters stay in place and may hide a bottle. Expand its ID here to copy it, then use Filters &amp; sort to look it up.</p></section></div>
+<p><a href="/owner/collection">Go to collection</a>{lookup}</p></section></div>
 <section><h2>Cost and proof</h2>{}</section>
 {}
 {}

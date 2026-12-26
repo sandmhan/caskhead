@@ -159,9 +159,11 @@ pub(super) async fn overview() {
     let account = server.send("GET /owner", &cookie, "", 200).await;
     let empty = server.send(VIEW, &cookie, "", 200).await;
     assert!(empty.contains("No bottles in this inventory.") && empty.contains("/owner/new"));
+    assert!(!empty.contains("Expand") && !empty.contains("Clear conflicting filters"));
     populate(&server).await;
     let all = server.send(VIEW, &cookie, "", 200).await;
     assert_totals(&all, &account);
+    assert!(all.contains("Clear conflicting filters"));
     assert!(all.contains("/owner/ui/assets/owner.css") && all.contains("/owner/dashboard"));
     filter(&server, &cookie, &account).await;
     let filtered = server.send(VIEW, &cookie, "", 200).await;
