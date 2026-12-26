@@ -166,6 +166,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         return new Element('', tag);
       },
       getElementById(id) {
+        if (id === 'phone-entry-choice') return state.mounted?.nodes.choice ?? null;
         return id === 'phone-entry' ? state.mounted : elements[id] ?? null;
       },
     },
@@ -186,6 +187,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     },
   });
   return {mount, state, view, pairing: {form: pair, title: pairTitle, hint: pairHint},
+    pairStatus,
     pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
@@ -816,6 +818,26 @@ test('unknown leaves the manual draft editable and sends only the manual JSON on
     confirm: true, name: 'Manual rye', brand: 'Manual brand', capacity_ml: 700, location: 'Shelf A',
   }]);
   cleanup();
+});
+
+test('candidate denied save clears the private review and allows fresh pairing', async () => {
+  let writes = 0;
+  const ui = setup({explicitChoice: true, fetch: async path => {
+    if (path === '/pair/redeem') return new Response('ab'.repeat(32));
+    assert.equal(path, '/bottles'); writes++;
+    return new Response(null, {status: 403});
+  }});
+  ui.pairPhone(); await turn();
+  const {nodes} = ui.state.mounted;
+  fill(nodes, {name: 'Private draft', capacity: '750'});
+  nodes.form.fire('submit'); nodes.save.fire('click'); await turn();
+  assert.equal(writes, 1);
+  assert.ok(!ui.state.mounted);
+  assert.equal(ui.pairing.form.hidden, false);
+  assert.match(ui.pairStatus.textContent, /denied.*fresh PIN/i);
+  ui.pairPhone(); await turn();
+  assert.equal(ui.state.mounted.nodes.name.value, '');
+  assert.equal(writes, 1);
 });
 
 test('candidate requires an explicit package choice even when only one code matches', async () => {

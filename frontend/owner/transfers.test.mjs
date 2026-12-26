@@ -3,6 +3,36 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { checkedCsv } from "./collection.ts";
+import { mount } from "./owner.ts";
+
+test("native access loss at startup offers window recovery, not a dead link", async (t) => {
+    const children = [];
+    const message = "Close this window and reopen Caskhead.";
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async () => new Response(null, { status: 401 }),
+    );
+    globalThis.window = { addEventListener() {} };
+    globalThis.document = {
+        documentElement: { dataset: { nativeRecovery: message } },
+        querySelector: (s) =>
+            s === "section"
+                ? { dataset: { page: "1" }, isConnected: true }
+                : { value: "ab".repeat(32), remove() {} },
+        createElement: () => ({}),
+        body: {
+            replaceChildren: (n) => children.push(n),
+            append: (n) => children.push(n),
+        },
+    };
+    t.after(() => {
+        delete globalThis.window;
+        delete globalThis.document;
+    });
+    await mount(assert.fail);
+    assert.deepEqual(children, [{ textContent: message }]);
+});
 
 test("raw consent cannot select a safe filename or a truncated or oversized file", async () => {
     const make = (headers = {}) =>
