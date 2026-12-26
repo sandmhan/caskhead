@@ -31,7 +31,7 @@ pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap, uri: U
         (
             "File selection and downloads are unavailable here. Use the separate browser service for files.",
             "Preview release details for all matches. Use the separate browser service to print or download CSV.",
-            "Command-line backup instructions",
+            "Backup availability",
         )
     } else {
         (
