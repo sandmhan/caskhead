@@ -119,8 +119,11 @@ pub(super) async fn apply(State(state): State<Shared>, headers: HeaderMap, body:
     // forms do not send this precondition and retain their existing contract.
     #[cfg(feature = "owner-ui")]
     if headers.contains_key("x-caskhead-filters") {
-        let expected = super::unique(&headers, header::HeaderName::from_static("x-caskhead-filters"))
-            .ok_or(StatusCode::BAD_REQUEST)?;
+        let expected = super::unique(
+            &headers,
+            header::HeaderName::from_static("x-caskhead-filters"),
+        )
+        .ok_or(StatusCode::BAD_REQUEST)?;
         if expected != owner.filter_version.to_string() {
             return Err(StatusCode::CONFLICT);
         }

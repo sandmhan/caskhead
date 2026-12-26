@@ -63,11 +63,11 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
 <title>Collection · Caskhead</title><script src="/owner/history.js"></script>
 <link rel="stylesheet" href="/owner/ui/assets/owner.css">
 <script type="module" src="/owner/ui/assets/owner.js"></script></head>
-<body><header><strong>Caskhead</strong><a href="/owner">{account}</a></header>
-<main><p class="label">Private cellar · Read-only preview</p><h1>Collection</h1>
+<body><header><strong>Caskhead</strong><nav><a aria-current="page" href="/owner/collection">Collection</a><a href="/owner/dashboard">Overview</a><a href="/owner">{account}</a></nav></header>
+<main><div class="bar"><h1>Collection</h1><a class="primary" href="/owner/new">Add bottle</a></div>
 <input type="hidden" name="csrf" value="{csrf}">
-<section data-page="{page}" aria-live="polite"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
-<footer><a href="/owner/ui/legacy/{page}">Open original collection</a><p>Use the original view for search, editing and all other actions.</p></footer></main></body></html>"#)).into_response())
+<section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a><p>Use the original view for editing, tasting history and CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
 }
 
 fn status(value: BottleStatus) -> &'static str {

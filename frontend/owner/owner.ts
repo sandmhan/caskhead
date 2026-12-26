@@ -10,18 +10,23 @@ export function photoLane(csrf: string, expire: () => void) {
         item?: Photo,
         canvas?: HTMLCanvasElement,
         message?: HTMLElement,
+        thumbnail?: AbortSignal,
     ) => {
-        const ticket = ++generation;
-        active?.abort();
-        if (previous) previous.width = 0;
-        previous = canvas;
+        const ticket = thumbnail ? generation : ++generation;
+        if (!thumbnail) {
+            active?.abort();
+            if (previous) previous.width = 0;
+            previous = canvas;
+        }
         if (!canvas || !message || !item) return Promise.resolve();
         canvas.width = 0;
         message.textContent = item.has_photo ? "Loading photo…" : "No photo";
         if (!item.has_photo) return Promise.resolve();
         tail = tail.then(async () => {
-            if (ticket !== generation) return;
+            if (ticket !== generation || thumbnail?.aborted) return;
             const request = (active = new AbortController());
+            const cancel = () => request.abort();
+            thumbnail?.addEventListener("abort", cancel);
             const timer = setTimeout(() => request.abort(), 6500);
             try {
                 const reply = await fetch("/owner/photo", {
@@ -81,7 +86,8 @@ export function photoLane(csrf: string, expire: () => void) {
                     );
                     const scale = Math.min(
                         1,
-                        512 / Math.max(image.width, image.height),
+                        (thumbnail ? 192 : 512) /
+                            Math.max(image.width, image.height),
                     );
                     canvas.width = Math.max(1, Math.round(image.width * scale));
                     canvas.height = Math.max(
@@ -103,6 +109,7 @@ export function photoLane(csrf: string, expire: () => void) {
                 }
             } finally {
                 clearTimeout(timer);
+                thumbnail?.removeEventListener("abort", cancel);
                 request.abort();
             }
         });
@@ -145,8 +152,15 @@ const revision = (x: unknown) =>
     typeof x === "string" &&
     /^[1-9]\d{0,18}$/.test(x) &&
     BigInt(x) <= 9223372036854775807n;
-function validateItem(item: unknown): asserts item is {
+function validateItem(item: unknown): asserts item is Photo & {
     name: string;
+    brand: string | null;
+    kind: string | null;
+    location: string | null;
+    abv_bp: number | null;
+    release: string;
+    release_revision: string;
+    retired: boolean;
     status: string;
     archived: boolean;
     remaining_ml: number;
@@ -214,7 +228,10 @@ export function decode(value: unknown, page: number) {
             (!value.has_more || items.length === 25),
     );
     return {
-        ...value,
+        page,
+        filter_version: version,
+        has_more: value.has_more,
+        applied: applied as Record<string, string | null | boolean>,
         items: items.map((item: unknown) => {
             validateItem(item);
             return item;
@@ -244,7 +261,13 @@ function paragraph(content: string) {
     p.textContent = content;
     return p;
 }
-async function mount() {
+export async function mount(
+    render: (
+        region: HTMLElement,
+        csrf: string,
+        data: Awaited<ReturnType<typeof read>>,
+    ) => void,
+) {
     const region = document.querySelector("section");
     const token = document.querySelector<HTMLInputElement>("input[name=csrf]");
     if (!region || !token) return;
@@ -262,24 +285,7 @@ async function mount() {
     try {
         const data = await read(page, token.value, request.signal);
         if (!region.isConnected || request.signal.aborted) return;
-        const first = data.items[0];
-        region.replaceChildren(
-            paragraph(
-                `Page ${page} · ${data.items.length} ${data.items.length === 1 ? "bottle" : "bottles"} on this page`,
-            ),
-        );
-        if (first) {
-            const title = document.createElement("h2");
-            title.dir = "auto";
-            title.textContent = first.name;
-            region.append(
-                paragraph("First result"),
-                title,
-                paragraph(
-                    `${first.archived ? "Archived · " : ""}${first.status} · ${first.remaining_ml} of ${first.capacity_ml} mL remaining`,
-                ),
-            );
-        } else region.append(paragraph("No bottles on this page."));
+        render(region, token.value, data);
     } catch (e) {
         if (!region.isConnected) return;
         const code = e instanceof Error ? e.message : "";
@@ -315,4 +321,3 @@ async function mount() {
         token.remove();
     }
 }
-if (typeof document !== "undefined") void mount();

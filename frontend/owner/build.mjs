@@ -5,7 +5,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const files = [
-    ["owner.js", "text/javascript", stripTypeScriptTypes(source("owner.ts"))],
+    [
+        "owner.js",
+        "text/javascript",
+        stripTypeScriptTypes(source("owner.ts")) +
+            "\n" +
+            stripTypeScriptTypes(source("collection.ts")) +
+            "\nvoid mount((...args) => collection({photoLane,read}, ...args));\n",
+    ],
     ["owner.css", "text/css", source("owner.css")],
 ];
 const manifest = files.map(([name, mime, body]) => {
