@@ -12,6 +12,8 @@ async fn candidate() {
         let server = Server::start().await;
         server.send(API, "", "", 404).await;
         server.send(SCRIPT, "", "", 404).await;
+        server.send("GET /owner/ui/drafts", "", "", 404).await;
+        server.send("GET /owner/ui/bottle", "", "", 404).await;
         assert!(
             Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "ui::candidate", "--nocapture"])
@@ -100,6 +102,49 @@ async fn guards_and_snapshot() {
         data,
         serde_json::from_str::<Value>(include_str!("../../fixtures/owner-page.json")).unwrap()
     );
+    let drafts = "GET /owner/ui/drafts";
+    let exact = "GET /owner/ui/bottle";
+    for route in [drafts, exact] {
+        server.send(route, &cookie, "", 403).await;
+    }
+    let mut ids = std::collections::HashSet::new();
+    for _ in 0..2 {
+        let reply = server.send(drafts, &headers, "", 200).await;
+        let d: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(d["desktop"], false);
+        assert_eq!(d["ocr"], false);
+        for (key, len) in [("new", 64), ("reuse", 32)] {
+            let s = d[key].as_str().unwrap();
+            assert_eq!(s.len(), len);
+            for chunk in s.as_bytes().chunks(32) {
+                assert_eq!(chunk[12], b'4');
+                assert!(ids.insert(chunk.to_vec()));
+            }
+        }
+    }
+    server.send(exact, &headers, "", 400).await;
+    let selector = format!(
+        "X-Caskhead-Bottle: {}\r\n",
+        data["items"][0]["bottle"].as_str().unwrap()
+    );
+    server
+        .send(exact, &format!("{headers}{selector}{selector}"), "", 400)
+        .await;
+    let one = server
+        .send(exact, &format!("{headers}{selector}"), "", 200)
+        .await;
+    assert_eq!(
+        serde_json::from_str::<Value>(one.split_once("\r\n\r\n").unwrap().1).unwrap(),
+        data["items"][0]
+    );
+    server
+        .send(
+            exact,
+            &format!("{headers}X-Caskhead-Bottle: {:032x}\r\n", 998),
+            "",
+            404,
+        )
+        .await;
     let legacy = server
         .send("GET /owner/ui/legacy/1", &cookie, "", 200)
         .await;
