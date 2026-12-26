@@ -2,13 +2,13 @@
   {
     "path": "/owner/ui/assets/owner.js",
     "mime": "text/javascript",
-    "bytes": 125673,
-    "sha256": "336ceee4cec39bfc3ea42fa08e89a062d0597be5e9756599b98218646e95b5bf"
+    "bytes": 131647,
+    "sha256": "dc98724a2c624c25152cdb702b36a486556683c1957b91c6a990b6499d57b56f"
   },
   {
     "path": "/owner/ui/assets/owner.css",
     "mime": "text/css",
-    "bytes": 13368,
-    "sha256": "934d7772ddb3b0110d918d6f6c095a46d3ec32eb27a9db82dc746ca41ec3a7c3"
+    "bytes": 14878,
+    "sha256": "7183cf694547dbbe1bdd29cdd6e1cc773fa4904de59b0ef5150c2b57f39fd8be"
   }
 ]

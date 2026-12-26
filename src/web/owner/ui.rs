@@ -19,6 +19,9 @@ pub(super) fn routes() -> Router<Shared> {
         .route("/owner/ui/actions/{version}/{page}", get(collection::page))
         .route("/owner/ui/collection/{page}", get(collection::page))
         .route("/owner/ui/overview", get(super::dashboard::overview))
+        .route("/owner/ui/tools", get(super::destinations::page))
+        .route("/owner/ui/transfers", get(super::destinations::page))
+        .route("/owner/ui/assets/appearance.js", get(asset))
         .route("/owner/ui/drafts", get(drafts))
         .route("/owner/ui/bottle", get(bottle))
         .route("/owner/ui/assets/owner.js", get(asset))
@@ -85,6 +88,10 @@ async fn asset(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     authenticate(&mut access, &headers, Instant::now())?;
     let (mime, body) = match uri.path() {
+        "/owner/ui/assets/appearance.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("appearance.js"),
+        ),
         "/owner/ui/assets/owner.js" => (
             "text/javascript; charset=utf-8",
             include_str!(concat!(env!("OUT_DIR"), "/owner.js")),
@@ -124,17 +131,21 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
     } else {
         "Owner settings"
     };
-    Ok(Html(format!(r#"<!doctype html><html lang="en"><head>
+    let mode = super::draft_links_mode(desktop);
+    let strip = super::CHRISTMAS_STRIP;
+    Ok(Html(format!(r#"<!doctype html><html lang="en"{mode}><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Collection · Caskhead</title><script src="/owner/history.js"></script>
 <link rel="stylesheet" href="/owner/ui/assets/owner.css">
+<script src="/owner/ui/assets/appearance.js"></script>
+<link rel="stylesheet" href="/owner/christmas.css"><script defer src="/owner/christmas.js"></script>
 <script type="module" src="/owner/ui/assets/owner.js"></script></head>
-<body><header><strong>Caskhead</strong><nav><a aria-current="page" href="/owner/collection">Collection</a><a href="/owner/ui/overview">Overview</a><a href="/owner">{account}</a></nav></header>
+<body><header><strong>Caskhead</strong><nav><a aria-current="page" href="/owner/collection">Collection</a><a href="/owner/ui/overview">Overview</a><a href="/owner/ui/tools">Collector tools</a><a href="/owner/ui/transfers">Transfers</a><a href="/owner">{account}</a></nav>{strip}</header>
 <main><div class="bar"><h1>Collection</h1><a class="primary" href="/owner/new">Add bottle</a></div>
 <input type="hidden" name="csrf" value="{csrf}">
 <section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
 <template id="label-template">{label}</template>
-<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a><p>Use the original view for CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a></footer></main></body></html>"#)).into_response())
 }
 
 fn status(value: BottleStatus) -> &'static str {

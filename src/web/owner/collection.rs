@@ -18,7 +18,15 @@ use std::time::Instant;
 pub(super) async fn style() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        include_str!("collection.css"),
+        if crate::web::candidate() {
+            concat!(
+                include_str!("collection.css"),
+                include_str!("../palette.css"),
+                include_str!("workspace.css")
+            )
+        } else {
+            include_str!("collection.css")
+        },
     )
 }
 

@@ -1,0 +1,33 @@
+/* Private tools and standalone displays share typography, never markup or state. */
+body:has(#collector-content, #csv-import, #appearance-mode, main.dashboard:only-child) {
+  max-width: 66rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+:is(#collector-content, #csv-import, main.dashboard:only-child, .session:has(#appearance-mode)) h1 {
+  font-weight: 400;
+  margin-block: 1.5rem 1rem;
+}
+:is(#collector-content, #csv-import, main.dashboard:only-child) > p { max-width: 68ch; }
+:is(#collector-content, #csv-import) fieldset, .session:has(#appearance-mode) section {
+  margin-block: 1.5rem;
+  padding: clamp(.875rem, 2.4vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+  min-inline-size: 0;
+}
+.session:has(#appearance-mode) h2 { margin-top: 0; }
+#appearance-mode { display: block; width: 100%; margin-top: .5rem; }
+#collector-content :is(legend, h2), #csv-import legend { font: 1.45rem/1.25 Georgia, serif; }
+#collector-content .fields, #csv-import .fields { gap: 1rem; }
+#collector-content :is(input, textarea, select), #csv-import input[type=file], #appearance-mode {
+  background: var(--background); color: var(--text); border: 1px solid var(--border); padding: .6rem;
+}
+#collector-content :is(ol, ul) > li { padding-block: .85rem; border-block-end: 1px solid var(--line); }
+#collector-content .bottle-id { color: var(--muted); font-size: .875rem; }
+#collector-content :is(#confirm, #reveal), #import-confirm, #backup-download:enabled {
+  background: var(--accent); color: var(--button-text);
+}
+main.dashboard:only-child table { width: 100%; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+main.dashboard:only-child :is(td, th) { padding: .9rem; }
+main.dashboard:only-child tbody tr:nth-child(odd) { background: var(--surface); }
