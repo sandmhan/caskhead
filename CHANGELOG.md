@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Recorded a [network-isolated Linux owner browser regression](docs/TRACEABILITY.md#isolated-owner-browser-offline-regression) for CSV, photos, printing and restart, and an [audit of locked dependencies and fixtures](docs/development/LICENSE_AUDIT.md). Final artifact checks remain open.
 - Added a [browser regression check](docs/TRACEABILITY.md#tasting-chip-rename-filtered-return-and-dashboard) that saving a renamed tasting flavor keeps the collection’s bottle-tag filter and shows the saved flavor in tasting history and Dashboard.
 - Documented [large CSV recovery in the Linux owner browser](docs/TRACEABILITY.md#large-csv-recovery-in-the-owner-browser). If a confirmation is uncertain, check the saved details and preview the unchanged file without confirming again.
 - Added [hosted Apple Silicon CI coverage](docs/TRACEABILITY.md#hosted-apple-silicon-cli-recovery) for CLI recovery with synthetic photos, schema upgrades, and rollback safeguards. It does not qualify power-loss recovery or other macOS environments.
