@@ -10,6 +10,7 @@ const origin = 'http://127.0.0.1:8080';
 const name = 'Synthetic Browser Rye';
 const decoy = 'Synthetic Browser Malt';
 const shelf = 'Browser cabinet';
+const restoredShelf = 'Restored browser cabinet';
 const note = 'Synthetic orchard note';
 // The same synthetic 1x1 RGB fixture as png_fixture() in container-owner-http.py.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQaDgAAAIkAWHdFJqQAAAAAElFTkSuQmCC', 'base64');
@@ -80,16 +81,20 @@ async function verifyPhoto(dialog) {
   assert.deepEqual(pixel, [32, 128, 192, 255]);
 }
 
-async function populate(page, card) {
-  stage = 'edit purchase';
+async function editLocation(page, card, location) {
   await card.getByText('More actions', { exact: true }).click();
   await card.getByRole('button', { name: /^Edit purchase/ }).click();
-  await page.getByLabel('Location', { exact: true }).fill(shelf);
+  await page.getByLabel('Location', { exact: true }).fill(location);
   await page.getByRole('button', { name: 'Review changes', exact: true }).click();
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await page.getByText('Purchase saved.', { exact: false }).waitFor();
   await returnToCollection(page);
-  await card.getByText(`Location: ${shelf}`, { exact: true }).waitFor();
+  await card.getByText(`Location: ${location}`, { exact: true }).waitFor();
+}
+
+async function populate(page, card) {
+  stage = 'edit purchase';
+  await editLocation(page, card, shelf);
 
   stage = 'save rendered photo';
   const dialog = await openPhoto(page, card);
@@ -123,9 +128,24 @@ async function checkTasting(page, card) {
   await page.getByText('Rating: 8.5 / 10', { exact: true }).waitFor();
 }
 
+async function downloadBackup(page, archive) {
+  stage = 'download confirmed full backup';
+  await returnToCollection(page);
+  await page.getByText('Cellar menu', { exact: true }).click();
+  await page.getByRole('link', { name: 'Owner session', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'I will keep this backup private' }).check();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download full backup', exact: true }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), 'caskhead.zip');
+  await download.saveAs(archive);
+}
+
 async function main() {
-  const [phase, data] = process.argv.slice(2);
-  assert(['populate', 'reopened'].includes(phase) && data);
+  const [phase, data, archive] = process.argv.slice(2);
+  assert(['populate', 'reopened', 'restored', 'restored-reopened'].includes(phase) && data);
+  assert.equal(Boolean(archive), phase === 'reopened');
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -149,14 +169,23 @@ async function main() {
     const card = await search(page);
     if (phase === 'populate') {
       await populate(page, card);
+    } else if (phase === 'restored-reopened') {
+      stage = 'read restored edit after recreation';
+      await card.getByText(`Location: ${restoredShelf}`, { exact: true }).waitFor();
     } else {
-      stage = 'read kept purchase and photo';
+      stage = 'read saved purchase and photo';
       await card.getByText(`Location: ${shelf}`, { exact: true }).waitFor();
       const dialog = await openPhoto(page, card);
       await verifyPhoto(dialog);
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     }
-    await checkTasting(page, card);
+    if (phase !== 'restored-reopened') await checkTasting(page, card);
+    if (phase === 'reopened') await downloadBackup(page, archive);
+    if (phase === 'restored') {
+      stage = 'edit restored purchase';
+      await returnToCollection(page);
+      await editLocation(page, card, restoredShelf);
+    }
     stage = 'ensure no external page requests';
     assert.equal(external, false);
     console.log(`Rendered Chromium ${browser.version()} ${phase} passed`);
