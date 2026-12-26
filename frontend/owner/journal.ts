@@ -548,7 +548,17 @@ export function journal(
                 string,
                 HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
             >();
-        form.oninput = () => (dirty = true);
+        form.oninput = ({ target }) => {
+            dirty = true;
+            if (
+                target instanceof HTMLElement &&
+                target.hasAttribute("aria-invalid")
+            ) {
+                target.removeAttribute("aria-invalid");
+                target.removeAttribute("aria-describedby");
+                status.textContent = "";
+            }
+        };
         function field(key: string, label = journalLabels[key], area = false) {
             const wrap = el("label", label),
                 input = area
@@ -577,8 +587,8 @@ export function journal(
             rating.inputMode = "decimal";
             form.append(
                 button("Clear rating", () => {
-                    dirty = true;
                     rating.value = "";
+                    rating.dispatchEvent(new Event("input", { bubbles: true }));
                     rating.focus();
                 }),
             );
@@ -801,7 +811,11 @@ export function journal(
                             )
                         ) {
                             notice(
-                                "Not saved. Check the date, amounts, text limits and current target.",
+                                result === "429"
+                                    ? "Not saved. The service is busy. Wait before reviewing again."
+                                    : result === "413"
+                                      ? "Not saved. Shorten the text before reviewing again."
+                                      : "Not saved. Check the date, amounts, text limits and current target.",
                             );
                             bar.append(button("Back to edit", edit));
                             return;
