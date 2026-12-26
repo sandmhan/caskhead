@@ -15,7 +15,9 @@ const files = [
             stripTypeScriptTypes(source("editors.ts")) +
             "\n" +
             stripTypeScriptTypes(source("dialog.ts")) +
-            "\nvoid mount((...args) => collection({photoLane,read,editorActions}, ...args));\n",
+            "\n" +
+            stripTypeScriptTypes(source("journal.ts")) +
+            "\nvoid mount((...args) => collection({photoLane,read,editorActions,journal}, ...args));\n",
     ],
     ["owner.css", "text/css", source("owner.css")],
 ];
