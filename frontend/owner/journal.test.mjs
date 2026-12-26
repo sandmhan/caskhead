@@ -3,6 +3,7 @@ import {
     journalValues,
     priceCurrency,
     matchEntry,
+    canRevisit,
     normalizedMetadata,
 } from "./editors.ts";
 assert.equal(priceCurrency(""), "USD");
@@ -76,3 +77,19 @@ assert.equal(
     "found",
 );
 assert.equal(matchEntry([{ id }], id), "found");
+// Never unlock a replacement purchase merely because read-back found no link.
+for (const result of ["uncertain", "saved", "409"]) {
+    assert.equal(canRevisit(result, "other", true), false);
+    assert.equal(canRevisit(result, "unlinked", false), false);
+    assert.equal(canRevisit(result, "unlinked", true), result === "409");
+}
+let invalid;
+assert.throws(() =>
+    journalValues(
+        "note",
+        { ...note, rating: "10.1" },
+        [],
+        (key) => (invalid = key),
+    ),
+);
+assert.equal(invalid, "rating");

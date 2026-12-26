@@ -191,7 +191,19 @@ export function collection(
     const add = document.querySelector<HTMLAnchorElement>(
         'main > .bar a[href="/owner/new"]',
     )!;
-    add.before(button("Wishlist", () => api.journal(csrf, expire)));
+    function refreshShelf() {
+        details.replaceChildren();
+        details.hidden = true;
+        listing.hidden = false;
+        void update(
+            page.page,
+            undefined,
+            dirty ? new FormData(form) : undefined,
+        );
+    }
+    add.before(
+        button("Wishlist", () => api.journal(csrf, expire, refreshShelf)),
+    );
     add.onclick = (event) => {
         event.preventDefault();
         edit.openNew();
@@ -288,16 +300,18 @@ export function collection(
         const journal = el("div", "", "views");
         if (!i.archived) {
             const note = button("Add tasting", () =>
-                api.journal(csrf, expire, i, "note"),
+                api.journal(csrf, expire, refreshShelf, i, "note"),
             );
             note.className = "primary";
             journal.append(note);
         }
-        journal.append(button("History", () => api.journal(csrf, expire, i)));
+        journal.append(
+            button("History", () => api.journal(csrf, expire, refreshShelf, i)),
+        );
         if (!i.retired)
             journal.append(
                 button("Wish for release", () =>
-                    api.journal(csrf, expire, i, "wish"),
+                    api.journal(csrf, expire, refreshShelf, i, "wish"),
                 ),
             );
         info.append(

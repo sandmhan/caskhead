@@ -203,10 +203,12 @@ export function journalValues(
     action: JournalAction,
     v: Values,
     tags: string[],
+    checking: (key: string) => void = () => {},
 ) {
     const p: Record<string, string | string[] | number | null> = {};
     function text(k: string, limit = 512) {
         if (v[k]) {
+            checking(k);
             check(
                 validField(v[k], limit),
                 `Check ${k}: use nonblank text up to ${limit} bytes.`,
@@ -216,6 +218,7 @@ export function journalValues(
     }
     const date = action === "convert" ? "purchase_date" : "date";
     if (action === "note" || v[date]) {
+        checking(date);
         const d = v[date] || "";
         check(
             /^\d{4}-\d\d-\d\d$/.test(d) &&
@@ -227,6 +230,7 @@ export function journalValues(
         p[date] = d;
     }
     if (action === "note") {
+        checking("rating");
         check(
             !v.rating || /^(?:\d(?:\.\d)?|10(?:\.0)?)$/.test(v.rating),
             "Rating must be 0–10 with at most one decimal place.",
@@ -241,6 +245,7 @@ export function journalValues(
         return p;
     }
     if (v.price) {
+        checking("price");
         const currency = v.currency || "",
             minor = minorCost(currency, v.price);
         check(
@@ -253,12 +258,14 @@ export function journalValues(
         p[action === "wish" ? "target_minor" : "cost_minor"] = minor;
     }
     if (action === "convert") {
+        checking("capacity_ml");
         p.capacity_ml = integer(v.capacity_ml);
         p.location = "";
         text("location");
         return p;
     }
     if ("name" in v) {
+        checking("name");
         check(v.name, "Enter a wish name.");
         text("name");
     }
@@ -269,6 +276,7 @@ export function journalValues(
     p.priority = v.priority!;
     text("rarity");
     text("notes", 16384);
+    checking("links");
     const lines = v.links ? v.links.split("\n") : [];
     check(
         lines.length <= 16 &&
@@ -285,6 +293,19 @@ export function journalValues(
     );
     p.links = lines;
     return p;
+}
+// A definitive rejection plus a newer active target may be reviewed again
+// with the original identity. A missing acknowledgement is not a rejection.
+export function canRevisit(
+    result: string,
+    outcome: ReturnType<typeof matchEntry>,
+    changed: boolean,
+) {
+    return (
+        result === "409" &&
+        changed &&
+        (outcome === "missing" || outcome === "unlinked")
+    );
 }
 export function matchEntry(
     rows: { id: string; bottle?: string | null }[],

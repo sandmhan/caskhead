@@ -34,7 +34,14 @@ type Wish = Entry & {
     rarity: string | null;
     links: string[];
 };
-type Receipt = { draft: string; wish?: string; result: string };
+declare const canRevisit: typeof import("./editors").canRevisit;
+type Receipt = {
+    draft: string;
+    wish?: string;
+    result: string;
+    review: HTMLElement;
+    revisit: (rows: (Note | Wish)[], more: boolean) => void;
+};
 const journalLabels: Values = {
     name: "Wish name",
     priority: "Priority",
@@ -116,6 +123,7 @@ function journalPage(value: unknown, history: boolean, before?: string) {
 export function journal(
     csrf: string,
     expire: () => void,
+    refreshShelf: () => void,
     item?: RecordItem,
     start?: JournalAction,
 ) {
@@ -124,8 +132,10 @@ export function journal(
         context = el("small"),
         body = el("div"),
         status = el("p"),
+        recovery = el("div", "", "views"),
         bar = el("div", "", "bar");
     let history = !!item && start !== "wish",
+        changed = false,
         locked = false,
         dirty = false,
         controller: AbortController | undefined,
@@ -134,6 +144,7 @@ export function journal(
     head.id = "journal-title";
     head.tabIndex = status.tabIndex = -1;
     modal.setAttribute("aria-labelledby", head.id);
+    status.id = "journal-status";
     status.setAttribute("role", "status");
     const close = () => {
         controller?.abort();
@@ -143,17 +154,32 @@ export function journal(
     };
     function cancel() {
         if (locked) return;
-        if (!dirty) {
+        const leave = () => {
             close();
+            if (changed) refreshShelf();
+        };
+        if (!dirty && !receipt) {
+            leave();
             return;
         }
         const ask = el("dialog");
-        ask.setAttribute("aria-label", "Discard unsaved changes?");
-        const keep = button("Keep editing", () => ask.close());
+        const question = receipt
+            ? "Leave without verification?"
+            : "Discard unsaved changes?";
+        ask.setAttribute("aria-label", question);
+        const keep = button(receipt ? "Keep checking" : "Keep editing", () =>
+            ask.close(),
+        );
         ask.append(
-            el("p", "Discard unsaved changes?"),
+            el("p", question),
+            el(
+                "p",
+                receipt
+                    ? `Record ${receipt.wish ?? ""} ${receipt.draft} before leaving. The review will be lost. Check saved records before starting another draft.`
+                    : "",
+            ),
             keep,
-            button("Discard", close),
+            button(receipt ? "Leave recovery" : "Discard", leave),
         );
         ask.onclose = () => ask.remove();
         modal.append(ask);
@@ -171,17 +197,18 @@ export function journal(
     window.addEventListener(
         "beforeunload",
         (e) => {
-            if (dirty || locked) e.preventDefault();
+            if (dirty || locked || receipt) e.preventDefault();
         },
         { signal: life.signal },
     );
     const dismiss = button("Close", cancel),
         top = el("div", "", "bar");
     top.append(context, dismiss);
-    modal.append(top, head, status, body, bar);
+    modal.append(top, head, status, recovery, body, bar);
     document.body.append(modal);
     modal.showModal();
     function screen(title: string, detail: string) {
+        recovery.replaceChildren();
         head.textContent = title;
         context.textContent = detail;
         status.textContent = "";
@@ -276,7 +303,7 @@ export function journal(
             );
             for (const k of ["nose", "palate", "finish", "notes"] as const)
                 if (r[k])
-                    card.append(el("strong", journalLabels[k]), el("p", r[k]!));
+                    card.append(el("b", journalLabels[k]), el("p", r[k]!));
             const tags = el("div", "", "views");
             for (const t of r.tags) tags.append(el("span", t));
             card.append(tags, el("small", "Tasting ID · " + r.id));
@@ -313,10 +340,16 @@ export function journal(
                 card.append(
                     el("p", "Release retired · conversion unavailable."),
                 );
-            else
-                card.append(
-                    button("Convert to bottle", () => draft("convert", r)),
+            else if (!receipt) {
+                const convert = button("Convert to bottle", () =>
+                    draft("convert", r),
                 );
+                convert.setAttribute(
+                    "aria-label",
+                    `Convert to bottle · ${r.name} · wish ${r.id}`,
+                );
+                card.append(convert);
+            }
         }
         return card;
     }
@@ -327,6 +360,7 @@ export function journal(
                 history ? "Tasting history" : "Wishlist",
                 history ? purchaseLabel() : "Private · All wishes",
             );
+            if (proof) body.append(proof.review);
             if (!proof) {
                 if (!history)
                     body.append(
@@ -337,6 +371,8 @@ export function journal(
                 else body.append(el("p", "Archived · Read only"));
             }
         }
+        // Keep recovery actions beside the outcome, even above a full page of notes.
+        recovery.replaceChildren();
         bar.replaceChildren();
         status.textContent = "Reading…";
         body.inert = true;
@@ -383,7 +419,9 @@ export function journal(
             if (proof) {
                 const outcome = matchEntry(rows, proof.draft, proof.wish);
                 if (outcome === "found") {
+                    if (proof.wish) changed = true;
                     receipt = undefined;
+                    proof.review.remove();
                     notice(
                         (proof.result === "409"
                             ? "Identity already present. Check details. "
@@ -397,7 +435,11 @@ export function journal(
                     );
                     if (hit)
                         hit.querySelector("details")?.setAttribute("open", "");
-                    bar.append(button("Back to newest", () => list()));
+                    recovery.append(button("Back to newest", () => list()));
+                    if (hit)
+                        recovery.append(
+                            button("Show saved entry", () => hit!.focus()),
+                        );
                 } else {
                     const reason =
                         outcome === "other"
@@ -408,16 +450,20 @@ export function journal(
                     notice(
                         `${reason} Check ${proof.wish ? "wish " + proof.wish + " and bottle " : history ? "tasting " : "wish "}${proof.draft.slice(-32)}. Do not resubmit.`,
                     );
-                    bar.append(button("Check again", () => list()));
+                    if (outcome === "other") changed = true;
+                    if (hit)
+                        hit.querySelector("details")?.setAttribute("open", "");
+                    proof.revisit(rows, more);
+                    recovery.append(button("Check again", () => list()));
                 }
             } else if (before) first?.focus();
             if (more) {
                 const cursor = rows.at(-1)!.id;
-                bar.append(
-                    button(history ? "Older tastings" : "Older wishes", () =>
-                        list(cursor),
-                    ),
+                const older = button(
+                    history ? "Older tastings" : "Older wishes",
+                    () => list(cursor),
                 );
+                (receipt ? recovery : bar).append(older);
             }
             if (before && !proof) bar.append(button("Newest", () => list()));
         } catch (e) {
@@ -435,15 +481,19 @@ export function journal(
             if (history)
                 bar.append(
                     button("Read current purchase", async () => {
+                        bar.inert = body.inert = true;
                         try {
                             const updated = await request("ui/bottle", {
                                 "X-Caskhead-Bottle": item!.bottle,
                             });
                             validateItem(updated);
                             check(updated.bottle === item!.bottle);
+                            changed = true;
                             item = updated;
+                            bar.inert = false;
                             void list();
                         } catch {
+                            bar.inert = body.inert = false;
                             notice(
                                 "Cannot refresh. Check the original view. " +
                                     (proof?.draft ?? ""),
@@ -467,14 +517,15 @@ export function journal(
             : convert
               ? "Convert to bottle"
               : "Add wish";
-        const target = tasting
-            ? purchaseLabel()
-            : convert
-              ? `${wish!.name} · Wish ${wish!.id}\n${wish!.release ? "Release " + wish!.release + " · revision " + wish!.revision : "New release by name"} · Sealed`
-              : linked
-                ? `${item!.name} · Release ${item!.release} · revision ${item!.release_revision}`
-                : "Wishlist · By name";
-        screen(title, target);
+        const target = () =>
+            tasting
+                ? purchaseLabel()
+                : convert
+                  ? `${wish!.name} · Wish ${wish!.id}\n${wish!.release ? "Release " + wish!.release + " · revision " + wish!.revision : "New release by name"} · Sealed`
+                  : linked
+                    ? `${item!.name} · Release ${item!.release} · revision ${item!.release_revision}`
+                    : "Wishlist · By name";
+        screen(title, target());
         status.textContent = "Preparing draft…";
         let id: string;
         try {
@@ -517,6 +568,7 @@ export function journal(
             form.append(wrap);
             return input;
         }
+        let editing = -1;
         let tags: string[] = [],
             pending: HTMLInputElement | undefined;
         if (tasting) {
@@ -540,7 +592,6 @@ export function journal(
             entry.name = "tag";
             feedback.setAttribute("aria-live", "polite");
             wrap.append(entry);
-            let editing = -1;
             function chips() {
                 tagList.replaceChildren();
                 tags.forEach((t, n) => {
@@ -651,17 +702,31 @@ export function journal(
             }
         }
         function edit() {
-            screen(title, target);
+            screen(title, target());
             body.append(form);
             bar.append(button("Cancel", cancel), primary("Review", review));
         }
         function review() {
+            let invalid: HTMLElement | undefined = pending;
+            for (const c of [...controls.values(), pending]) {
+                c?.removeAttribute("aria-invalid");
+                c?.removeAttribute("aria-describedby");
+            }
             try {
-                check(!pending?.value, "Add or cancel the pending tag.");
+                check(
+                    !pending?.value && editing < 0,
+                    "Add or cancel the pending tag.",
+                );
                 const values = Object.fromEntries(
                     Array.from(controls, ([k, c]) => [k, c.value]),
                 );
-                const p = journalValues(action, values, tags);
+                const p = journalValues(
+                    action,
+                    values,
+                    tags,
+                    (key) => (invalid = controls.get(key)),
+                );
+                const reviewedRevision = item?.revision;
                 const scope = tasting
                     ? { bottle: item!.bottle, revision: item!.revision }
                     : convert
@@ -683,7 +748,7 @@ export function journal(
                     confirm: true,
                     draft: id,
                 });
-                screen("Review · " + title, target);
+                screen("Review · " + title, target());
                 const terms = Object.entries(p)
                     .filter(([k]) => k !== "currency")
                     .map(([k, v]): [string, string] => [
@@ -742,9 +807,51 @@ export function journal(
                             return;
                         }
                         dirty = false;
+                        const snapshot = el("details");
+                        snapshot.append(
+                            el("summary", "Submitted review"),
+                            el("p", target()),
+                            facts(terms),
+                        );
                         receipt = {
                             draft: id,
                             result,
+                            review: snapshot,
+                            revisit(rows, more) {
+                                const current = rows.find(
+                                    (r): r is Wish =>
+                                        "links" in r && r.id === wish?.id,
+                                );
+                                const newer = tasting
+                                    ? !more &&
+                                      !item!.archived &&
+                                      item!.revision !== reviewedRevision
+                                    : !!(
+                                          current &&
+                                          !current.retired &&
+                                          current.release === wish?.release &&
+                                          current.revision !== wish?.revision
+                                      );
+                                if (
+                                    !canRevisit(
+                                        result,
+                                        matchEntry(rows, id, wish?.id),
+                                        newer,
+                                    )
+                                )
+                                    return;
+                                recovery.append(
+                                    button("Edit with current revision", () => {
+                                        if (current) wish = current;
+                                        receipt = undefined;
+                                        dirty = true;
+                                        edit();
+                                        notice(
+                                            "Target changed. Review the current details before confirming again.",
+                                        );
+                                    }),
+                                );
+                            },
                             ...(wish ? { wish: wish.id } : {}),
                         };
                         void list();
@@ -753,6 +860,9 @@ export function journal(
                 bar.append(button("Back to edit", edit), confirm);
             } catch (e) {
                 notice(e instanceof Error ? e.message : "Check fields.");
+                invalid?.setAttribute("aria-invalid", "true");
+                invalid?.setAttribute("aria-describedby", status.id);
+                invalid?.focus();
             }
         }
         edit();
