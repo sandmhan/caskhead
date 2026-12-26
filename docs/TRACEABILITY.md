@@ -1098,6 +1098,19 @@ Two additional isolated Linux loopback checks used the pre-message-change `c2f76
 
 Together with the earlier 408 **with** persisted purchases, this shows why a timeout alone cannot determine the outcome. These checks do not establish a performance guarantee or change the five-second deadline.
 
+#### Large CSV recovery in the owner browser
+
+F14, N03 (partial) — [#18](https://github.com/sandmhan/caskhead/issues/18). On 2026-12-26 at `e7c85f20`, the locked offline Rust 1.98.1 debug build ran `serve --owner --port 0` on a Linux 6.18.53 x86-64 VM (4 vCPUs on Ryzen 5 3600, 5.8 GiB RAM). Automated WebKitGTK 2.52.6 under Xvfb used a fresh ephemeral profile and regular owner sign-in for each loopback-only run. The documented [64 MiB fixture](development/TESTING_STRATEGY.md#f14-desktop-csv-latency-and-recovery-drill) and a fresh collection were on private tmpfs. In each run the selected disk file previewed 4,096 eligible records with no issues, and readback found no bottles or releases before one explicit **Reject** confirmation.
+
+| Condition | Initial preview | Confirmation | Explicit re-preview | Result |
+|---|---|---|---|---|
+| Competing SQLite writer held through the response | 200, 2.651 s | 408, 5.004 s | 200, 2.698 s | After releasing the writer, zero bottles and releases; re-preview had no issues; shelf empty. |
+| Committed response withheld from the UI | 200, 2.696 s | 200, 3.676 s | 200, 2.845 s | The real response reported 4,096 inserted and zero skipped. Re-preview reported one existing-Bottle-ID issue per record (2–4,097 in order), with a warning that existing IDs do not prove the stored fields match. |
+
+Times are WebKit resource start to completion. In the second run, browser test instrumentation consumed the completed real response, waited 900 ms and rejected delivery to the application; it did not induce a network disconnect or an HTTP 408. In both cases the real page showed **Import not confirmed**, disabled confirmation and required a fresh duplicate-policy choice after re-preview. The browser observed exactly two preview POSTs and one confirmation POST per store, including after **Leave page** and shelf readback. No second confirmation was attempted.
+
+Fresh read-only SQLite transactions before and after re-preview and shelf readback agreed. The committed case matched all 4,096 distinct Bottle/Release ID pairs, 750 mL sealed state, revision 1, optional fields and complete formula-leading notes; there were no extra rows, orphan rows or tag/history entries. SQLite integrity and foreign-key checks passed. With archived bottles included, the rendered shelf contained the same 4,096 unique Bottle IDs across 164 pages. The timeout case remained empty throughout readback. These are two observed outcomes, not a latency bound or a rule that 408 means rollback. The five-second deadline, upload limits, transfer slot and owner security rules are unchanged. Eight locked owner readback, admission, contention and logout regressions and 62 import client tests passed. This is automated Linux owner-browser evidence only, not container, recipient-platform or human accessibility qualification.
+
 #### Native CSV import recovery
 
 F14, N03, N04 (partial) — [#204](https://github.com/sandmhan/caskhead/issues/204), inputs `c2b940e3` (persistent warning), `0b6fcb0c` (departure), and `7dc3b3b6` (restart regression) on `734b25b7`. The native import page keeps **Earlier import not confirmed** separate from the current request’s feedback and links it to the review heading and confirmation button. A later preview, selection change or import reply does not clear it. **Stay here** retains the page; **Leave page** does not cancel or retry the import. Browser-service behavior, routes, storage and CSV rules are unchanged.

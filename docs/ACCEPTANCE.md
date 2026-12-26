@@ -63,6 +63,8 @@ Every row below is **partial / not formally accepted**: evidence exists for some
 
 ## Priorities and gates
 
+The [#18 large CSV recovery drill](TRACEABILITY.md#large-csv-recovery-in-the-owner-browser) covers F14 readback in the Linux owner browser: a real contention timeout left a fresh collection empty, and a committed import with the reply withheld from the page retained all 4,096 purchase/release pairs. Explicit re-preview did not write or replay either confirmation. This does not qualify other environments or close the release hardening gate.
+
 The [inventory evidence check](development/INVENTORY_EVIDENCE.md) compares #7 and #8 with the integrated `3c03b8e` baseline. The owner restart and recovery checks above supplement that review; they do not establish human or platform qualification.
 
 The [#203 cellar redesign checks](TRACEABILITY.md#cellar-redesign-acceptance) cover the first viewport, keyboard flows, local requests, private reviews and the [refreshed tour](TRACEABILITY.md#readme-visual-tour-201). They do not close inventory, mobile, accessibility or platform gates.
