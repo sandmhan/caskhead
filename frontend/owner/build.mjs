@@ -11,7 +11,11 @@ const files = [
         stripTypeScriptTypes(source("owner.ts")) +
             "\n" +
             stripTypeScriptTypes(source("collection.ts")) +
-            "\nvoid mount((...args) => collection({photoLane,read}, ...args));\n",
+            "\n" +
+            stripTypeScriptTypes(source("editors.ts")) +
+            "\n" +
+            stripTypeScriptTypes(source("dialog.ts")) +
+            "\nvoid mount((...args) => collection({photoLane,read,editorActions}, ...args));\n",
     ],
     ["owner.css", "text/css", source("owner.css")],
 ];

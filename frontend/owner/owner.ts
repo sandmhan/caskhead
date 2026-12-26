@@ -11,6 +11,7 @@ export function photoLane(csrf: string, expire: () => void) {
         canvas?: HTMLCanvasElement,
         message?: HTMLElement,
         thumbnail?: AbortSignal,
+        verified?: (present: boolean) => void,
     ) => {
         const ticket = thumbnail ? generation : ++generation;
         if (!thumbnail) {
@@ -60,6 +61,7 @@ export function photoLane(csrf: string, expire: () => void) {
                     return;
                 }
                 if (reply.status === 204) {
+                    verified?.(false);
                     message.textContent = "No photo";
                     return;
                 }
@@ -97,6 +99,7 @@ export function photoLane(csrf: string, expire: () => void) {
                     const ctx = canvas.getContext("2d");
                     requireValid(ctx);
                     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    verified?.(true);
                     message.textContent = "";
                 } finally {
                     image.close();
@@ -152,7 +155,7 @@ const revision = (x: unknown) =>
     typeof x === "string" &&
     /^[1-9]\d{0,18}$/.test(x) &&
     BigInt(x) <= 9223372036854775807n;
-function validateItem(item: unknown): asserts item is Photo & {
+export function validateItem(item: unknown): asserts item is Photo & {
     name: string;
     brand: string | null;
     kind: string | null;

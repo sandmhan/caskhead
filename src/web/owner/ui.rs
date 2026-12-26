@@ -18,8 +18,64 @@ pub(super) fn routes() -> Router<Shared> {
         .route("/owner/ui/legacy/{page}", get(collection::page))
         .route("/owner/ui/actions/{version}/{page}", get(collection::page))
         .route("/owner/ui/collection/{page}", get(collection::page))
+        .route("/owner/ui/drafts", get(drafts))
+        .route("/owner/ui/bottle", get(bottle))
         .route("/owner/ui/assets/owner.js", get(asset))
         .route("/owner/ui/assets/owner.css", get(asset))
+}
+
+// Issue fresh identities only when opening an editor, never on a list read.
+async fn drafts(
+    State(state): State<Shared>,
+    #[cfg(feature = "ocr")] engine: Option<axum::Extension<crate::media::ocr::Tesseract>>,
+    headers: HeaderMap,
+) -> Reply {
+    super::authorize_read(&state, &headers)?;
+    let access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let desktop = matches!(*access, Access::Desktop { .. });
+    let files = !desktop || !cfg!(target_os = "macos");
+    #[cfg(feature = "ocr")]
+    let ocr = desktop && files && engine.is_some();
+    #[cfg(not(feature = "ocr"))]
+    let ocr = false;
+    json_reply(
+        json!({"new":super::entry::draft::<32>()?,"reuse":super::entry::draft::<16>()?,
+        "desktop":desktop,"files":files,"ocr":ocr}),
+    )
+}
+
+fn json_reply(value: serde_json::Value) -> Reply {
+    Ok((
+        [(header::CONTENT_TYPE, "application/json")],
+        value.to_string(),
+    )
+        .into_response())
+}
+
+// Reconcile outside the applied scope without changing session filters.
+async fn bottle(
+    State(state): State<Shared>,
+    axum::Extension(pool): axum::Extension<sqlx::SqlitePool>,
+    headers: HeaderMap,
+) -> Reply {
+    let id = super::target(&state, &headers)?;
+    let query = CollectionQuery {
+        bottle_id: Some(id),
+        include_archived: true,
+        ..Default::default()
+    };
+    let result = crate::application::collection(&pool, &query).await;
+    super::authorize_read(&state, &headers)?;
+    super::recheck(&state, &headers)?;
+    let item = result
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .items
+        .into_iter()
+        .find(|item| item.bottle.id == id)
+        .ok_or(StatusCode::NOT_FOUND)?;
+    json_reply(summary(item))
 }
 
 async fn asset(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Reply {
@@ -54,6 +110,14 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
             desktop,
         ));
     };
+    #[cfg(feature = "ocr")]
+    let label = if desktop && !cfg!(target_os = "macos") {
+        include_str!("label.html")
+    } else {
+        ""
+    };
+    #[cfg(not(feature = "ocr"))]
+    let label = "";
     let account = if desktop {
         "Window settings"
     } else {
@@ -68,7 +132,8 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
 <main><div class="bar"><h1>Collection</h1><a class="primary" href="/owner/new">Add bottle</a></div>
 <input type="hidden" name="csrf" value="{csrf}">
 <section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
-<footer><a href="/owner/ui/legacy/{page}">Open original collection</a><p>Use the original view for editing, tasting history and CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
+<template id="label-template">{label}</template>
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a><p>Use the original view for tasting history and CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
 }
 
 fn status(value: BottleStatus) -> &'static str {
@@ -86,17 +151,7 @@ pub(super) fn project(query: &CollectionQuery, version: u64, results: Collection
         CollectionSort::PurchaseNewest => "newest",
         CollectionSort::RemainingLeast => "remaining",
     };
-    let items: Vec<_> = results.items.into_iter().map(|item| {
-        let bottle = item.bottle;
-        json!({
-            "bottle": id(bottle.id.0), "release": id(bottle.release_id.0),
-            "revision": bottle.revision.to_string(), "release_revision": item.release_revision.to_string(),
-            "archived": bottle.archived, "retired": item.release_archived, "has_photo": item.has_photo,
-            "name": item.name, "brand": item.brand, "kind": item.kind, "abv_bp": item.abv_bp,
-            "location": bottle.acquisition.location, "status": status(bottle.contents.status()),
-            "capacity_ml": bottle.contents.capacity_ml(), "remaining_ml": bottle.contents.remaining_ml()
-        })
-    }).collect();
+    let items: Vec<_> = results.items.into_iter().map(summary).collect();
     let page = json!({
         "page":query.page, "has_more":results.has_more, "filter_version":version.to_string(),
         "applied": {"search":query.search, "kind":query.kind, "location":query.location,
@@ -104,11 +159,20 @@ pub(super) fn project(query: &CollectionQuery, version: u64, results: Collection
             "status":query.status.map(status), "archived":query.include_archived, "sort":sort},
         "items":items
     });
-    Ok((
-        [(header::CONTENT_TYPE, "application/json")],
-        page.to_string(),
-    )
-        .into_response())
+    json_reply(page)
+}
+
+fn summary(item: crate::domain::CollectionItem) -> serde_json::Value {
+    let id = |bytes| format!("{:032x}", u128::from_be_bytes(bytes));
+    let bottle = item.bottle;
+    json!({
+        "bottle": id(bottle.id.0), "release": id(bottle.release_id.0),
+        "revision": bottle.revision.to_string(), "release_revision": item.release_revision.to_string(),
+        "archived": bottle.archived, "retired": item.release_archived, "has_photo": item.has_photo,
+        "name": item.name, "brand": item.brand, "kind": item.kind, "abv_bp": item.abv_bp,
+        "location": bottle.acquisition.location, "status": status(bottle.contents.status()),
+        "capacity_ml": bottle.contents.capacity_ml(), "remaining_ml": bottle.contents.remaining_ml()
+    })
 }
 
 #[cfg(test)]
