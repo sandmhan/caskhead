@@ -23,7 +23,7 @@ const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options',
   'label-clear', 'label-photo', 'label-canvas', 'label-attach', 'label-photo-review'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false, explicitChoice = false} = {}) {
   const state = {mounted: null, focused: null, documentFocused: true, visibility: 'visible', actions: [], randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -83,7 +83,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
   }
 
   const template = {
-    hasAttribute: name => labelEnabled && name === 'data-label-reader',
+    hasAttribute: name => (labelEnabled && name === 'data-label-reader') || (explicitChoice && name === 'data-explicit-choice'),
     content: {
       cloneNode(deep) {
         assert.equal(deep, true);
@@ -814,6 +814,26 @@ test('unknown leaves the manual draft editable and sends only the manual JSON on
     draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
     confirm: true, name: 'Manual rye', brand: 'Manual brand', capacity_ml: 700, location: 'Shelf A',
   }]);
+  cleanup();
+});
+
+test('candidate requires an explicit package choice even when only one code matches', async () => {
+  const {mount, state} = setup({explicitChoice: true});
+  const cleanup = mount(assert.fail, async () => matches(single), assert.fail);
+  const {nodes} = state.mounted;
+  await lookup(nodes);
+  nodes.jump.fire('click');
+  assert.equal(nodes.choice.selectedIndex, -1);
+  assert.equal(state.focused, nodes.choice);
+  assert.equal(nodes.capacity.value, '');
+  pick(nodes, '0');
+  assert.equal(nodes.capacity.value, '750');
+  pick(nodes, '');
+  assert.equal(nodes.capacity.value, '');
+  assert.equal(nodes.currency.value, 'USD');
+  fill(nodes, {name: 'No known cost', capacity: '700'});
+  nodes.form.fire('submit');
+  assert.equal(nodes['price-value'].textContent, 'Unknown');
   cleanup();
 });
 

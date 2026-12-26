@@ -193,15 +193,21 @@ fn mobile_page(page: Page) -> Response {
             })
             .collect();
         let form = include_str!("mobile-entry.html").replace("<!--currency-options-->", &options);
-        let form = if label_reader {
-            form.replacen(
-                r#"<template id="mobile-entry">"#,
-                r#"<template id="mobile-entry" data-label-reader>"#,
-                1,
-            )
+        let reader = if label_reader {
+            " data-label-reader"
         } else {
-            form
+            ""
         };
+        let choice = if super::candidate() {
+            " data-explicit-choice"
+        } else {
+            ""
+        };
+        let form = form.replacen(
+            r#"<template id="mobile-entry">"#,
+            &format!(r#"<template id="mobile-entry"{reader}{choice}>"#),
+            1,
+        );
         let html = template
             .replace(
                 "<!--entry-assets-->",
@@ -259,7 +265,15 @@ async fn asset(State(phone): State<Phone>, request: Request, page: Page) -> Resp
         "/mobile-entry.css" if entry => protect(
             (
                 [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-                include_str!("mobile-entry.css"),
+                if super::candidate() {
+                    concat!(
+                        include_str!("mobile-entry.css"),
+                        include_str!("palette.css"),
+                        include_str!("mobile-workspace.css")
+                    )
+                } else {
+                    include_str!("mobile-entry.css")
+                },
             )
                 .into_response(),
         ),
