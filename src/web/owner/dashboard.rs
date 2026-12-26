@@ -21,6 +21,26 @@ pub(super) async fn page(
     Extension(pool): Extension<SqlitePool>,
     headers: HeaderMap,
 ) -> Reply {
+    serve(state, pool, headers, legacy).await
+}
+
+type Snapshot = (AnalyticsSnapshot, CollectionInsights);
+
+#[cfg(feature = "owner-ui")]
+pub(super) async fn overview(
+    State(state): State<Shared>,
+    Extension(pool): Extension<SqlitePool>,
+    headers: HeaderMap,
+) -> Reply {
+    serve(state, pool, headers, journal).await
+}
+
+async fn serve(
+    state: Shared,
+    pool: SqlitePool,
+    headers: HeaderMap,
+    view: fn(Option<&Snapshot>) -> String,
+) -> Reply {
     let desktop = {
         let mut access = state
             .lock()
@@ -28,27 +48,21 @@ pub(super) async fn page(
         authenticate(&mut access, &headers, Instant::now())?;
         matches!(*access, super::Access::Desktop { .. })
     };
-    let (status, html) = match dashboard_snapshot(&pool).await {
-        Ok((report, collection_insights)) => {
-            (StatusCode::OK, render(&report, &collection_insights))
-        }
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            document(
-                "Dashboard unavailable",
-                r#"<p>The collection summary could not be read.</p><p><a href="/owner/dashboard">Try the dashboard again</a></p>"#,
-            ),
-        ),
+    let snapshot = dashboard_snapshot(&pool).await.ok();
+    let status = if snapshot.is_some() {
+        StatusCode::OK
+    } else {
+        StatusCode::INTERNAL_SERVER_ERROR
     };
-    let html = super::entry::editor_links(html, desktop);
+    let html = super::entry::editor_links(view(snapshot.as_ref()), desktop);
     // Do not hold the session lock across I/O. Sign-out or expiry during the
     // read takes precedence over either a populated dashboard or a storage error.
     recheck(&state, &headers)?;
     Ok((status, Html(html)).into_response())
 }
 
-fn render(report: &AnalyticsSnapshot, collection_insights: &CollectionInsights) -> String {
-    let ids = BottleIds::new(
+fn references(report: &AnalyticsSnapshot, collection_insights: &CollectionInsights) -> BottleIds {
+    BottleIds::new(
         report
             .recent
             .iter()
@@ -65,7 +79,17 @@ fn render(report: &AnalyticsSnapshot, collection_insights: &CollectionInsights) 
                     .iter()
                     .map(|item| item.bottle.bottle_id.0),
             ),
-    );
+    )
+}
+
+fn legacy(snapshot: Option<&Snapshot>) -> String {
+    let Some((report, collection_insights)) = snapshot else {
+        return document(
+            "Dashboard unavailable",
+            r#"<p>The collection summary could not be read.</p><p><a href="/owner/dashboard">Try the dashboard again</a></p>"#,
+        );
+    };
+    let ids = references(report, collection_insights);
     document(
         "Collection dashboard",
         &format!(
@@ -76,6 +100,41 @@ fn render(report: &AnalyticsSnapshot, collection_insights: &CollectionInsights) 
             dashboard_catalog::render(report),
             dashboard_tastings::render(report),
         ),
+    )
+}
+
+#[cfg(feature = "owner-ui")]
+pub(super) fn journal(snapshot: Option<&Snapshot>) -> String {
+    let content = if let Some((report, insight)) = snapshot {
+        let ids = references(report, insight);
+        format!(
+            r#"<div class="bar"><h1>Overview</h1><a class="primary" href="/owner/new">Add bottle</a></div>
+<p>All nonarchived bottles and their tasting notes. Collection filters do not apply.</p>
+{}
+<div class="overview-pair">{}<section class="insights"><h2>Collection insights</h2>{}
+<p><a href="/owner/collection">Go to collection</a> · Your filters stay in place and may hide a bottle. Expand its ID here to copy it, then use Filters &amp; sort to look it up.</p></section></div>
+<section><h2>Cost and proof</h2>{}</section>
+{}
+{}"#,
+            dashboard_inventory::counts(&report.inventory),
+            recent(&report.recent, &ids),
+            recommendations(insight, &ids),
+            dashboard_inventory::breakdown(&report.inventory),
+            dashboard_catalog::render(report),
+            dashboard_tastings::render(report)
+        )
+    } else {
+        String::from(
+            r#"<h1>Overview unavailable</h1><p>The whole collection couldn’t be read. No totals are shown.</p><a href="/owner/ui/overview">Try again</a>"#,
+        )
+    };
+    format!(
+        r##"<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview · Caskhead</title>
+<script src="/owner/history.js"></script><script defer src="/owner/bottle-id.js"></script>
+<link rel="stylesheet" href="/owner/ui/assets/owner.css"></head>
+<body><header><strong>Caskhead</strong><nav aria-label="Cellar navigation"><a class="skip" href="#overview">Skip to content</a><a href="/owner/collection">Collection</a><a aria-current="page" href="/owner/ui/overview">Overview</a><a href="/owner">Owner session</a></nav></header>
+<main id="overview" tabindex="-1">{content}<footer><a href="/owner/dashboard">Open original dashboard</a></footer></main></body></html>"##
     )
 }
 
@@ -121,7 +180,16 @@ fn insights(flavors: &[FlavorCount], report: &CollectionInsights, ids: &BottleId
         }
         html.push_str("</ul>");
     }
-    html.push_str("<h3>Revisit a highly rated bottle</h3>");
+    html.push_str(&recommendations(report, ids));
+    if report.suggestion.is_some() || !report.low_bottles.is_empty() {
+        html.push_str(r#"<p><a href="/owner/collection">Go to collection</a>. Clear other filters if needed and look up the exact Bottle ID under Advanced filters.</p>"#);
+    }
+    html.push_str("</section>");
+    html
+}
+
+fn recommendations(report: &CollectionInsights, ids: &BottleIds) -> String {
+    let mut html = String::from("<h3>Revisit a highly rated bottle</h3>");
     if let Some(suggestion) = &report.suggestion {
         let name = text(&suggestion.bottle.name);
         let id_ref = ids.disclosure(suggestion.bottle.bottle_id.0, None);
@@ -162,10 +230,6 @@ fn insights(flavors: &[FlavorCount], report: &CollectionInsights, ids: &BottleId
         }
         html.push_str("</tbody></table><p>Check these bottles and update their recorded contents if needed.</p>");
     }
-    if report.suggestion.is_some() || !report.low_bottles.is_empty() {
-        html.push_str(r#"<p><a href="/owner/collection">Go to collection</a>. Clear other filters if needed and look up the exact Bottle ID under Advanced filters.</p>"#);
-    }
-    html.push_str("</section>");
     html
 }
 

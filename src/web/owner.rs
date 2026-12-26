@@ -635,6 +635,8 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     } else if let Err(status) = policy.admit(headers) {
         status.into_response()
     } else {
+        #[cfg(feature = "owner-ui")]
+        let overview_get = is_get && path == "/owner/ui/overview";
         let collection_get = is_get
             && (path == "/owner/collection"
                 || path.starts_with("/owner/collection/")
@@ -645,6 +647,10 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         match tokio::time::timeout(Duration::from_secs(budget), next.run(req)).await {
             Ok(response) => response,
             Err(_) if collection_get => collection::timed_out(policy.desktop.is_some()),
+            #[cfg(feature = "owner-ui")]
+            Err(_) if overview_get => {
+                (StatusCode::REQUEST_TIMEOUT, Html(dashboard::journal(None))).into_response()
+            }
             Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
         }
     };

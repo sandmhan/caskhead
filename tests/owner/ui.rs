@@ -11,6 +11,7 @@ async fn candidate() {
     if std::env::var("CASKHEAD_UI").as_deref() != Ok("candidate") {
         let server = Server::start().await;
         server.send(API, "", "", 404).await;
+        server.send("GET /owner/ui/overview", "", "", 404).await;
         server.send(SCRIPT, "", "", 404).await;
         server.send("GET /owner/ui/drafts", "", "", 404).await;
         server.send("GET /owner/ui/bottle", "", "", 404).await;
@@ -24,6 +25,7 @@ async fn candidate() {
         );
         return;
     }
+    super::dashboard::overview().await;
     guards_and_snapshot().await;
     filtered_order().await;
     withheld_after_logout_and_deadline().await;
