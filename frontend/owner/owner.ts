@@ -1,4 +1,121 @@
-// G2 has one request and no client router, editor, or persistent application state.
+type Photo = { bottle: string; revision: string; has_photo: boolean };
+// One transfer/decode at a time. Superseded selections clear synchronously,
+// including while an uncancellable bitmap decode is still in flight.
+export function photoLane(csrf: string, expire: () => void) {
+    let tail = Promise.resolve(),
+        generation = 0;
+    let previous: HTMLCanvasElement | undefined;
+    let active: AbortController | undefined;
+    return (
+        item?: Photo,
+        canvas?: HTMLCanvasElement,
+        message?: HTMLElement,
+        thumbnail?: AbortSignal,
+    ) => {
+        const ticket = thumbnail ? generation : ++generation;
+        if (!thumbnail) {
+            active?.abort();
+            if (previous) previous.width = 0;
+            previous = canvas;
+        }
+        if (!canvas || !message || !item) return Promise.resolve();
+        canvas.width = 0;
+        message.textContent = item.has_photo ? "Loading photo…" : "No photo";
+        if (!item.has_photo) return Promise.resolve();
+        tail = tail.then(async () => {
+            if (ticket !== generation || thumbnail?.aborted) return;
+            const request = (active = new AbortController());
+            const cancel = () => request.abort();
+            thumbnail?.addEventListener("abort", cancel);
+            const timer = setTimeout(() => request.abort(), 6500);
+            try {
+                const reply = await fetch("/owner/photo", {
+                    signal: request.signal,
+                    mode: "same-origin",
+                    credentials: "same-origin",
+                    cache: "no-store",
+                    redirect: "error",
+                    headers: {
+                        "X-Caskhead-Csrf": csrf,
+                        "X-Caskhead-Bottle": item.bottle,
+                    },
+                });
+                if (reply.status === 401 || reply.status === 403) {
+                    expire();
+                    return;
+                }
+                if (ticket !== generation) return;
+                if (reply.status === 429) {
+                    message.textContent = "Photo busy · try again shortly";
+                    return;
+                }
+                if (
+                    reply.status === 409 ||
+                    reply.status === 404 ||
+                    (reply.ok &&
+                        reply.headers.get("X-Caskhead-Revision") !==
+                            item.revision)
+                ) {
+                    message.textContent = "Bottle changed · reload results";
+                    return;
+                }
+                if (reply.status === 204) {
+                    message.textContent = "No photo";
+                    return;
+                }
+                const length = Number(reply.headers.get("Content-Length"));
+                requireValid(
+                    reply.status === 200 &&
+                        reply.headers.get("Content-Type") === "image/png" &&
+                        Number.isInteger(length) &&
+                        length > 0 &&
+                        length <= 10485760,
+                );
+                const bytes = await reply.blob();
+                if (ticket !== generation) return;
+                requireValid(bytes.size === length);
+                const image = await createImageBitmap(bytes);
+                try {
+                    if (ticket !== generation) return;
+                    requireValid(
+                        !request.signal.aborted &&
+                            image.width > 0 &&
+                            image.height > 0 &&
+                            image.width <= 131072 &&
+                            image.width * image.height <= 20000000,
+                    );
+                    const scale = Math.min(
+                        1,
+                        (thumbnail ? 192 : 512) /
+                            Math.max(image.width, image.height),
+                    );
+                    canvas.width = Math.max(1, Math.round(image.width * scale));
+                    canvas.height = Math.max(
+                        1,
+                        Math.round(image.height * scale),
+                    );
+                    const ctx = canvas.getContext("2d");
+                    requireValid(ctx);
+                    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    message.textContent = "";
+                } finally {
+                    image.close();
+                }
+            } catch {
+                if (ticket === generation) {
+                    canvas.width = 0;
+                    message.textContent =
+                        "Photo unavailable · retry or check the original";
+                }
+            } finally {
+                clearTimeout(timer);
+                thumbnail?.removeEventListener("abort", cancel);
+                request.abort();
+            }
+        });
+        return tail;
+    };
+}
 function requireValid(ok: unknown): asserts ok {
     if (!ok) throw new Error("Invalid collection response");
 }
@@ -35,10 +152,15 @@ const revision = (x: unknown) =>
     typeof x === "string" &&
     /^[1-9]\d{0,18}$/.test(x) &&
     BigInt(x) <= 9223372036854775807n;
-function validateItem(
-    item: unknown,
-): asserts item is {
+function validateItem(item: unknown): asserts item is Photo & {
     name: string;
+    brand: string | null;
+    kind: string | null;
+    location: string | null;
+    abv_bp: number | null;
+    release: string;
+    release_revision: string;
+    retired: boolean;
     status: string;
     archived: boolean;
     remaining_ml: number;
@@ -106,7 +228,10 @@ export function decode(value: unknown, page: number) {
             (!value.has_more || items.length === 25),
     );
     return {
-        ...value,
+        page,
+        filter_version: version,
+        has_more: value.has_more,
+        applied: applied as Record<string, string | null | boolean>,
         items: items.map((item: unknown) => {
             validateItem(item);
             return item;
@@ -136,7 +261,13 @@ function paragraph(content: string) {
     p.textContent = content;
     return p;
 }
-async function mount() {
+export async function mount(
+    render: (
+        region: HTMLElement,
+        csrf: string,
+        data: Awaited<ReturnType<typeof read>>,
+    ) => void,
+) {
     const region = document.querySelector("section");
     const token = document.querySelector<HTMLInputElement>("input[name=csrf]");
     if (!region || !token) return;
@@ -154,24 +285,7 @@ async function mount() {
     try {
         const data = await read(page, token.value, request.signal);
         if (!region.isConnected || request.signal.aborted) return;
-        const first = data.items[0];
-        region.replaceChildren(
-            paragraph(
-                `Page ${page} · ${data.items.length} ${data.items.length === 1 ? "bottle" : "bottles"} on this page`,
-            ),
-        );
-        if (first) {
-            const title = document.createElement("h2");
-            title.dir = "auto";
-            title.textContent = first.name;
-            region.append(
-                paragraph("First result"),
-                title,
-                paragraph(
-                    `${first.archived ? "Archived · " : ""}${first.status} · ${first.remaining_ml} of ${first.capacity_ml} mL remaining`,
-                ),
-            );
-        } else region.append(paragraph("No bottles on this page."));
+        render(region, token.value, data);
     } catch (e) {
         if (!region.isConnected) return;
         const code = e instanceof Error ? e.message : "";
@@ -207,4 +321,3 @@ async function mount() {
         token.remove();
     }
 }
-if (typeof document !== "undefined") void mount();
