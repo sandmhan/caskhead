@@ -140,6 +140,14 @@ async fn filtered_order() {
             303,
         )
         .await;
+    // A stale second tab must not reset the first tab's selection.
+    server
+        .filters(
+            &format!("{}{cookie}X-Caskhead-Filters: 0\r\n", server.origin()),
+            &json!({"csrf":csrf,"clear":true}).to_string(),
+            409,
+        )
+        .await;
     for n in [1, 2, 40, 41] {
         let legacy = server
             .send(&format!("GET /owner/ui/legacy/{n}"), &cookie, "", 200)

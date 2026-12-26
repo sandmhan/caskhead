@@ -114,7 +114,18 @@ pub(super) async fn apply(State(state): State<Shared>, headers: HeaderMap, body:
     let now = Instant::now();
     let owner = authenticate(&mut access, &headers, now)?;
     let form: Form = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-    owner.filters = form.query(&owner.csrf)?;
+    let query = form.query(&owner.csrf)?;
+    // Candidate tabs compare and apply under the same session lock. Legacy
+    // forms do not send this precondition and retain their existing contract.
+    #[cfg(feature = "owner-ui")]
+    if headers.contains_key("x-caskhead-filters") {
+        let expected = super::unique(&headers, header::HeaderName::from_static("x-caskhead-filters"))
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        if expected != owner.filter_version.to_string() {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
+    owner.filters = query;
     // Even a reset invalidates export controls in other tabs.
     owner.filter_version += 1;
     owner.last = now;
