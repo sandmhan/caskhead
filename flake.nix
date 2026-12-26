@@ -80,9 +80,33 @@
               platforms = systems;
             };
           };
+          ownerUiArgs =
+            packageArgs
+            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              CASKHEAD_DESKTOP_HELPER = import ./desktop/helper.nix {
+                inherit pkgs;
+                script = ./desktop/linux.py;
+              };
+            }
+            // {
+              nativeBuildInputs = [ pkgs.nodejs_24 ];
+              postPatch = ''
+                cp ${./build.rs} build.rs
+                mkdir -p frontend
+                cp -r ${./frontend/owner} frontend/owner
+              '';
+              cargoExtraArgs = "${common.cargoExtraArgs} --features owner-ui";
+            };
         in
         {
           inherit cargoArtifacts;
+          owner-ui = craneLib.buildPackage ownerUiArgs;
+          owner-ui-ocr = craneLib.buildPackage (
+            ownerUiArgs
+            // {
+              cargoExtraArgs = "${common.cargoExtraArgs} --features owner-ui,ocr";
+            }
+          );
           default = craneLib.buildPackage (
             packageArgs
             // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
@@ -167,6 +191,10 @@
             };
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+          owner-ui-desktop = import ./desktop/darwin.nix {
+            inherit pkgs craneLib;
+            packageArgs = ownerUiArgs;
+          };
           desktop = import ./desktop/darwin.nix {
             inherit pkgs craneLib packageArgs;
           };

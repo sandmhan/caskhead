@@ -1,0 +1,10 @@
+{
+  "page": 1, "has_more": false, "filter_version": "1",
+  "applied": {"search":"", "kind":null, "location":null, "tag":null, "bottle_id":null, "status":null, "sort":"name", "archived":false},
+  "items": [{
+    "bottle":"00000000000000000000000000000000", "release":"00000000000000000000000000000000",
+    "revision":"1", "release_revision":"1", "archived":false, "retired":false, "has_photo":false,
+    "name":"Private sample", "brand":null, "kind":null, "abv_bp":null, "location":null,
+    "status":"sealed", "capacity_ml":750, "remaining_ml":750
+  }]
+}
