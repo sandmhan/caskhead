@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Documented [large CSV recovery in the Linux owner browser](docs/TRACEABILITY.md#large-csv-recovery-in-the-owner-browser). If a confirmation is uncertain, check the saved details and preview the unchanged file without confirming again.
 - Added [hosted Apple Silicon CI coverage](docs/TRACEABILITY.md#hosted-apple-silicon-cli-recovery) for CLI recovery with synthetic photos, schema upgrades, and rollback safeguards. It does not qualify power-loss recovery or other macOS environments.
 - The [portable distribution criteria](docs/ACCEPTANCE.md#portable-oci-qualification) now distinguish the existing container previews from the versioned prebuilt browser distribution target. The recipient’s local rootless Podman Machine on macOS is the first priority; existing release checks still apply.
 
