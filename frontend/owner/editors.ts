@@ -1,0 +1,202 @@
+export type RecordItem = ReturnType<
+    typeof import("./owner").decode
+>["items"][number];
+export type Operation =
+    | "new"
+    | "reuse"
+    | "contents"
+    | "acquisition"
+    | "metadata"
+    | "release"
+    | "retirement"
+    | "archive"
+    | "barcode"
+    | "photo";
+export type Values = Record<string, string>;
+export type Payload = Record<
+    string,
+    string | number | boolean | string[] | string[][]
+>;
+export const titles: Record<Operation, string> = {
+    new: "Add bottle",
+    reuse: "Add another purchase",
+    contents: "Correct contents",
+    acquisition: "Edit purchase",
+    ["metadata"]: "Tags & fields",
+    release: "Edit shared release",
+    retirement: "Retire release",
+    archive: "Archive bottle",
+    barcode: "Save barcode",
+    photo: "Bottle photo",
+};
+export const labels: Values = {
+    name: "Name",
+    brand: "Brand",
+    kind: "Type",
+    capacity_ml: "Capacity · mL",
+    remaining_ml: "Remaining · mL",
+    status: "Status",
+    currency: "Currency · ISO code",
+    cost_minor: "Price · minor units",
+    purchase_date: "Purchase date · YYYY-MM-DD",
+    location: "Location",
+    age_years: "Age · years",
+    abv_bp: "ABV · basis points (4500 = 45%)",
+    batch: "Batch",
+    release_year: "Release year",
+    mash_bill: "Mash bill",
+    cask: "Cask",
+    notes: "Release notes",
+    package_ml: "Package · mL",
+    digits: "Digits including leading zeros",
+    format: "Format",
+    purchases: "Linked purchases including archived",
+    action: "Action",
+};
+export function check(
+    ok: unknown,
+    reason = "Unexpected response. Reload the collection.",
+): asserts ok {
+    if (!ok) throw Error(reason);
+}
+export function integer(value: string | undefined, zero = false) {
+    check(
+        value &&
+            /^(0|[1-9]\d{0,9})$/.test(value) &&
+            Number(value) <= 4294967295 &&
+            (zero || Number(value) > 0),
+        "Check whole mL values and capacity.",
+    );
+    return Number(value);
+}
+// Textarea.value normalizes stored CR and CRLF even on unrelated edits.
+export function storedValue(original: string | undefined, value: string) {
+    return original !== undefined && original.replace(/\r\n?/g, "\n") === value
+        ? original
+        : value;
+}
+export function validField(value: string | undefined, max: number) {
+    return (
+        !!value &&
+        /\P{White_Space}/u.test(value) &&
+        !/[\0\uD800-\uDFFF]/u.test(value) &&
+        new TextEncoder().encode(value).length <= max
+    );
+}
+export function reviewValues(op: Operation, v: Values): Payload {
+    const p: Payload = { ...v };
+    if (op === "new" || op === "release")
+        check(validField(v.name, 512), "Give the release a name.");
+    for (const [key, value] of Object.entries(v)) {
+        if (value)
+            check(
+                validField(value, key === "notes" ? 16384 : 512),
+                `Check ${labels[key] ?? key} for blank or oversized text.`,
+            );
+    }
+    if (op === "release") {
+        for (const [key, limit] of [
+            ["age_years", 65535],
+            ["release_year", 9999],
+            ["abv_bp", 10000],
+        ] as const) {
+            const value = v[key];
+            if (value)
+                check(
+                    /^(0|[1-9]\d{0,4})$/.test(value) &&
+                        Number(value) <= limit &&
+                        (key !== "release_year" || value !== "0"),
+                    `Check ${labels[key]} · maximum ${limit}.`,
+                );
+        }
+    }
+    if (op === "new" || op === "reuse") {
+        check(
+            ![v.name, v.brand, v.location].some((s) => s && /[\r\n]/.test(s)) &&
+                !/\p{Cc}/u.test(v.kind ?? ""),
+            "Use single lines for new entries.",
+        );
+    }
+    if (op === "new" || op === "reuse" || op === "acquisition") {
+        check(
+            (!v.cost_minor && !v.currency) ||
+                (/^(0|[1-9]\d{0,18})$/.test(v.cost_minor || "") &&
+                    BigInt(v.cost_minor!) <= 9223372036854775807n &&
+                    /^[A-Z]{3}$/.test(v.currency || "")),
+            "Enter currency and whole minor units together, or clear both.",
+        );
+        check(
+            !v.purchase_date || /^\d{4}-\d\d-\d\d$/.test(v.purchase_date),
+            "Use YYYY-MM-DD.",
+        );
+        if (op !== "acquisition")
+            for (const k of ["cost_minor", "currency", "purchase_date", "kind"])
+                if (!v[k]) delete p[k];
+    }
+    if (["contents", "new", "reuse"].includes(op))
+        p.capacity_ml = integer(v.capacity_ml);
+    if (op === "contents") {
+        const left = integer(v.remaining_ml, true);
+        p.remaining_ml = left;
+        check(
+            left <= Number(p.capacity_ml) &&
+                (v.status === "opened"
+                    ? left > 0
+                    : v.status === "finished"
+                      ? left === 0
+                      : v.status === "sealed" && left === p.capacity_ml),
+            "Sealed must be full, opened above zero and finished empty. Do not exceed capacity.",
+        );
+    }
+    if (op === "barcode") {
+        const n = (
+            { EAN_8: 8, UPC_E: 8, UPC_A: 12, EAN_13: 13 } as Record<
+                string,
+                number
+            >
+        )[v.format || ""];
+        check(
+            n && v.digits?.length === n && /^\d+$/.test(v.digits),
+            "Check format and digit count.",
+        );
+        p.package_ml = integer(v.package_ml);
+    }
+    return p;
+}
+export function pngHeader(b: Uint8Array) {
+    const view = new DataView(b.buffer, b.byteOffset, b.length);
+    check(
+        b.length >= 29 &&
+            view.getUint32(0) === 0x89504e47 &&
+            view.getUint32(4) === 0x0d0a1a0a &&
+            view.getUint32(12) === 0x49484452 &&
+            b[28] === 0,
+        "Choose a non-interlaced PNG.",
+    );
+    const w = view.getUint32(16),
+        h = view.getUint32(20);
+    check(
+        w && h && w <= 131072 && w * h <= 20000000,
+        "PNG dimensions exceed limits.",
+    );
+    return `${w} × ${h}`;
+}
+// Only these existing confirmed owner POSTs return a manual 303. Never retry.
+export function saveOnce(send: () => Promise<Response>) {
+    let sent = false;
+    return async () => {
+        if (sent) return;
+        sent = true;
+        try {
+            const r = await send();
+            if (r.type === "opaqueredirect") return "saved";
+            if (
+                [400, 401, 403, 404, 409, 413, 415, 422, 429].includes(r.status)
+            )
+                return String(r.status);
+        } catch {
+            /* Aborting cannot roll back a commit. */
+        }
+        return "uncertain";
+    };
+}

@@ -1,7 +1,8 @@
-type Api = Pick<typeof import("./owner"), "read" | "photoLane">;
+type Api = Pick<typeof import("./owner"), "read" | "photoLane"> &
+    Pick<typeof import("./dialog"), "editorActions">;
 type Page = Awaited<ReturnType<Api["read"]>>;
 type Item = Page["items"][number];
-function el<K extends keyof HTMLElementTagNameMap>(
+export function el<K extends keyof HTMLElementTagNameMap>(
     tag: K,
     content = "",
     className = "",
@@ -11,7 +12,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
     if (content) node.textContent = content;
     return node;
 }
-function button(label: string, action: () => void) {
+export function button(label: string, action: () => void) {
     const b = el("button", label);
     b.type = "button";
     b.onclick = action;
@@ -185,6 +186,14 @@ export function collection(
         );
     }
     window.addEventListener("pagehide", clear, { once: true });
+    const edit = api.editorActions(csrf, expire, show, () => dirty, el, button);
+    const add = document.querySelector<HTMLAnchorElement>(
+        'main > .bar a[href="/owner/new"]',
+    )!;
+    add.onclick = (event) => {
+        event.preventDefault();
+        edit.openNew();
+    };
     function original() {
         return `/owner/ui/actions/${page.filter_version}/${page.page}`;
     }
@@ -282,6 +291,7 @@ export function collection(
             el("p", "Location: " + (i.location ?? "Unknown")),
             privateRead,
             identity(i),
+            edit.actions(i, () => void show(i, canvas, note)),
             link(
                 i.archived
                     ? "History and restore in original view"

@@ -110,6 +110,14 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
             desktop,
         ));
     };
+    #[cfg(feature = "ocr")]
+    let label = if desktop && !cfg!(target_os = "macos") {
+        include_str!("label.html")
+    } else {
+        ""
+    };
+    #[cfg(not(feature = "ocr"))]
+    let label = "";
     let account = if desktop {
         "Window settings"
     } else {
@@ -124,7 +132,8 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
 <main><div class="bar"><h1>Collection</h1><a class="primary" href="/owner/new">Add bottle</a></div>
 <input type="hidden" name="csrf" value="{csrf}">
 <section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
-<footer><a href="/owner/ui/legacy/{page}">Open original collection</a><p>Use the original view for editing, tasting history and CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
+<template id="label-template">{label}</template>
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a><p>Use the original view for tasting history and CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
 }
 
 fn status(value: BottleStatus) -> &'static str {
