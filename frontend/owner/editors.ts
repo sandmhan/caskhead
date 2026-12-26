@@ -69,6 +69,38 @@ export function integer(value: string | undefined, zero = false) {
     );
     return Number(value);
 }
+export function minorCost(currency: string, amount: string) {
+    if (!amount || currency !== "USD") return amount;
+    const match = /^(0|[1-9]\d{0,16})(?:\.(\d{1,2}))?$/.exec(amount);
+    check(match, "Use USD dollars and cents, for example 49.05.");
+    return BigInt(match[1]! + (match[2] ?? "").padEnd(2, "0")).toString();
+}
+export function displayCost(currency: string, minor: string) {
+    if (!minor || currency !== "USD") return minor;
+    const padded = minor.padStart(3, "0");
+    return padded.slice(0, -2) + "." + padded.slice(-2);
+}
+export function normalizedMetadata(tags: string[], fields: string[][]) {
+    const trim = (s: string) =>
+        s.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+    return {
+        tags: [
+            ...new Set(
+                tags.map((s) =>
+                    trim(s).replace(/[A-Z]/g, (c) => c.toLowerCase()),
+                ),
+            ),
+        ],
+        fields: fields.map(([key, ...rest]) => [trim(key!), ...rest]),
+    };
+}
+export function needsReadback(result: string, creating: boolean) {
+    return (
+        result === "saved" ||
+        result === "uncertain" ||
+        (creating && result === "409")
+    );
+}
 // Textarea.value normalizes stored CR and CRLF even on unrelated edits.
 export function storedValue(original: string | undefined, value: string) {
     return original !== undefined && original.replace(/\r\n?/g, "\n") === value
@@ -123,7 +155,7 @@ export function reviewValues(op: Operation, v: Values): Payload {
                 (/^(0|[1-9]\d{0,18})$/.test(v.cost_minor || "") &&
                     BigInt(v.cost_minor!) <= 9223372036854775807n &&
                     /^[A-Z]{3}$/.test(v.currency || "")),
-            "Enter currency and whole minor units together, or clear both.",
+            "Enter currency and price together within the supported range, or clear both.",
         );
         check(
             !v.purchase_date || /^\d{4}-\d\d-\d\d$/.test(v.purchase_date),

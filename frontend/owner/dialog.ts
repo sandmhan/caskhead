@@ -1,5 +1,9 @@
 // The closed owner bundle supplies these functions in one module (build.mjs).
 import type { Operation, Payload, Values, RecordItem } from "./editors";
+declare const minorCost: typeof import("./editors").minorCost,
+    displayCost: typeof import("./editors").displayCost,
+    normalizedMetadata: typeof import("./editors").normalizedMetadata,
+    needsReadback: typeof import("./editors").needsReadback;
 declare const titles: typeof import("./editors").titles,
     labels: typeof import("./editors").labels,
     check: typeof import("./editors").check,
@@ -150,12 +154,36 @@ export function editorActions(
             if (changed) location.reload();
             else if (op === "photo") restore?.();
         };
-        const cancel = button("Cancel", close);
+        let modified = false;
+        modal.oninput = () => {
+            modified = true;
+        };
+        const cancel = button("Cancel", () => {
+            if (!modified) {
+                close();
+                return;
+            }
+            const ask = el("dialog");
+            ask.setAttribute("aria-label", "Discard unsaved changes?");
+            const keep = button("Keep editing", () => ask.close());
+            ask.append(
+                el("p", "Discard unsaved changes?"),
+                keep,
+                button("Discard", () => {
+                    ask.close();
+                    close();
+                }),
+            );
+            ask.onclose = () => ask.remove();
+            modal.append(ask);
+            ask.showModal();
+            keep.focus();
+        });
         modal.oncancel = (e) => {
             e.preventDefault();
             if (locked) return;
-            if (bar.contains(cancel)) close();
-            else if (!changed && form.isConnected === false) edit();
+            if (bar.contains(cancel)) cancel.click();
+            else if (head.textContent?.startsWith("Review ·")) edit();
             else
                 notice(
                     "Use the buttons below to return or check the current record.",
@@ -257,6 +285,8 @@ export function editorActions(
                     throw Error("Access ended.");
                 }
                 if (write) return r;
+                if (path === "new/ocr" && r.status !== 200)
+                    return { status: r.status };
                 if (
                     r.status !== 200 ||
                     r.headers.get("Content-Type")?.split(";")[0] !==
@@ -339,7 +369,12 @@ export function editorActions(
                         "Value · flags use true or false",
                     );
                 }
-                group.append(button("Remove", () => group.remove()));
+                group.append(
+                    button("Remove", () => {
+                        modified = true;
+                        group.remove();
+                    }),
+                );
                 parent.append(group);
                 return group;
             }
@@ -397,21 +432,32 @@ export function editorActions(
                         ),
                     "Check tags, field names and typed values.",
                 );
-                return { tags: tagList, fields: pairs };
+                return normalizedMetadata(tagList, pairs);
             };
         }
         function prices(v: Values) {
-            for (const k of priceKeys) field(k, v[k]);
+            for (const k of priceKeys)
+                field(
+                    k,
+                    k === "cost_minor"
+                        ? displayCost(v.currency ?? "", v.cost_minor ?? "")
+                        : v[k],
+                );
             const cost = inputs.get("cost_minor")!,
                 currency = inputs.get("currency")!;
-            cost.oninput = () => {
-                currency.disabled = !!cost.value;
+            const sync = () => {
+                currency.disabled = !!cost.value && !!currency.value;
+                cost.parentElement!.firstChild!.textContent =
+                    currency.value === "USD"
+                        ? "Price · USD dollars and cents"
+                        : "Price · minor units";
             };
-            currency.disabled = !!cost.value;
+            currency.oninput = cost.oninput = sync;
+            sync();
             form.append(
                 el(
                     "small",
-                    "Choose currency before price. USD 1250 = $12.50. Zero means free; clear both for unknown. Clear price to change currency.",
+                    "Choose currency before price. USD uses dollars and cents (12.50); other currencies use whole minor units. Zero means free. Clear price to change currency; clear both for unknown.",
                 ),
             );
         }
@@ -454,8 +500,8 @@ export function editorActions(
             const bound = bindLabelRead(
                 (key) => panel.querySelector("#" + key)!,
                 async (blob, signal) => ({
-                    ...((await request("new/ocr", {}, blob, signal)) as object),
                     status: 200,
+                    ...((await request("new/ocr", {}, blob, signal)) as object),
                 }),
                 life.signal,
                 (s) => typeof s === "string" && !!s.trim() && s.length <= 512,
@@ -467,6 +513,7 @@ export function editorActions(
                             : key === "brands"
                               ? "brand"
                               : "capacity_ml";
+                    modified = true;
                     inputs.get(k)!.value = String(v);
                 },
             );
@@ -672,20 +719,25 @@ export function editorActions(
             for (const [key, value] of Object.entries(p)) {
                 const line = (label: string, s: string) =>
                     list.append(el("dt", label), el("dd", s || "—"));
-                if (Array.isArray(value))
-                    line(
-                        key,
-                        value.length
-                            ? value
-                                  .map((row) =>
-                                      Array.isArray(row)
-                                          ? `${row[0]} · ${row[1]}: ${row[2]}`
-                                          : row,
-                                  )
-                                  .join("\n")
-                            : "Clear all",
+                if (Array.isArray(value)) {
+                    if (!value.length) line(key, "None");
+                    value.forEach((row, n) =>
+                        Array.isArray(row)
+                            ? line(
+                                  `Field ${n + 1} · ${row[1]} · ${row[0]}`,
+                                  row[2]!,
+                              )
+                            : line(`Tag ${n + 1}`, row),
                     );
-                else line(labels[key] ?? key, String(value));
+                } else if (key === "cost_minor" && p.currency === "USD")
+                    line("Price · USD", displayCost("USD", String(value)));
+                else
+                    line(
+                        labels[key] ?? key,
+                        key === "cost_minor" && !value
+                            ? "Unknown"
+                            : String(value),
+                    );
             }
             return list;
         }
@@ -695,6 +747,8 @@ export function editorActions(
                 const v = Object.fromEntries(
                     Array.from(inputs, ([key, node]) => [key, exact(node)]),
                 );
+                if (v.cost_minor)
+                    v.cost_minor = minorCost(v.currency ?? "", v.cost_minor);
                 const p = { ...reviewValues(op, v), ...readMetadata() };
                 if (linked) p.purchases = linked;
                 if (op === "archive")
@@ -814,7 +868,7 @@ export function editorActions(
                     notice("Saving once…");
                     const result = await submit();
                     if (!modal.isConnected || !result) return;
-                    if (result !== "saved" && result !== "uncertain") {
+                    if (!needsReadback(result, creating)) {
                         locked = false;
                         notice(reasons[result] ?? "Not saved.");
                         bar.append(cancel);
@@ -832,7 +886,9 @@ export function editorActions(
                     const known = result === "saved";
                     head.textContent = known
                         ? "Save accepted"
-                        : "Outcome uncertain";
+                        : result === "409"
+                          ? "Identity or release conflict"
+                          : "Outcome uncertain";
                     const evidence = el("div");
                     body.append(evidence);
                     const inspect = async () => {
@@ -857,7 +913,9 @@ export function editorActions(
                         notice(
                             (known
                                 ? "Save accepted. "
-                                : "Response lost. Do not resubmit. Compare current values; absence or a newer revision alone cannot prove the outcome. ") +
+                                : result === "409"
+                                  ? "Not accepted. This ID may already exist. Do not create a duplicate. Verify the purchase and release first. "
+                                  : "Response lost. Do not resubmit. Compare current values; absence or a newer revision alone cannot prove the outcome. ") +
                                 (found
                                     ? "Filters are unchanged; the bottle may be outside these results."
                                     : "Read-back incomplete. Keep the IDs and verify before another change."),

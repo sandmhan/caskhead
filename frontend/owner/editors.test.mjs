@@ -1,5 +1,33 @@
 import assert from "node:assert/strict";
 import { reviewValues, saveOnce, pngHeader, storedValue } from "./editors.ts";
+import {
+    displayCost,
+    minorCost,
+    normalizedMetadata,
+    needsReadback,
+} from "./editors.ts";
+for (const [raw, expected] of [
+    ["49", "4900"],
+    ["49.05", "4905"],
+    ["0", "0"],
+    ["0.1", "10"],
+    ["90071992547409.93", "9007199254740993"],
+    ["", ""],
+]) {
+    assert.equal(minorCost("USD", raw), expected);
+    assert.equal(minorCost("USD", displayCost("USD", expected)), expected);
+}
+assert.throws(() => minorCost("USD", "1.999"));
+assert.equal(minorCost("CAD", "49"), "49");
+assert.deepEqual(
+    normalizedMetadata(
+        ["Gift", " gift ", "A\nB"],
+        [[" field ", "text", "A\r\nB"]],
+    ),
+    { tags: ["gift", "a\nb"], fields: [["field", "text", "A\r\nB"]] },
+);
+assert.equal(needsReadback("409", true), true);
+assert.equal(needsReadback("409", false), false);
 assert.equal(storedValue("a\r\nb", "a\nb"), "a\r\nb");
 assert.equal(storedValue("a\r\nb", "changed"), "changed");
 assert.throws(() => reviewValues("release", { name: "Rye", abv_bp: "10001" }));
