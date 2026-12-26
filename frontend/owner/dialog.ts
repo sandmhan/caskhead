@@ -446,7 +446,9 @@ export function editorActions(
             const cost = inputs.get("cost_minor")!,
                 currency = inputs.get("currency")!;
             const sync = () => {
-                currency.disabled = !!cost.value && !!currency.value;
+                const complete = /^[A-Z]{3}$/.test(currency.value);
+                currency.disabled = !!cost.value && complete;
+                cost.disabled = !complete && !cost.value;
                 cost.parentElement!.firstChild!.textContent =
                     currency.value === "USD"
                         ? "Price · USD dollars and cents"
@@ -793,6 +795,7 @@ export function editorActions(
                 );
                 head.textContent = "Review · " + title;
                 body.replaceChildren(
+                    ...(op === "photo" ? [photo] : []),
                     intro,
                     context,
                     describe(
@@ -883,6 +886,11 @@ export function editorActions(
                         return;
                     }
                     changed = true;
+                    if (op === "photo") {
+                        photo.remove();
+                        intro.textContent =
+                            "Compare the current photo below with the replacement you chose.";
+                    }
                     const known = result === "saved";
                     head.textContent = known
                         ? "Save accepted"
