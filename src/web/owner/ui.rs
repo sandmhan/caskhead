@@ -133,7 +133,7 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
 <input type="hidden" name="csrf" value="{csrf}">
 <section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
 <template id="label-template">{label}</template>
-<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a><p>Use the original view for tasting history and CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a><p>Use the original view for CSV export. Check the applied filters and Bottle ID there.</p></footer></main></body></html>"#)).into_response())
 }
 
 fn status(value: BottleStatus) -> &'static str {

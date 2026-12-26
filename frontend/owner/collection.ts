@@ -1,5 +1,6 @@
 type Api = Pick<typeof import("./owner"), "read" | "photoLane"> &
-    Pick<typeof import("./dialog"), "editorActions">;
+    Pick<typeof import("./dialog"), "editorActions"> &
+    Pick<typeof import("./journal"), "journal">;
 type Page = Awaited<ReturnType<Api["read"]>>;
 type Item = Page["items"][number];
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -190,6 +191,19 @@ export function collection(
     const add = document.querySelector<HTMLAnchorElement>(
         'main > .bar a[href="/owner/new"]',
     )!;
+    function refreshShelf() {
+        details.replaceChildren();
+        details.hidden = true;
+        listing.hidden = false;
+        void update(
+            page.page,
+            undefined,
+            dirty ? new FormData(form) : undefined,
+        );
+    }
+    add.before(
+        button("Wishlist", () => api.journal(csrf, expire, refreshShelf)),
+    );
     add.onclick = (event) => {
         event.preventDefault();
         edit.openNew();
@@ -283,6 +297,23 @@ export function collection(
             info = el("div"),
             panel = el("div", "", "panel"),
             privateRead = live();
+        const journal = el("div", "", "views");
+        if (!i.archived) {
+            const note = button("Add tasting", () =>
+                api.journal(csrf, expire, refreshShelf, i, "note"),
+            );
+            note.className = "primary";
+            journal.append(note);
+        }
+        journal.append(
+            button("History", () => api.journal(csrf, expire, refreshShelf, i)),
+        );
+        if (!i.retired)
+            journal.append(
+                button("Wish for release", () =>
+                    api.journal(csrf, expire, refreshShelf, i, "wish"),
+                ),
+            );
         info.append(
             el("small", "This bottle · " + reference(i, page.items)),
             el("h2", i.name),
@@ -291,6 +322,7 @@ export function collection(
             el("p", "Location: " + (i.location ?? "Unknown")),
             privateRead,
             identity(i),
+            journal,
             edit.actions(i, () => void show(i, canvas, note)),
             link(
                 i.archived
