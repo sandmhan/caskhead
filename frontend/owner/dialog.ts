@@ -1,6 +1,7 @@
 // The closed owner bundle supplies these functions in one module (build.mjs).
 import type { Operation, Payload, Values, RecordItem } from "./editors";
-declare const minorCost: typeof import("./editors").minorCost,
+declare const priceCurrency: typeof import("./editors").priceCurrency,
+    minorCost: typeof import("./editors").minorCost,
     displayCost: typeof import("./editors").displayCost,
     normalizedMetadata: typeof import("./editors").normalizedMetadata,
     needsReadback: typeof import("./editors").needsReadback;
@@ -436,6 +437,7 @@ export function editorActions(
             };
         }
         function prices(v: Values) {
+            v.currency = priceCurrency(v.currency);
             for (const k of priceKeys)
                 field(
                     k,
@@ -459,7 +461,7 @@ export function editorActions(
             form.append(
                 el(
                     "small",
-                    "Choose currency before price. USD uses dollars and cents (12.50); other currencies use whole minor units. Zero means free. Clear price to change currency; clear both for unknown.",
+                    "USD uses dollars and cents (12.50); other currencies use whole minor units. Zero means free. Clear price to change currency or leave price unknown.",
                 ),
             );
         }
@@ -751,6 +753,7 @@ export function editorActions(
                 );
                 if (v.cost_minor)
                     v.cost_minor = minorCost(v.currency ?? "", v.cost_minor);
+                else if ("currency" in v) v.currency = "";
                 const p = { ...reviewValues(op, v), ...readMetadata() };
                 if (linked) p.purchases = linked;
                 if (op === "archive")

@@ -69,6 +69,9 @@ export function integer(value: string | undefined, zero = false) {
     );
     return Number(value);
 }
+export function priceCurrency(saved = "") {
+    return saved || "USD";
+}
 export function minorCost(currency: string, amount: string) {
     if (!amount || currency !== "USD") return amount;
     const match = /^(0|[1-9]\d{0,16})(?:\.(\d{1,2}))?$/.exec(amount);
@@ -194,6 +197,104 @@ export function reviewValues(op: Operation, v: Values): Payload {
         p.package_ml = integer(v.package_ml);
     }
     return p;
+}
+export type JournalAction = "note" | "wish" | "convert";
+export function journalValues(
+    action: JournalAction,
+    v: Values,
+    tags: string[],
+) {
+    const p: Record<string, string | string[] | number | null> = {};
+    function text(k: string, limit = 512) {
+        if (v[k]) {
+            check(
+                validField(v[k], limit),
+                `Check ${k}: use nonblank text up to ${limit} bytes.`,
+            );
+            p[k] = v[k]!;
+        }
+    }
+    const date = action === "convert" ? "purchase_date" : "date";
+    if (action === "note" || v[date]) {
+        const d = v[date] || "";
+        check(
+            /^\d{4}-\d\d-\d\d$/.test(d) &&
+                !d.startsWith("0000") &&
+                Number.isFinite(Date.parse(d)) &&
+                new Date(d).toISOString().startsWith(d),
+            "Enter a valid date · YYYY-MM-DD.",
+        );
+        p[date] = d;
+    }
+    if (action === "note") {
+        check(
+            !v.rating || /^(?:\d(?:\.\d)?|10(?:\.0)?)$/.test(v.rating),
+            "Rating must be 0–10 with at most one decimal place.",
+        );
+        p.rating = v.rating || null;
+        for (const k of ["nose", "palate", "finish", "notes"]) text(k, 16384);
+        check(
+            tags.length <= 32 && tags.every((t) => validField(t, 64)),
+            "Use up to 32 tags of 64 bytes each.",
+        );
+        p.tags = [...tags];
+        return p;
+    }
+    if (v.price) {
+        const currency = v.currency || "",
+            minor = minorCost(currency, v.price);
+        check(
+            /^[A-Z]{3}$/.test(currency) &&
+                /^(0|[1-9]\d{0,18})$/.test(minor) &&
+                BigInt(minor) <= 9223372036854775807n,
+            "Check currency and price.",
+        );
+        p.currency = currency;
+        p[action === "wish" ? "target_minor" : "cost_minor"] = minor;
+    }
+    if (action === "convert") {
+        p.capacity_ml = integer(v.capacity_ml);
+        p.location = "";
+        text("location");
+        return p;
+    }
+    if ("name" in v) {
+        check(v.name, "Enter a wish name.");
+        text("name");
+    }
+    check(
+        ["normal", "high", "low"].includes(v.priority || ""),
+        "Choose a priority.",
+    );
+    p.priority = v.priority!;
+    text("rarity");
+    text("notes", 16384);
+    const lines = v.links ? v.links.split("\n") : [];
+    check(
+        lines.length <= 16 &&
+            lines.every((line) => {
+                const authority = /^https?:\/\/([^/?#]+)/.exec(line)?.[1];
+                return (
+                    authority &&
+                    !/[@\\]/.test(authority) &&
+                    !/[\p{White_Space}\p{Cc}]/u.test(line) &&
+                    validField(line, 2048)
+                );
+            }),
+        "Use up to 16 HTTP or HTTPS references, one per line without spaces or credentials (2048 bytes each).",
+    );
+    p.links = lines;
+    return p;
+}
+export function matchEntry(
+    rows: { id: string; bottle?: string | null }[],
+    draft: string,
+    wish?: string,
+) {
+    const row = rows.find((r) => r.id === (wish ?? draft));
+    if (!row) return "missing";
+    if (!wish || row.bottle === draft.slice(-32)) return "found";
+    return row.bottle ? "other" : "unlinked";
 }
 export function pngHeader(b: Uint8Array) {
     const view = new DataView(b.buffer, b.byteOffset, b.length);
