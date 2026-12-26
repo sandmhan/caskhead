@@ -390,7 +390,17 @@ On the same revision, `cargo test --locked --offline --test owner --test collect
 
 After integrating `570d35e`, `fc5406a` passed the same seven focused and 129 suite checks, formatting, all-target Clippy with warnings denied, and the Honolulu Node run (708 tests). An isolated repeat with `cargo build --locked --offline` and the same sandboxed browser passed the desktop steps above, again with 249 completed loads, 248 loopback HTTP requests, three local PNG blobs and no observed external requests or load failures.
 
-**Full [offline desktop qualification](development/TESTING_STRATEGY.md#n01-private-offline-desktop-qualification): not run.** Headers and an ephemeral context do not establish cache provenance for each response. This observation does not qualify other browsers, packages, platforms or accessibility.
+That WebKit observation did not establish cache provenance. See the separate Chromium run below.
+
+### Isolated owner browser offline regression
+
+[#18](https://github.com/sandmhan/caskhead/issues/18), N01, F03, F14 and F18 (partial). On 2026-12-26, Linux 6.18.53 x86-64, the native locked offline debug build of `6f4d885f` passed all seven `cargo test --locked --offline --test owner offline_ -- --test-threads=1` companion checks. The [separate browser-service workflow](development/TESTING_STRATEGY.md#separate-browser-service) **passed on this build** with Chromium Headless Shell 161.0.8219.4 via Playwright Core 1.66.1, not the packaged native viewer. A fresh sandboxed Chromium process and the server and Chromium network service had matching `/proc/PID/ns/net` identities in a private namespace with only `lo` up and no IPv4 or IPv6 routes.
+
+- Saved two synthetic purchases and a private release memo. Applied, cleared and reapplied the location filter; the filtered shelf excluded South. Both safe and raw CSV contained only North with `1250` USD minor units, location and memo. Uploaded a synthetic PNG and verified decoded pixels after reload. Raw CSV preview identified the existing ID; explicit **skip** reported 0 inserted and 1 skipped and retained the filter.
+- Print showed only North without the price, memo or location. Dashboard showed two bottles, `$12.50` USD and one unknown price. After a clean server stop and restart on the same port and fresh sign-in, both bottles appeared with no location filter; North's photo reopened with the same pixels. Reapplying the location filter and repeating print and dashboard checks passed.
+- Chromium DevTools Protocol observation started before sign-in and continued across restart, with cache disabled and service workers blocked and bypassed. All 339 observed app HTTP responses came from the exact loopback peer and port: 22 documents, 37 stylesheet and 255 script responses (3 distinct stylesheets and 21 distinct scripts), 15 other 2xx responses, and ten expected manual `303` responses. For each `303`, the canceled follow-up notification had no second outgoing HTTP event; Chromium reported exactly one outgoing request and one `303` in its extra-info events for that request ID. Separate page navigations succeeded. No cache, prefetch, service-worker, failed wire request or external app request was observed. A separate negative-control run with an intentional same-origin `404` failed the observer as expected. No request payloads, headers, logs or downloads were retained as evidence.
+
+Other browsers and packages, the private graphical viewer, physical phones and final-candidate platform qualification are not established by this run. The [production dependency and fixture audit](development/LICENSE_AUDIT.md) records the source inventory and outstanding artifact notices.
 
 ## Desktop collectible sets
 
