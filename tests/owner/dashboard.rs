@@ -169,6 +169,20 @@ pub(super) async fn overview() {
         all.split_once("<html").unwrap().1,
         filtered.split_once("<html").unwrap().1
     );
+    sqlx::raw_sql(
+        "INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status)
+        VALUES(unhex(printf('%032x', 4)),zeroblob(16),700,75,'opened'),
+              (unhex(printf('%032x', 5)),zeroblob(16),700,76,'opened');
+        INSERT INTO tasting(id,bottle_id,date,rating)
+        VALUES(unhex(printf('%032x', 4)),unhex(printf('%032x', 4)),'2024-02-02',80);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let insight = server.send(VIEW, &cookie, "", 200).await;
+    assert!(insight.contains("Showing 1 of 1 open bottles with 75 mL"));
+    assert!(insight.contains("received 8.0/10") && insight.contains("</td><td>75</td>"));
+    assert!(!insight.contains("</td><td>76</td>"));
     pool.close().await;
     let failure = server.send(VIEW, &cookie, "", 500).await;
     assert!(failure.contains("Overview unavailable") && !failure.contains("<table"));

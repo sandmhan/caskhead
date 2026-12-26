@@ -32,7 +32,7 @@ pub(super) async fn overview(
     Extension(pool): Extension<SqlitePool>,
     headers: HeaderMap,
 ) -> Reply {
-    serve(state, pool, headers, journal).await
+    serve(state, pool, headers, overview_document).await
 }
 
 async fn serve(
@@ -104,7 +104,7 @@ fn legacy(snapshot: Option<&Snapshot>) -> String {
 }
 
 #[cfg(feature = "owner-ui")]
-pub(super) fn journal(snapshot: Option<&Snapshot>) -> String {
+pub(super) fn overview_document(snapshot: Option<&Snapshot>) -> String {
     let content = if let Some((report, insight)) = snapshot {
         let ids = references(report, insight);
         format!(
@@ -115,7 +115,8 @@ pub(super) fn journal(snapshot: Option<&Snapshot>) -> String {
 <p><a href="/owner/collection">Go to collection</a> · Your filters stay in place and may hide a bottle. Expand its ID here to copy it, then use Filters &amp; sort to look it up.</p></section></div>
 <section><h2>Cost and proof</h2>{}</section>
 {}
-{}"#,
+{}
+<p>Flavor counts show how often a tag appears in tasting notes, not how much you liked it.</p>"#,
             dashboard_inventory::counts(&report.inventory),
             recent(&report.recent, &ids),
             recommendations(insight, &ids),

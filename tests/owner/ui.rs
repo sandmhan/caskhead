@@ -236,7 +236,13 @@ async fn filtered_order() {
 
 async fn withheld_after_logout_and_deadline() {
     let actions = "GET /owner/ui/actions/0/1";
-    for (url, logout) in [(API, true), (API, false), (actions, false)] {
+    let overview = "GET /owner/ui/overview";
+    for (url, logout) in [
+        (API, true),
+        (API, false),
+        (actions, false),
+        (overview, false),
+    ] {
         let (server, started, resume) = paused_collection().await;
         let cookie = server.login().await;
         let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
@@ -265,6 +271,8 @@ async fn withheld_after_logout_and_deadline() {
         assert!(!reply.contains("Private sample") && !reply.contains(csrf));
         if logout {
             assert!(reply.contains("Sign-in required"));
+        } else if url == overview {
+            assert!(reply.contains("Overview unavailable") && !reply.contains("<table"));
         } else if url == actions {
             assert!(reply.contains("Try the first page"));
         }

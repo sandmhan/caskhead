@@ -649,7 +649,11 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
             Err(_) if collection_get => collection::timed_out(policy.desktop.is_some()),
             #[cfg(feature = "owner-ui")]
             Err(_) if overview_get => {
-                (StatusCode::REQUEST_TIMEOUT, Html(dashboard::journal(None))).into_response()
+                let html = entry::editor_links(
+                    dashboard::overview_document(None),
+                    policy.desktop.is_some(),
+                );
+                (StatusCode::REQUEST_TIMEOUT, Html(html)).into_response()
             }
             Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
         }

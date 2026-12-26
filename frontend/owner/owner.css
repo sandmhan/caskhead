@@ -588,6 +588,11 @@ td button {
         margin: 0;
     }
 }
+body:has(#overview) nav a,
+#overview a {
+    display: inline-block;
+    min-height: 44px;
+}
 .skip:not(:focus) {
     position: absolute;
     clip-path: inset(50%);
@@ -682,7 +687,7 @@ td button {
 #overview code {
     direction: ltr;
     unicode-bidi: isolate;
-    user-select: all;
+    user-select: text;
 }
 #overview meter {
     display: block;
