@@ -67,6 +67,14 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
         .send("GET /owner/dashboard?scope=all", &cookie, "", 400)
         .await;
 
+    populate(&server).await;
+    filter(&server, &cookie, &account).await;
+    let page = server.send(GET, &cookie, "", 200).await;
+    assert_dashboard_shell(&page, "Collection dashboard");
+    assert_totals(&page, &account);
+}
+
+async fn populate(server: &Server) {
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
         "INSERT INTO distillery(id,name) VALUES(zeroblob(16),'<b>still');
@@ -89,20 +97,23 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
     .execute(&pool)
     .await
     .unwrap();
+}
+
+async fn filter(server: &Server, cookie: &str, account: &str) {
     server
         .filters(
             &format!("{}{cookie}", server.origin()),
             &serde_json::json!({
-                "csrf": csrf_value(&account), "search": "does not match", "kind": "",
+                "csrf": csrf_value(account), "search": "does not match", "kind": "",
                 "location": "", "tag": "", "status": "", "sort": "name", "archived": true,
             })
             .to_string(),
             303,
         )
         .await;
+}
 
-    let page = server.send(GET, &cookie, "", 200).await;
-    assert_dashboard_shell(&page, "Collection dashboard");
+fn assert_totals(page: &str, account: &str) {
     for expected in [
         "<caption>Recent entries</caption>",
         "&lt;strong&gt;Rye&lt;/strong&gt; &amp; oak",
@@ -131,10 +142,54 @@ async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
         "EUR",
         "10.0</th>",
         "Private observation",
-        csrf_value(&account),
+        csrf_value(account),
     ] {
         assert!(!page.contains(absent));
     }
+}
+
+#[cfg(feature = "owner-ui")]
+pub(super) async fn overview() {
+    const VIEW: &str = "GET /owner/ui/overview";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = caskhead::storage::open(dir.path()).await.unwrap();
+    let server = Server::with_pool(dir, pool.clone()).await;
+    server.send(VIEW, "", "", 401).await;
+    let cookie = server.login().await;
+    let account = server.send("GET /owner", &cookie, "", 200).await;
+    let empty = server.send(VIEW, &cookie, "", 200).await;
+    assert!(empty.contains("No bottles in this inventory.") && empty.contains("/owner/new"));
+    assert!(!empty.contains("Expand") && !empty.contains("Clear conflicting filters"));
+    populate(&server).await;
+    let all = server.send(VIEW, &cookie, "", 200).await;
+    assert_totals(&all, &account);
+    assert!(all.contains("Clear conflicting filters"));
+    assert!(all.contains("/owner/ui/assets/owner.css") && all.contains("/owner/dashboard"));
+    filter(&server, &cookie, &account).await;
+    let filtered = server.send(VIEW, &cookie, "", 200).await;
+    assert_eq!(
+        all.split_once("<html").unwrap().1,
+        filtered.split_once("<html").unwrap().1
+    );
+    sqlx::raw_sql(
+        "INSERT INTO bottle(id, release_id, capacity_ml, remaining_ml, status)
+        VALUES(unhex(printf('%032x', 4)),zeroblob(16),700,75,'opened'),
+              (unhex(printf('%032x', 5)),zeroblob(16),700,76,'opened');
+        INSERT INTO tasting(id,bottle_id,date,rating)
+        VALUES(unhex(printf('%032x', 4)),unhex(printf('%032x', 4)),'2024-02-02',80);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let insight = server.send(VIEW, &cookie, "", 200).await;
+    assert!(insight.contains("Showing 1 of 1 open bottles with 75 mL"));
+    assert!(insight.contains("received 8.0/10") && insight.contains("</td><td>75</td>"));
+    assert!(!insight.contains("</td><td>76</td>"));
+    pool.close().await;
+    let failure = server.send(VIEW, &cookie, "", 500).await;
+    assert!(failure.contains("Overview unavailable") && !failure.contains("<table"));
+    let denied = logout_during_owner_read(VIEW, "").await;
+    assert!(!denied.contains("Private sample"));
 }
 
 #[tokio::test]
