@@ -5,24 +5,21 @@ set -Eeuo pipefail
 # commands, environment values, Docker diagnostics or temporary paths.
 trap 'printf "::error file=tests/compose-smoke.sh,line=%d::Compose smoke failed (exit %d)\n" "$LINENO" "$?" >&2' ERR
 engine=${1:-docker}
-if (( $# > 2 )) || [[ $engine != docker && $engine != podman ]] ||
-    [[ $engine == docker && $# -gt 1 ]]; then
-    echo 'Usage: bash tests/compose-smoke.sh [docker | podman [amd64|arm64]]' >&2
+if (( $# > 2 )) || [[ $engine != docker && $engine != podman ]]; then
+    echo 'Usage: bash tests/compose-smoke.sh [docker|podman] [amd64|arm64]' >&2
     exit 2
 fi
-if [[ $engine == podman ]]; then
-    test "$(uname -s)" = Linux
-    host_machine=$(uname -m)
-    case "$host_machine" in
-        x86_64) host_arch=amd64 ;;
-        aarch64) host_arch=arm64 ;;
-        *) printf 'Unsupported Linux runner architecture: %s\n' "$host_machine" >&2; exit 2 ;;
-    esac
-    expected_arch=${2-$host_arch}
-    if [[ $host_arch != "$expected_arch" ]]; then
-        printf 'Expected native Linux %s, got %s.\n' "$expected_arch" "$host_arch" >&2
-        exit 2
-    fi
+test "$(uname -s)" = Linux
+host_machine=$(uname -m)
+case "$host_machine" in
+    x86_64) host_arch=amd64 ;;
+    aarch64) host_arch=arm64 ;;
+    *) printf 'Unsupported Linux runner architecture: %s\n' "$host_machine" >&2; exit 2 ;;
+esac
+expected_arch=${2-$host_arch}
+if [[ $host_arch != "$expected_arch" ]]; then
+    printf 'Expected native Linux %s, got %s.\n' "$expected_arch" "$host_arch" >&2
+    exit 2
 fi
 umask 077
 tmp=$(mktemp -d)
@@ -111,7 +108,7 @@ load_docker_archive() {
     (cd "$tmp/artifact" && sha256sum -c SHA256SUMS)
     docker image load --input "$tmp/artifact/caskhead.docker.tar"
     test "$(docker image inspect --format '{{.Id}}' "$docker_archive_tag")" = "$built_image"
-    test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$docker_archive_tag")" = linux/amd64
+    test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$docker_archive_tag")" = "linux/$expected_arch"
     # Match the recipient's private folder/project name without editing Compose.
     docker image tag "$docker_archive_tag" "$name"
 }
@@ -195,9 +192,7 @@ start_owner() {
     image=$(jq -er '.[0].Image' <<< "$metadata")
     # The launcher, recreation and restored copy must use the loaded artifact.
     test "$image" = "$built_image"
-    if [[ $engine == podman ]]; then
-        test "$("${cli[@]}" exec "$cid" uname -m)" = "$host_machine"
-    fi
+    test "$("${cli[@]}" exec "$cid" uname -m)" = "$host_machine"
 }
 
 stop_owner() {
@@ -219,6 +214,15 @@ stop_owner() {
         echo 'Stopped Podman container was not automatically removed.' >&2
         return 1
     fi
+}
+
+restore_to_new() {
+    local recovery=$1
+    # No source collection mount; only the private recovery workspace is writable.
+    local -a restore=("${cli[@]}" run --rm --network none "${run_options[@]}" -e TMPDIR=/recover
+        -v "$recovery:/recover$label" "$image" restore /recover/owner.zip)
+    test "$("${restore[@]}" --preview --json)" = '{"verified":true}'
+    test "$("${restore[@]}" --to-new /recover/restored --yes --json)" = '{"restored":true}'
 }
 
 if [[ $engine == docker ]]; then
@@ -297,12 +301,8 @@ if compgen -G "$tmp/data/owner-8080-*.txt" >/dev/null; then
 fi
 check_row
 
-# Recover the browser download with the same image, off-network. The only
-# writable bind is the synthetic recovery workspace, not the original store.
-restore=("${cli[@]}" run --rm --network none "${run_options[@]}" -e TMPDIR=/recover
-    -v "$tmp/recovery:/recover$label" "$image" restore /recover/owner.zip)
-test "$("${restore[@]}" --preview --json)" = '{"verified":true}'
-test "$("${restore[@]}" --to-new /recover/restored --yes --json)" = '{"restored":true}'
+# Recover the download from the HTTP drill with the same image, off-network.
+restore_to_new "$tmp/recovery"
 check_row
 mv "$tmp/data" "$tmp/original-data"
 mv "$tmp/recovery/restored" "$tmp/data"
@@ -320,8 +320,26 @@ if [[ ${CASKHEAD_BROWSER_SMOKE:-} == 1 ]]; then
     stop_owner
     start_owner --no-build
     test "$cid" != "$browser_cid"
-    node tests/browser/owner.cjs reopened "$tmp/data"
+    mkdir "$tmp/browser-recovery"
+    node tests/browser/owner.cjs reopened "$tmp/data" "$tmp/browser-recovery/owner.zip"
     stop_owner
+
+    # Keep the stopped original out of both the restore and the restored server.
+    mv "$tmp/data" "$tmp/browser-original"
+    cp -a "$tmp/browser-original" "$tmp/browser-before-restore"
+    restore_to_new "$tmp/browser-recovery"
+    mv "$tmp/browser-recovery/restored" "$tmp/data"
+    start_owner --no-build
+    restored_cid=$cid
+    node tests/browser/owner.cjs restored "$tmp/data"
+    stop_owner
+    start_owner --no-build
+    test "$cid" != "$restored_cid"
+    node tests/browser/owner.cjs restored-reopened "$tmp/data"
+    stop_owner
+    # Compare all source files, including the database and photos, not just the edited field.
+    diff -qr --no-dereference "$tmp/browser-before-restore" "$tmp/browser-original" >/dev/null
+    echo 'Browser ZIP recovery: restored edit survived recreation; original unchanged.'
 fi
 mkdir -p target/container
 mv "$tmp/artifact/"{caskhead.*.tar,SHA256SUMS} target/container/
