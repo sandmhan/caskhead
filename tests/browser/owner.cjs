@@ -12,6 +12,9 @@ const decoy = 'Synthetic Browser Malt';
 const shelf = 'Browser cabinet';
 const restoredShelf = 'Restored browser cabinet';
 const note = 'Synthetic orchard note';
+const bottleTag = 'browser cabinet tag';
+const oldFlavor = 'citrus';
+const flavor = 'orange peel';
 // The same synthetic 1x1 RGB fixture as png_fixture() in container-owner-http.py.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQaDgAAAIkAWHdFJqQAAAAAElFTkSuQmCC', 'base64');
 let stage = 'browser setup';
@@ -92,6 +95,31 @@ async function editLocation(page, card, location) {
   await card.getByText(`Location: ${location}`, { exact: true }).waitFor();
 }
 
+async function applyBottleTag(page, tag) {
+  const form = page.getByRole('search', { name: 'Collection search', exact: true });
+  const tagField = form.getByLabel('Tag', { exact: true });
+  if (!(await tagField.isVisible())) await form.getByText('Advanced filters', { exact: true }).click();
+  await form.getByLabel('Search name or brand').fill('');
+  await tagField.fill(tag);
+  await form.locator('details').getByRole('button', { name: 'Apply filters', exact: true }).click();
+  await page.getByRole('list', { name: 'Applied filters', exact: true })
+    .getByText(`Tag: ${tag}`, { exact: true }).waitFor();
+}
+
+async function checkFilteredReturn(page, card) {
+  const applied = page.getByRole('list', { name: 'Applied filters', exact: true });
+  await applied.getByText(`Tag: ${bottleTag}`, { exact: true }).waitFor();
+  assert.deepEqual(await applied.getByRole('listitem').allTextContents(), [`Tag: ${bottleTag}`]);
+  await card.waitFor();
+  assert.equal(await page.getByRole('heading', { name: decoy, exact: true }).count(), 0);
+}
+
+async function checkFlavorChips(view) {
+  const chips = view.getByRole('list', { name: 'Flavor tags', exact: true });
+  await chips.getByText(flavor, { exact: true }).waitFor();
+  assert.deepEqual(await chips.getByRole('listitem').allTextContents(), [flavor]);
+}
+
 async function populate(page, card) {
   stage = 'edit purchase';
   await editLocation(page, card, shelf);
@@ -109,15 +137,38 @@ async function populate(page, card) {
   await page.reload();
   await card.waitFor();
 
-  stage = 'save tasting';
+  stage = 'apply bottle metadata tag filter before tasting';
+  await card.getByText('More actions', { exact: true }).click();
+  await card.getByRole('button', { name: /^Edit tags and fields/ }).click();
+  await page.getByRole('button', { name: 'Add tag', exact: true }).click();
+  await page.getByLabel('Tag 1', { exact: true }).fill(bottleTag);
+  await page.getByRole('button', { name: 'Review changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByText('Tags and fields saved.', { exact: false }).waitFor();
+  await returnToCollection(page);
+  await applyBottleTag(page, bottleTag);
+  await checkFilteredReturn(page, card);
+
+  stage = 'rename tasting chip and verify review';
   await card.getByRole('button', { name: /^Add tasting/ }).click();
   await page.getByLabel('Tasting date (required)', { exact: true }).fill('2025-01-01');
   await page.getByLabel('Rating (optional)', { exact: true }).fill('8.5');
   await page.getByLabel('Notes', { exact: true }).fill(note);
+  const tagEntry = page.getByLabel('New flavor tag', { exact: true });
+  await tagEntry.fill(oldFlavor);
+  await tagEntry.press('Enter');
+  await page.getByRole('button', { name: `Edit flavor tag: ${oldFlavor}`, exact: true }).press('Enter');
+  const rename = page.getByLabel('Rename flavor tag', { exact: true });
+  await rename.fill(flavor);
+  await rename.press('Enter');
   await page.getByRole('button', { name: 'Review tasting', exact: true }).click();
+  await checkFlavorChips(page.getByRole('region', { name: 'Confirm tasting', exact: true }));
+
+  stage = 'save tasting and return to the same tag filter';
   await page.getByRole('button', { name: 'Save tasting', exact: true }).click();
   await page.getByText('Tasting saved.', { exact: true }).waitFor();
   await returnToCollection(page);
+  await checkFilteredReturn(page, card);
 }
 
 async function checkTasting(page, card) {
@@ -126,6 +177,27 @@ async function checkTasting(page, card) {
   await page.getByRole('heading', { name: 'Tasting history', exact: true }).waitFor();
   await page.getByText(note, { exact: true }).waitFor();
   await page.getByText('Rating: 8.5 / 10', { exact: true }).waitFor();
+  await checkFlavorChips(page);
+}
+
+async function checkOverview(page) {
+  stage = 'read saved flavor and unfiltered inventory in Dashboard';
+  await returnToCollection(page);
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await page.getByRole('heading', { name: 'Collection dashboard', exact: true }).waitFor();
+  const inventory = page.locator('.inventory-totals div')
+    .filter({ has: page.getByText('Total bottles', { exact: true }) });
+  assert.equal(await inventory.locator('dd').innerText(), '2');
+  await page.getByText(`${flavor}: 1 note`, { exact: true }).waitFor();
+  const flavors = page.getByRole('table', { name: 'Top flavor tags (tasting notes)', exact: true });
+  await flavors.getByRole('rowheader', { name: flavor, exact: true }).waitFor();
+  assert.deepEqual(await flavors.getByRole('rowheader').allTextContents(), [flavor]);
+  assert.equal((await flavors.getByRole('cell').innerText()).trim(), '1');
+
+  stage = 'verify tasting flavor is not a bottle tag filter match';
+  await page.getByRole('link', { name: 'View collection', exact: true }).click();
+  await applyBottleTag(page, flavor);
+  await page.getByText('No bottles on this page.', { exact: true }).waitFor();
 }
 
 async function downloadBackup(page, archive) {
@@ -150,8 +222,14 @@ async function main() {
   try {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     let external = false;
+    let tastingPosts = 0;
     await context.route('**/*', async route => {
-      if (new URL(route.request().url()).origin === origin) return route.continue();
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === origin) {
+        if (url.pathname === '/owner/tastings' && request.method() === 'POST') tastingPosts++;
+        return route.continue();
+      }
       external = true;
       return route.abort();
     });
@@ -180,13 +258,15 @@ async function main() {
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     }
     if (phase !== 'restored-reopened') await checkTasting(page, card);
+    if (phase === 'populate') await checkOverview(page);
     if (phase === 'reopened') await downloadBackup(page, archive);
     if (phase === 'restored') {
       stage = 'edit restored purchase';
       await returnToCollection(page);
       await editLocation(page, card, restoredShelf);
     }
-    stage = 'ensure no external page requests';
+    stage = 'verify tasting write count and no external page requests';
+    assert.equal(tastingPosts, phase === 'populate' ? 1 : 0);
     assert.equal(external, false);
     console.log(`Rendered Chromium ${browser.version()} ${phase} passed`);
   } finally {

@@ -12,6 +12,8 @@ This dashboard reconciles the [normative requirements](PRODUCT_REQUIREMENTS.md) 
 | Roadmap issues closed | 6 / 20 |
 | Roadmap issues still open | 14 / 20 |
 
+The [#280 rendered tasting check](TRACEABILITY.md#tasting-chip-rename-filtered-return-and-dashboard) covers return to a bottle-tag-filtered Collection after saving a renamed tasting chip, and the saved flavor in history and Dashboard (F02, F08, F10). It does not establish broader platform or human accessibility qualification.
+
 ## Portable OCI qualification
 
 **Pending — recipient Mac first ([#204](https://github.com/sandmhan/caskhead/issues/204)).** The urgent Mac Podman Machine launcher fix precedes portable distribution work. Keep results separate by engine, host and image architecture using the [N02 procedure](development/TESTING_STRATEGY.md#portable-oci-acceptance).
