@@ -1,6 +1,7 @@
 // Closed module supplied by build.mjs. State lives only in the open dialog.
 import type { RecordItem, JournalAction, Values } from "./editors";
-declare const el: typeof import("./collection").el,
+declare const guardDialog: typeof import("./dialog").guardDialog,
+    el: typeof import("./collection").el,
     button: typeof import("./collection").button,
     check: typeof import("./editors").check,
     validField: typeof import("./editors").validField,
@@ -186,10 +187,7 @@ export function journal(
         ask.showModal();
         keep.focus();
     }
-    modal.oncancel = (e) => {
-        e.preventDefault();
-        cancel();
-    };
+    guardDialog(modal, cancel);
     window.addEventListener("pagehide", close, {
         once: true,
         signal: life.signal,

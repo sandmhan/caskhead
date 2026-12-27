@@ -94,6 +94,29 @@ function selectors(target: Values) {
 function messageOf(e: unknown) {
     return e instanceof Error ? e.message : "Cannot verify this request.";
 }
+// A second native close request can be non-cancelable in Chromium, even
+// while a save is pending. Route Escape through our draft/receipt checks
+// before that default action. Nested confirmations own their own Escape.
+export function guardDialog(modal: HTMLDialogElement, cancel: () => void) {
+    modal.setAttribute("closedby", "none");
+    modal.onkeydown = (event) => {
+        if (
+            event.key !== "Escape" ||
+            event.defaultPrevented ||
+            event.isComposing ||
+            !(event.target instanceof Element) ||
+            event.target.closest("dialog") !== modal
+        )
+            return;
+        event.preventDefault();
+        if (!event.repeat) cancel();
+    };
+    // Older engines without closedby may also send platform close requests.
+    modal.oncancel = (event) => {
+        event.preventDefault();
+        cancel();
+    };
+}
 export function editorActions(
     csrf: string,
     expire: () => void,
@@ -180,8 +203,7 @@ export function editorActions(
             ask.showModal();
             keep.focus();
         });
-        modal.oncancel = (e) => {
-            e.preventDefault();
+        guardDialog(modal, () => {
             if (locked) return;
             if (bar.contains(cancel)) cancel.click();
             else if (head.textContent?.startsWith("Review ·")) edit();
@@ -189,7 +211,7 @@ export function editorActions(
                 notice(
                     "Use the buttons below to return or check the current record.",
                 );
-        };
+        });
         modal.setAttribute("aria-labelledby", "editor-heading");
         head.id = "editor-heading";
         head.tabIndex = -1;
