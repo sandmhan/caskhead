@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui_process::legacy_ui;
 use axum::{
     body::{Body, to_bytes},
     http::Request,
@@ -83,7 +84,37 @@ fn submit(path: &str, origin: &str, cookie: Option<&str>, body: String) -> Reque
 }
 
 #[tokio::test]
+async fn desktop_collection_defaults_to_the_compiled_ui() {
+    if crate::native_ui_subprocess(
+        module_path!(),
+        "desktop_collection_defaults_to_the_compiled_ui",
+        None,
+    )
+    .await
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::storage::open(dir.path()).await.unwrap();
+    let launch = DesktopAccess::new().unwrap();
+    let service = TowerToHyperService::new(launch.router(8080, &pool).unwrap());
+    let cookie = format!("{COOKIE}={}", launch.credential());
+    let denied = service.call(read(COLLECTION, None)).await.unwrap();
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    let page = service.call(read(COLLECTION, Some(&cookie))).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let body = to_bytes(page.into_body(), 64 * 1024).await.unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(NATIVE_ROOT));
+    assert_eq!(
+        html.contains("/owner/ui/assets/owner.js"),
+        cfg!(feature = "owner-ui")
+    );
+}
+
+#[tokio::test]
 async fn desktop_collection_errors_return_to_settings_without_sign_in() {
+    legacy_ui!(native desktop_collection_errors_return_to_settings_without_sign_in);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     let launch = DesktopAccess::new().unwrap();
@@ -142,6 +173,7 @@ async fn native_missing_collector_readback_keeps_navigation_without_retry() {
 
 #[tokio::test]
 async fn desktop_session_is_provisioned_only_by_the_launcher() {
+    legacy_ui!(native desktop_session_is_provisioned_only_by_the_launcher);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     let launch = DesktopAccess::new().unwrap();
@@ -366,6 +398,7 @@ async fn desktop_session_is_provisioned_only_by_the_launcher() {
 
 #[tokio::test]
 async fn simultaneous_desktop_sessions_disconnect_independently() {
+    legacy_ui!(native simultaneous_desktop_sessions_disconnect_independently);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     let first = DesktopAccess::new().unwrap();
@@ -481,6 +514,7 @@ async fn simultaneous_desktop_sessions_disconnect_independently() {
 
 #[tokio::test]
 async fn native_shared_release_save_rejects_peer_added_purchase() {
+    legacy_ui!(native native_shared_release_save_rejects_peer_added_purchase);
     use serde_json::json;
 
     const RELEASE: &str = "00000000000000000000000000000000";
@@ -635,6 +669,7 @@ async fn native_shared_release_save_rejects_peer_added_purchase() {
 
 #[tokio::test]
 async fn native_exports_exclude_launcher_proof_and_csrf() {
+    legacy_ui!(native native_exports_exclude_launcher_proof_and_csrf);
     use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
     use std::io::{Cursor, Read};
 
@@ -910,6 +945,7 @@ async fn saved_flights_remain_private_to_each_desktop_session_after_restart() {
 
 #[tokio::test]
 async fn peer_stale_purchase_save_cannot_overwrite_metadata_or_acquisition() {
+    legacy_ui!(native peer_stale_purchase_save_cannot_overwrite_metadata_or_acquisition);
     const BOTTLE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
@@ -1052,6 +1088,7 @@ async fn peer_stale_purchase_save_cannot_overwrite_metadata_or_acquisition() {
 
 #[tokio::test]
 async fn native_wish_conversion_lost_reply_peer_conflict_and_restart_readback() {
+    legacy_ui!(native native_wish_conversion_lost_reply_peer_conflict_and_restart_readback);
     const WISH: &str = "00000000000000000000000000000001";
     const WISHLIST: &str = "/owner/wishlist";
     const CONVERT: &str = "/owner/wishlist/convert";
@@ -1218,6 +1255,7 @@ async fn native_wish_conversion_lost_reply_peer_conflict_and_restart_readback() 
 
 #[tokio::test]
 async fn native_infinity_add_lost_reply_survives_restart_without_replay() {
+    legacy_ui!(native native_infinity_add_lost_reply_survives_restart_without_replay);
     const ID: &str = "00112233445546778899aabbccddeeff";
     const SOURCE: &str = "00000000000000000000000000000000";
     const PATH: &str = "/owner/infinity";
@@ -1364,6 +1402,7 @@ async fn native_infinity_add_lost_reply_survives_restart_without_replay() {
 
 #[tokio::test]
 async fn native_csv_import_lost_reply_repreview_after_restart() {
+    legacy_ui!(native native_csv_import_lost_reply_repreview_after_restart);
     use serde_json::json;
 
     const PREVIEW: &str = "/owner/import/preview";
@@ -1566,6 +1605,7 @@ async fn native_csv_import_lost_reply_repreview_after_restart() {
 
 #[tokio::test]
 async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart() {
+    legacy_ui!(native native_photo_lost_reply_requires_fresh_session_and_read_after_restart);
     const PHOTO: &str = "/owner/photo";
     const BOTTLE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();
@@ -1715,6 +1755,7 @@ async fn native_photo_lost_reply_requires_fresh_session_and_read_after_restart()
 
 #[tokio::test]
 async fn native_set_link_lost_reply_survives_restart_without_replay() {
+    legacy_ui!(native native_set_link_lost_reply_survives_restart_without_replay);
     const SET: &str = "aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa";
     const OTHER_SET: &str = "bbbbbbbbbbbb4bbb8bbbbbbbbbbbbbbb";
     const BOTTLE: &str = "00000000000000000000000000000000";
@@ -1863,6 +1904,7 @@ async fn native_set_link_lost_reply_survives_restart_without_replay() {
 
 #[tokio::test]
 async fn native_barcode_lost_reply_survives_restart_for_phone_choices() {
+    legacy_ui!(native native_barcode_lost_reply_survives_restart_for_phone_choices);
     use crate::application::phone_credentials::PhoneSessions;
     use crate::web::{lan_address::LanAddress, phone_router_with_entry};
     use axum::extract::ConnectInfo;
@@ -2034,6 +2076,7 @@ async fn native_barcode_lost_reply_survives_restart_for_phone_choices() {
 
 #[tokio::test]
 async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_overwrite() {
+    legacy_ui!(native native_add_another_lost_reply_survives_restart_without_duplicate_or_overwrite);
     const RELEASE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
@@ -2190,6 +2233,7 @@ async fn native_add_another_lost_reply_survives_restart_without_duplicate_or_ove
 
 #[tokio::test]
 async fn native_tasting_lost_reply_survives_restart_and_archive() {
+    legacy_ui!(native native_tasting_lost_reply_survives_restart_and_archive);
     const BOTTLE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
@@ -2391,6 +2435,7 @@ fn live_desktop_does_not_inherit_standalone_deadlines() {
 
 #[tokio::test]
 async fn native_flight_draw_lost_reply_survives_restart_without_redraw() {
+    legacy_ui!(native native_flight_draw_lost_reply_survives_restart_without_redraw);
     const INDEX: &str = "/owner/saved-flights";
     const SETUP: &str = "/owner/flights";
     let dir = tempfile::tempdir().unwrap();

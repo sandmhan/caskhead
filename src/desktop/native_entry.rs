@@ -154,6 +154,7 @@ async fn native_new_release_label_has_private_review_and_optional_photo() {
 
 #[tokio::test]
 async fn native_new_release_lost_reply_survives_restart_without_replay() {
+    legacy_ui!(native native_new_release_lost_reply_survives_restart_without_replay);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     let first = DesktopAccess::new().unwrap();

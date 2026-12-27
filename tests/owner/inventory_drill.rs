@@ -63,6 +63,7 @@ pub(super) async fn stop(mut server: Server, pool: sqlx::SqlitePool) -> tempfile
 
 #[tokio::test]
 async fn entered_purchases_survive_restart_and_independent_recovery() {
+    super::legacy_ui!(entered_purchases_survive_restart_and_independent_recovery);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;
@@ -89,6 +90,7 @@ async fn entered_purchases_survive_restart_and_independent_recovery() {
 #[cfg(unix)]
 #[tokio::test]
 async fn filtered_owner_zip_recovers_a_writable_collection_through_the_cli() {
+    super::legacy_ui!(filtered_owner_zip_recovers_a_writable_collection_through_the_cli);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

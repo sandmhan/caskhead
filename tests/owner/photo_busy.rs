@@ -12,6 +12,7 @@ use tokio::io::AsyncWriteExt;
 
 #[tokio::test]
 async fn photo_upload_busy_preserves_saved_photo_until_explicit_retry() {
+    super::legacy_ui!(photo_upload_busy_preserves_saved_photo_until_explicit_retry);
     const POST: &str = "POST /owner/photo";
     const PNG: &str = "image/png";
     const ID: BottleId = BottleId([0; 16]);

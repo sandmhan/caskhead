@@ -7,7 +7,9 @@ mod listener;
 mod owner;
 
 fn candidate() -> bool {
-    cfg!(feature = "owner-ui") && std::env::var("CASKHEAD_UI").as_deref() == Ok("candidate")
+    // The old `candidate` value remains an alias for the compiled default.
+    // Only the explicit, temporary `legacy` switch disables the redesign.
+    cfg!(feature = "owner-ui") && std::env::var("CASKHEAD_UI").as_deref() != Ok("legacy")
 }
 mod phone;
 mod phone_entry;

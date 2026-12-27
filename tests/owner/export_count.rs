@@ -18,6 +18,7 @@ fn assert_record_count(reply: &str, data_records: usize) {
 
 #[tokio::test]
 async fn csv_download_counts_data_records_in_both_modes() {
+    super::legacy_ui!(csv_download_counts_data_records_in_both_modes);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::query("INSERT INTO release(id,name,notes) VALUES(zeroblob(16),?,?)")
@@ -93,6 +94,7 @@ async fn csv_download_counts_data_records_in_both_modes() {
 
 #[tokio::test]
 async fn csv_download_keeps_all_records_above_the_import_limit() {
+    super::legacy_ui!(csv_download_keeps_all_records_above_the_import_limit);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(

@@ -6,6 +6,10 @@ use tokio::{
     net::TcpStream,
 };
 
+#[path = "owner/ui_process.rs"]
+mod ui_process;
+use ui_process::{legacy_ui, ui_subprocess};
+
 const ENTRY_ASSETS: [&str; 4] = [
     "/mobile-entry.css",
     "/mobile-jpeg.js",
@@ -110,6 +114,23 @@ async fn pairing_assets_are_host_bound_and_public_without_granting_access() {
 
 #[tokio::test]
 async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
+    if ui_subprocess(
+        module_path!(),
+        "entry_router_alone_serves_the_inert_form_and_host_bound_assets",
+        None,
+    ) {
+        return;
+    }
+    check_entry_router(cfg!(feature = "owner-ui")).await;
+}
+
+#[tokio::test]
+async fn legacy_phone_entry_keeps_its_original_choice_form() {
+    legacy_ui!(legacy_phone_entry_keeps_its_original_choice_form);
+    check_entry_router(false).await;
+}
+
+async fn check_entry_router(redesign: bool) {
     let dir = tempfile::tempdir().unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
     let address = LanAddress::parse("192.168.1.10", 8080).unwrap();
@@ -125,7 +146,7 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     assert!(page.contains("<template id=\"mobile-entry\">"));
     assert_eq!(
         page.contains(r#"<select id="phone-entry-choice" data-explicit-choice>"#),
-        cfg!(feature = "owner-ui") && std::env::var("CASKHEAD_UI").as_deref() == Ok("candidate")
+        redesign
     );
     assert!(page.contains("id=\"phone-entry-camera-file\""));
     assert!(!page.contains("data-label-reader"));
@@ -133,6 +154,9 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     assert!(!page.contains("/owner"));
     for path in [
         "/owner/dashboard",
+        "/owner/collection",
+        "/owner/ui/assets/owner.js",
+        "/owner/ui/collection/1",
         "/owner/print/0",
         "/owner/print.css",
         "/owner/flights",

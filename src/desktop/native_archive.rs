@@ -13,6 +13,7 @@ const PEER_ID: BottleId = BottleId([0x22; 16]);
 
 #[tokio::test]
 async fn native_archive_and_restore_lost_replies_survive_restart_without_replay() {
+    legacy_ui!(native native_archive_and_restore_lost_replies_survive_restart_without_replay);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     sqlx::raw_sql(

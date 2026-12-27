@@ -53,6 +53,8 @@ cleanup() {
 trap cleanup EXIT
 git archive HEAD | tar -x -C "$tmp"
 test ! -e "$tmp/data"
+# Exercise the default with no override, independent of the caller's shell.
+unset CASKHEAD_UI
 export CASKHEAD_UID CASKHEAD_GID
 CASKHEAD_UID=$(id -u)
 CASKHEAD_GID=$(id -g)
@@ -174,8 +176,10 @@ start_owner() {
     test "$(stat -c '%a:%u' "$tmp/data")" = "700:$CASKHEAD_UID"
     local metadata network
     metadata=$("${cli[@]}" inspect "$cid")
-    jq -e --arg user "$CASKHEAD_UID:$CASKHEAD_GID" --arg data "$tmp/data" '
+    jq -e --arg user "$CASKHEAD_UID:$CASKHEAD_GID" --arg data "$tmp/data" --arg ui "${CASKHEAD_UI:-}" '
         .[0] | .Config.User == $user and .Config.Cmd == ["container-serve", "--owner"] and
+        ([.Config.Env[] | select(startswith("CASKHEAD_UI="))] ==
+            (if $ui == "" then [] else ["CASKHEAD_UI=" + $ui] end)) and
         .HostConfig.Privileged == false and .HostConfig.ReadonlyRootfs == true and
         .NetworkSettings.Ports == {"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]} and
         (.Mounts | length == 1 and .[0].Type == "bind" and .[0].Source == $data and .[0].Destination == "/data")
@@ -183,10 +187,11 @@ start_owner() {
     network=$(jq -er '.[0].NetworkSettings.Networks | keys | select(length == 1) | .[0]' <<< "$metadata")
     test "$network" != bridge # must not use Docker's shared default bridge
     "${cli[@]}" network inspect "$network" | jq -e '.[0] | (.Driver // .driver) == "bridge"' >/dev/null
-    # Check actual PID 1 privileges, not just requested engine flags.
+    # Check actual PID 1 restrictions and keep build tools out of the runtime.
     "${cli[@]}" exec "$cid" /bin/bash -ec '
         grep -Eq "^CapEff:[[:space:]]+0+$" /proc/1/status
-        grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/1/status'
+        grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/1/status
+        ! command -v node >/dev/null && ! command -v npm >/dev/null'
     test "$(curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8080/healthz)" = ok
     test "$(curl --noproxy '*' -sS --max-time 5 -H 'Host: untrusted.invalid' -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/healthz)" = 400
     image=$(jq -er '.[0].Image' <<< "$metadata")
@@ -271,7 +276,8 @@ test -s "$db"
 test "$(stat -c %u "$db")" = "$CASKHEAD_UID"
 sqlite3 "$db" "INSERT INTO distillery(id, name) VALUES (zeroblob(16), 'Compose fixture');"
 mkdir "$tmp/recovery"
-start_owner --no-build
+# Switch only the renderer on the same image and store, without rebuilding.
+CASKHEAD_UI=legacy start_owner --no-build
 test "$first_cid" != "$cid"
 test "$first_image" = "$image"
 python3 tests/container-owner-http.py recreated "$tmp" "$engine" "$cid"
@@ -311,14 +317,14 @@ python3 tests/container-owner-http.py restored "$tmp" "$engine" "$cid"
 stop_owner
 check_row
 if [[ ${CASKHEAD_BROWSER_SMOKE:-} == 1 ]]; then
-    # Keep the HTTP/auth and restore drill intact. Start the browser drill
-    # with a separate empty store and use only rendered user controls.
+    # Keep the full legacy controls/recovery regression on a separate fresh
+    # store, then read the restored copy through the default redesign.
     mv "$tmp/data" "$tmp/http-restored-data"
-    start_owner --no-build
+    CASKHEAD_UI=legacy start_owner --no-build
     browser_cid=$cid
     node tests/browser/owner.cjs populate "$tmp/data"
     stop_owner
-    start_owner --no-build
+    CASKHEAD_UI=legacy start_owner --no-build
     test "$cid" != "$browser_cid"
     mkdir "$tmp/browser-recovery"
     node tests/browser/owner.cjs reopened "$tmp/data" "$tmp/browser-recovery/owner.zip"
@@ -329,13 +335,16 @@ if [[ ${CASKHEAD_BROWSER_SMOKE:-} == 1 ]]; then
     cp -a "$tmp/browser-original" "$tmp/browser-before-restore"
     restore_to_new "$tmp/browser-recovery"
     mv "$tmp/browser-recovery/restored" "$tmp/data"
-    start_owner --no-build
+    CASKHEAD_UI=legacy start_owner --no-build
     restored_cid=$cid
     node tests/browser/owner.cjs restored "$tmp/data"
     stop_owner
-    start_owner --no-build
+    CASKHEAD_UI=legacy start_owner --no-build
     test "$cid" != "$restored_cid"
     node tests/browser/owner.cjs restored-reopened "$tmp/data"
+    stop_owner
+    start_owner --no-build
+    node tests/browser/owner.cjs default-redesign "$tmp/data"
     stop_owner
     # Compare all source files, including the database and photos, not just the edited field.
     diff -qr --no-dereference "$tmp/browser-before-restore" "$tmp/browser-original" >/dev/null

@@ -1,31 +1,14 @@
-//! Exercise the opt-in router without changing process-global config for other tests.
+//! Exercise the redesigned router using its backwards-compatible selection alias.
 use super::{Server, csrf_value, paused_collection};
 use serde_json::{Value, json};
-use std::{process::Command, time::Duration};
+use std::time::Duration;
 
 const API: &str = "GET /owner/ui/collection/1";
 const SCRIPT: &str = "GET /owner/ui/assets/owner.js";
 
 #[tokio::test]
 async fn candidate() {
-    if std::env::var("CASKHEAD_UI").as_deref() != Ok("candidate") {
-        let server = Server::start().await;
-        for path in SPECIALIST {
-            server.send(path, "", "", 404).await;
-        }
-        server.send(API, "", "", 404).await;
-        server.send("GET /owner/ui/overview", "", "", 404).await;
-        server.send(SCRIPT, "", "", 404).await;
-        server.send("GET /owner/ui/drafts", "", "", 404).await;
-        server.send("GET /owner/ui/bottle", "", "", 404).await;
-        assert!(
-            Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "ui::candidate", "--nocapture"])
-                .env("CASKHEAD_UI", "candidate")
-                .status()
-                .unwrap()
-                .success()
-        );
+    if super::ui_subprocess(module_path!(), "candidate", Some("candidate")) {
         return;
     }
     specialists().await;

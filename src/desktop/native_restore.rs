@@ -11,6 +11,7 @@ use crate::{
 
 #[tokio::test]
 async fn native_filtered_backup_restores_hidden_purchase_and_fresh_authority() {
+    legacy_ui!(native native_filtered_backup_restores_hidden_purchase_and_fresh_authority);
     const VISIBLE: &str = "00000000000000000000000000000000";
     const HIDDEN: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     let live = tempfile::tempdir().unwrap();

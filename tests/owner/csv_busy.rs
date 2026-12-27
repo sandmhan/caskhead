@@ -30,6 +30,7 @@ async fn begin_upload(server: &Server, route: &str, headers: &str) -> TcpStream 
 
 #[tokio::test]
 async fn csv_busy_rejects_transfers_without_mutation_then_allows_explicit_retry() {
+    super::legacy_ui!(csv_busy_rejects_transfers_without_mutation_then_allows_explicit_retry);
     let server = Server::start().await;
     let pool = caskhead::storage::open_current_read_only(server.dir.path())
         .await

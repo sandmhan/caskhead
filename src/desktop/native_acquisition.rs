@@ -44,6 +44,7 @@ fn selected(cookie: &str, csrf: &str, id: &str, revision: &str) -> Request<Body>
 
 #[tokio::test]
 async fn native_acquisition_lost_reply_survives_restart_without_replay() {
+    legacy_ui!(native native_acquisition_lost_reply_survives_restart_without_replay);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     sqlx::raw_sql(

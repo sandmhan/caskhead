@@ -10,6 +10,7 @@ const NONMATCHING_SEARCH: &str = "Unlisted fixture";
 
 #[tokio::test]
 async fn filter_change_during_collection_read_requires_fresh_first_page() {
+    super::legacy_ui!(filter_change_during_collection_read_requires_fresh_first_page);
     let (server, started, resume) = paused_collection().await;
     let cookie = server.login().await;
     let account = server.send("GET /owner", &cookie, "", 200).await;
@@ -36,6 +37,7 @@ async fn filter_change_during_collection_read_requires_fresh_first_page() {
 
 #[tokio::test]
 async fn changing_then_clearing_filters_invalidates_in_flight_numbered_page() {
+    super::legacy_ui!(changing_then_clearing_filters_invalidates_in_flight_numbered_page);
     let (server, started, resume) = paused_collection().await;
     // The paused pool has not connected. Use a separate connection to add 25
     // purchases to its one existing bottle so page two can leak a real card.
@@ -81,6 +83,7 @@ async fn changing_then_clearing_filters_invalidates_in_flight_numbered_page() {
 
 #[tokio::test]
 async fn logout_takes_precedence_over_in_flight_collection_filter_change() {
+    super::legacy_ui!(logout_takes_precedence_over_in_flight_collection_filter_change);
     let (server, started, resume) = paused_collection().await;
     let cookie = server.login().await;
     let account = server.send("GET /owner", &cookie, "", 200).await;

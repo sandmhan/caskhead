@@ -46,6 +46,7 @@ pub(super) async fn owner_zip(server: &Server, headers: &str, csrf: &str) -> Vec
 
 #[tokio::test]
 async fn filtered_owner_csv_matches_scratch_reexport_from_owner_zip() {
+    super::legacy_ui!(filtered_owner_csv_matches_scratch_reexport_from_owner_zip);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     sqlx::raw_sql(

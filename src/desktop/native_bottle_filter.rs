@@ -48,6 +48,7 @@ fn assert_ids(html: &str, expected: &[&str]) {
 
 #[tokio::test]
 async fn native_exact_bottle_filter_is_validated_and_window_local() {
+    legacy_ui!(native native_exact_bottle_filter_is_validated_and_window_local);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     sqlx::raw_sql(

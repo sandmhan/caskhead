@@ -3,6 +3,7 @@ use super::*;
 
 #[tokio::test]
 async fn native_tasting_rejects_peer_changed_bottle_after_review() {
+    legacy_ui!(native native_tasting_rejects_peer_changed_bottle_after_review);
     const BOTTLE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();

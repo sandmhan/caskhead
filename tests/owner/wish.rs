@@ -6,6 +6,7 @@ const JSON: &str = "application/json";
 
 #[tokio::test]
 async fn release_changes_between_review_and_confirmation_do_not_retarget_a_wish() {
+    super::legacy_ui!(release_changes_between_review_and_confirmation_do_not_retarget_a_wish);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -64,6 +65,7 @@ async fn release_changes_between_review_and_confirmation_do_not_retarget_a_wish(
 
 #[tokio::test]
 async fn empty_collection_can_save_a_maximum_escaped_wish_but_not_replay_it() {
+    super::legacy_ui!(empty_collection_can_save_a_maximum_escaped_wish_but_not_replay_it);
     let server = Server::start().await;
     let cookie = server.login().await;
     let headers = format!("{}{cookie}", server.origin());

@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 #[tokio::test]
 async fn list_and_search_ten_thousand_purchases() {
+    super::legacy_ui!(list_and_search_ten_thousand_purchases);
     let measure = std::env::var("CASKHEAD_MEASURE_COLLECTION").as_deref() == Ok("1");
     // Always check behavior. Collect timings only on a dedicated run, not in parallel CI.
     let (warmups, samples) = if measure { (5, 100) } else { (0, 1) };

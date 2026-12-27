@@ -946,6 +946,7 @@ mod tests {
 
     #[tokio::test]
     async fn sign_in_lands_on_collection_and_reuses_only_a_current_owner_session() {
+        crate::ui_process::legacy_ui!(native sign_in_lands_on_collection_and_reuses_only_a_current_owner_session);
         use axum::{
             body::{Body, to_bytes},
             extract::ConnectInfo,

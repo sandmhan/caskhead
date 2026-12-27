@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 #[tokio::test]
 async fn native_shared_release_lost_reply_reopens_with_fresh_authority() {
+    legacy_ui!(native native_shared_release_lost_reply_reopens_with_fresh_authority);
     const RELEASE: &str = "00000000000000000000000000000000";
     const PEER: &str = "11111111111111111111111111111111";
     let dir = tempfile::tempdir().unwrap();

@@ -55,67 +55,49 @@
               buildPhaseCargoCommand = "cargoWithProfile build --locked";
             }
           );
-          packageArgs = common // {
-            inherit cargoArtifacts;
-            src = lib.fileset.toSource {
-              root = ./.;
-              fileset = lib.fileset.unions [
-                ./Cargo.toml
-                ./Cargo.lock
-                ./src
-                ./migrations
-                ./tests
-                ./fixtures
-                ./LICENSE
-              ];
-            };
-            # Leave the installed binary alone. Keep all tests, but limit optimization
-            # and strip symbols from the many temporary integration-test executables.
-            cargoTestExtraArgs = ''
-              --config profile.release.package.caskhead.opt-level=1 --config 'profile.release.package.caskhead.strip="symbols"'
-            '';
-            meta = {
-              license = lib.licenses.mit;
-              mainProgram = manifest.name;
-              platforms = systems;
-            };
-          };
-          ownerUiArgs =
-            packageArgs
+          packageArgs =
+            common
+            // {
+              inherit cargoArtifacts;
+              # The default Cargo feature embeds the owner assets. Node is build-only.
+              nativeBuildInputs = [ pkgs.nodejs_24 ];
+              src = lib.fileset.toSource {
+                root = ./.;
+                fileset = lib.fileset.unions [
+                  ./Cargo.toml
+                  ./Cargo.lock
+                  ./build.rs
+                  ./frontend/owner
+                  ./src
+                  ./migrations
+                  ./tests
+                  ./fixtures
+                  ./LICENSE
+                ];
+              };
+              # Leave the installed binary alone. Keep all tests, but limit optimization
+              # and strip symbols from the many temporary integration-test executables.
+              cargoTestExtraArgs = ''
+                --config profile.release.package.caskhead.opt-level=1 --config 'profile.release.package.caskhead.strip="symbols"'
+              '';
+              meta = {
+                license = lib.licenses.mit;
+                mainProgram = manifest.name;
+                platforms = systems;
+              };
+            }
             // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
               CASKHEAD_DESKTOP_HELPER = import ./desktop/helper.nix {
                 inherit pkgs;
                 script = ./desktop/linux.py;
               };
-            }
-            // {
-              nativeBuildInputs = [ pkgs.nodejs_24 ];
-              postPatch = ''
-                cp ${./build.rs} build.rs
-                mkdir -p frontend
-                cp -r ${./frontend/owner} frontend/owner
-              '';
-              cargoExtraArgs = "${common.cargoExtraArgs} --features owner-ui";
             };
         in
         {
           inherit cargoArtifacts;
-          owner-ui = craneLib.buildPackage ownerUiArgs;
-          owner-ui-ocr = craneLib.buildPackage (
-            ownerUiArgs
-            // {
-              cargoExtraArgs = "${common.cargoExtraArgs} --features owner-ui,ocr";
-            }
-          );
-          default = craneLib.buildPackage (
-            packageArgs
-            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-              CASKHEAD_DESKTOP_HELPER = import ./desktop/helper.nix {
-                inherit pkgs;
-                script = ./desktop/linux.py;
-              };
-            }
-          );
+          owner-ui = self.packages.${system}.default;
+          owner-ui-ocr = self.packages.${system}.ocr;
+          default = craneLib.buildPackage packageArgs;
           # nix build .#ocr: compile and run the OCR tests; no engine or model is bundled.
           ocr = craneLib.buildPackage (
             packageArgs
@@ -130,12 +112,6 @@
                 grep -Fq -- '--tessdata <PATH>' <<< "$help"
                 runHook postInstallCheck
               '';
-            }
-            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-              CASKHEAD_DESKTOP_HELPER = import ./desktop/helper.nix {
-                inherit pkgs;
-                script = ./desktop/linux.py;
-              };
             }
           );
         }
@@ -191,10 +167,7 @@
             };
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-          owner-ui-desktop = import ./desktop/darwin.nix {
-            inherit pkgs craneLib;
-            packageArgs = ownerUiArgs;
-          };
+          owner-ui-desktop = self.packages.${system}.desktop;
           desktop = import ./desktop/darwin.nix {
             inherit pkgs craneLib packageArgs;
           };
@@ -226,7 +199,7 @@
                 bashInteractive
                 git
                 jq
-                nodejs
+                nodejs_24
                 python3
                 shellcheck
                 docker-client

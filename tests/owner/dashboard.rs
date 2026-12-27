@@ -39,6 +39,7 @@ fn assert_dashboard_shell(html: &str, heading: &str) {
 
 #[tokio::test]
 async fn dashboard_reads_the_whole_collection_and_keeps_unknowns_separate() {
+    super::legacy_ui!(dashboard_reads_the_whole_collection_and_keeps_unknowns_separate);
     let server = Server::start().await;
     let denied = server.send(GET, "", "", 401).await;
     assert!(denied.contains("<h1>Sign-in required</h1>"));
@@ -201,6 +202,7 @@ async fn dashboard_rechecks_logout_after_database_wait() {
 
 #[tokio::test]
 async fn dashboard_storage_failure_does_not_render_a_partial_report() {
+    super::legacy_ui!(dashboard_storage_failure_does_not_render_a_partial_report);
     let dir = tempfile::tempdir().unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

@@ -90,6 +90,7 @@ async fn assert_paged_selection(
 
 #[tokio::test]
 async fn native_collection_filters_are_window_scoped_and_reset_after_restart() {
+    legacy_ui!(native native_collection_filters_are_window_scoped_and_reset_after_restart);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     // Each of IDs 1–3 misses just one criterion (search, location, tag).

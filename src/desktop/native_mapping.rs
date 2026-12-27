@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 #[tokio::test]
 async fn native_barcode_review_rejects_peer_release_change() {
+    legacy_ui!(native native_barcode_review_rejects_peer_release_change);
     const RELEASE: &str = "00000000000000000000000000000000";
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();

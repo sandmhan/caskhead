@@ -16,6 +16,7 @@ fn records(csv: &str) -> Vec<Vec<String>> {
 
 #[tokio::test]
 async fn filtered_raw_download_preview_commit_and_reexport_roundtrip() {
+    super::legacy_ui!(filtered_raw_download_preview_commit_and_reexport_roundtrip);
     let source = Server::start().await;
     let destination = Server::start().await;
     let pool = caskhead::storage::open(source.dir.path()).await.unwrap();

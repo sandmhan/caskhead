@@ -137,6 +137,7 @@ async fn get_json(server: &Server, route: &str, headers: &str) -> Value {
 
 #[tokio::test]
 async fn confirmed_entries_keep_purchase_details_and_notes_separate() {
+    super::legacy_ui!(confirmed_entries_keep_purchase_details_and_notes_separate);
     let server = Server::start().await;
     let cookie = server.login().await;
     let (north, south) = enter(&server, &cookie).await;

@@ -3,6 +3,7 @@ use super::*;
 
 #[tokio::test]
 async fn native_contents_lost_reply_survives_restart_without_replay() {
+    legacy_ui!(native native_contents_lost_reply_survives_restart_without_replay);
     const BOTTLE: &str = "00000000000000000000000000000000";
     const SIBLING: &str = "11111111111111111111111111111111";
     let dir = tempfile::tempdir().unwrap();

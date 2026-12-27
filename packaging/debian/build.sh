@@ -11,9 +11,10 @@ repo=$(cd -- "$here/../.." && pwd -P)
 out=$(realpath -m -- "${1:-$repo/target/debian}")
 revision=${2:-1}
 [[ $revision =~ ^[1-9][0-9]*$ ]] || fail 'Debian revision must be a positive integer'
-for tool in dpkg dpkg-deb dpkg-shlibdeps readelf cargo python3; do
+for tool in dpkg dpkg-deb dpkg-shlibdeps readelf cargo python3 node; do
     command -v "$tool" >/dev/null || fail "Missing build tool: $tool (use a native Debian/Ubuntu build host)"
 done
+[[ $(node --version) == v24.* ]] || fail 'Build requires Node.js 24 to embed the owner UI'
 
 arch=$(dpkg --print-architecture)
 case "$arch" in

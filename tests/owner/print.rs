@@ -14,6 +14,7 @@ fn filter_version(page: &str) -> &str {
 
 #[tokio::test]
 async fn print_is_private_unpaged_filtered_and_escaped() {
+    super::legacy_ui!(print_is_private_unpaged_filtered_and_escaped);
     use caskhead::{
         application::sets,
         domain::{BottleId, collectible_set::SetId},

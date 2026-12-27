@@ -166,11 +166,16 @@ if [[ $("${podman[@]}" network inspect --format '{{.Driver}}:{{.Labels.caskhead}
 fi
 # keep-id maps the account owning the mode-700 bind mount to the same
 # non-root UID/GID in the container. :Z privately relabels it for SELinux.
-"${podman[@]}" run --detach --rm --name caskhead-owner \
-    --network caskhead-owner --publish 127.0.0.1:8080:8080 --pull never \
-    --userns "$mapping" --user "$user" \
-    --read-only --read-only-tmpfs=false --cap-drop ALL --security-opt no-new-privileges \
-    --volume "$PWD/data:/data$label" "$image" container-serve --owner >/dev/null
+run=(run --detach --rm --name caskhead-owner
+    --network caskhead-owner --publish 127.0.0.1:8080:8080 --pull never
+    --userns "$mapping" --user "$user"
+    --read-only --read-only-tmpfs=false --cap-drop ALL --security-opt no-new-privileges
+    --volume "$PWD/data:/data$label")
+# Pass the value explicitly so a remote local VM need not inherit host env.
+if [[ -n ${CASKHEAD_UI:-} ]]; then
+    run+=(--env "CASKHEAD_UI=$CASKHEAD_UI")
+fi
+"${podman[@]}" "${run[@]}" "$image" container-serve --owner >/dev/null
 
 deadline=$((SECONDS + 60))
 while (( SECONDS < deadline )); do

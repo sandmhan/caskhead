@@ -9,6 +9,7 @@ const EDITED: u128 = 26;
 
 #[tokio::test]
 async fn restarted_collection_filters_use_current_purchase_tags() {
+    super::legacy_ui!(restarted_collection_filters_use_current_purchase_tags);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     // One release, 28 distinct purchases. After the edit, 25 and 26 tie
