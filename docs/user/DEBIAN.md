@@ -18,7 +18,7 @@ Removing or purging the `caskhead` package removes its application files and men
 
 ## Build and check a candidate
 
-Use a clean checkout on the intended Debian/Ubuntu distribution and architecture. Supply a current native Rust/Cargo toolchain that can build the locked dependencies (the [Docker builder](../../Dockerfile) pins Rust 1.98.1 at this revision). Install `build-essential`, `binutils`, `dpkg-dev` and `python3` on the build machine. Run as a regular user, outside a Nix build shell:
+Use a clean checkout on the intended Debian/Ubuntu distribution and architecture. Supply a current native Rust/Cargo toolchain that can build the locked dependencies (the [Docker builder](../../Dockerfile) pins Rust 1.98.1 at this revision). Install `build-essential`, `binutils`, `dpkg-dev` and `python3` on the build machine. Put Node.js 24 (`node`, tested with 24.20.0) on the build PATH to embed and verify the owner assets. It is not a runtime dependency. Run as a regular user, outside a Nix build shell:
 
 ```sh
 packaging/debian/build.sh

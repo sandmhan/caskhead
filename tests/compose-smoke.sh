@@ -346,6 +346,9 @@ if [[ ${CASKHEAD_BROWSER_SMOKE:-} == 1 ]]; then
     start_owner --no-build
     node tests/browser/owner.cjs default-redesign "$tmp/data"
     stop_owner
+    CASKHEAD_UI=legacy start_owner --no-build
+    node tests/browser/owner.cjs fallback "$tmp/data"
+    stop_owner
     # Compare all source files, including the database and photos, not just the edited field.
     diff -qr --no-dereference "$tmp/browser-before-restore" "$tmp/browser-original" >/dev/null
     echo 'Browser ZIP recovery: restored edit survived recreation; original unchanged.'

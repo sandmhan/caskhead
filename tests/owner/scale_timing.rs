@@ -1,4 +1,4 @@
-//! F02/N06: time complete loopback requests, not just the SQL query.
+//! F02/N06: legacy HTML baseline for full loopback requests, not redesigned render time.
 use super::{csrf_value, rendered_filter, scale_fixture};
 use serde_json::json;
 use std::time::{Duration, Instant};

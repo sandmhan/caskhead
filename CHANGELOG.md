@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- The [redesigned collection](docs/user/OWNER_UI.md) opens by default in new Nix, Docker, Podman and Cargo builds. Restart with `CASKHEAD_UI=legacy` for the temporary fallback. Building the UI from source needs Node.js 24, supplied by Nix and the container builders.
 - Recorded a [network-isolated Linux owner browser regression](docs/TRACEABILITY.md#isolated-owner-browser-offline-regression) for CSV, photos, printing and restart, and an [audit of locked dependencies and fixtures](docs/development/LICENSE_AUDIT.md). Final artifact checks remain open.
 - Added a [browser regression check](docs/TRACEABILITY.md#tasting-chip-rename-filtered-return-and-dashboard) that saving a renamed tasting flavor keeps the collection’s bottle-tag filter and shows the saved flavor in tasting history and Dashboard.
 - Documented [large CSV recovery in the Linux owner browser](docs/TRACEABILITY.md#large-csv-recovery-in-the-owner-browser). If a confirmation is uncertain, check the saved details and preview the unchanged file without confirming again.

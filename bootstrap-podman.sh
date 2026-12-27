@@ -9,7 +9,8 @@ usage() {
 platform=$(uname -s)
 machine='podman-machine-default'
 if [[ ${1:-} == --machine ]]; then
-    (( $# >= 2 )) && [[ $platform == Darwin && $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || usage
+    (( $# >= 2 )) || usage
+    [[ $platform == Darwin && $2 =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || usage
     machine=$2
     shift 2
 fi

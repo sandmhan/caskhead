@@ -9,6 +9,7 @@ const { chromium } = require('playwright-core');
 const origin = 'http://127.0.0.1:8080';
 const name = 'Synthetic Browser Rye';
 const decoy = 'Synthetic Browser Malt';
+const added = 'Synthetic Redesign Malt';
 const shelf = 'Browser cabinet';
 const restoredShelf = 'Restored browser cabinet';
 const note = 'Synthetic orchard note';
@@ -93,6 +94,20 @@ async function checkRedesign(page) {
   await page.getByRole('link', { name: 'Overview', exact: true }).waitFor();
   const result = bottle => page.getByRole('button', { name: new RegExp(`^${bottle} ·`) });
   await result(decoy).waitFor();
+  stage = 'save once through the default collection and read back after reload';
+  await page.locator('main .primary').click();
+  await page.locator('dialog [name=name]').fill(added);
+  await page.locator('dialog [name=capacity_ml]').fill('750');
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('Review').click();
+  await button('Save bottle').click();
+  await button('Return to collection').waitFor();
+  assert.match(await page.locator('dialog [role=status]').textContent(), /^Save accepted\. Filters are unchanged/);
+  await button('Return to collection').click();
+  await result(added).waitFor();
+  await page.reload();
+  await result(added).waitFor();
+  assert.equal(await result(added).count(), 1);
   stage = 'apply redesigned search and open the restored purchase';
   await page.getByLabel('Search name or brand', { exact: true }).fill('Browser Rye');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
@@ -241,18 +256,20 @@ async function downloadBackup(page, archive) {
 
 async function main() {
   const [phase, data, archive] = process.argv.slice(2);
-  assert(['populate', 'reopened', 'restored', 'restored-reopened', 'default-redesign'].includes(phase) && data);
+  assert(['populate', 'reopened', 'restored', 'restored-reopened', 'default-redesign', 'fallback'].includes(phase) && data);
   assert.equal(Boolean(archive), phase === 'reopened');
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     let external = false;
     let tastingPosts = 0;
+    let bottlePosts = 0;
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === origin) {
         if (url.pathname === '/owner/tastings' && request.method() === 'POST') tastingPosts++;
+        if (url.pathname === '/owner/new' && request.method() === 'POST') bottlePosts++;
         return route.continue();
       }
       external = true;
@@ -264,6 +281,12 @@ async function main() {
     await signIn(page, data);
     if (phase === 'default-redesign') {
       await checkRedesign(page);
+      assert.equal(bottlePosts, 1);
+    } else if (phase === 'fallback') {
+      stage = 'verify the redesigned save survived a legacy restart';
+      assert.equal(await page.locator('script[src="/owner/ui/assets/owner.js"]').count(), 0);
+      await page.getByRole('heading', { name: added, exact: true }).waitFor();
+      assert.equal(bottlePosts, 0);
     } else {
       await legacyJourney(page, phase, archive);
     }

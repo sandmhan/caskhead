@@ -81,7 +81,7 @@ The separate [browser owner preview](docs/user/USER_GUIDE.md#desktop-sign-in-nat
 
 ### Try the health check
 
-From the source folder, run `nix --extra-experimental-features 'nix-command flakes' run . -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. The [container launchers](docs/user/CONTAINERS.md) start the authenticated browser UI instead. For contributors with a Rust toolchain, `cargo run --locked -- serve` is the CLI-only alternative; it does not provide the private desktop window.
+From the source folder, run `nix --extra-experimental-features 'nix-command flakes' run . -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. The [container launchers](docs/user/CONTAINERS.md) start the authenticated browser UI instead. For contributors with Rust and build-time Node.js 24, `cargo run --locked -- serve` is the CLI-only alternative; it does not provide the private desktop window.
 
 ## Contributing
 

@@ -10,8 +10,10 @@ const { chromium } = require('playwright-core');
 
 async function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cellar-keyboard-'));
+  const env = { ...process.env };
+  delete env.CASKHEAD_UI; // Exercise the shipped default even from a legacy shell.
   const app = spawn(process.argv[2], ['serve', '--owner', '--port', '0', '--data-dir', dir], {
-    env: { ...process.env, CASKHEAD_UI: 'candidate' }, stdio: 'ignore',
+    env, stdio: 'ignore',
   });
   let browser;
   try {
