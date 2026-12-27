@@ -1,0 +1,76 @@
+name: Isolated library qualification 4c9b8728
+on:
+  push:
+    branches: ['ci/qualify-4c9b8728']
+permissions:
+  contents: read
+
+jobs:
+  library:
+    if: github.repository == 'sandmhan/caskhead' && github.ref == 'refs/heads/ci/qualify-4c9b8728'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '1'
+      GIT_TERMINAL_PROMPT: '0'
+      EXPECTED_TREE: abf41b450121d9f8266303acedd2588d309f9aac
+    steps:
+      # Public objects only. No authenticated checkout, stored credentials or local merge commit.
+      - name: Reconstruct the exact combined source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          develop=97700fa9f686bdb6ea389ca5780c0b51c509f380
+          redesign=97067a6ab0c512cddab3b48ae5a9b6f9c95aee4c
+          base=ddc6ee545b44ea40949e2ecd0c033bd2eceb4d40
+          git init -q
+          git -c credential.helper= fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/sandmhan/caskhead.git "$develop" "$redesign" "$base"
+          git checkout -q --detach "$develop"
+          git diff --binary --full-index "$base" "$redesign" -- . ':(exclude).gitignore' | git apply --index --3way
+          # The only overlap needing manual resolution: retain both parents' exclusions.
+          awk '{print} $0=="/tests/browser/node_modules/" {print "/review-artifacts/"; print "/docs/ui-redesign/g[1-9]/*.png"}' .gitignore > "$RUNNER_TEMP/ignores"
+          cp "$RUNNER_TEMP/ignores" .gitignore
+          git add .gitignore
+          actual=$(git write-tree)
+          echo "Combined tree: $actual"
+          test "$actual" = "$EXPECTED_TREE"
+          git diff --exit-code --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Verify toolchain and fetch locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -v
+          rustc -vV
+          cargo -V
+          cargo fetch --locked --target x86_64-unknown-linux-gnu
+      - name: Run all six library profiles serially
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=0
+          for profile in default container ocr owner-ui owner-ui,ocr container,owner-ui; do
+            test "$(git write-tree)" = "$EXPECTED_TREE"
+            git diff --exit-code --quiet
+            flags=()
+            if [[ "$profile" != default ]]; then flags=(--features "$profile"); fi
+            echo "::group::Library profile $profile"
+            if cargo test --frozen --lib "${flags[@]}" -- --test-threads=1; then
+              echo "PASS library $profile"
+            else
+              echo "FAIL library $profile"
+              result=1
+            fi
+            echo '::endgroup::'
+          done
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code --quiet
+          exit "$result"
