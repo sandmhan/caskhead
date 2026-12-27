@@ -89,6 +89,40 @@ dialog dd {
     white-space: pre-wrap;
     margin: 0;
 }
+.journal .wide {
+    grid-column: 1 / -1;
+}
+.journal .bar > small {
+    flex: 1;
+    white-space: pre-wrap;
+}
+.journal-entry {
+    border-inline-start: 3px solid var(--line);
+    padding: 1rem;
+    margin-block: 1rem;
+    background: var(--paper);
+}
+.journal-entry.matched {
+    border-color: var(--accent);
+}
+.journal-entry h3 {
+    margin-block: 0.4rem 1rem;
+}
+.journal-entry p {
+    white-space: pre-wrap;
+    margin-block: 0.3rem 1rem;
+}
+.journal-entry details {
+    margin-block: 0.8rem;
+}
+.journal-entry span {
+    padding: 0.25rem 0.6rem;
+    border-radius: 1rem;
+    background: var(--wash);
+}
+.journal-entry .views {
+    margin-bottom: 0.6rem;
+}
 .editor-actions {
     margin: 1rem 0;
 }
