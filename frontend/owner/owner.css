@@ -8,6 +8,8 @@
     --accent: #914720;
     --on: #fff;
     --wash: #efe6db;
+    --warning-ink: #941c26;
+    --warning-fill: #ffe9e8;
     --line: #dedad1;
     --edge: #797970;
 }
@@ -21,6 +23,8 @@
         --accent: #f2b686;
         --on: #252722;
         --wash: #39362e;
+        --warning-ink: #ffaaa8;
+        --warning-fill: #481e22;
         --line: #434740;
         --edge: #999e93;
     }
@@ -34,6 +38,8 @@
     --accent: #f2b686;
     --on: #252722;
     --wash: #39362e;
+    --warning-ink: #ffaaa8;
+    --warning-fill: #481e22;
     --line: #434740;
     --edge: #999e93;
 }
@@ -131,6 +137,20 @@ dialog [role="status"],
     padding: 0.75rem;
     background: var(--wash);
     white-space: pre-wrap;
+}
+dialog [role="status"].lost-response {
+    color: var(--warning-ink);
+    background: var(--warning-fill);
+    border-inline-start: 0.25rem solid currentColor;
+}
+dialog dialog[open] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+dialog dialog > p {
+    flex-basis: 100%;
+    margin: 0;
 }
 dialog .bar {
     margin-top: 1rem;

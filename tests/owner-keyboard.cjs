@@ -42,6 +42,7 @@ async function run() {
       assert.equal(new URL(page.url()).hash, '');
     }
     await button('Wishlist').waitFor();
+    const visualFailures = [];
     for (const bottle of [true, false]) {
       if (bottle) await page.locator('main .primary').click();
       else {
@@ -61,6 +62,18 @@ async function run() {
         await press('Escape');
         await focused('dialog dialog button');
         assert.equal(await page.locator(':focus').textContent(), 'Keep editing');
+        await page.setViewportSize({ width: i ? 320 : 1440, height: 800 });
+        const clear = await page.locator('dialog dialog').evaluate(dialog => {
+          const [keep, discard] = dialog.querySelectorAll('button');
+          const first = keep.getBoundingClientRect();
+          const next = discard.getBoundingClientRect();
+          const question = dialog.querySelector('p').getBoundingClientRect();
+          // Leave room for the 3px focus outline and its 3px offset, even when wrapped.
+          return first.top - question.bottom >= 8 &&
+            Math.max(next.left - first.right, next.top - first.bottom) >= 8 &&
+            dialog.scrollWidth <= dialog.clientWidth;
+        });
+        if (!clear) visualFailures.push(`Discard focus clearance: ${bottle ? 'bottle' : 'wish'}, ${page.viewportSize().width}px`);
         await press('Escape');
         await page.locator('dialog dialog').waitFor({ state: 'detached' });
         assert(await name.isVisible());
@@ -100,6 +113,22 @@ async function run() {
     assert(await button('Return to collection').isVisible());
     assert.equal(await receipt.textContent(), warning);
     assert.equal(attempts, 1);
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      const [ink, fill] = await receipt.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.color, style.backgroundColor].map(rgb => rgb.match(/\d+/g).map(Number));
+      });
+      const luminance = rgb => rgb.reduce((sum, value, index) => {
+        const c = value / 255;
+        const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        return sum + linear * [0.2126, 0.7152, 0.0722][index];
+      }, 0);
+      const [low, high] = [luminance(ink), luminance(fill)].sort((a, b) => a - b);
+      assert((high + 0.05) / (low + 0.05) >= 4.5, `${colorScheme} receipt contrast`);
+      if (ink[0] - Math.max(ink[1], ink[2]) < 60) visualFailures.push(`${colorScheme} warning lacks red emphasis`);
+    }
+    assert.deepEqual(visualFailures, []);
   } finally {
     await browser?.close();
     if (app.exitCode === null && app.kill('SIGINT')) await once(app, 'exit');

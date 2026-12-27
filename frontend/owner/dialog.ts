@@ -219,7 +219,8 @@ export function editorActions(
         document.body.append(modal);
         modal.showModal();
         bar.append(cancel);
-        const notice = (s: string) => {
+        const notice = (s: string, lostResponse = false) => {
+            feedback.classList.toggle("lost-response", lostResponse);
             feedback.textContent = s;
             feedback.focus();
         };
@@ -950,6 +951,7 @@ export function editorActions(
                                 (found
                                     ? "Filters are unchanged; the bottle may be outside these results."
                                     : "Read-back incomplete. Keep the IDs and verify before another change."),
+                            result === "uncertain",
                         );
                         locked = false;
                         bar.append(
