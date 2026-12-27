@@ -7,12 +7,15 @@ window.addEventListener('pageshow', (event) => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  const skip = document.querySelector('.collector-header .cellar-skip');
-  const content = document.getElementById('collector-content');
-  if (!skip || !content) return;
+  const collector = document.querySelector('.collector-header .cellar-skip');
+  const skip = collector || document.querySelector('nav a.skip');
+  if (!skip) return;
+  const content = document.getElementById(collector ? 'collector-content' : skip.hash.slice(1));
+  if (!content) return;
   skip.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    // The native flight display's Back action requires the exact host URL.
+    // Keep the exact native flight host URL. A fragment entry would also
+    // let Back restore a stale Collection URL after in-place pagination.
     event.preventDefault();
     content.focus({preventScroll: true});
     content.scrollIntoView({block: 'start'});
