@@ -28,16 +28,19 @@ async function run() {
     const focused = selector => page.locator(selector + ':focus').waitFor();
     page.setDefaultTimeout(5000);
     await page.goto(origin + '/owner/login');
-    await page.locator('#token').fill(fs.readFileSync(path.join(dir, file), 'utf8').trim());
-    await press('Enter');
+    await page.locator('#signin-file').setInputFiles(path.join(dir, file));
+    await page.waitForFunction(() => document.querySelector('#token').validity.valid);
+    const button = name => page.getByRole('button', { name, exact: true });
+    await button('Sign in').click();
+    await page.waitForURL(origin + '/owner/collection');
     for (const route of ['ui/tools', 'ui/transfers', 'ui/overview', 'collection']) {
       await page.goto(origin + '/owner/' + route);
       await press('Tab');
       await focused('a.skip');
       await press('Enter');
       await focused('main');
+      assert.equal(new URL(page.url()).hash, '');
     }
-    const button = name => page.getByRole('button', { name, exact: true });
     await button('Wishlist').waitFor();
     for (const bottle of [true, false]) {
       if (bottle) await page.locator('main .primary').click();
@@ -67,6 +70,32 @@ async function run() {
       await button('Discard').click();
       await page.locator('dialog').waitFor({ state: 'detached' });
     }
+    // Delay the only submission, then simulate a lost response. Neither the
+    // pending save nor the unresolved receipt should disappear on Escape.
+    await page.locator('main .primary').click();
+    await page.locator('dialog [name=name]').fill('Unresolved draft');
+    await page.locator('dialog [name=capacity_ml]').fill('700');
+    await button('Review').click();
+    let attempts = 0;
+    const pending = Promise.withResolvers();
+    await page.route(origin + '/owner/new', route => {
+      attempts++;
+      pending.resolve(route);
+    });
+    await button('Save bottle').click();
+    const route = await Promise.race([
+      pending.promise, wait(5000, null, { ref: false }),
+    ]);
+    assert(route, 'missing submission');
+    await press('Escape');
+    await press('Escape');
+    assert(await page.locator('dialog').isVisible());
+    await route.abort();
+    await button('Return to collection').waitFor();
+    await press('Escape');
+    await press('Escape');
+    assert(await button('Return to collection').isVisible());
+    assert.equal(attempts, 1);
   } finally {
     await browser?.close();
     if (app.exitCode === null && app.kill('SIGINT')) await once(app, 'exit');
