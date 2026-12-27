@@ -92,9 +92,13 @@ async function run() {
     assert(await page.locator('dialog').isVisible());
     await route.abort();
     await button('Return to collection').waitFor();
+    const receipt = page.locator('dialog [role=status]');
+    const warning = await receipt.textContent();
+    assert.match(warning, /Do not resubmit/);
     await press('Escape');
     await press('Escape');
     assert(await button('Return to collection').isVisible());
+    assert.equal(await receipt.textContent(), warning);
     assert.equal(attempts, 1);
   } finally {
     await browser?.close();

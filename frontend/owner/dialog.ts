@@ -207,10 +207,8 @@ export function editorActions(
             if (locked) return;
             if (bar.contains(cancel)) cancel.click();
             else if (head.textContent?.startsWith("Review ·")) edit();
-            else
-                notice(
-                    "Use the buttons below to return or check the current record.",
-                );
+            // Keep the receipt's outcome and no-replay guidance intact.
+            else feedback.focus();
         });
         modal.setAttribute("aria-labelledby", "editor-heading");
         head.id = "editor-heading";
