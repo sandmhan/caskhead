@@ -140,6 +140,24 @@ async fn filtered_order() {
             303,
         )
         .await;
+    // A stale second tab must not reset the first tab's selection.
+    server
+        .filters(
+            &format!("{}{cookie}X-Caskhead-Filters: 0\r\n", server.origin()),
+            &json!({"csrf":csrf,"clear":true}).to_string(),
+            409,
+        )
+        .await;
+    for (version, expected) in [("0", 409), ("1", 200), ("01", 409)] {
+        server
+            .send(
+                &format!("GET /owner/ui/actions/{version}/2"),
+                &cookie,
+                "",
+                expected,
+            )
+            .await;
+    }
     for n in [1, 2, 40, 41] {
         let legacy = server
             .send(&format!("GET /owner/ui/legacy/{n}"), &cookie, "", 200)
@@ -170,7 +188,8 @@ async fn filtered_order() {
 }
 
 async fn withheld_after_logout_and_deadline() {
-    for logout in [true, false] {
+    let actions = "GET /owner/ui/actions/0/1";
+    for (url, logout) in [(API, true), (API, false), (actions, false)] {
         let (server, started, resume) = paused_collection().await;
         let cookie = server.login().await;
         let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
@@ -193,12 +212,14 @@ async fn withheld_after_logout_and_deadline() {
             }
         };
         let (reply, ()) = tokio::join!(
-            server.send(API, &headers, "", if logout { 401 } else { 408 }),
+            server.send(url, &headers, "", if logout { 401 } else { 408 }),
             change
         );
         assert!(!reply.contains("Private sample") && !reply.contains(csrf));
         if logout {
             assert!(reply.contains("Sign-in required"));
+        } else if url == actions {
+            assert!(reply.contains("Try the first page"));
         }
     }
 }

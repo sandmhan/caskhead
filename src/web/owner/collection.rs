@@ -59,6 +59,14 @@ pub(super) async fn page(
         }
         problem(status, title, desktop)
     };
+    // The candidate's editor and CSV handoff must not quietly switch to a
+    // different tab's selection. The ordinary recovery link stays unversioned.
+    #[cfg(feature = "owner-ui")]
+    if let Some(path) = uri.path().strip_prefix("/owner/ui/actions/")
+        && path.split('/').next() != Some(filter_version.to_string().as_str())
+    {
+        return Ok(failure(StatusCode::CONFLICT, "Collection filters changed"));
+    }
     let Some(page) = number(&uri) else {
         return Ok(failure(StatusCode::BAD_REQUEST, "Invalid page number"));
     };

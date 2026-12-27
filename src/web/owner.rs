@@ -638,7 +638,8 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         let collection_get = is_get
             && (path == "/owner/collection"
                 || path.starts_with("/owner/collection/")
-                || path.starts_with("/owner/ui/legacy/"));
+                || path.starts_with("/owner/ui/legacy/")
+                || path.starts_with("/owner/ui/actions/"));
         // Leave time for the bounded local engine and stay below the socket deadline.
         let budget = if label_request { 14 } else { 5 };
         match tokio::time::timeout(Duration::from_secs(budget), next.run(req)).await {
