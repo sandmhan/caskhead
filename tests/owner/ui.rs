@@ -41,6 +41,12 @@ const SPECIALIST: [&str; 3] = [
     "GET /owner/ui/assets/appearance.js",
 ];
 
+fn skip_to_content(page: &str) {
+    let first_link = page.split_once("<a ").unwrap().1;
+    assert!(first_link.starts_with("class=\"skip\" href=\"#content\">Skip to content</a>"));
+    assert!(page.contains("<main id=\"content\" tabindex=\"-1\""));
+}
+
 async fn specialists() {
     let server = Server::start().await;
     for path in SPECIALIST {
@@ -55,6 +61,7 @@ async fn specialists() {
         server.send(&format!("{path}?bad"), &cookie, "", 400).await;
     }
     let tools = server.send(SPECIALIST[0], &cookie, "", 200).await;
+    skip_to_content(&tools);
     for route in ["flights", "saved-flights", "infinity", "sets"] {
         let path = format!("/owner/{route}");
         assert!(tools.contains(&path));
@@ -62,6 +69,7 @@ async fn specialists() {
         assert!(page.contains("/owner/ui/tools") && page.contains("appearance.js"));
     }
     let files = server.send(SPECIALIST[1], &cookie, "", 200).await;
+    skip_to_content(&files);
     assert!(files.contains("/owner/import") && files.contains("/owner#full-backup"));
     let import = server.send("GET /owner/import", &cookie, "", 200).await;
     assert!(import.contains("/owner/ui/transfers"));
@@ -88,6 +96,7 @@ async fn guards_and_snapshot() {
     let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
     let csrf = csrf_value(&shell);
     assert!(shell.contains("/owner/ui/legacy/1") && shell.contains("/owner/ui/assets/owner.js"));
+    skip_to_content(&shell);
     assert!(!shell.contains("draft") && !shell.contains("Private sample"));
     let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n");
     for (asset, mime) in [

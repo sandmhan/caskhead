@@ -63,10 +63,10 @@ pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap, uri: U
             r#" aria-current="page""#,
         )
     };
-    Ok(Html(format!(r#"<!doctype html><html lang="en"><head><meta charset="utf-8">
+    Ok(Html(format!(r##"<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · Caskhead</title><script src="/owner/history.js"></script>
 <link rel="stylesheet" href="/owner/ui/assets/owner.css"><script src="/owner/ui/assets/appearance.js"></script></head>
-<body><header><strong>Caskhead</strong><nav aria-label="Cellar navigation"><a href="/owner/collection">Collection</a><a href="/owner/ui/overview">Overview</a><a{tools} href="/owner/ui/tools">Collector tools</a><a{transfers} href="/owner/ui/transfers">Transfers</a><a href="/owner">{account}</a></nav></header>
-<main class="destinations"><h1>{title}</h1>{content}</main></body></html>"#)).into_response())
+<body><header><strong>Caskhead</strong><nav aria-label="Cellar navigation"><a class="skip" href="#content">Skip to content</a><a href="/owner/collection">Collection</a><a href="/owner/ui/overview">Overview</a><a{tools} href="/owner/ui/tools">Collector tools</a><a{transfers} href="/owner/ui/transfers">Transfers</a><a href="/owner">{account}</a></nav></header>
+<main id="content" tabindex="-1" class="destinations"><h1>{title}</h1>{content}</main></body></html>"##)).into_response())
 }
