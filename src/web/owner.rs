@@ -1,5 +1,9 @@
 //! One owner per process, through native loopback or isolated loopback-only publication.
 mod acquisition;
+#[cfg(feature = "owner-ui")]
+mod destinations;
+
+const APPEARANCE: &str = r#"<script src="/owner/ui/assets/appearance.js"></script>"#;
 mod archive;
 mod barcode;
 mod bottle_id;
@@ -306,7 +310,7 @@ fn build_owner_routes(
     };
     #[cfg(feature = "owner-ui")]
     let collection_routes = || {
-        if std::env::var("CASKHEAD_UI").as_deref() == Ok("candidate") {
+        if super::candidate() {
             ui::routes()
         } else {
             collection_routes()
@@ -764,6 +768,20 @@ async fn account(
     } else {
         include_str!("account.html")
     };
+    let mut template = template.to_owned();
+    if super::candidate() {
+        let settings = format!(
+            r#"<section aria-label="Appearance"><h2>Appearance</h2>
+<label for="appearance-mode">Owner workspace · this tab</label>
+<select id="appearance-mode"><option value="system">System</option><option value="paper">Paper</option><option value="night">Night</option></select>
+<p role="status" id="appearance-status"></p>
+<p>Christmas decorations are separate, here and in Collection.</p>{CHRISTMAS_STRIP}</section>"#
+        );
+        template = template.replace("</head>", &format!(r#"{APPEARANCE}<link rel="stylesheet" href="/owner/christmas.css"><script defer src="/owner/christmas.js"></script></head>"#))
+            .replace("</h1>", &format!("</h1>{settings}"))
+            .replace("<h2>Full backup</h2>", r#"<h2 id="full-backup" tabindex="-1">Full backup</h2>"#)
+            .replace("/owner/dashboard\">View dashboard", "/owner/ui/overview\">Overview");
+    }
     Ok(Html(
         template
             .replace("{draft_links_mode}", draft_links_mode(desktop))

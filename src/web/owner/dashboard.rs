@@ -138,8 +138,8 @@ pub(super) fn overview_document(snapshot: Option<&Snapshot>) -> String {
         r##"<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview · Caskhead</title>
 <script src="/owner/history.js"></script><script defer src="/owner/bottle-id.js"></script>
-<link rel="stylesheet" href="/owner/ui/assets/owner.css"></head>
-<body><header><strong>Caskhead</strong><nav aria-label="Cellar navigation"><a class="skip" href="#overview">Skip to content</a><a href="/owner/collection">Collection</a><a aria-current="page" href="/owner/ui/overview">Overview</a><a href="/owner">Owner session</a></nav></header>
+<link rel="stylesheet" href="/owner/ui/assets/owner.css"><script src="/owner/ui/assets/appearance.js"></script></head>
+<body><header><strong>Caskhead</strong><nav aria-label="Cellar navigation"><a class="skip" href="#overview">Skip to content</a><a href="/owner/collection">Collection</a><a aria-current="page" href="/owner/ui/overview">Overview</a><a href="/owner/ui/tools">Collector tools</a><a href="/owner/ui/transfers">Transfers</a><a href="/owner">Settings</a></nav></header>
 <main id="overview" tabindex="-1">{content}<footer><a href="/owner/dashboard">Open original dashboard</a></footer></main></body></html>"##
     )
 }

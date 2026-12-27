@@ -77,10 +77,16 @@ function setup(form) {
         draft = {action, revision, volume_ml: ml, source: source.value,
           bottle_revision: bottleRevision, release_revision: releaseRevision};
         description = `Deduct ${ml} mL from this bottle and add it to the blend: ${source.labels[0].textContent.trim()} · Bottle ID: ${source.value}`;
+        if (form.dataset.previewVolume !== undefined) {
+          description += `\nSource after: ${Number(remaining) - ml} mL · Blend after: ${Number(form.dataset.volume) + ml} mL. This entry cannot be undone.`;
+        }
       } else if (action === 'withdraw') {
         if (ml > Number(form.dataset.volume)) return report(input, 'Withdrawal exceeds the volume in the blend.');
         draft = {action, revision, volume_ml: ml};
         description = `Withdraw ${ml} mL from this blend. No source bottle will be credited.`;
+        if (form.dataset.previewVolume !== undefined) {
+          description += `\nEach contribution decreases proportionally. Blend after: ${Number(form.dataset.volume) - ml} mL. This entry cannot be undone.`;
+        }
       } else return;
       trigger = button;
       form.dataset.draftState = 'dirty';

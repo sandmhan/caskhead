@@ -55,6 +55,15 @@ pub(super) async fn page(State(state): State<Shared>, headers: HeaderMap) -> Rep
         .replace("{{csrf}}", &csrf)
         .replace("{draft_links_mode}", super::draft_links_mode(desktop))
         .replace("{draft_links}", super::DRAFT_LINKS_TEMPLATE);
+    let html = if crate::web::candidate() {
+        html.replace("</head>", &format!("{}</head>", super::APPEARANCE))
+            .replace(
+                "</nav>",
+                r#"<a href="/owner/ui/transfers">Transfers</a></nav>"#,
+            )
+    } else {
+        html
+    };
     Ok(Html(super::entry::editor_links(html, desktop)).into_response())
 }
 

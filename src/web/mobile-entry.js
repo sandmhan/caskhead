@@ -22,6 +22,8 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   const inputs = inputIds.map(get);
   const amount = get('amount');
   const currency = get('currency');
+  const explicitChoice = get('choice').hasAttribute('data-explicit-choice');
+  if (explicitChoice) currency.value = 'USD';
   const currencyMismatch = priceCurrencyGuard(amount, currency);
   const priceValue = get('price-value');
   const isPriceField = input => input === amount || input === currency;
@@ -46,7 +48,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   let draft;
   let matched;
   let manual;
-  const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, signal, scanPng, () => labelCheck?.clear());
+  const barcodeCheck = bindBarcodeCheck(get, checkBarcode, setMatch, signal, scanPng, () => labelCheck?.clear(), explicitChoice);
   const labelCheck = typeof readLabel === 'function'
     ? bindLabelRead(get, readLabel, signal, validText, encoder, applySuggestion, {phone: true}) : undefined;
   const photoReview = labelCheck && get('label-photo-review');
@@ -167,7 +169,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
       return [amount, 'Enter USD dollars with up to two decimal places, or whole minor units for other currencies, without leading zeros and within the supported limit.'];
     }
     if (value !== '' && currency.value === '') return [currency, 'Choose a currency for this price.'];
-    if (value === '' && currency.value !== '') return [amount, 'Enter a price or choose Unknown for currency.'];
+    if (value === '' && currency.value !== '' && !explicitChoice) return [amount, 'Enter a price or choose Unknown for currency.'];
   }
 
   function draftId(uuidCount) {
@@ -328,6 +330,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
     if (status === 201) {
       barcodeCheck.reset();
       form.reset();
+      if (explicitChoice) currency.value = 'USD';
       currencyMismatch();
       showFields();
       result.textContent = 'Bottle saved. You can add another bottle.';
@@ -354,7 +357,7 @@ function mountPhoneEntry(save, checkBarcode, saveMapped, scanPng, readLabel) {
   };
 }
 
-function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
+function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel, explicitChoice) {
   const panel = get('barcode');
   const format = get('barcode-format');
   const digits = get('barcode-digits');
@@ -496,7 +499,7 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
       // then show the same stable ID as the desktop barcode confirmation.
       return option(String(index), `${index + 1}. ${package_ml} mL — ${name}${brand ? ` — ${brand}` : ''} — ID: ${release}`);
     }));
-    select.selectedIndex = choices.length === 1 ? 1 : -1;
+    select.selectedIndex = !explicitChoice && choices.length === 1 ? 1 : -1;
     matches.hidden = false;
     result.textContent = choices.length === 1
       ? `${key} One local match. Use it or enter the bottle manually.`
@@ -575,8 +578,17 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
       [422, 'Invalid or unsupported image. Choose a non-interlaced still PNG.'],
       [429, 'The scanner is busy. Try again shortly.'],
     ]);
+    function startReplacement() {
+      clearScan();
+      // Invalidate before even local file checks. A failed replacement must not
+      // leave a mapped purchase selected or let an older lookup reselect it.
+      if (explicitChoice) {
+        clearResult();
+        discardLookup();
+      }
+    }
     for (const input of [scanFile, cameraFile]) {
-      input.addEventListener('change', () => { clearScan(); cancelLabel(); }, {signal});
+      input.addEventListener('change', () => { startReplacement(); cancelLabel(); }, {signal});
     }
     signal.addEventListener('abort', () => pending?.controller?.abort(), {once: true});
     get('scan-button').addEventListener('click', () => scan(scanFile, scanStatus), {signal});
@@ -584,7 +596,7 @@ function bindBarcodeCheck(get, check, setMatch, signal, scanPng, cancelLabel) {
 
     async function scan(input, feedback) {
       if (panel.hidden || pending?.file) return;
-      clearScan();
+      startReplacement();
       const jpeg = input === cameraFile;
       const kind = jpeg ? 'JPEG' : 'PNG';
       const failScan = message => { feedback.textContent = `${message} ${fallback}`; };

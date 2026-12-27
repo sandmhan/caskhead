@@ -152,6 +152,25 @@ async function purchase(
         clearTimeout(timer);
     }
 }
+function csvName(raw: boolean) {
+    return raw ? "caskhead-raw.csv" : "caskhead.csv";
+}
+export async function checkedCsv(response: Response, raw: boolean) {
+    const length = response.headers.get("Content-Length") ?? "";
+    if (
+        response.status !== 200 ||
+        response.headers.get("Content-Type") !== "text/csv; charset=utf-8" ||
+        response.headers.get("Content-Disposition") !==
+            `attachment; filename="${csvName(raw)}"` ||
+        !/^[1-9]\d*$/.test(length) ||
+        Number(length) > 67108864
+    )
+        throw Error();
+    const file = await response.blob();
+    if (file.size !== Number(length)) throw Error();
+    return file;
+}
+
 export function collection(
     api: Api,
     region: HTMLElement,
@@ -172,7 +191,139 @@ export function collection(
         views = el("div", "", "views");
     const fallback = document.querySelector<HTMLAnchorElement>("footer a")!;
     const show = api.photoLane(csrf, expire);
+    const csv = el("details", "", "csv");
+    const raw = el("input");
+    raw.type = "checkbox";
+    raw.autocomplete = "off";
+    const consent = el("label");
+    consent.append(
+        raw,
+        "Raw text for machine use only · formulas can run in spreadsheets. Never open raw CSV in one.",
+    );
+    const result = live();
+    result.tabIndex = -1;
+    const download = button("Download CSV", () => void exportCsv());
+    raw.onchange = () => {
+        download.textContent = raw.checked
+            ? "Download raw CSV"
+            : "Download CSV";
+    };
+    const native = document.documentElement.hasAttribute("data-native-desktop");
+    const unavailable = document.documentElement.hasAttribute(
+        "data-native-files-unavailable",
+    );
+    csv.append(el("summary", "Export all matches · CSV"));
+    if (unavailable)
+        csv.append(
+            el(
+                "p",
+                "Downloads unavailable in this preview. Use the separate browser service.",
+            ),
+        );
+    else
+        csv.append(
+            el(
+                "p",
+                "All pages, in applied order. Private purchase details and notes included. Spreadsheet protection on by default. Not a backup.",
+            ),
+            consent,
+            download,
+            result,
+        );
+    let transfer: AbortController | undefined;
+    let release = () => {};
+    function resetConsent() {
+        raw.checked = false;
+        download.textContent = "Download CSV";
+    }
+    csv.ontoggle = () => {
+        if (!csv.open) resetConsent();
+    };
+    async function exportCsv() {
+        const machine = raw.checked;
+        resetConsent();
+        if (unavailable || transfer || !region.isConnected) return;
+        result.textContent = "Preparing private CSV…";
+        result.focus();
+        if (dirty || fields.disabled) {
+            result.textContent =
+                "Apply or clear filter edits before downloading.";
+            return;
+        }
+        const op = (transfer = new AbortController());
+        raw.disabled = download.disabled = fields.disabled = true;
+        const timer = setTimeout(() => op.abort(), 60000);
+        try {
+            const response = await fetch("/owner/export.csv", {
+                mode: "same-origin",
+                credentials: "same-origin",
+                redirect: "error",
+                cache: "no-store",
+                signal: op.signal,
+                headers: {
+                    "X-Caskhead-Csrf": csrf,
+                    "X-Caskhead-Filters": page.filter_version,
+                    ...(machine ? { "X-Caskhead-Csv": "raw-confirmed" } : {}),
+                },
+            });
+            if (!region.isConnected || op.signal.aborted) return;
+            if ([401, 403].includes(response.status)) return expire();
+            if (response.status === 409) {
+                result.textContent =
+                    "Filters changed. Open Collection again and check the applied scope.";
+                return;
+            }
+            if (response.status === 429) {
+                result.textContent =
+                    "Transfer busy. Wait before requesting another file.";
+                return;
+            }
+            if ([408, 413].includes(response.status)) {
+                result.textContent =
+                    "Time or size limit reached (64 MiB). Narrow the applied scope.";
+                return;
+            }
+            const blob = await checkedCsv(response, machine);
+            if (!region.isConnected || op.signal.aborted) return;
+            release();
+            const a = el("a");
+            a.download = csvName(machine);
+            a.href = URL.createObjectURL(blob);
+            const revoke = setTimeout(() => release(), 30000);
+            release = () => {
+                clearTimeout(revoke);
+                URL.revokeObjectURL(a.href);
+                release = () => {};
+            };
+            a.click();
+            const count = response.headers.get("X-Caskhead-Csv-Records") ?? "";
+            result.textContent =
+                `${a.download} prepared. ` +
+                (native
+                    ? "Choose a new private filename outside your data directory. Cancel saves nothing."
+                    : "Check your downloads and keep the file private.") +
+                (/^\d+$/.test(count)
+                    ? ` ${count} records.` +
+                      (Number(count) > 10000
+                          ? " Above the 10,000 record upload limit."
+                          : "")
+                    : "");
+        } catch {
+            if (region.isConnected)
+                result.textContent = native
+                    ? "No file confirmed. Check your destination. If disconnected, close this window and reopen Caskhead."
+                    : "No file confirmed. Check the service and reload.";
+        } finally {
+            clearTimeout(timer);
+            transfer = undefined;
+            raw.disabled = download.disabled = fields.disabled = false;
+        }
+    }
     function clear() {
+        transfer?.abort();
+        resetConsent();
+        csv.open = false;
+        result.textContent = "";
         observer?.takeRecords();
         observer?.disconnect();
         request?.abort();
@@ -182,11 +333,25 @@ export function collection(
     }
     function expire() {
         clear();
+        release();
         document.body.replaceChildren(
-            link("Access ended. Reopen collection", "/owner/collection"),
+            native
+                ? el(
+                      "p",
+                      document.documentElement.dataset.nativeRecovery ??
+                          "Disconnected. Close the window and reopen Caskhead.",
+                  )
+                : link("Access ended. Reopen collection", "/owner/collection"),
         );
     }
-    window.addEventListener("pagehide", clear, { once: true });
+    window.addEventListener(
+        "pagehide",
+        () => {
+            clear();
+            release();
+        },
+        { once: true },
+    );
     const edit = api.editorActions(csrf, expire, show, () => dirty, el, button);
     const add = document.querySelector<HTMLAnchorElement>(
         'main > .bar a[href="/owner/new"]',
@@ -555,11 +720,14 @@ export function collection(
             message.textContent =
                 "Showing the current session filters below. Your edits are not applied. Check them before applying.";
         }
+        csv.hidden = false;
         controls.replaceChildren(
             views,
             el("span", `Page ${page.page} · ${page.items.length} shown`),
-            link("Print all matches", `/owner/print/${page.filter_version}`),
-            link("CSV in original view", original()),
+            link(
+                unavailable ? "Preview all matches" : "Print all matches",
+                `/owner/print/${page.filter_version}`,
+            ),
         );
         pages.replaceChildren();
         if (page.page > 1)
@@ -592,7 +760,7 @@ export function collection(
         clear();
         stopTiles();
         fields.disabled = true;
-        controls.hidden = grid.hidden = pages.hidden = true;
+        csv.hidden = controls.hidden = grid.hidden = pages.hidden = true;
         message.textContent = "Reading collection…";
         message.focus();
         const op = (request = new AbortController()),
@@ -648,7 +816,11 @@ export function collection(
                 advanced.open = true;
                 message.textContent =
                     "Check filters. Use exact values and a 32-character lowercase hexadecimal Bottle ID.";
-                controls.hidden = grid.hidden = pages.hidden = false;
+                csv.hidden =
+                    controls.hidden =
+                    grid.hidden =
+                    pages.hidden =
+                        false;
                 renderRows();
                 if (prior) select(prior);
                 message.focus();
@@ -673,7 +845,7 @@ export function collection(
     }
     message.tabIndex = -1;
     grid.append(focus, results);
-    listing.append(form, message, summary, controls, grid, pages);
+    listing.append(form, message, summary, controls, csv, grid, pages);
     details.hidden = true;
     region.replaceChildren(listing, details);
     display();

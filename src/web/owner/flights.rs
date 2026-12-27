@@ -60,6 +60,14 @@ pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
     } else {
         "Owner session"
     };
+    let (appearance, parent) = if crate::web::candidate() {
+        (
+            super::APPEARANCE,
+            r#"<a href="/owner/ui/tools">Collector tools</a>"#,
+        )
+    } else {
+        ("", "")
+    };
     let draft_links_mode = super::draft_links_mode(desktop);
     let draft_links = super::DRAFT_LINKS_TEMPLATE;
     format!(
@@ -70,12 +78,12 @@ pub(super) fn document(title: &str, body: &str, desktop: bool) -> String {
 <link rel="stylesheet" href="/owner/collection.css">
 <script src="/owner/history.js"></script>
 <script defer src="/owner/draft-links.js"></script>
-<script defer src="/owner/bottle-id.js"></script></head>
+<script defer src="/owner/bottle-id.js"></script>{appearance}</head>
 <body><header class="cellar-header dashboard collector-header"><strong>Caskhead</strong>
 <nav class="cellar-nav" aria-label="Cellar navigation">
 <a class="cellar-skip" href="#collector-content">Skip to content</a>
 <a href="/owner/collection">Collection</a>
-<a href="/owner">{owner_label}</a>
+{parent}<a href="/owner">{owner_label}</a>
 </nav></header>
 <main class="dashboard" id="collector-content" tabindex="-1"><h1>{title}</h1>
 {body}

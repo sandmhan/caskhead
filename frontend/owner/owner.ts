@@ -293,6 +293,11 @@ export async function mount(
         if (!region.isConnected) return;
         const code = e instanceof Error ? e.message : "";
         if (code === "401" || code === "403") {
+            const recovery = document.documentElement.dataset.nativeRecovery;
+            if (recovery) {
+                document.body.replaceChildren(paragraph(recovery));
+                return;
+            }
             document.body.replaceChildren(
                 paragraph(
                     "Access ended. Reopen the collection to check your session.",

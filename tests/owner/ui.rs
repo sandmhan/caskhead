@@ -10,6 +10,9 @@ const SCRIPT: &str = "GET /owner/ui/assets/owner.js";
 async fn candidate() {
     if std::env::var("CASKHEAD_UI").as_deref() != Ok("candidate") {
         let server = Server::start().await;
+        for path in SPECIALIST {
+            server.send(path, "", "", 404).await;
+        }
         server.send(API, "", "", 404).await;
         server.send("GET /owner/ui/overview", "", "", 404).await;
         server.send(SCRIPT, "", "", 404).await;
@@ -25,10 +28,49 @@ async fn candidate() {
         );
         return;
     }
+    specialists().await;
     super::dashboard::overview().await;
     guards_and_snapshot().await;
     filtered_order().await;
     withheld_after_logout_and_deadline().await;
+}
+
+const SPECIALIST: [&str; 3] = [
+    "GET /owner/ui/tools",
+    "GET /owner/ui/transfers",
+    "GET /owner/ui/assets/appearance.js",
+];
+
+async fn specialists() {
+    let server = Server::start().await;
+    for path in SPECIALIST {
+        server.send(path, "", "", 401).await;
+    }
+    let cookie = server.login().await;
+    let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
+    for path in SPECIALIST {
+        assert!(shell.contains(&path[4..]));
+        let page = server.send(path, &cookie, "", 200).await;
+        assert!(!page.contains(csrf_value(&shell)) && !page.contains("Private sample"));
+        server.send(&format!("{path}?bad"), &cookie, "", 400).await;
+    }
+    let tools = server.send(SPECIALIST[0], &cookie, "", 200).await;
+    for route in ["flights", "saved-flights", "infinity", "sets"] {
+        let path = format!("/owner/{route}");
+        assert!(tools.contains(&path));
+        let page = server.send(&format!("GET {path}"), &cookie, "", 200).await;
+        assert!(page.contains("/owner/ui/tools") && page.contains("appearance.js"));
+    }
+    let files = server.send(SPECIALIST[1], &cookie, "", 200).await;
+    assert!(files.contains("/owner/import") && files.contains("/owner#full-backup"));
+    let import = server.send("GET /owner/import", &cookie, "", 200).await;
+    assert!(import.contains("/owner/ui/transfers"));
+    let settings = server.send("GET /owner", &cookie, "", 200).await;
+    assert!(
+        settings.contains("christmas-toggle")
+            && settings.contains("appearance-mode")
+            && !settings.contains("pair/challenge")
+    );
 }
 
 async fn guards_and_snapshot() {

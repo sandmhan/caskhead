@@ -24,7 +24,13 @@ const files = [
 const manifest = files.map(([name, mime, body]) => {
     if (
         /\b(?:import|eval)\b|sourceMappingURL|url\s*\(|data:|https?:/i.test(
-            body,
+            // The checked private download owns one short-lived blob URL.
+            name === "owner.js"
+                ? body.replace(
+                      /\bURL\.(?:createObjectURL\(blob\)|revokeObjectURL\(a\.href\))/g,
+                      "",
+                  )
+                : body,
         )
     )
         throw Error("unexpected dependency");
