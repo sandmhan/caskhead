@@ -1,0 +1,131 @@
+name: Owner UI isolated qualification
+on:
+  push:
+    branches: ['ci/owner-promotion']
+permissions:
+  contents: read
+env:
+  SOURCE: 9364abd1dbe7571f9a9566c446d94f768ab0ffec
+  TREE: bbf77193b4463b2c20eadbf9ee56735ca9002071
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+  CARGO_BUILD_JOBS: '3'
+  RUST_TEST_THREADS: '2'
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - &source
+        name: Check out immutable source without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git -c credential.helper= fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/sandmhan/caskhead.git "$SOURCE"
+          git checkout -q --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git write-tree)" = "$TREE"
+          git diff --exit-code --quiet
+          echo "Source $SOURCE tree $TREE"
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Locked default tests including the new UI and temporary fallback
+        run: |
+          set -euo pipefail
+          rustc -Vv
+          cargo -V
+          cargo test --locked --no-fail-fast
+      - name: Other profiles
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cargo test --locked --no-default-features --lib --test owner --test mobile_pair
+          cargo test --locked --features container --lib --test serve --test decoder
+          cargo test --locked --features ocr --lib --test serve --test ocr --test phone_ocr
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --features container --all-targets -- -D warnings
+          cargo clippy --locked --features ocr --all-targets -- -D warnings
+          cargo clippy --locked --no-default-features --all-targets -- -D warnings
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - *source
+      - *node
+      - name: Assets, launchers and offline scripts
+        run: |
+          set -euo pipefail
+          node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
+          node --test tests/*.test.cjs frontend/owner/*.test.mjs
+          shellcheck bootstrap-{docker,podman}.sh tests/compose-{smoke,retry,mac}.sh
+          bash tests/compose-retry.sh
+          bash tests/compose-mac.sh
+          node --check tests/browser/owner.cjs
+          bash tests/arch-package.sh
+  containers:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+        target: [amd64, arm64]
+        include:
+          - target: amd64
+            runner: ubuntu-24.04
+          - target: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - *source
+      - *node
+      - name: Browser tooling
+        run: |
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+      - name: Local build, reload, default UI, legacy fallback and recovery
+        env:
+          ENGINE: ${{ matrix.engine }}
+          ARCH: ${{ matrix.target }}
+          CASKHEAD_BROWSER_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          sqlite3 --version
+          bash tests/compose-smoke.sh "$ENGINE" "$ARCH"
+  nix:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [offline, ocr-offline]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Install checksum-pinned Nix on the disposable runner
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o install https://releases.nixos.org/nix/nix-2.36.0/install
+          echo '8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  install' | shasum -a 256 -c -
+          echo 'experimental-features = nix-command flakes' > nix.conf
+          sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
+          echo '/nix/var/nix/profiles/default/bin' >> "$GITHUB_PATH"
+      - *source
+      - name: Build and run the offline packaged checks
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          set -euo pipefail
+          nix flake check --no-update-lock-file --no-build
+          nix build --no-link --no-update-lock-file -L ".#checks.x86_64-linux.$CHECK"
+          if [[ $CHECK == offline ]]; then nix run --offline --no-update-lock-file . -- serve --help; fi
