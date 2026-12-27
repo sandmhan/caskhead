@@ -5,8 +5,8 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 9364abd1dbe7571f9a9566c446d94f768ab0ffec
-  TREE: bbf77193b4463b2c20eadbf9ee56735ca9002071
+  SOURCE: a091c686839a27b1ec0df5b890f058547dc9cce2
+  TREE: 0185610b83759425fe574523ef6fba5292d8ec70
   CARGO_PROFILE_TEST_DEBUG: '0'
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_INCREMENTAL: '0'
@@ -41,6 +41,13 @@ jobs:
           rustc -Vv
           cargo -V
           cargo test --locked --no-fail-fast
+      - name: Default Chromium keyboard focus and lost-response recovery
+        run: |
+          set -euo pipefail
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+          cargo build --locked
+          NODE_PATH="$PWD/tests/browser/node_modules" node tests/owner-keyboard.cjs target/debug/caskhead
       - name: Other profiles
         if: ${{ !cancelled() }}
         run: |
