@@ -1,0 +1,162 @@
+//! Candidate-only owner documents and a bounded projection of the same legacy snapshot.
+use super::{Access, Reply, Shared, authenticate, collection};
+use crate::domain::{BottleStatus, CollectionPage, CollectionQuery, CollectionSort};
+use axum::{
+    Router,
+    extract::State,
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{Html, IntoResponse},
+    routing::get,
+};
+use serde_json::json;
+use std::time::Instant;
+
+pub(super) fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/owner/collection", get(shell))
+        .route("/owner/collection/{page}", get(shell))
+        .route("/owner/ui/legacy/{page}", get(collection::page))
+        .route("/owner/ui/collection/{page}", get(collection::page))
+        .route("/owner/ui/assets/owner.js", get(asset))
+        .route("/owner/ui/assets/owner.css", get(asset))
+}
+
+async fn asset(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Reply {
+    let mut access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    authenticate(&mut access, &headers, Instant::now())?;
+    let (mime, body) = match uri.path() {
+        "/owner/ui/assets/owner.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!(concat!(env!("OUT_DIR"), "/owner.js")),
+        ),
+        "/owner/ui/assets/owner.css" => (
+            "text/css; charset=utf-8",
+            include_str!(concat!(env!("OUT_DIR"), "/owner.css")),
+        ),
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    Ok(([(header::CONTENT_TYPE, mime)], body).into_response())
+}
+
+async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Reply {
+    let mut access = state
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let desktop = matches!(*access, Access::Desktop { .. });
+    let csrf = &authenticate(&mut access, &headers, Instant::now())?.csrf;
+    let Some(page) = collection::number(&uri) else {
+        return Ok(collection::problem(
+            StatusCode::BAD_REQUEST,
+            "Invalid page number",
+            desktop,
+        ));
+    };
+    let account = if desktop {
+        "Window settings"
+    } else {
+        "Owner settings"
+    };
+    Ok(Html(format!(r#"<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collection · Caskhead</title><script src="/owner/history.js"></script>
+<link rel="stylesheet" href="/owner/ui/assets/owner.css">
+<script type="module" src="/owner/ui/assets/owner.js"></script></head>
+<body><header><strong>Caskhead</strong><a href="/owner">{account}</a></header>
+<main><p class="label">Private cellar · Read-only preview</p><h1>Collection</h1>
+<input type="hidden" name="csrf" value="{csrf}">
+<section data-page="{page}" aria-live="polite"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a><p>Use the original view for search, editing and all other actions.</p></footer></main></body></html>"#)).into_response())
+}
+
+fn status(value: BottleStatus) -> &'static str {
+    match value {
+        BottleStatus::Opened => "opened",
+        BottleStatus::Finished => "finished",
+        BottleStatus::Sealed => "sealed",
+    }
+}
+
+pub(super) fn project(query: &CollectionQuery, version: u64, results: CollectionPage) -> Reply {
+    let id = |bytes| format!("{:032x}", u128::from_be_bytes(bytes));
+    let sort = match query.sort {
+        CollectionSort::Name => "name",
+        CollectionSort::PurchaseNewest => "newest",
+        CollectionSort::RemainingLeast => "remaining",
+    };
+    let items: Vec<_> = results.items.into_iter().map(|item| {
+        let bottle = item.bottle;
+        json!({
+            "bottle": id(bottle.id.0), "release": id(bottle.release_id.0),
+            "revision": bottle.revision.to_string(), "release_revision": item.release_revision.to_string(),
+            "archived": bottle.archived, "retired": item.release_archived, "has_photo": item.has_photo,
+            "name": item.name, "brand": item.brand, "kind": item.kind, "abv_bp": item.abv_bp,
+            "location": bottle.acquisition.location, "status": status(bottle.contents.status()),
+            "capacity_ml": bottle.contents.capacity_ml(), "remaining_ml": bottle.contents.remaining_ml()
+        })
+    }).collect();
+    let page = json!({
+        "page":query.page, "has_more":results.has_more, "filter_version":version.to_string(),
+        "applied": {"search":query.search, "kind":query.kind, "location":query.location,
+            "tag":query.tag, "bottle_id":query.bottle_id.map(|v| id(v.0)),
+            "status":query.status.map(status), "archived":query.include_archived, "sort":sort},
+        "items":items
+    });
+    Ok((
+        [(header::CONTENT_TYPE, "application/json")],
+        page.to_string(),
+    )
+        .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::web::owner::{COOKIE, IDLE, Session};
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    #[tokio::test]
+    async fn assets_respect_idle_and_revocation_even_with_a_valid_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, format!("{COOKIE}=sample").parse().unwrap());
+        let script = Uri::from_static("/owner/ui/assets/owner.js");
+        let last = Instant::now() - IDLE;
+        let state = Arc::new(Mutex::new(Access::Active(
+            Session::new("sample".into(), last).unwrap(),
+        )));
+        assert_eq!(
+            asset(State(state.clone()), headers.clone(), script.clone())
+                .await
+                .unwrap_err(),
+            StatusCode::UNAUTHORIZED
+        );
+        let revoked = Arc::new(AtomicBool::new(false));
+        *state.lock().unwrap() = Access::Desktop {
+            owner: Session::new("sample".into(), last).unwrap(),
+            revoked: revoked.clone(),
+        };
+        asset(State(state.clone()), headers.clone(), script.clone())
+            .await
+            .unwrap();
+        let page = Uri::from_static("/owner/collection");
+        shell(State(state.clone()), headers.clone(), page.clone())
+            .await
+            .unwrap();
+        assert!(matches!(&*state.lock().unwrap(), Access::Desktop{owner,..} if owner.last==last));
+        revoked.store(true, Ordering::Release);
+        assert_eq!(
+            asset(State(state.clone()), headers.clone(), script)
+                .await
+                .unwrap_err(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            shell(State(state), headers, page).await.unwrap_err(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+}

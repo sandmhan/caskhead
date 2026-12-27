@@ -1,6 +1,11 @@
 **
 !Cargo.toml
 !Cargo.lock
+!build.rs
+!frontend/owner/build.mjs
+!frontend/owner/manifest.json
+!frontend/owner/owner.ts
+!frontend/owner/owner.css
 !LICENSE
 !src/
 !migrations/

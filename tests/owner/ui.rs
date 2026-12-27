@@ -1,0 +1,204 @@
+//! Exercise the opt-in router without changing process-global config for other tests.
+use super::{Server, csrf_value, paused_collection};
+use serde_json::{Value, json};
+use std::{process::Command, time::Duration};
+
+const API: &str = "GET /owner/ui/collection/1";
+const SCRIPT: &str = "GET /owner/ui/assets/owner.js";
+
+#[tokio::test]
+async fn candidate() {
+    if std::env::var("CASKHEAD_UI").as_deref() != Ok("candidate") {
+        let server = Server::start().await;
+        server.send(API, "", "", 404).await;
+        server.send(SCRIPT, "", "", 404).await;
+        assert!(
+            Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "ui::candidate", "--nocapture"])
+                .env("CASKHEAD_UI", "candidate")
+                .status()
+                .unwrap()
+                .success()
+        );
+        return;
+    }
+    guards_and_snapshot().await;
+    filtered_order().await;
+    withheld_after_logout_and_deadline().await;
+}
+
+async fn guards_and_snapshot() {
+    let (server, started, resume) = paused_collection().await;
+    for path in [
+        API,
+        SCRIPT,
+        "GET /owner/collection",
+        "GET /owner/ui/legacy/1",
+    ] {
+        let denied = server.send(path, "", "", 401).await;
+        assert!(denied.contains("text/html"));
+    }
+    let cookie = server.login().await;
+    let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
+    let csrf = csrf_value(&shell);
+    assert!(shell.contains("/owner/ui/legacy/1") && shell.contains("/owner/ui/assets/owner.js"));
+    assert!(!shell.contains("draft") && !shell.contains("Private sample"));
+    let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    for (asset, mime) in [
+        (SCRIPT, "text/javascript"),
+        ("GET /owner/ui/assets/owner.css", "text/css"),
+    ] {
+        let result = server.send(asset, &cookie, "", 200).await;
+        assert!(result.contains(mime) && !result.contains(csrf));
+    }
+    server
+        .send("GET /owner/ui/assets/missing.js", &cookie, "", 404)
+        .await;
+    server.send(API, &cookie, "", 403).await;
+    server
+        .send(API, &format!("{cookie}X-Caskhead-Csrf: wrong\r\n"), "", 403)
+        .await;
+    server
+        .send(
+            API,
+            &format!("{headers}X-Caskhead-Csrf: {csrf}\r\n"),
+            "",
+            403,
+        )
+        .await;
+    server
+        .send(API, &format!("{headers}Host: invalid\r\n"), "", 400)
+        .await;
+    for path in [
+        "/owner/collection/01",
+        "/owner/ui/legacy/+1",
+        "/owner/ui/collection/0",
+        "/owner/ui/collection/4294967296",
+        "/owner/ui/collection/1?q",
+    ] {
+        server.send(&format!("GET {path}"), &headers, "", 400).await;
+    }
+    let change = async {
+        tokio::time::timeout(Duration::from_secs(3), started.notified())
+            .await
+            .unwrap();
+        server
+            .filters(
+                &format!("{}{cookie}", server.origin()),
+                &json!({"csrf":csrf,"clear":true}).to_string(),
+                303,
+            )
+            .await;
+        resume.notify_one();
+    };
+    let (conflict, ()) = tokio::join!(server.send(API, &headers, "", 409), change);
+    assert!(!conflict.contains("Private sample"));
+    let reply = server.send(API, &headers, "", 200).await;
+    assert!(reply.contains("application/json"));
+    let data: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        data,
+        serde_json::from_str::<Value>(include_str!("../../fixtures/owner-page.json")).unwrap()
+    );
+    let legacy = server
+        .send("GET /owner/ui/legacy/1", &cookie, "", 200)
+        .await;
+    assert!(
+        legacy.contains("Private sample")
+            && legacy.contains(data["items"][0]["bottle"].as_str().unwrap())
+    );
+    let empty = server
+        .send("GET /owner/ui/collection/4294967295", &headers, "", 200)
+        .await;
+    assert!(empty.contains("\"items\":[]"));
+    server
+        .send(
+            "POST /owner/logout",
+            &format!("{}{cookie}", server.origin()),
+            &format!("csrf={csrf}"),
+            303,
+        )
+        .await;
+    for path in [SCRIPT, API] {
+        server.send(path, &headers, "", 401).await;
+    }
+}
+
+async fn filtered_order() {
+    let server = super::scale_fixture::seeded().await;
+    let cookie = server.login().await;
+    let shell = server
+        .send("GET /owner/collection/2", &cookie, "", 200)
+        .await;
+    let csrf = csrf_value(&shell);
+    let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let form = json!({"csrf":csrf,"search":"Cedar","kind":"","location":"","tag":"","status":"sealed","sort":"name","archived":false});
+    server
+        .filters(
+            &format!("{}{cookie}", server.origin()),
+            &form.to_string(),
+            303,
+        )
+        .await;
+    for n in [1, 2, 40, 41] {
+        let legacy = server
+            .send(&format!("GET /owner/ui/legacy/{n}"), &cookie, "", 200)
+            .await;
+        let reply = server
+            .send(&format!("GET /owner/ui/collection/{n}"), &headers, "", 200)
+            .await;
+        let data: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(data["applied"]["search"], "Cedar");
+        assert_eq!(data["has_more"], n < 40);
+        assert_eq!(data["page"], n);
+        let ids: Vec<_> = legacy
+            .split("data-bottle=\"")
+            .skip(1)
+            .map(|s| &s[..32])
+            .collect();
+        assert_eq!(ids.len(), if n <= 40 { 25 } else { 0 });
+        assert_eq!(
+            data["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["bottle"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ids
+        );
+    }
+}
+
+async fn withheld_after_logout_and_deadline() {
+    for logout in [true, false] {
+        let (server, started, resume) = paused_collection().await;
+        let cookie = server.login().await;
+        let shell = server.send("GET /owner/collection", &cookie, "", 200).await;
+        let csrf = csrf_value(&shell);
+        let headers = format!("{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+        let change = async {
+            tokio::time::timeout(Duration::from_secs(3), started.notified())
+                .await
+                .unwrap();
+            if logout {
+                server
+                    .send(
+                        "POST /owner/logout",
+                        &format!("{}{cookie}", server.origin()),
+                        &format!("csrf={csrf}"),
+                        303,
+                    )
+                    .await;
+                resume.notify_one();
+            }
+        };
+        let (reply, ()) = tokio::join!(
+            server.send(API, &headers, "", if logout { 401 } else { 408 }),
+            change
+        );
+        assert!(!reply.contains("Private sample") && !reply.contains(csrf));
+        if logout {
+            assert!(reply.contains("Sign-in required"));
+        }
+    }
+}

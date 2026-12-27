@@ -1,6 +1,6 @@
 # Delivery sequence · reversible until retirement
 
-**Only phase 0 planning is in scope now.** This is a proposed sequence, not an execution queue. Use the [acceptance ledger](REQUIREMENTS.md) for AC IDs and [review request](REVIEW.md) for each visual decision. Phases are redesign milestones, not changes to the [product roadmap](../ROADMAP.md). No phase is marked accepted.
+**Each milestone has its own review gate.** This sequence is not an execution queue. Use the [acceptance ledger](REQUIREMENTS.md) for AC IDs and [review request](REVIEW.md) for each visual decision. Phases are redesign milestones, not changes to the [product roadmap](../ROADMAP.md). No phase is marked accepted.
 
 Each phase follows the preceding one. Require personal exact-head approval of each linked visual set before dependent work or merge. For subsequent phases use G1–G9 respectively. Keep incremental `ui/*` redesign PRs on `ui/redesign` or an unmerged PR branch in a stack rooted there, never `develop` or `main`. No `review-push`, feature/bugfix autopush or auto-integration. A new head requires renewed review. Separate owner authorization is required to start implementation, retire the old UI and finally promote; none follows automatically from a gate.
 
@@ -8,7 +8,7 @@ Each phase follows the preceding one. Require personal exact-head approval of ea
 
 **Deliver:** dossier and one complete set of Collection, Details, Overview, Mobile and Tasting PNGs linked in the [index](README.md). Assemble the independently supplied plates and text on the same candidate. Check filenames, rendering at actual size, synthetic content, provenance, caption accuracy, IA, typography, photo treatment and narrow-screen scope. Discuss which aspects are illustrative versus supported.
 
-**Exit:** AC-01 visual portion only. @sandmhan personally covers all five on this PR's exact full head via `VISUAL APPROVED G0 <full SHA>` in a posted PR issue comment, or formal approval on that SHA where allowed. No owner self-review workaround through an agent. Missing or changed visuals, new head commits, partial approval or outstanding requested changes keep work blocked. **Risk/fallback:** attractive artwork can promise unsupported data. Annotate or redraw, relink and request a fresh G0; no product change to reverse.
+**Exit:** AC-01 visual portion only. @sandmhan personally covers all five on this PR's exact full head via a clear personal PR comment (plain “approved” is sufficient) or GitHub Approve on that SHA where allowed. No owner self-review workaround through an agent. Missing or changed visuals, new head commits, partial approval or outstanding requested changes keep work blocked. **Risk/fallback:** attractive artwork can promise unsupported data. Annotate or redraw, relink and request a fresh G0; no product change to reverse.
 
 ## 1 · Design system and isolated prototype
 
