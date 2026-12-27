@@ -123,6 +123,10 @@ async fn entry_router_alone_serves_the_inert_form_and_host_bound_assets() {
     }));
     let page = get(addr, "/mobile", host, 200).await;
     assert!(page.contains("<template id=\"mobile-entry\">"));
+    assert_eq!(
+        page.contains(r#"<select id="phone-entry-choice" data-explicit-choice>"#),
+        cfg!(feature = "owner-ui") && std::env::var("CASKHEAD_UI").as_deref() == Ok("candidate")
+    );
     assert!(page.contains("id=\"phone-entry-camera-file\""));
     assert!(!page.contains("data-label-reader"));
     assert!(page.contains("href=\"/mobile-entry.css\""));

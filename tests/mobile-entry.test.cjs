@@ -23,7 +23,7 @@ const scanIds = ['scan-file', 'scan-button', 'scan-status'];
 const labelIds = ['label-panel', 'label-file', 'label-read', 'label-status', 'label-results', 'label-text', 'label-options',
   'label-clear', 'label-photo', 'label-canvas', 'label-attach', 'label-photo-review'];
 
-function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false} = {}) {
+function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0)), fetch, convert, jpegBrowser, labelMarkup = false, labelEnabled = false, explicitChoice = false} = {}) {
   const state = {mounted: null, focused: null, documentFocused: true, visibility: 'visible', actions: [], randomCalls: 0};
   class Element extends EventTarget {
     attributes = new Map();
@@ -114,6 +114,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
           nodes['label-panel'].append(nodes['label-file'], nodes['label-read'], nodes['label-status'], nodes['label-results']);
         }
         nodes.choice = new Select(prefix + 'choice');
+        if (explicitChoice) nodes.choice.setAttribute('data-explicit-choice', '');
         nodes.review.hidden = nodes.matches.hidden = nodes['reviewed-code'].hidden = true;
         nodes.legend.textContent = 'New release and sealed bottle';
         nodes['review-title'].textContent = 'Confirm new release and sealed bottle';
@@ -165,6 +166,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
         return new Element('', tag);
       },
       getElementById(id) {
+        if (id === 'phone-entry-choice') return state.mounted?.nodes.choice ?? null;
         return id === 'phone-entry' ? state.mounted : elements[id] ?? null;
       },
     },
@@ -185,6 +187,7 @@ function setup({random = bytes => bytes.set(Array.from(bytes, (_, i) => i + 0xc0
     },
   });
   return {mount, state, view, pairing: {form: pair, title: pairTitle, hint: pairHint},
+    pairStatus,
     pairPhone() { pin.value = '00012345'; assert.equal(pair.fire('submit'), true); }};
 }
 
@@ -814,6 +817,46 @@ test('unknown leaves the manual draft editable and sends only the manual JSON on
     draft: 'c0c1c2c3c4c546c788c9cacbcccdcecfd0d1d2d3d4d546d798d9dadbdcdddedf',
     confirm: true, name: 'Manual rye', brand: 'Manual brand', capacity_ml: 700, location: 'Shelf A',
   }]);
+  cleanup();
+});
+
+test('candidate denied save clears the private review and allows fresh pairing', async () => {
+  let writes = 0;
+  const ui = setup({explicitChoice: true, fetch: async path => {
+    if (path === '/pair/redeem') return new Response('ab'.repeat(32));
+    assert.equal(path, '/bottles'); writes++;
+    return new Response(null, {status: 403});
+  }});
+  ui.pairPhone(); await turn();
+  const {nodes} = ui.state.mounted;
+  fill(nodes, {name: 'Private draft', capacity: '750'});
+  nodes.form.fire('submit'); nodes.save.fire('click'); await turn();
+  assert.equal(writes, 1);
+  assert.ok(!ui.state.mounted);
+  assert.equal(ui.pairing.form.hidden, false);
+  assert.match(ui.pairStatus.textContent, /denied.*fresh PIN/i);
+  ui.pairPhone(); await turn();
+  assert.equal(ui.state.mounted.nodes.name.value, '');
+  assert.equal(writes, 1);
+});
+
+test('candidate requires an explicit package choice even when only one code matches', async () => {
+  const {mount, state} = setup({explicitChoice: true});
+  const cleanup = mount(assert.fail, async () => matches(single), assert.fail);
+  const {nodes} = state.mounted;
+  await lookup(nodes);
+  nodes.jump.fire('click');
+  assert.equal(nodes.choice.selectedIndex, -1);
+  assert.equal(state.focused, nodes.choice);
+  assert.equal(nodes.capacity.value, '');
+  pick(nodes, '0');
+  assert.equal(nodes.capacity.value, '750');
+  pick(nodes, '');
+  assert.equal(nodes.capacity.value, '');
+  assert.equal(nodes.currency.value, 'USD');
+  fill(nodes, {name: 'No known cost', capacity: '700'});
+  nodes.form.fire('submit');
+  assert.equal(nodes['price-value'].textContent, 'Unknown');
   cleanup();
 });
 
@@ -2177,6 +2220,31 @@ for (const dispatchChange of [true, false]) {
     cleanup();
   });
 }
+
+test('candidate replacement scans cannot carry an old package through failure or denial', async () => {
+  for (const status of [204, 403, 422, 0]) {
+    const {mount, state} = setup({explicitChoice: true});
+    const cleanup = mount(assert.fail, async () => matches(single), assert.fail, async () => ({status}));
+    const {nodes} = state.mounted;
+    fill(nodes, {name: 'Manual rye', capacity: '700', location: 'Shelf C'});
+    await lookup(nodes);
+    pick(nodes, '0');
+    assert.equal(nodes.capacity.value, '750');
+    const scan = scanner(nodes);
+    scan.choose(status ? png : {...png, size: 0});
+    scan.scan();
+    await turn();
+    assert.equal(nodes.matches.hidden, true);
+    assert.equal(nodes.choice.options.length, 0);
+    assert.equal(nodes.name.value, 'Manual rye');
+    assert.equal(nodes.capacity.value, '700');
+    assert.equal(nodes.location.value, 'Shelf C');
+    nodes.form.fire('submit');
+    assert.equal(nodes.review.hidden, false);
+    assert.equal(nodes['reviewed-code'].hidden, true);
+    cleanup();
+  }
+});
 
 test('scan failures explain recovery without clobbering typed code or a manual bottle draft', async () => {
   const {mount, state} = setup();

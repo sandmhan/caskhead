@@ -5,6 +5,10 @@ mod label;
 pub mod lan_address;
 mod listener;
 mod owner;
+
+fn candidate() -> bool {
+    cfg!(feature = "owner-ui") && std::env::var("CASKHEAD_UI").as_deref() == Ok("candidate")
+}
 mod phone;
 mod phone_entry;
 mod phone_headers;

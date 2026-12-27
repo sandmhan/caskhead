@@ -16,7 +16,11 @@ const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 pub(super) async fn style() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        include_str!("print.css"),
+        if crate::web::candidate() {
+            concat!(include_str!("print.css"), include_str!("../palette.css"))
+        } else {
+            include_str!("print.css")
+        },
     )
 }
 

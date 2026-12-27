@@ -1,0 +1,50 @@
+name: G1 synthetic review gallery
+on:
+  push:
+    branches: [ui/g1]
+
+permissions:
+  contents: read
+
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SOURCE: 31faeb47200c9c6675618730fadaf4b9039aea07
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check staged app images
+        run: python3 .github/check-app-images.py
+      - name: Verify one-off transition and extract the original gallery
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$SOURCE"
+          git diff --exit-code "$SOURCE" HEAD -- frontend fixtures/demo ':(exclude)frontend/README.md'
+          mkdir gallery
+          git archive "$SOURCE:docs/ui-redesign/g1" | tar -x -C gallery
+          cd gallery
+          test "$(find . -type f | wc -l)" -eq 27
+          test "$(find . -type f -name '*.png' | wc -l)" -eq 26
+          printf 'PR head: %s\nCapture source: %s\n' "$GITHUB_SHA" "$SOURCE" > provenance.txt
+          {
+            echo '<!doctype html><meta charset="utf-8"><title>G1 synthetic review</title>'
+            echo "<h1>G1 · $GITHUB_SHA</h1><p>Captured at $SOURCE</p>"
+            grep -oE '\([A-Za-z0-9-]+\.png\)' README.md | tr -d '()' | while read -r image; do
+              test -s "$image"
+              printf '<h2>%s</h2><img src="%s" alt="%s">\n' "$image" "$image" "$image"
+            done
+          } > index.html
+          test "$(grep '<img ' index.html | sort -u | wc -l)" -eq 26
+          sha256sum -- *.png README.md index.html provenance.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: g1-gallery-${{ github.sha }}
+          path: gallery/
+          if-no-files-found: error
+          compression-level: 0

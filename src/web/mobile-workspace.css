@@ -1,0 +1,16 @@
+/* One column. No shell, navigation, storage or owner resources. */
+main > form, #phone-entry fieldset, #phone-entry-review {
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  margin-block: 1.5rem;
+}
+#pairing-title + p { background: var(--wash); padding: .85rem; border-radius: .3rem; }
+#pairing-pin { font-size: 1.4rem; letter-spacing: .22em; }
+#phone-entry legend { font: 1.3rem/1.3 Georgia, serif; padding-inline: .5rem; }
+#phone-entry :is(input:not([type=checkbox]), select), #pairing-pin { background: var(--background); }
+#phone-entry-matches, #phone-entry-matched-identity { padding: .85rem; background: var(--wash); }
+#phone-entry-review dl > div { border-block-end: 1px solid var(--line); padding-block: .45rem; }
+#phone-entry-review dd { font-weight: 600; margin-inline-start: 0; }
+#phone-entry-review dt { color: var(--muted); }
+main button { width: 100%; margin-block: .25rem; }
+#phone-entry :is(input, select, button) { scroll-margin-block: 1rem; }

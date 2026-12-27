@@ -7,5 +7,7 @@
 /playwright-report/
 /test-results/
 /tests/browser/node_modules/
+/review-artifacts/
+/docs/ui-redesign/g[1-9]/*.png
 /backups/
 *.log
