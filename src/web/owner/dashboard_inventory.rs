@@ -8,14 +8,18 @@ pub(super) fn render(report: &AnalyticsSnapshot) -> String {
 }
 
 fn render_totals(inventory: &InventoryTotals) -> String {
+    format!(
+        "<section>\n<h2>Inventory</h2>\n{}{}</section>",
+        counts(inventory),
+        breakdown(inventory)
+    )
+}
+
+pub(super) fn counts(inventory: &InventoryTotals) -> String {
     let InventoryTotals {
         sealed,
         opened,
         finished,
-        unknown_cost,
-        known_abv,
-        unknown_abv,
-        costs,
         ..
     } = inventory;
     let total = u128::from(*sealed) + u128::from(*opened) + u128::from(*finished);
@@ -24,16 +28,27 @@ fn render_totals(inventory: &InventoryTotals) -> String {
     } else {
         ""
     };
-    let mut html = format!(
-        r#"<section>
-<h2>Inventory</h2>
-{empty}<dl class="inventory-totals" aria-label="Bottles by status">
+    format!(
+        r#"{empty}<dl class="inventory-totals" aria-label="Bottles by status">
 <div><dt>Total bottles</dt><dd>{total}</dd></div>
 <div><dt>Sealed</dt><dd>{sealed}</dd></div>
 <div><dt>Opened</dt><dd>{opened}</dd></div>
 <div><dt>Finished</dt><dd>{finished}</dd></div>
 </dl>
-<div class="inventory-breakdown"><div>
+"#
+    )
+}
+
+pub(super) fn breakdown(inventory: &InventoryTotals) -> String {
+    let InventoryTotals {
+        unknown_cost,
+        known_abv,
+        unknown_abv,
+        costs,
+        ..
+    } = inventory;
+    let mut html = format!(
+        r#"<div class="inventory-breakdown"><div>
 <p>Purchases with unknown cost: {unknown_cost}.</p>
 "#
     );
@@ -75,7 +90,7 @@ fn render_totals(inventory: &InventoryTotals) -> String {
 <tr><th scope="row">Unknown proof</th><td>{unknown_abv}</td></tr>
 <tr><th scope="row">Mean US proof</th><td>{mean}</td></tr>
 </tbody></table>
-</div></div></section>"#
+</div></div>"#
     ));
     html
 }

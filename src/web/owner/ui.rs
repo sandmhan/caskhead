@@ -18,6 +18,7 @@ pub(super) fn routes() -> Router<Shared> {
         .route("/owner/ui/legacy/{page}", get(collection::page))
         .route("/owner/ui/actions/{version}/{page}", get(collection::page))
         .route("/owner/ui/collection/{page}", get(collection::page))
+        .route("/owner/ui/overview", get(super::dashboard::overview))
         .route("/owner/ui/drafts", get(drafts))
         .route("/owner/ui/bottle", get(bottle))
         .route("/owner/ui/assets/owner.js", get(asset))
@@ -128,7 +129,7 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
 <title>Collection · Caskhead</title><script src="/owner/history.js"></script>
 <link rel="stylesheet" href="/owner/ui/assets/owner.css">
 <script type="module" src="/owner/ui/assets/owner.js"></script></head>
-<body><header><strong>Caskhead</strong><nav><a aria-current="page" href="/owner/collection">Collection</a><a href="/owner/dashboard">Overview</a><a href="/owner">{account}</a></nav></header>
+<body><header><strong>Caskhead</strong><nav><a aria-current="page" href="/owner/collection">Collection</a><a href="/owner/ui/overview">Overview</a><a href="/owner">{account}</a></nav></header>
 <main><div class="bar"><h1>Collection</h1><a class="primary" href="/owner/new">Add bottle</a></div>
 <input type="hidden" name="csrf" value="{csrf}">
 <section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
