@@ -70,7 +70,7 @@ For collection routes below, **native owner** means the application's owner rout
 
 The owner browser listener serves `GET /owner/app.webmanifest` and `/owner/icon-{180,192,512}.png`. The phone listener serves `GET /mobile.webmanifest` and `/mobile-icon-{180,192,512}.png` instead. The files are public static metadata on their respective listeners, not session or collection endpoints. They require the same valid Host and query-free URL as the corresponding landing page. No credentials are embedded. No service worker or offline copy of private responses is provided.
 
-The owner app launches `/owner/login` in scope `/owner/`; the normal session check still applies. Capture launches `/mobile` in scope `/mobile`; it cannot navigate to an owner session through the phone listener. A manifest does not make a private-IP HTTP origin secure or change phone pairing requirements. See [installation](../user/INSTALLATION.md#install-the-browser-app).
+The owner app launches `/owner/login` in scope `/owner` (including the settings page at that exact path); the normal session check still applies. Capture launches `/mobile` in scope `/mobile`; it cannot navigate to an owner session through the phone listener. A manifest does not make a private-IP HTTP origin secure or change phone pairing requirements. See [installation](../user/INSTALLATION.md#install-the-browser-app).
 
 The original [icon artwork](../../src/web/pwa/icon.svg) is the source for the checked-in PNGs. To regenerate one from the repository root, use `rsvg-convert -w 192 -h 192 -o src/web/pwa/icon-192.png src/web/pwa/icon.svg` (librsvg 2.62.3), substituting 180 and 512 for the other sizes. Rendering tools are not build or runtime dependencies.
 

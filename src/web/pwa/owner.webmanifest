@@ -1,7 +1,7 @@
 {
   "id": "/owner/",
   "start_url": "/owner/login",
-  "scope": "/owner/",
+  "scope": "/owner",
   "name": "Caskhead",
   "display": "standalone",
   "theme_color": "#263b32",
