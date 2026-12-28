@@ -157,10 +157,7 @@ if [[ $mode != 700 ]]; then
     exit 1
 fi
 if [[ -n ${CASKHEAD_CATALOG:-} ]]; then
-    if [[ $platform != Linux || $CASKHEAD_CATALOG != /* || $CASKHEAD_CATALOG == *:* ||
-          -L $CASKHEAD_CATALOG || ! -f $CASKHEAD_CATALOG || ! -r $CASKHEAD_CATALOG ]]; then
-        fail 'CASKHEAD_CATALOG needs an absolute, readable, non-symlink file on Linux (no colon).'
-    fi
+    CASKHEAD_CATALOG=$(bash ./catalog-path.sh)
 fi
 image=localhost/caskhead-owner:local
 if [[ $action == build ]]; then

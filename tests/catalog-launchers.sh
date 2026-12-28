@@ -4,11 +4,16 @@ set -euo pipefail
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 unset DOCKER_HOST CONTAINER_HOST CONTAINER_CONNECTION CASKHEAD_UI
-cp bootstrap-{docker,podman}.sh "$scratch/"
+cp bootstrap-{docker,podman}.sh catalog-path.sh "$scratch/"
 cp tests/owner/synthetic-catalog.json "$scratch/demo catalog.json"
 cd "$scratch"
 export CASKHEAD_CATALOG="$scratch/demo catalog.json"
 ln -s 'demo catalog.json' linked
+mkdir -m 700 data
+cp 'demo catalog.json' data/private.json
+ln -s data alias
+ln data/private.json second-link
+cp 'demo catalog.json' data/single.json
 docker() {
     case $1 in
         context) echo unix:///var/run/docker.sock ;;
@@ -35,7 +40,8 @@ podman() {
 curl() { echo ok; }
 export -f docker podman curl
 for engine in docker podman; do
-    for bad in 'demo catalog.json' "$scratch" "$scratch/linked" "$scratch/missing"; do
+    for bad in 'demo catalog.json' "$scratch" "$scratch/linked" "$scratch/missing" \
+            "$scratch/data/single.json" "$scratch/alias/single.json" "$scratch/second-link"; do
         if CASKHEAD_CATALOG=$bad bash "bootstrap-$engine.sh" --no-build 2>error; then exit 1; fi
         grep -q CASKHEAD_CATALOG error
     done

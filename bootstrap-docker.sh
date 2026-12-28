@@ -42,11 +42,8 @@ CASKHEAD_GID=$(id -g)
 export CASKHEAD_UID CASKHEAD_GID
 compose=(-f compose.yaml)
 if [[ -n ${CASKHEAD_CATALOG:-} ]]; then
-    if [[ $(uname -s) != Linux || $CASKHEAD_CATALOG != /* || $CASKHEAD_CATALOG == *:* ||
-          -L $CASKHEAD_CATALOG || ! -f $CASKHEAD_CATALOG || ! -r $CASKHEAD_CATALOG ]]; then
-        echo 'CASKHEAD_CATALOG needs an absolute, readable, non-symlink file on Linux (no colon).' >&2
-        exit 1
-    fi
+    CASKHEAD_CATALOG=$(bash ./catalog-path.sh)
+    export CASKHEAD_CATALOG
     compose+=(-f compose.catalog.yaml)
 fi
 docker compose "${compose[@]}" up "${image[@]}" --wait --wait-timeout 60
