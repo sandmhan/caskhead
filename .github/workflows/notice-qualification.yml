@@ -20,6 +20,7 @@ jobs:
           def run(*args):
               subprocess.run(args, check=True)
           run('python3','-I','-B','tests/test_rust_notices.py')
+          run('python3','-I','-B','tests/test_rust_sbom.py')
           with tempfile.TemporaryDirectory() as scratch:
               root = Path(scratch)
               os.environ['CARGO_HOME'] = str(root / 'cargo')
@@ -46,5 +47,13 @@ jobs:
                   declared = set(json.loads(manifest)['crates'])
                   assert graph == declared, (graph-declared,declared-graph)
                   print('Graph and notice assembly agree:',len(graph),hashlib.sha256(manifest).hexdigest())
+                  bom_path = bundle.with_suffix('.cdx.json')
+                  run('python3','-I','-B','packaging/rust_sbom.py',bom_path,'--cache',cache)
+                  raw = bom_path.read_bytes()
+                  components = json.loads(raw)['components']
+                  assert len(components) == len(graph)
+                  assert {x['name']+'-'+x['version'] for x in components} == graph
+                  assert hashlib.sha256(raw).hexdigest() == 'd52889eab86d504e901599d0395409d45a898cb171c84abaedd4cadc9e5ece5e'
+                  print('Verified CycloneDX source inventory:', len(components), hashlib.sha256(raw).hexdigest())
               run('diff','-rq',root/'one',root/'two')
           run('git','diff','--exit-code','--','Cargo.lock','Cargo.toml')
