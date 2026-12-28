@@ -196,6 +196,42 @@ async function run() {
     await button('Discard').click();
     await page.locator('dialog').waitFor({ state: 'detached' });
     assert.equal(conversions, 0);
+    // A different by-name wish keeps its own identity even when borrowing the same size.
+    await button('Wishlist').click();
+    await button('Add wish by name').click();
+    await field('name').fill('Synthetic second wish');
+    await field('price').fill('55.00');
+    await button('Review').click();
+    await button('Save wish').click();
+    await button('Back to newest').click();
+    const second = page.getByRole('button', {name: /^Convert to bottle · Synthetic second wish/});
+    const secondId = (await second.getAttribute('aria-label')).split(' · wish ')[1];
+    assert.notEqual(secondId, wishId);
+    await second.click();
+    assert.equal(await field('price').inputValue(), '');
+    await field('price').fill('12.34');
+    await field('location').fill('Upper shelf');
+    await field('purchase_date').fill('2026-01-02');
+    await button('Browse local catalog').click();
+    await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
+    await capacityChoice.check();
+    await button('Use selected details').click();
+    await button('Review').click();
+    assert.equal(conversions, 0);
+    const conversion = page.waitForRequest(origin + '/owner/wishlist/convert');
+    await button('Confirm conversion').click();
+    const converted = (await conversion).postDataJSON();
+    delete converted.csrf;
+    delete converted.draft;
+    assert.deepEqual(converted, {
+      wish: secondId, release: null, revision: null, confirm: true,
+      capacity_ml: 750, currency: 'USD', cost_minor: '1234',
+      location: 'Upper shelf', purchase_date: '2026-01-02',
+    });
+    await button('Show saved entry').waitFor();
+    await page.getByText(/^Converted · Bottle ID /).waitFor();
+    assert.equal(conversions, 1);
+    await button('Close').click();
     // Delay a fresh submission, then simulate a lost response. Neither the
     // pending save nor the unresolved receipt should disappear on Escape.
     await page.getByRole('link', {name: 'Add bottle', exact: true}).click();
