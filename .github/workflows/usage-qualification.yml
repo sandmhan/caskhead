@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24.20.0'
@@ -26,9 +26,12 @@ jobs:
       - name: Reproduce panic on unchanged base before testing candidate
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 5d0a1a64abcdc164ff85a3862905231c32d9f877
-          test "$(git rev-parse HEAD^^)" = 28dd5dc97e0722390db6094b5fb06a2b7ac94669
-          git show HEAD^^:src/main.rs >src/main.rs
+          candidate=5ab69c58f62cdba66614e195300a302d2988e57e
+          base=173b5e4f5fffcde2c1778608036555b91e87f000
+          test "$(git rev-parse HEAD^^2)" = "$candidate"
+          test "$(git rev-parse "$candidate^2")" = "$base"
+          test "$(git diff --name-only "$candidate" HEAD)" = .github/workflows/usage-qualification.yml
+          git show "$base:src/main.rs" >src/main.rs
           if cargo test --locked --test serve malformed_server_arguments_keep_usage_exit_when_stderr_fails -- --exact > "$RUNNER_TEMP/red.log" 2>&1; then
             echo 'Regression did not reproduce'; exit 1
           fi
