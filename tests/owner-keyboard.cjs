@@ -150,7 +150,52 @@ async function run() {
     await button('Review').click();
     await button('Save wish').click();
     await button('Show saved entry').waitFor();
-    await button('Close').click();
+    await button('Back to newest').click();
+    // Conversion can borrow only the verified package. Preserve actual terms and wish identity.
+    let conversions = 0;
+    page.on('request', request => {
+      if (request.url() === origin + '/owner/wishlist/convert') conversions++;
+    });
+    const convert = page.getByRole('button', { name: /^Convert to bottle · Example Amber/ });
+    await convert.waitFor();
+    const wishId = (await convert.getAttribute('aria-label')).split(' · wish ')[1];
+    await convert.click();
+    await field('location').fill('Upper shelf');
+    await field('price').fill('12.34');
+    await field('purchase_date').fill('2026-01-02');
+    await button('Browse local catalog').click();
+    await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
+    const capacityChoice = field('catalog-fill-capacity_ml');
+    assert.equal(await page.locator('.catalog-fields input').count(), 1);
+    assert.equal(await capacityChoice.isChecked(), false);
+    assert(await button('Use selected details').isDisabled());
+    assert.match(await page.locator('.catalog-discovery').textContent(), /reference only/i);
+    await field('capacity_ml').fill('375');
+    await capacityChoice.check();
+    await button('Use selected details').click();
+    await page.getByText('Draft details changed. Compare and select again.').waitFor();
+    assert.equal(await field('capacity_ml').inputValue(), '375');
+    assert.equal(await capacityChoice.isChecked(), false);
+    await capacityChoice.focus();
+    await press('Space');
+    await button('Use selected details').click();
+    await focused('dialog [name=capacity_ml]');
+    assert.equal(await field('capacity_ml').inputValue(), '750');
+    assert.equal(await field('location').inputValue(), 'Upper shelf');
+    assert.equal(await field('price').inputValue(), '12.34');
+    assert.equal(await field('purchase_date').inputValue(), '2026-01-02');
+    await button('Review').click();
+    await button('Confirm conversion').waitFor();
+    assert((await page.locator('dialog').textContent()).includes('Wish ' + wishId));
+    await button('Back to edit').click();
+    await button('Browse local catalog').click();
+    await button('Enter manually').click();
+    await focused('dialog [name=capacity_ml]');
+    assert.equal(await field('capacity_ml').inputValue(), '750');
+    await button('Cancel').click();
+    await button('Discard').click();
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    assert.equal(conversions, 0);
     // Delay a fresh submission, then simulate a lost response. Neither the
     // pending save nor the unresolved receipt should disappear on Escape.
     await page.getByRole('link', {name: 'Add bottle', exact: true}).click();

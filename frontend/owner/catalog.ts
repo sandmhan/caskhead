@@ -3,6 +3,7 @@ declare const el: typeof import("./collection").el,
     button: typeof import("./collection").button,
     labels: typeof import("./editors").labels;
 
+type CatalogPurpose = "bottle" | "wish" | "convert";
 type CatalogSource = {
     id: string;
     title: string;
@@ -308,11 +309,16 @@ const editionFields = {
 } as const;
 
 export function catalogPrefill(
-    purpose: "bottle" | "wish",
+    purpose: CatalogPurpose,
     entry: CatalogEntry,
     source: CatalogSource,
     version: string,
 ): Record<string, string> {
+    // Conversion keeps the wish's release target and all actual purchase terms.
+    if (purpose === "convert")
+        return !entry.template && entry.package_ml != null
+            ? { capacity_ml: String(entry.package_ml) }
+            : {};
     const name = catalogEdition(entry);
     if (purpose === "bottle") {
         const values: Record<string, string> = {
@@ -355,6 +361,7 @@ type CatalogFieldReader = (key: string) => string | undefined;
 export function catalogChoices(
     values: Record<string, string>,
     read: CatalogFieldReader,
+    purpose: CatalogPurpose,
 ): CatalogChoice[] {
     return Object.entries(values).flatMap(([key, value]) => {
         const before = read(key);
@@ -364,7 +371,10 @@ export function catalogChoices(
         const after = notes && before ? before + "\n\n" + value : value;
         if (notes && catalogEncoder.encode(after).length > 16384) return [];
         const selected =
-            !notes && !before && !Object.hasOwn(editionFields, key);
+            purpose !== "convert" &&
+            !notes &&
+            !before &&
+            !Object.hasOwn(editionFields, key);
         return [{ key, before, after, selected }];
     });
 }
@@ -377,7 +387,7 @@ export function catalogChanges(
 }
 
 export function catalogDiscovery(
-    purpose: "bottle" | "wish",
+    purpose: CatalogPurpose,
     csrf: string,
     life: AbortSignal,
     expire: () => void,
@@ -386,6 +396,7 @@ export function catalogDiscovery(
     manual: () => void,
 ) {
     const reader = catalogReader(csrf, expire);
+    const converting = purpose === "convert";
     const view = el("section", "", "catalog-discovery"),
         heading = el("h3", "Local catalog"),
         panel = el("div", "", "catalog-panel"),
@@ -442,7 +453,9 @@ export function catalogDiscovery(
         heading,
         el(
             "p",
-            "Find a reference bottle and review suggested details, or fill in the form below.",
+            converting
+                ? "Package size reference only. Choose a match and verify the capacity on your bottle, or enter it manually. This does not change the wish or link a release."
+                : "Find a reference bottle and review suggested details, or fill in the form below.",
         ),
         toggle,
         panel,
@@ -627,7 +640,10 @@ export function catalogDiscovery(
             ...labels,
             name: purpose === "wish" ? "Wish name" : "Name",
         };
-        const options = catalogChoices(proposed, read).map((change) => {
+        if (converting && entry.package_ml != null)
+            names.capacity_ml = `capacity with ${entry.package_ml} mL`;
+        const choices = catalogChoices(proposed, read, purpose);
+        const options = choices.map((change) => {
             const { key, before, after, selected } = change;
             const caption =
                 key === "notes"
@@ -678,8 +694,9 @@ export function catalogDiscovery(
                 if (!Object.keys(changes).length) return;
                 apply(changes);
                 reset();
-                copied.textContent =
-                    "Selected details copied into the draft. You can edit them before saving.";
+                copied.textContent = converting
+                    ? "Capacity copied. Check the size and enter your actual purchase details before confirming."
+                    : "Selected details copied into the draft. You can edit them before saving.";
                 manual();
             });
         use.className = "primary";
@@ -701,20 +718,29 @@ export function catalogDiscovery(
             el(
                 "p",
                 entry.template
-                    ? "This record is a template, not a verified edition. Check your label before copying any details."
+                    ? converting
+                        ? "Template only. Choose a non-template package or enter capacity manually."
+                        : "This record is a template, not a verified edition. Check your label before copying any details."
                     : "Verify the edition and package against the bottle you want. A matching GTIN is not proof of identity.",
             ),
             facts,
             el(
                 "p",
                 "Nothing is saved here. Existing values stay unchanged unless you explicitly choose to replace them. " +
-                    (purpose === "bottle" && !entry.template
-                        ? "Check only the edition details you verified on the label. Distillery and GTIN are reference only."
-                        : "Catalog facts not supported by this form are reference only."),
+                    (converting
+                        ? "Only capacity can be copied. All other details are reference only."
+                        : purpose === "bottle" && !entry.template
+                          ? "Check only the edition details you verified on the label. Distillery and GTIN are reference only."
+                          : "Catalog facts not supported by this form are reference only."),
             ),
             options.length
                 ? fields
-                : el("p", "There are no new details to copy into this draft."),
+                : el(
+                      "p",
+                      converting && entry.package_ml == null
+                          ? "No package size listed. Choose another match or enter capacity manually."
+                          : "There are no new details to copy into this draft.",
+                  ),
             actions,
         );
         title.focus();
