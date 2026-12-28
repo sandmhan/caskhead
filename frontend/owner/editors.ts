@@ -129,7 +129,7 @@ export function reviewValues(op: Operation, v: Values): Payload {
                 `Check ${labels[key] ?? key} for blank or oversized text.`,
             );
     }
-    if (op === "release") {
+    if (op === "new" || op === "release") {
         for (const [key, limit] of [
             ["age_years", 65535],
             ["release_year", 9999],
@@ -142,6 +142,20 @@ export function reviewValues(op: Operation, v: Values): Payload {
                         Number(value) <= limit &&
                         (key !== "release_year" || value !== "0"),
                     `Check ${labels[key]} · maximum ${limit}.`,
+                );
+            if (op === "new") {
+                if (value) p[key] = Number(value);
+                else delete p[key];
+            }
+        }
+    }
+    if (op === "new") {
+        for (const key of ["batch", "mash_bill", "cask"]) {
+            if (!v[key]) delete p[key];
+            else
+                check(
+                    !/\p{Cc}/u.test(v[key]),
+                    `Use one line without control characters for ${labels[key]}.`,
                 );
         }
     }

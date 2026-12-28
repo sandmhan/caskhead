@@ -78,6 +78,9 @@ mod photo_rejection;
 mod print;
 #[path = "owner/recovery_compare.rs"]
 mod recovery_compare;
+#[cfg(feature = "owner-ui")]
+#[path = "owner/registry.rs"]
+mod registry;
 #[path = "owner/restart_filters.rs"]
 mod restart_filters;
 #[path = "owner/scale_fixture.rs"]

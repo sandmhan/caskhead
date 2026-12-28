@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Exercise build failure and launcher behavior without a container engine.
 set -euo pipefail
+unset CASKHEAD_CATALOG
+bash tests/catalog-launchers.sh
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export scratch

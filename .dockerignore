@@ -9,6 +9,7 @@
 !frontend/owner/editors.ts
 !frontend/owner/dialog.ts
 !frontend/owner/journal.ts
+!frontend/owner/catalog.ts
 !frontend/owner/owner.css
 !LICENSE
 !src/
