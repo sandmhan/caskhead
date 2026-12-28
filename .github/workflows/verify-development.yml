@@ -12,6 +12,7 @@ on:
       - registry/wish-package
       - registry/catalog-filters
       - docs/linux-native
+      - pwa/browser-install
 permissions:
   contents: read
 jobs:
@@ -40,6 +41,7 @@ jobs:
               'registry/wish-package': (332, 'f50a285d01083b082b432259fdf83c6b6be4d73f'),
               'registry/catalog-filters': (333, '564e11f6da98ad979602c3ecd2edf5124ac4fbb4'),
               'docs/linux-native': (334, '331037067118fceec07c23e2726f7989c053c08e'),
+              'pwa/browser-install': (335, 'cbad4f339ba4d241d4edc219cbd55ccfbc030b4f'),
           }[branch]
           url = f'https://api.github.com/repos/{repo}/pulls/{number}'
           for attempt in range(2):
@@ -98,7 +100,7 @@ jobs:
           test "$base" = '${{ needs.record.outputs.base }}'
           git merge-base --is-ancestor "$source" HEAD
           # The application must match Git's clean merge of the pinned source
-          # with current develop. Only #326, #328, #330, #332, #333 and #334 change this
+          # with current develop. Only #326, #328, #330, #332, #333, #334 and #335 change this
           # workflow on top of the separately reviewed source.
           expected=$(git merge-tree --write-tree "$base" "$source")
           if [[ $GITHUB_REF_NAME == registry/offline-discovery ||
@@ -106,7 +108,8 @@ jobs:
                 $GITHUB_REF_NAME == docs/20-development-evidence ||
                 $GITHUB_REF_NAME == registry/wish-package ||
                 $GITHUB_REF_NAME == registry/catalog-filters ||
-                $GITHUB_REF_NAME == docs/linux-native ]]; then
+                $GITHUB_REF_NAME == docs/linux-native ||
+                $GITHUB_REF_NAME == pwa/browser-install ]]; then
             test "$(git diff --no-renames --name-only "$expected" HEAD)" = .github/workflows/verify-development.yml
           else
             test "$(git rev-parse 'HEAD^{tree}')" = "$expected"
