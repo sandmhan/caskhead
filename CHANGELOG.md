@@ -12,9 +12,11 @@
 - The [portable distribution criteria](docs/ACCEPTANCE.md#portable-oci-qualification) now distinguish the existing container previews from the versioned prebuilt browser distribution target. The recipient’s local rootless Podman Machine on macOS is the first priority; existing release checks still apply.
 
 ### Added
+- [Search an optional local spirits catalog](docs/user/LOCAL_CATALOG.md) in Add bottle or Add wish by name. Check the edition and select the details to copy before saving. For new releases, you can now enter or select age, ABV, batch, release year, mash bill and cask individually. Explore other names on a results page by hiding possible shelf and wish matches, conflicting editions and templates. An optional [offline report](docs/user/CATALOG_DISCOVERY.md) suggests possible collection gaps from a private JSON export.
 - [Try the prebuilt Docker Compose image](docs/user/CONTAINERS.md#optional-prebuilt-image-docker-compose-on-linux-x86-64) on Linux amd64. The temporary artifact includes a checksum and does not require a local build.
 - [Try the prebuilt Podman image](docs/user/CONTAINERS.md#optional-prebuilt-image-rootless-podman-on-linux) on Linux ARM64 or amd64 while the matching CI artifact is available, without compiling the app.
 - [Run the collection in your browser](docs/user/CONTAINERS.md) without Nix using Docker Compose or rootless Podman, with preview launchers for Docker Desktop and local Podman Machine on Mac. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.
+- Maintainers can [assemble and verify Rust notices offline](docs/development/LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline) and export a CycloneDX source inventory. The notices include the exact unmodified `option-ext` source. Final package checks remain open.
 - [Start a private practice cellar](START_HERE.md) or open a fresh illustrated Linux demo with `nix run .#demo`. The [searchable manual](docs/user/CASKHEAD.md) covers desktop, phone and command-line controls.
 - Switch to the [photo-first shelf](docs/user/SHELF.md) without losing your filters, page, or bottle actions.
 - [Add wine, beer, or other drinks](docs/user/DRINKS.md) on desktop using editable Type suggestions, your own type, or no type at all.

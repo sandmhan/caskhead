@@ -1,5 +1,13 @@
 # Requirement traceability
 
+## Local catalog comparison (F06, F09, N03 partial)
+
+[Phase 8](development/SPIRITS_REGISTRY.md) adds an owner-only, page-local filter. [JS checks](../frontend/owner/catalog.test.mjs) cover evidence decoding, unavailable comparisons and exclusions. [Registry units](../src/web/owner/registry/tests.rs) and [HTTP regression](../tests/owner/registry.rs) target session checks, conflicting labels, ambiguous GTINs, draft and linked wishes, archived/fulfilled exclusions and bounded fallback. [Chromium source](../tests/owner-keyboard.cjs) checks a reviewed wish and reversible filtering without losing the draft. Rust and browser execution pending; not a claim of inventory completeness or platform qualification.
+
+## Reviewed edition entry (F01, F06, N03 partial)
+
+[Phase 6](development/SPIRITS_REGISTRY.md) extends the new-release owner editor. [Synthetic JS checks](../frontend/owner/catalog.test.mjs) cover selective copying, template exclusions, changed drafts, zero values and validation. [Owner HTTP regression](../tests/owner/registry.rs) checks persistence, invalid requests, reuse and replay. [Chromium flow](../tests/owner-keyboard.cjs) exercises selection, editing, confirmation and release read-back. Rust and browser execution on the final candidate are pending; this is not platform qualification.
+
 ## Default owner interface and temporary fallback
 
 `develop` merge `8a54b7cf` has the same tree as [verified head `bf0d8c42`](https://github.com/sandmhan/caskhead/actions/runs/52193204830). All ten jobs passed, including Nix offline and OCR checks on x86_64 Linux and the Docker Compose and rootless Podman matrices on native Linux amd64 and arm64. The rendered drill saved one synthetic purchase in the redesign, reloaded it and checked it again after a legacy restart. The verification workflow did not publish images. Use the [source launchers](user/CONTAINERS.md#first-start) unless you have a verified matching archive. The README tour uses the [G8 synthetic captures](https://github.com/sandmhan/caskhead/pull/323); the `frontend/owner` tree is unchanged from that review. Earlier screenshots and task evidence below are historical.
@@ -113,6 +121,10 @@ Partial coverage from `7fa84cf0`, checked on `5c56c937`:
 Recorded offline checks: 1,829 Node tests (including [shelf](../tests/shelf-view.test.cjs), [drink entry](../tests/drink-entry.test.cjs) and [timeline](../tests/bottle-timeline.test.cjs)), `cargo test --locked --lib` (516) and `cargo test --locked --test owner` (116). `cargo fmt --all -- --check` also passed on this revision. Graphical desktop and human accessibility checks for these changes remain pending.
 
 The VM follow-up adds [owner endpoint coverage](../tests/owner.rs) in `entry_kind_persists_only_for_the_new_release`: a new release retains its type in SQLite, a control character is rejected without writes, and a second purchase cannot change the shared type. All 117 owner tests passed, along with the library, upgrade, and Node suites.
+
+## Interrupted ZIP construction on Linux
+
+[#16](https://github.com/sandmhan/caskhead/issues/16) (F16, N07): [hosted Ubuntu drill](https://github.com/sandmhan/caskhead/actions/runs/52256741300) used the unchanged `28dd5dc9` application with [this synthetic test](../tests/backup-interruption.py) (SHA-256 `cb7964e845e3bad0c4159a7ed960fdfca7de916fc823a7d4a5a230aaf7279865`). Build with `cargo build --locked --bin caskhead`, then run `python3 -I -B tests/backup-interruption.py target/debug/caskhead` as an ordinary Linux user. A child-only file-size limit terminated the backup process after 241,720 private ZIP bytes. No requested archive was published. Restore rejected the partial file. The original archive and newer committed WAL edit survived. With the source moved aside, separate restores recovered both expected revisions and their history. This is process interruption, not power loss, disk exhaustion, media recovery or cross-host qualification.
 
 ## Collection upgrades and native package candidates
 
@@ -408,6 +420,10 @@ That WebKit observation did not establish cache provenance. See the separate Chr
 - Chromium DevTools Protocol observation started before sign-in and continued across restart, with cache disabled and service workers blocked and bypassed. All 339 observed app HTTP responses came from the exact loopback peer and port: 22 documents, 37 stylesheet and 255 script responses (3 distinct stylesheets and 21 distinct scripts), 15 other 2xx responses, and ten expected manual `303` responses. For each `303`, the canceled follow-up notification had no second outgoing HTTP event; Chromium reported exactly one outgoing request and one `303` in its extra-info events for that request ID. Separate page navigations succeeded. No cache, prefetch, service-worker, failed wire request or external app request was observed. A separate negative-control run with an intentional same-origin `404` failed the observer as expected. No request payloads, headers, logs or downloads were retained as evidence.
 
 Other browsers and packages, the private graphical viewer, physical phones and final-candidate platform qualification are not established by this run. The [production dependency and fixture audit](development/LICENSE_AUDIT.md) records the source inventory and outstanding artifact notices.
+
+## Offline Rust notice staging
+
+N02 and N05 (partial), [#18](https://github.com/sandmhan/caskhead/issues/18) and [#20](https://github.com/sandmhan/caskhead/issues/20). On the `28dd5dc9` Cargo inputs, [offline assembly and verification](development/LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline) reproduced 309 identical files across two runs. An independent comparison against the earlier four-target normal/build inventory and locally unpacked sources matched all 165 crate identities, declared expressions and 297 recorded text hashes, plus five additional standalone notices and four pinned source excerpts. The included `option-ext` source unpacked identically to the cached crate excluding Cargo's `.cargo-ok` marker. `python3 -I -B tests/test_rust_notices.py` passed five tests including corruption, overwrite, unsafe member and missing notice checks. No new target graph, binary build or installer was tested. Artifact inspection, runtime components, approval and release remain open.
 
 ## Desktop collectible sets
 

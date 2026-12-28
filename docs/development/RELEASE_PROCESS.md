@@ -1,6 +1,10 @@
 # Release
 Create release branch, freeze features, bump Cargo version/changelog, verify lockfiles and docs. Run full CI, manual platform/mobile tests, offline and restore drill, audit licenses/security. Obtain owner approval for the PR to main and merge.
 
+[Assemble and verify Rust notices offline](LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline).
+Check the covered source, license texts and recipient instructions in every actual
+package. Review other shipped components separately; staging is not acceptance.
+
 ## Before tagging
 
 **Do not create a release tag until the installers pass these checks** ([#277](https://github.com/sandmhan/caskhead/issues/277), N02):
