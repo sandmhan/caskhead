@@ -23,15 +23,15 @@ In **Wishlist → Add wish by name**, search again. You can copy the name and op
 Use a trusted, permission-cleared `spirits-registry/v1` snapshot and keep its license, credit, version and change record. No commercial catalog ships with this example. Check the expected SHA-256 from an independent trusted channel. Do not use a URL, symlink, device, data directory, whole collection export or database as the catalog. Use a regular file, preferably read-only and outside your source and data directories. The process reads the file once; restart after updates. A failed lookup does not prevent manual entry.
 
 - **Native or Nix:** replace the sample path above with the absolute path of the verified file. For Nix replace `caskhead` with `nix run . --` from a separate clean checkout. Never run a flake from a folder containing personal files, backups or container data.
-- **Containers:** the variable must refer to a path **in the container**. The default launchers do not add a mount. For a custom Docker Compose service, add a read-only file bind and the variable to the existing service, retaining its original volume, port and security restrictions. For rootless Podman, add `--volume "$catalog:/catalog.json:ro" --env CASKHEAD_CATALOG=/catalog.json` before the image argument of your existing container invocation, with `catalog` an absolute path readable by that service. Do not mount the parent directory or relax permissions on private data. These are custom configurations, not tested launcher options.
+- **Linux Docker Compose or rootless Podman:** from the trusted source directory, stop any running container and choose **one** command below. The launcher accepts an absolute host file path without a colon and adds a single read-only bind at `/catalog.json`. It does not copy the snapshot into the image or collection volume. Docker uses `compose.catalog.yaml` alongside `compose.yaml`. Neither launcher relabels the external file. On systems with mandatory access controls use an approved readable file location; do not disable protections. Inspect the file and its parent directories first and keep them stable while starting. Do not supply credentials or personal backups as catalogs.
 
-```yaml
-# Merge into the existing service; retain all existing settings and volumes.
-environment:
-  CASKHEAD_CATALOG: /catalog.json
-volumes:
-  - /absolute/path/to/verified.json:/catalog.json:ro
+```sh
+CASKHEAD_CATALOG="$PWD/tests/owner/synthetic-catalog.json" bash bootstrap-docker.sh
+# OR
+CASKHEAD_CATALOG="$PWD/tests/owner/synthetic-catalog.json" bash bootstrap-podman.sh
 ```
+
+The example sets the variable only for one invocation. Repeat it whenever starting with a catalog. Use `--no-build` only with a matching catalog-capable image. Follow [container instructions](CONTAINERS.md) for sign-in and stopping. For Mac Docker Desktop and Podman Machine leave the variable unset: mapping host files into their VMs is not supported by this option.
 
 Rollback: stop the app, point the setting back to the prior verified regular file or unset it, and restart. Recreate a container if its bind mount changes; preserve the collection volume. Previously saved text stays as you entered it. A catalog update neither edits nor restores your collection; maintain [backups](BACKUP_RESTORE.md) separately.
 

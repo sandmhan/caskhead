@@ -156,6 +156,12 @@ if [[ $mode != 700 ]]; then
     printf './data has mode %s; expected 700. No permissions were changed.\n' "$mode" >&2
     exit 1
 fi
+if [[ -n ${CASKHEAD_CATALOG:-} ]]; then
+    if [[ $platform != Linux || $CASKHEAD_CATALOG != /* || $CASKHEAD_CATALOG == *:* ||
+          -L $CASKHEAD_CATALOG || ! -f $CASKHEAD_CATALOG || ! -r $CASKHEAD_CATALOG ]]; then
+        fail 'CASKHEAD_CATALOG needs an absolute, readable, non-symlink file on Linux (no colon).'
+    fi
+fi
 image=localhost/caskhead-owner:local
 if [[ $action == build ]]; then
     "${podman[@]}" build --tag "$image" .
@@ -172,6 +178,10 @@ run=(run --detach --rm --name caskhead-owner
     --userns "$mapping" --user "$user"
     --read-only --read-only-tmpfs=false --cap-drop ALL --security-opt no-new-privileges
     --volume "$PWD/data:/data$label")
+# Never relabel an external catalog or grant write access to it.
+if [[ -n ${CASKHEAD_CATALOG:-} ]]; then
+    run+=(--volume "$CASKHEAD_CATALOG:/catalog.json:ro" --env CASKHEAD_CATALOG=/catalog.json)
+fi
 # Pass the value explicitly so a remote local VM need not inherit host env.
 if [[ -n ${CASKHEAD_UI:-} ]]; then
     run+=(--env "CASKHEAD_UI=$CASKHEAD_UI")
