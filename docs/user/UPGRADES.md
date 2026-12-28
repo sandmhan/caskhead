@@ -1,18 +1,20 @@
 # Upgrade Caskhead without losing your collection
 
-**Docker Compose or Podman:** follow [Change versions](CONTAINERS.md#change-versions) instead. Keep the extracted folder: its `data` subdirectory is the collection.
+**Docker Compose or rootless Podman:** follow [Change versions](CONTAINERS.md#change-versions) instead. Keep the old extracted folder and its `data`, the verified backup, and the matching source ZIP or engine-specific archive. Test the new build on a recovered copy, not the original.
 
 ## Before updating
 
-1. Note the [data directory](CLI_REFERENCE.md#available-now) your current app uses. Keep it separate from the app, installer or source checkout. If you chose a custom path, use that same path on the first launch of the new version.
+1. Note the exact app revision and [data directory](CLI_REFERENCE.md#available-now) in use. Keep the collection separate from the app, installer or source checkout. If you set `--data-dir` or `CASKHEAD_DATA_DIR`, use the same absolute path when opening the same collection. To test first without touching it, [recover the verified backup to a new directory](BACKUP_RESTORE.md#recover-to-a-new-directory) and explicitly point the new app there.
 2. With the old version, make a [full ZIP backup](BACKUP_RESTORE.md) and [verify it](BACKUP_RESTORE.md#verify-a-backup). If you use the app to make the ZIP, wait for the file save to finish. Keep the verified ZIP in separate protected storage: it is not encrypted. Keep a copy of the old app or installer, then close every Caskhead window and stop any server using the collection before changing versions.
 3. Make sure there is space in the data directory for the database, the upgrade snapshot and SQLite's temporary files. Replace the app, not the data directory.
 
 ## First launch and restart
 
-Start the new version using the same data directory. If you installed through a configuration flake, update its `caskhead` input and apply that configuration. If you installed through a Nix user profile, update that entry rather than installing another copy. Keep the previous revision or profile generation until you have checked your data. The app upgrades a supported older database on first open and leaves a database-only `pre-upgrade-*/snapshot.sqlite3` in the data directory. Photo files stay in `photos/`; the snapshot alone does not contain them. An ordinary restart of the current schema does not create another snapshot.
+Update the application only. For a configuration flake, update the `caskhead` input and apply the configuration. For a Nix user profile, update the existing entry rather than installing another copy. For a source build, keep the old source or Nix build link until you have checked the new build. Open the new version on your intended data directory with the same launcher and `--data-dir` if used. With a browser service, use its new sign-in file.
 
-Verify your bottle count, some purchase details and history, and an existing photo. Clear any filters before comparing counts. Close and reopen the app and check again. If the cellar looks empty, check the selected data directory first; do not import a backup over it or delete either directory.
+On first open, the app upgrades a supported older database and leaves a database-only `pre-upgrade-*/snapshot.sqlite3` in the data directory. Photos stay in `photos/`; the snapshot alone does not contain them. An ordinary restart of the current schema does not create another snapshot.
+
+In **Collection**, choose **Clear** (**Clear filters** in the legacy view), then verify your bottle count, purchase details, history and an existing photo. Close and reopen with the same data path and check again. If the cellar looks empty, check the selected path first; do not import over it or delete either directory. [Switching to the original renderer](OWNER_UI.md#temporary-fallback) is not a database downgrade.
 
 ## If startup fails or you need to go back
 

@@ -2,12 +2,12 @@
 
 [Acceptance dashboard](ACCEPTANCE.md) — evidence, outstanding work and qualification gaps for all 25 requirements.
 
-The work packages below describe v1 scope and gates, not the current feature list. The Linux desktop Alpha is runnable now; see [installation](user/INSTALLATION.md) and the [implemented reference](user/CASKHEAD.md). The Alpha does not certify native release installers, physical phone capture, human accessibility or cross-platform recovery.
+The work packages below describe v1 scope and gates, not the current feature list. Current builds open the [redesigned owner UI](user/OWNER_UI.md) by default in the Nix desktop Alpha and authenticated browser paths. See [installation](user/INSTALLATION.md) for prerequisites and platform limits. The Alpha does not certify native release installers, physical phone capture, human accessibility or cross-platform recovery.
 
 ## Current delivery priority
 
 1. Unblock the recipient on macOS with local rootless Podman Machine. The urgent launcher fix leads delivery; recipient workflow verification is still required.
-2. Make the versioned prebuilt OCI browser application the primary portable distribution, with Docker Compose standard and rootless Podman first-class. Defer new features. The [source-build container previews](user/CONTAINERS.md) and the temporary Linux amd64 Podman CI artifact are available paths, not [portable acceptance](ACCEPTANCE.md#portable-oci-qualification). Nix remains the reproducible development and native path; graphical installers are additional and their release gates still apply.
+2. Make the versioned prebuilt OCI browser application the primary portable distribution, with Docker Compose standard and rootless Podman first-class. Defer new features. The [container guide](user/CONTAINERS.md) covers source builds and temporary, commit-matched Linux CI archives for Docker Compose and rootless Podman. These are trial paths, not versioned releases or [portable acceptance](ACCEPTANCE.md#portable-oci-qualification). Nix remains the reproducible development and native path; graphical installers are additional and their release gates still apply.
 
 ## v1 work packages
 

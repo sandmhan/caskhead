@@ -1,6 +1,6 @@
 # From shelf to journal
 
-Proposed behavior, not screenshots. “Field No. 7”, its purchases ending `12ac81` and `12ac82`, and all values below are synthetic. Short references help recognition; the full identity is always accessible. See [system rules](SYSTEM.md) and [contract boundaries](TECHNICAL.md).
+Historical G0 behavior proposal, not screenshots or an inventory of shipped features. See the [current owner UI guide](../user/OWNER_UI.md). “Field No. 7”, its purchases ending `12ac81` and `12ac82`, and all values below are synthetic. Short references help recognition; the full identity is always accessible. See [system rules](SYSTEM.md) and [contract boundaries](TECHNICAL.md).
 
 ## Where things live
 

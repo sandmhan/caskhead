@@ -1,5 +1,7 @@
 # G8 · Can you keep your place and recover your work?
 
+**Historical G8 review record.** The commands and observations below apply to the pre-promotion candidate and its opt-in renderer. For the current build and same-version fallback, use [the owner UI guide](../../user/OWNER_UI.md). This record does not establish current platform or release qualification.
+
 **Personal visual decision requested from @sandmhan on the full G8 PR head and its inline gallery.** Compare [G7](../g7/README.md) at `9ec9fe55ebd97fc81d243b77474419f6cc80fcab`. Is the first-tab shortcut visible, can you tell what Escape will keep, and are an unapplied search, validation error and uncertain save distinguishable at narrow widths and in both themes? Review the anonymous display separately from the host. A different head or gallery requires another decision. This is not retirement or release approval.
 
 [PR #322](https://github.com/sandmhan/caskhead/pull/322#issuecomment-8106952371) carried personal approval of G7's 23 captures; no change request. [G6](https://github.com/sandmhan/caskhead/pull/321#issuecomment-8105036929) and [G5](https://github.com/sandmhan/caskhead/pull/319#issuecomment-8102546919) were approvals only. [G4's USD request](https://github.com/sandmhan/caskhead/pull/316#issuecomment-8101186287) was resolved in `5aa9f7d9`; rechecked the initial currency, blank price and zero, not reimplemented. No outstanding earlier product request identified.

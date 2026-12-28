@@ -1,5 +1,7 @@
 # Owner UI audit · #282
 
+**Historical audit of the pre-promotion interface.** For current launches and the fallback, see [the default owner UI](../user/OWNER_UI.md). The observations below apply to the audited build.
+
 The owner app is a private cellar ledger: the release or task comes first, storage and tasting context second, record identifiers and maintenance actions last. The redesign keeps the warm paper/charcoal palette and dense shelf layout. Copper marks an action or focus, not every dividing line. No external assets, new routes, data formats, or changes to save/confirmation policy.
 
 ## Ranked screen inventory

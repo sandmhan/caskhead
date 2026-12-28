@@ -1,6 +1,6 @@
 # Try the synthetic Alpha cellar
 
-The demo has 14 bottles across 13 fictional releases: 7 sealed, 6 opened and 1 finished. It includes eight sizes from 50 to 1,000 mL, multiple locations, prices in USD, GBP, CAD and JPY, a gift with a zero price and one bottle with an unknown price. There are 8 tasting notes with flavor tags (one unrated) and 4 wishlist entries. Every physical bottle has its own original illustrated PNG, including distinct opened and sealed Starlit Rye bottles. All records and artwork are synthetic; there are no real collection data, third-party images, barcodes, saved flights, blends or sets.
+The demo has 14 bottles across 13 fictional releases: 7 sealed, 6 opened and 1 finished. It includes eight sizes from 50 to 1,000 mL, multiple locations, prices in USD, GBP, CAD and JPY, a gift with a zero price and one bottle with an unknown price. There are 8 tasting notes with flavor tags (one unrated) and 4 wishlist entries. Every physical bottle has its own original illustrated PNG, including distinct opened and sealed Starlit Rye bottles. All records and artwork are synthetic; there are no real collection data, third-party images, barcodes, saved flights, blends or sets. The procedures below open a separate native Linux collection. For launching the redesigned owner workspace with Docker Compose, rootless Podman or Nix, see [owner launch and sign-in](OWNER_UI.md). Do not restore a demo into your real collection.
 
 <a id="start-from-a-linux-checkout"></a>
 
@@ -47,10 +47,12 @@ Keep this explicit `--data-dir`; never use your real cellar or `restore --replac
 
 ### What to try
 
-1. Search `foxglint` and choose **Apply filters**: three bottles match by brand. Search `Starlit Rye` for two purchases of the same release. The opened one in **Tasting Shelf** has 420/750 mL; the sealed one in **Reserve Cabinet** has 750/750 mL and a different price. Search `NoSuchDemoBottle` for an empty result, then clear the filters.
-2. On each **Starlit Rye** card, choose **More actions** → **Bottle photo**. The opened bottle has a gold-on-navy label and lower fill; the sealed bottle has a mint-on-teal label and full fill. Close the dialog and try **Beacon Mini** or **Paper Crane Reserve** for different bottle shapes and labels.
-3. On the opened **Starlit Rye**, choose **Tasting history** for two dated notes (8.6 and 8.2). **Dashboard** shows collection totals and flavor tags regardless of the active filters; **View wishlist** shows four wishes.
+1. Enter `foxglint` in **Search name or brand** and choose **Apply**: three bottles match by brand. Search `Starlit Rye` for two purchases of one release. In **Cards** or **Table**, compare their locations and volumes. The opened bottle in Tasting Shelf has 420/750 mL; the sealed one in Reserve Cabinet has 750/750 mL and a different price.
+2. Select each **Starlit Rye** by name, check its location and full Bottle ID, then choose **This purchase** → **Bottle photo**. The opened bottle has a gold-on-navy label and lower fill; the sealed bottle has a mint-on-teal label and full fill. Choose **Cancel** to close the photo without edits and **Back to results** to check the other purchase. Search `NoSuchDemoBottle` for an empty result, then choose **Clear**. Try **Beacon Mini** or **Paper Crane Reserve** for different bottle shapes and labels.
+3. On the opened **Starlit Rye**, choose **History** for two dated notes rated 8.6 and 8.2. Close the history, then open **Overview** for totals and recorded flavors regardless of collection filters. Back in **Collection**, choose **Wishlist** for four wishes.
 4. Make a synthetic edit, close the window and reopen the same `--data-dir` to check that it persists. Restore the original ZIP to another fresh directory to see the unedited demo again.
+
+To compare the **original collection**, choose **Open original collection** at the foot of the redesigned page. There, use **Apply filters** and **Clear filters**, **More actions** → **Bottle photo**, and **Tasting history** directly on the card. **Dashboard** and **View wishlist** are the original navigation labels.
 
 ## Generate or verify your own copy
 

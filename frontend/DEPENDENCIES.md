@@ -1,6 +1,6 @@
 # G1 locked inputs
 
-From package-lock.json, including optional platforms. Six nested WASI inputs are bundled under their parent integrity. The sole install hook declared is optional macOS fsevents; use --ignore-scripts everywhere. See README for scope and SHADCN-LICENSE.md for adapted components.
+Historical G1 prototype dependency inventory, not the dependency list for the [embedded owner UI](README.md#embedded-owner-ui). From `package-lock.json`, including optional platforms. Six nested WASI inputs are bundled under their parent integrity. The sole install hook declared is optional macOS fsevents; use `--ignore-scripts` for prototype installs. See [shadcn license](SHADCN-LICENSE.md) for adapted components.
 
 | Package | Version | Declared license |
 | --- | --- | --- |

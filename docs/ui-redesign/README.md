@@ -1,6 +1,8 @@
 # Caskhead · a personal cellar
 
-**G0 planning dossier.** See [G1 prototype](g1/README.md) and [G2 embedded read](g2/README.md) for subsequent review sets. Baseline: `ui/redesign` = `origin/develop` at `ddc6ee545b44ea40949e2ecd0c033bd2eceb4d40`. This is not an implemented interface, an approval record or authority to start development.
+**Historical G0 planning dossier.** The redesign became the default in [PR #324](https://github.com/sandmhan/caskhead/pull/324). See the [current owner UI and fallback](../user/OWNER_UI.md) for launch instructions. The [G1 prototype](g1/README.md), [G2 embedded read](g2/README.md) and [G8 qualification record](g8/README.md) describe their respective review builds, not the current support matrix.
+
+The original baseline was `ui/redesign` = `origin/develop` at `ddc6ee545b44ea40949e2ecd0c033bd2eceb4d40`. This dossier records the proposal, not an approval or new authority to start work.
 
 Find a bottle by sight, distinguish two purchases of the same release, and record an impression before it fades. Collection opens first. The photograph and the name get the most space; software controls step back until needed. Overview is for reflection, not the price of entry. The quiet rail and barrel mark belong to the owner window, not to a paired phone.
 

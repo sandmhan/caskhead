@@ -11,7 +11,7 @@ The separate [desktop preview](../darwin.nix) wires this adapter into `caskhead 
 
 ## Scope and qualification limits
 
-File selection (CSV import and photo uploads), downloads (CSV/ZIP), printing, popups, external apps, and device grants are not supported by this preview. The collection does not offer CSV import; the import page explains the limitation if reached directly. **Bottle photo** can still display a saved photo but offers no upload controls. No file is automatically opened or written; use supported local CLI operations where available. This is not a sandbox against hostile code on the same OS account or an administrator. The gate protects the app's HTTP traffic; the page-script guard is not an arbitrary-code network sandbox. Do not substitute these tests for platform, accessibility, or package qualification.
+File selection (CSV import and photo uploads), downloads (CSV/ZIP), printing, popups, external apps, and device grants are not supported by this preview. In the [default owner UI](../../docs/user/OWNER_UI.md), **Transfers** explains why CSV import and downloads need the separate browser service; **Bottle photo** can display a saved photo but offers no upload controls. The import page also explains the limitation if reached directly. No file is automatically opened or written; use supported local CLI operations where available. This is not a sandbox against hostile code on the same OS account or an administrator. The gate protects the app's HTTP traffic; the page-script guard is not an arbitrary-code network sandbox. Do not substitute these tests for platform, accessibility, or package qualification.
 
 ## Build and focused tests
 

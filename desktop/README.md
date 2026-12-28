@@ -1,6 +1,6 @@
 # Native desktop adapters
 
-[Start here](../START_HERE.md) for the Nix-only Linux setup, a private first collection, and a separate synthetic demo. See [installation options](../docs/user/INSTALLATION.md#linux-desktop) for a menu entry or for opening an existing collection. The native window uses the same local data directory as the CLI. Close the previous process before switching modes. Nothing about the data format changes.
+[Start here](../START_HERE.md) for the Nix-only Linux setup, a private first collection, and a separate synthetic demo. See [installation options](../docs/user/INSTALLATION.md#linux-desktop) for a menu entry or for opening an existing collection. The native window uses the same local data directory as the CLI. Close the previous process before switching modes. The [redesigned owner UI](../docs/user/OWNER_UI.md) is the default in current builds; the fallback changes only the view, not the data format or window authorization.
 
 ## Process and access boundaries
 
@@ -11,7 +11,7 @@
 - Linux requires renderable HTML at the exact initial collection URL. The normal `200` page and HTML recovery pages (`408`, `409`, `500`) can open. A redirect, authentication challenge, attachment, unexpected response or failed initial navigation ends startup without retry. The 15-second launch deadline ends when WebKit commits the document, not when its last resource loads.
 - A live window does not inherit the browser service's idle deadline. Cancel closing to keep a draft. A crash cannot recover in-memory work. Neither the viewer nor the server replays interrupted submissions: check the collection before trying again. Disconnect or close revokes access; reopen for a fresh window.
 
-The local account and its graphical session must be trusted. See [ADR 0015](../docs/architecture/decisions/0015-native-window.md) for assumptions and limits. Native mode has no LAN socket. The [separate service](../docs/user/USER_GUIDE.md#desktop-sign-in-native-only) retains its explicit owner launch and opt-in phone workflow. Compose and health-only mode get no desktop access.
+The local account and its graphical session must be trusted. See [ADR 0015](../docs/architecture/decisions/0015-native-window.md) for assumptions and limits. Native mode has no LAN socket. The [separate service](../docs/user/USER_GUIDE.md#desktop-sign-in-native-only) retains its explicit owner launch and opt-in phone workflow. [Docker Compose and rootless Podman](../docs/user/CONTAINERS.md) provide the owner interface in a signed-in browser, not a native window; plain `serve` remains health-only.
 
 ## macOS 14 preview
 

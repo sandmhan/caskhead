@@ -1,17 +1,17 @@
 # Contributing to Caskhead
 
-Start with the [shipped Alpha reference](docs/user/CASKHEAD.md), [charter](docs/PROJECT_CHARTER.md), [requirements](docs/PRODUCT_REQUIREMENTS.md), and [roadmap](docs/ROADMAP.md). Read the relevant phase and [acceptance dashboard](docs/ACCEPTANCE.md): a design target is not a shipped feature, and a passing test is not platform qualification. Follow the portable-first priority in [AGENTS.md](AGENTS.md). Discuss scope and observable acceptance in the [issue tracker](https://github.com/sandmhan/caskhead/issues); report vulnerabilities [privately](SECURITY.md).
+Start with the [shipped Alpha reference](docs/user/CASKHEAD.md), [default owner UI and fallback](docs/user/OWNER_UI.md), [charter](docs/PROJECT_CHARTER.md), [requirements](docs/PRODUCT_REQUIREMENTS.md), and [roadmap](docs/ROADMAP.md). Read the relevant phase and [acceptance dashboard](docs/ACCEPTANCE.md): a design target is not a shipped feature, and a passing test is not platform qualification. Follow the portable-first priority in [AGENTS.md](AGENTS.md). Discuss scope and observable acceptance in the [issue tracker](https://github.com/sandmhan/caskhead/issues); report vulnerabilities [privately](SECURITY.md).
 
 ## Choose a branch and PR base
 
 | Lane | Start from → PR base | Review and delivery |
 | --- | --- | --- |
 | Ordinary feature, bug fix or docs | Current upstream `develop` → `develop`; use `feature/<issue>-<slug>` or `bugfix/<issue>-<slug>` (numeric issue, lowercase hyphenated slug). | Fork PR for outside contributors; independent exact-diff review and required CI for authorized upstream delivery. |
-| [PR #299 UI redesign](https://github.com/sandmhan/caskhead/pull/299) | Use a scoped `ui/<slug>` branch from and back to `ui/redesign`, or stack on the head of a still-open UI PR and target that same branch. Confirm the live base before starting and before merge; do not target `develop`. | Before merging, require human visual approval by **@sandmhan on the exact PR head SHA**. Any changed head needs fresh approval. No `review-push` or automated `develop` delivery for this lane. |
+| [Separate `ui/*` redesign lane](docs/development/AGENT_WORKFLOW.md#ui-redesign-execution) | Use a scoped `ui/<slug>` branch from and back to `ui/redesign`, or stack on the head of a still-open UI PR and target that same branch. Confirm the live base before starting and before merge; do not target `develop`. | Before merging, require human visual approval by **@sandmhan on the exact PR head SHA**. Any changed head needs fresh approval. No `review-push` or automated `develop` delivery for this lane. |
 | Release | `release/X.Y.Z` from `develop` → `main`; stabilization only. | Owner-controlled; merge `main` back into `develop`. |
 | Release hotfix | `hotfix/X.Y.Z` from `main` → `main`. | Owner-controlled; merge `main` back into `develop` and any applicable active release branch. |
 
-For UI review, record the head SHA, browser or native viewer, viewport, synthetic before/after captures and keyboard/focus results for the affected flow. A green script test or an approval on an older SHA does not satisfy visual review.
+The [promotion in #324](https://github.com/sandmhan/caskhead/pull/324) made the redesign the default on `develop`. That does not retire the separate redesign lane or extend its authorization. For UI review, record the head SHA, browser or native viewer, viewport, synthetic before/after captures and keyboard/focus results for the affected flow. A green script test or an approval on an older SHA does not satisfy visual review.
 
 Never push directly to `develop` or `main`, or force-push. See the [Git workflow](docs/development/GIT_WORKFLOW.md) and [release process](docs/development/RELEASE_PROCESS.md). No release tag before exact-candidate installer and other pre-tag gates pass and the owner approves. Publication (including images) requires owner approval and the applicable release checks; the `v*` workflow verifies on macOS ARM64, it does not publish.
 
@@ -72,7 +72,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/caskhead-dev.XXXXXXXX")
 target/debug/caskhead serve --data-dir "$work" --port 0
 ```
 
-Open the printed loopback `/healthz` URL (expect `ok`, not a collection screen). Stop with Ctrl-C and dispose of the synthetic directory. For a native package build, leave the shell or use a second terminal in the checkout:
+Open the printed loopback `/healthz` URL (expect `ok`, not a collection screen). Stop with Ctrl-C. To exercise the redesign, run `target/debug/caskhead serve --owner --data-dir "$work" --port 0` and follow [private browser sign-in](docs/user/OWNER_UI.md#nix). Stop it before disposing of the synthetic directory. For a native package build, leave the shell or use a second terminal in the checkout:
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' build --no-update-lock-file .
@@ -87,7 +87,7 @@ The [flake](flake.nix) defines native x86-64 and ARM64 shells and packages for L
 
 - Write the smallest regression first; see it fail for the right reason, implement, rerun, then refactor. Cover boundary cases and preserve existing checks. Use deterministic synthetic fixtures.
 - Follow the [current architecture](docs/architecture/SYSTEM_DESIGN.md) and [engineering standards](docs/development/ENGINEERING_STANDARDS.md): typed Rust domain invariants; shared use cases in `src/application`; thin Axum/Tokio and CLI adapters. Use parameterized SQLx queries, bundled SQLite and transactions for related writes; test schema upgrades and rollback/recovery. Prefer explicit errors to `unwrap` in request paths.
-- Keep shipped HTML, vanilla JS and CSS local. Escape dynamic output; preserve keyboard operation, labels, focus, contrast and offline behavior. Use `node:test` regressions plus real browser/assistive checks as applicable. Do not assume a frontend build, SPA or CDN is shipped.
+- Keep shipped HTML, JavaScript and CSS local. The default Cargo build uses Node.js 24 to generate, verify and embed the redesigned [owner assets](frontend/README.md); it does not use the G1 npm prototype or a Node runtime. Preserve the guarded Axum documents, escape dynamic output, and check keyboard operation, labels, focus, contrast and offline behavior. Use `node:test` regressions plus real browser and assistive checks as applicable.
 - Pin dependencies in `Cargo.lock` and `flake.lock`, container bases by digest and GitHub Actions by full commit SHA. Review provenance, licenses and advisories; no opportunistic lockfile updates. For architecture, security or data-format decisions follow the ADR process. Update affected [docs](docs/development/DOCUMENTATION_STANDARDS.md), changelog and [traceability](docs/TRACEABILITY.md) for behavior changes.
 
 Run the smallest relevant test inside `nix develop --no-update-lock-file .` (or use the explicit flags above). Examples of focused Rust and browser-script checks:
@@ -95,6 +95,7 @@ Run the smallest relevant test inside `nix develop --no-update-lock-file .` (or 
 ```sh
 cargo test --locked --test serve loopback_health_is_minimal_and_read_only
 node --test tests/owner-filters.test.cjs
+node --test frontend/owner/contract.test.mjs
 ```
 
 For broader Rust/JS work, the shared baseline is:
