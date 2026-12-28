@@ -1,0 +1,35 @@
+name: Reviewed wish package conversion
+on:
+  push:
+    branches: ['ci/wish-1228']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Check owner assets and catalog behavior
+        run: |
+          set -euo pipefail
+          node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
+          node --test frontend/owner/*.test.mjs
+          node --check tests/owner-keyboard.cjs
+      - name: Test reviewed conversion and cancellation on a fresh synthetic store
+        run: |
+          cargo build --locked
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+          NODE_PATH="$PWD/tests/browser/node_modules" node tests/owner-keyboard.cjs target/debug/caskhead
