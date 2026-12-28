@@ -87,6 +87,48 @@ Do not commit this generated directory.
   obligations have been identified. Review other source headers and bundled
   native code for the actual build.
 
+### Export a pre-build CycloneDX inventory
+
+For [#20](https://github.com/sandmhan/caskhead/issues/20), use the same `CACHE`
+and private `STAGE` variables as above. The optional [source BOM exporter](../../packaging/rust_sbom.py)
+needs only Python 3.11+ and the trusted local archives. No downloaded schema,
+Cargo invocation, network access or installed notice directory is needed.
+
+```sh
+python3 -I -B tests/test_rust_sbom.py
+python3 -I -B packaging/rust_sbom.py "$STAGE/rust-sources.cdx.json" --cache "$CACHE"
+```
+
+Expect `165 source archives` and a new CycloneDX 1.6 JSON file. Use a fresh
+filename; discard partial output after an interrupted write. Do not commit it.
+This regenerates the notice manifest **in memory** using the same audited pins,
+archive checksums, manifests and required texts as notice assembly. The export
+checks the inventory and archive digests against the locked packages. It does
+not verify a staged directory: still run the separate notice `verify` command.
+The metadata includes SHA-256 digests for the Cargo inputs and notice manifest.
+
+The components describe **files**, not linked libraries. Each exact Cargo
+name/version has a `pkg:cargo/` purl, the original `.crate` SHA-256 and a
+unique reference. `scope: excluded` applies to those pre-build archive files
+only, not to code compiled from them. Readers filtering out excluded files
+will miss the inventory. No runtime dependency edges are inferred. Declarations
+are not license selections: the four legacy slash spellings remain verbatim
+in `caskhead:cargo:declared-license` properties instead of guessed SPDX
+expressions. Missing declarations stop export.
+
+For an independent format check, validate locally against the official
+[CycloneDX 1.6 draft-07 schema](https://cyclonedx.org/schema/bom-1.6.schema.json)
+with its [SPDX](https://cyclonedx.org/schema/spdx.schema.json) and
+[JSF](https://cyclonedx.org/schema/jsf-0.82.schema.json) references registered
+by their schema IDs. Do not upload the BOM. Schema validation alone does not
+prove inventory completeness, correct licenses or linkage.
+
+This is **not a release SBOM**. It covers the four-target Rust union above,
+not the application binary, compiler/runtime, frontend, separately identified
+native components inside crates (including SQLite), base image, OS packages,
+installers or delivered artifacts. Inspect the actual outputs separately;
+this file replaces neither recipient notices nor source delivery.
+
 ### Give recipients the covered source
 
 Keep the **whole directory** accessible alongside the executable. Point users
