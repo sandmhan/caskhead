@@ -18,6 +18,14 @@ Choose **Use selected details**. Check the editable draft, including the 750 mL 
 
 In **Wishlist → Add wish by name**, search again. You can copy the name and optionally include catalog details and source credit in notes. Enter your own target price. Notes are text, not a live reference. On conversion check all purchase and edition details. Never substitute a supplier for a distillery, a vintage for a release year or a retail quote for a purchase price.
 
+## Explore other names
+
+In either catalog search, **Possible shelf match** means a similar name on a nonarchived bottle, including finished bottles. **Possible wish match** checks unconverted wishes, including wishes by name. A similar name with a different recorded batch or release year gets a separate warning. Multiple results can be flagged. These hints are not identity checks: spelling, punctuation, missing fields and repeated names can all mislead. Compare the actual label before saving.
+
+**Explore other names on this page** temporarily hides those three kinds of flags and templates. **Show all on this page**, a new search or a page change restores the normal list. Neither view establishes that you lack an edition. Search again after changing your collection; the comparison is not live.
+
+If the comparison is unavailable, ordinary search and manual entry still work. The comparison checks up to 500 bottle and wish records combined, counting archived and fulfilled records toward the limit. Above the limit or on a read failure the app skips the comparison rather than guessing from a sample. It does not inspect private notes, tasting scores or history.
+
 ## Use your own snapshot
 
 Use a trusted, permission-cleared `spirits-registry/v1` snapshot and keep its license, credit, version and change record. No commercial catalog ships with this example. Check the expected SHA-256 from an independent trusted channel. Do not use a URL, symlink, device, data directory, whole collection export or database as the catalog. Use a regular file, preferably read-only and outside your source and data directories. The process reads the file once; restart after updates. A failed lookup does not prevent manual entry.

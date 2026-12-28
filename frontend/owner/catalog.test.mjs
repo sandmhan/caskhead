@@ -5,6 +5,7 @@ import {
     catalogChanges,
     catalogPrefill,
     catalogReader,
+    catalogSignal,
     decodeCatalogPage,
 } from "./catalog.ts";
 import { journalValues, reviewValues } from "./editors.ts";
@@ -69,6 +70,38 @@ test("browse/search decoder keeps separate matches including GTIN collisions", (
         { entries: [entry, { ...other, package_ml: "750" }] },
     ])
         assert.throws(() => decodeCatalogPage({ ...page, ...patch }, 1));
+});
+
+test("page exploration excludes both possible matches, conflicts and templates; no inference without evidence", () => {
+    const clear = { shelf: false, wish: false, conflict: false };
+    const compared = {
+        ...page,
+        comparison: [{ ...clear, shelf: true, wish: true }, clear],
+    };
+    assert.deepEqual(decodeCatalogPage(compared, 1), compared);
+    assert.equal(catalogSignal(entry, undefined).explore, false);
+    assert.equal(catalogSignal(entry, clear).explore, true);
+    assert.equal(
+        catalogSignal({ ...entry, template: true }, clear).explore,
+        false,
+    );
+    for (const key of Object.keys(clear)) {
+        const signal = catalogSignal(entry, { ...clear, [key]: true });
+        assert.equal(signal.explore, false);
+        assert.match(signal.label, /Possible|different/);
+    }
+    const both = catalogSignal(entry, compared.comparison[0]);
+    assert.match(both.label, /shelf/);
+    assert.match(both.label, /wish/);
+    for (const comparison of [
+        null,
+        [],
+        [clear],
+        [clear, { ...clear, wish: 1 }],
+        [clear, { ...clear, notes: "private" }],
+    ])
+        assert.throws(() => decodeCatalogPage({ ...page, comparison }, 1));
+    assert.throws(() => decodeCatalogPage({ ...page, extra: [] }, 1));
 });
 
 test("new release prefill preserves edition units and excludes relationships and mappings", () => {
@@ -309,6 +342,7 @@ test("reads POST only local private JSON, preserve leading zeros, discard old re
         assert.equal(current.options.referrerPolicy, "same-origin");
         assert.equal(current.options.referrer, base + "/");
         assert.equal(current.options.headers["X-Caskhead-Csrf"], "test-token");
+        assert.equal(current.options.headers["X-Caskhead-Compare"], "1");
         assert.equal(
             current.options.headers["Content-Type"],
             "application/json",

@@ -21,6 +21,31 @@ fn parse(value: &Value) -> Option<Snapshot> {
 }
 
 #[test]
+fn comparison_keeps_batch_digits_and_marks_contradictory_years() {
+    let snapshot = parse(&fixture()).unwrap();
+    let entry = &snapshot.entries[0].record;
+    for (name, batch, year, possible, conflict) in [
+        ("Example   Amber", "7", 2024, true, false),
+        ("Example Amber", "007", 2024, false, false),
+        ("Example Amber", "Batch 7", 2023, false, true),
+        ("EXAMPLE Amber Batch 7", "007", 2024, false, true),
+        ("Unrelated", "7", 2024, false, false),
+    ] {
+        let label = crate::storage::catalog::ComparisonLabel {
+            name: name.into(),
+            batch: Some(batch.into()),
+            year: Some(year),
+            wish: false,
+        };
+        let evidence = compare_page(&[entry], vec![label]);
+        assert_eq!(
+            (evidence[0].shelf, evidence[0].conflict),
+            (possible, conflict)
+        );
+    }
+}
+
+#[test]
 fn accepts_missing_optionals_and_bounds() {
     let mut v = fixture();
     v["entries"][0] =
@@ -262,11 +287,13 @@ async fn rechecks_session_after_an_authorized_search_waits_for_the_worker() {
     let request = Request::post(PATH)
         .header(header::COOKIE, "caskhead_owner=owner-session")
         .header("x-caskhead-csrf", "csrf-proof")
+        .header("x-caskhead-compare", "1")
         .body(Body::from(r#"{"q":"amber","page":1}"#))
         .unwrap();
     let mut pending = Box::pin(lookup(
         State(state.clone()),
         Extension(service.clone()),
+        Extension(sqlx::SqlitePool::connect_lazy("sqlite::memory:").unwrap()),
         request,
     ));
     std::future::poll_fn(|cx| {

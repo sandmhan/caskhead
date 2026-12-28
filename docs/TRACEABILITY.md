@@ -1,5 +1,9 @@
 # Requirement traceability
 
+## Local catalog comparison (F06, F09, N03 partial)
+
+[Phase 8](development/SPIRITS_REGISTRY.md) adds an owner-only, page-local filter. [JS checks](../frontend/owner/catalog.test.mjs) cover evidence decoding, unavailable comparisons and exclusions. [Registry units](../src/web/owner/registry/tests.rs) and [HTTP regression](../tests/owner/registry.rs) target session checks, conflicting labels, ambiguous GTINs, draft and linked wishes, archived/fulfilled exclusions and bounded fallback. [Chromium source](../tests/owner-keyboard.cjs) checks a reviewed wish and reversible filtering without losing the draft. Rust and browser execution pending; not a claim of inventory completeness or platform qualification.
+
 ## Reviewed edition entry (F01, F06, N03 partial)
 
 [Phase 6](development/SPIRITS_REGISTRY.md) extends the new-release owner editor. [Synthetic JS checks](../frontend/owner/catalog.test.mjs) cover selective copying, template exclusions, changed drafts, zero values and validation. [Owner HTTP regression](../tests/owner/registry.rs) checks persistence, invalid requests, reuse and replay. [Chromium flow](../tests/owner-keyboard.cjs) exercises selection, editing, confirmation and release read-back. Rust and browser execution on the final candidate are pending; this is not platform qualification.

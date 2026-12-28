@@ -152,6 +152,18 @@ async fn owner_registry_search_is_private_read_only_and_optional() {
             0
         );
     }
+    let compare = format!("{auth}X-Caskhead-Compare: 1\r\n");
+    for (headers, status) in [
+        (format!("{origin}X-Caskhead-Compare: 1\r\n"), 401),
+        (format!("{no_csrf}X-Caskhead-Compare: 1\r\n"), 403),
+        (format!("{compare}X-Caskhead-Compare: 1\r\n"), 400),
+    ] {
+        server
+            .request(PATH, &headers, "application/json", BROWSE, status)
+            .await;
+    }
+    compare_private_labels(&server, &pool, &compare, &exact).await;
+    assert_eq!(search(&server, &auth, "00000116", 1).await, exact);
     server
         .send("POST /owner/logout", &no_csrf, &format!("csrf={csrf}"), 303)
         .await;
@@ -159,9 +171,58 @@ async fn owner_registry_search_is_private_read_only_and_optional() {
         .request(PATH, &auth, "application/json", BROWSE, 401)
         .await;
 
+    server
+        .request(PATH, &compare, "application/json", BROWSE, 401)
+        .await;
     unavailable_allows_manual_entry().await; // Configured path not found.
     fs::write(&file, "this is not a catalog").unwrap();
     unavailable_allows_manual_entry().await; // Invalid file is not a startup failure.
+}
+
+async fn compare_private_labels(
+    server: &Server,
+    pool: &sqlx::SqlitePool,
+    headers: &str,
+    plain: &Value,
+) {
+    sqlx::raw_sql("INSERT INTO release(id,name,batch,notes) VALUES(zeroblob(16),' AMBER ','7','private');
+        INSERT INTO bottle(id,release_id,capacity_ml,remaining_ml,status) VALUES(zeroblob(16),zeroblob(16),750,750,'sealed');
+        INSERT INTO wishlist(id,draft_name,priority,notes) VALUES(zeroblob(16),'Amber · Batch 7','normal','private');")
+        .execute(pool).await.unwrap();
+    // Neither GTIN collision wins. No stored label, note or private identifier in the reply.
+    let mut expected = plain.clone();
+    let both = json!({"shelf":true,"wish":true,"conflict":false});
+    expected["comparison"] = json!([both, both]);
+    assert_eq!(search(server, headers, "00000116", 1).await, expected);
+    sqlx::raw_sql(
+        "UPDATE release SET batch='007', revision=revision+1;
+        INSERT INTO wishlist_conversion(wish_id,bottle_id) VALUES(zeroblob(16),zeroblob(16));",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let conflict = json!({"shelf":false,"wish":false,"conflict":true});
+    expected["comparison"] = json!([conflict, conflict]);
+    assert_eq!(search(server, headers, "00000116", 1).await, expected);
+    sqlx::raw_sql(
+        "UPDATE bottle SET archive_at=CURRENT_TIMESTAMP, revision=revision+1;
+        UPDATE release SET batch='7', revision=revision+1;
+        INSERT INTO wishlist(id,release_id,priority) VALUES(randomblob(16),zeroblob(16),'normal');",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let wished = json!({"shelf":false,"wish":true,"conflict":false});
+    expected["comparison"] = json!([wished, wished]);
+    assert_eq!(search(server, headers, "00000116", 1).await, expected);
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<500)
+        INSERT INTO wishlist(id,draft_name,priority) SELECT randomblob(16),'Other','normal' FROM n",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(&search(server, headers, "00000116", 1).await, plain);
 }
 
 async fn search(server: &Server, auth: &str, q: &str, page: u16) -> Value {

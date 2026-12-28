@@ -143,10 +143,30 @@ async function run() {
       button('Return to collection').click(),
     ]);
     await button('Wishlist').waitFor();
+    // The shelf name matches but the saved batch differs. A draft wish is independent.
+    await button('Wishlist').click();
+    await button('Add wish by name').click();
+    await field('name').fill('Example Amber Batch 7');
+    await button('Review').click();
+    await button('Save wish').click();
+    await button('Show saved entry').waitFor();
+    await button('Close').click();
     // Delay a fresh submission, then simulate a lost response. Neither the
     // pending save nor the unresolved receipt should disappear on Escape.
     await page.getByRole('link', {name: 'Add bottle', exact: true}).click();
     await page.locator('dialog [name=name]').fill('Unresolved draft');
+    await button('Browse local catalog').click();
+    const row = page.locator('.catalog-result');
+    await row.waitFor();
+    assert.match(await row.textContent(), /Possible wish match/);
+    assert.match(await row.textContent(), /different batch or year/);
+    await button('Explore other names on this page').click();
+    assert.equal(await row.isVisible(), false);
+    await button('Show all on this page').click();
+    assert(await row.isVisible());
+    await button('Hide local catalog').click();
+    assert.equal(await field('name').inputValue(), 'Unresolved draft');
+    assert.equal(purchases, 1);
     await page.locator('dialog [name=capacity_ml]').fill('700');
     await button('Review').click();
     let attempts = 0;

@@ -28,7 +28,9 @@ type CatalogEntry = {
     gtin14?: string | null;
     template?: boolean;
 };
+type CatalogEvidence = { shelf: boolean; wish: boolean; conflict: boolean };
 type CatalogPage = {
+    comparison?: CatalogEvidence[];
     version: string;
     sources: CatalogSource[];
     entries: CatalogEntry[];
@@ -89,7 +91,8 @@ export function decodeCatalogPage(value: unknown, page: number): CatalogPage {
     const bad = () => Error("Unexpected catalog response.");
     if (
         !catalogRecord(value) ||
-        Object.keys(value).length !== 5 ||
+        Object.keys(value).length !==
+            (Object.hasOwn(value, "comparison") ? 6 : 5) ||
         !catalogId(value.version) ||
         value.page !== page ||
         !catalogInteger(value.total, 0, 40000) ||
@@ -105,6 +108,20 @@ export function decodeCatalogPage(value: unknown, page: number): CatalogPage {
                     value.total - (page - 1) * catalogPageSize,
                 ),
             )
+    )
+        throw bad();
+    if (
+        Object.hasOwn(value, "comparison") &&
+        (!Array.isArray(value.comparison) ||
+            value.comparison.length !== value.entries.length ||
+            value.comparison.some(
+                (item: unknown) =>
+                    !catalogRecord(item) ||
+                    Object.keys(item).length !== 3 ||
+                    ![item.shelf, item.wish, item.conflict].every(
+                        (flag) => typeof flag === "boolean",
+                    ),
+            ))
     )
         throw bad();
     const sources = new Set<string>();
@@ -155,6 +172,18 @@ export function decodeCatalogPage(value: unknown, page: number): CatalogPage {
     return value as CatalogPage;
 }
 
+export function catalogSignal(entry: CatalogEntry, evidence?: CatalogEvidence) {
+    if (!evidence) return { label: "", explore: false };
+    const label = [
+        evidence.shelf && "Possible shelf match",
+        evidence.wish && "Possible wish match",
+        evidence.conflict && "Similar name, different batch or year",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    return { label, explore: !label && !entry.template };
+}
+
 export function catalogReader(csrf: string, expire: () => void) {
     let active: AbortController | undefined,
         ended = false;
@@ -186,6 +215,7 @@ export function catalogReader(csrf: string, expire: () => void) {
                 headers: {
                     "Content-Type": "application/json",
                     "X-Caskhead-Csrf": csrf,
+                    "X-Caskhead-Compare": "1",
                 },
             });
             if (active !== current) return;
@@ -463,7 +493,9 @@ export function catalogDiscovery(
                 ? `${total} ${total === 1 ? "match" : "matches"} · Page ${page} of ${maxPage}. ${total > 1 ? "Compare entries before choosing. " : ""}No entry is selected automatically.`
                 : "No matches on this page. Try another search or enter details manually.";
             const list = el("ul", "", "catalog-results");
-            for (const entry of entries) {
+            const excluded: HTMLElement[] = [];
+            for (const [index, entry] of entries.entries()) {
+                const signal = catalogSignal(entry, value.comparison?.[index]);
                 const source = value.sources.find(
                     (s) => s.id === entry.source,
                 )!;
@@ -471,7 +503,13 @@ export function catalogDiscovery(
                     name = catalogEdition(entry),
                     choose = button("Review match", () => {
                         if (choose.isConnected && !results.hidden)
-                            reviewEntry(entry, source, version, choose);
+                            reviewEntry(
+                                entry,
+                                source,
+                                version,
+                                choose,
+                                signal.label,
+                            );
                     });
                 choose.setAttribute(
                     "aria-label",
@@ -504,7 +542,37 @@ export function catalogDiscovery(
                     ),
                     choose,
                 );
+                if (signal.label)
+                    row.insertBefore(el("p", signal.label), choose);
+                if (!signal.explore) excluded.push(row);
                 list.append(row);
+            }
+            if (entries.length && value.comparison) {
+                const hint = el(
+                    "p",
+                    "Name comparison only, checking batch and year when known. A missing flag does not mean a bottle is missing. Explore hides flagged names and templates on this page only.",
+                );
+                const show = "Explore other names on this page";
+                let exploring = false;
+                const original = status.textContent;
+                const filter = button(show, () => {
+                    exploring = !exploring;
+                    for (const row of excluded) row.hidden = exploring;
+                    filter.textContent = exploring
+                        ? "Show all on this page"
+                        : show;
+                    status.textContent = exploring
+                        ? `${entries.length - excluded.length} shown on page ${page} of ${maxPage}. Compare the labels before choosing.`
+                        : original;
+                });
+                results.append(hint, filter);
+            } else if (entries.length) {
+                results.append(
+                    el(
+                        "p",
+                        "Shelf and wish comparison unavailable. Check your collection and wishes manually.",
+                    ),
+                );
             }
             if (entries.length) results.append(list);
             const pages = el("div", "", "views");
@@ -535,6 +603,7 @@ export function catalogDiscovery(
         source: CatalogSource,
         version: string,
         choose: HTMLButtonElement,
+        signal: string,
     ) {
         const title = el("h4", "Review catalog match"),
             facts = el("dl"),
@@ -601,7 +670,7 @@ export function catalogDiscovery(
                     read,
                 );
                 if (!changes) {
-                    reviewEntry(entry, source, version, choose);
+                    reviewEntry(entry, source, version, choose, signal);
                     status.textContent =
                         "Draft details changed. Compare and select again.";
                     return;
@@ -628,6 +697,7 @@ export function catalogDiscovery(
         );
         review.replaceChildren(
             title,
+            ...(signal ? [el("p", signal)] : []),
             el(
                 "p",
                 entry.template

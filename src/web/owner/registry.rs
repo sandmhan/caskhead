@@ -79,6 +79,7 @@ impl Service {
 pub(super) async fn lookup(
     State(state): State<Shared>,
     Extension(service): Extension<Service>,
+    Extension(pool): Extension<sqlx::SqlitePool>,
     request: Request,
 ) -> Reply {
     let (parts, body) = request.into_parts();
@@ -96,6 +97,15 @@ pub(super) async fn lookup(
     if query.q.len() > QUERY_BYTES || !(1..=MAX_ENTRIES / PAGE_SIZE).contains(&query.page) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let compare = headers.contains_key("x-caskhead-compare");
+    if compare
+        && super::unique(
+            headers,
+            header::HeaderName::from_static("x-caskhead-compare"),
+        ) != Some("1")
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let snapshot = service.snapshot().await;
     authorize_read(&state, headers)?;
     let snapshot = snapshot.ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
@@ -104,11 +114,28 @@ pub(super) async fn lookup(
         .acquire_owned()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    authorize_read(&state, headers)?;
+    // Missing or over-budget evidence never prevents ordinary catalog search.
+    let labels = if compare {
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            crate::storage::catalog::comparison_labels(&pool),
+        )
+        .await
+        .ok()
+        .flatten()
+    } else {
+        None
+    };
     let result = tokio::task::spawn_blocking(move || {
         // Keep the slot even if the client disconnects. No request reads or
         // parses the file, and the catalogue scan stays off async worker threads.
         let _permit = permit;
-        serde_json::to_string(&snapshot.search(&query))
+        let mut page = snapshot.search(&query);
+        if let Some(labels) = labels {
+            page.comparison = Some(compare_page(&page.entries, labels));
+        }
+        serde_json::to_string(&page)
     })
     .await;
     recheck(&state, headers)?;
@@ -131,6 +158,8 @@ struct Page<'a> {
     version: &'a str,
     sources: &'a [Source],
     entries: Vec<&'a Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comparison: Option<Vec<Evidence>>,
     total: usize,
     page: usize,
 }
@@ -296,10 +325,83 @@ impl Snapshot {
             version: &self.version,
             sources: &self.sources,
             entries,
+            comparison: None,
             total,
             page: query.page,
         }
     }
+}
+
+#[derive(Default, Serialize)]
+struct Evidence {
+    shelf: bool,
+    wish: bool,
+    conflict: bool,
+}
+
+fn normalized(value: &str) -> String {
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// Compare both the original name and the editor's optional batch suffix. Keep
+// punctuation and leading zeros; ambiguous names can flag multiple entries.
+fn qualified(full: &str, base: &str, batch: Option<&str>) -> bool {
+    let Some(suffix) = full.strip_prefix(base) else {
+        return false;
+    };
+    batch.is_some()
+        && suffix
+            .strip_prefix(" · batch ")
+            .or_else(|| suffix.strip_prefix(" batch "))
+            == batch
+}
+
+fn batch_key(value: &str) -> String {
+    let key = normalized(value);
+    key.strip_prefix("batch ").map(str::to_owned).unwrap_or(key)
+}
+
+fn compare_page(
+    entries: &[&Entry],
+    mut labels: Vec<crate::storage::catalog::ComparisonLabel>,
+) -> Vec<Evidence> {
+    for label in &mut labels {
+        label.name = normalized(&label.name);
+        label.batch = label.batch.as_deref().map(batch_key);
+    }
+    entries
+        .iter()
+        .map(|entry| {
+            let name = normalized(&entry.name);
+            let batch = entry.batch.as_deref().map(batch_key);
+            let mut evidence = Evidence::default();
+            for label in &labels {
+                if label.name != name
+                    && !qualified(&label.name, &name, batch.as_deref())
+                    && !qualified(&name, &label.name, label.batch.as_deref())
+                {
+                    continue;
+                }
+                if batch
+                    .as_ref()
+                    .zip(label.batch.as_ref())
+                    .is_some_and(|(a, b)| a != b)
+                    || entry.year.zip(label.year).is_some_and(|(a, b)| a != b)
+                {
+                    evidence.conflict = true;
+                } else if label.wish {
+                    evidence.wish = true;
+                } else {
+                    evidence.shelf = true;
+                }
+            }
+            evidence
+        })
+        .collect()
 }
 
 impl Source {
