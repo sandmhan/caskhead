@@ -1,6 +1,7 @@
 // Closed owner bundle (build.mjs). Catalog state belongs only to the current draft.
 declare const el: typeof import("./collection").el,
-    button: typeof import("./collection").button;
+    button: typeof import("./collection").button,
+    labels: typeof import("./editors").labels;
 
 type CatalogSource = {
     id: string;
@@ -266,6 +267,16 @@ function catalogCredit(source: CatalogSource, version: string) {
     return `${source.title} · ${source.license} · snapshot ${version}`;
 }
 
+// Edition-specific facts are always opt-in, even in a blank draft.
+const editionFields = {
+    age_years: "age_years",
+    abv_bp: "abv_bp",
+    batch: "batch",
+    release_year: "year",
+    mash_bill: "mash_bill",
+    cask: "cask",
+} as const;
+
 export function catalogPrefill(
     purpose: "bottle" | "wish",
     entry: CatalogEntry,
@@ -273,8 +284,8 @@ export function catalogPrefill(
     version: string,
 ): Record<string, string> {
     const name = catalogEdition(entry);
-    if (purpose === "bottle")
-        return {
+    if (purpose === "bottle") {
+        const values: Record<string, string> = {
             name,
             ...(entry.brand ? { brand: entry.brand } : {}),
             ...(entry.kind ? { kind: entry.kind } : {}),
@@ -282,6 +293,13 @@ export function catalogPrefill(
                 ? { capacity_ml: String(entry.package_ml) }
                 : {}),
         };
+        if (!entry.template)
+            for (const [key, fact] of Object.entries(editionFields)) {
+                const value = entry[fact];
+                if (value != null) values[key] = String(value);
+            }
+        return values;
+    }
     return {
         name,
         notes: [
@@ -315,7 +333,9 @@ export function catalogChoices(
         if (notes && before.endsWith("\n\n" + value)) return [];
         const after = notes && before ? before + "\n\n" + value : value;
         if (notes && catalogEncoder.encode(after).length > 16384) return [];
-        return [{ key, before, after, selected: !notes && !before }];
+        const selected =
+            !notes && !before && !Object.hasOwn(editionFields, key);
+        return [{ key, before, after, selected }];
     });
 }
 export function catalogChanges(
@@ -535,10 +555,8 @@ export function catalogDiscovery(
             facts.append(el("dt", key), el("dd", value));
         fields.append(el("legend", "Select details to copy"));
         const names: Record<string, string> = {
+            ...labels,
             name: purpose === "wish" ? "Wish name" : "Name",
-            brand: "Brand",
-            kind: "Type",
-            capacity_ml: "Capacity · mL",
         };
         const options = catalogChoices(proposed, read).map((change) => {
             const { key, before, after, selected } = change;
@@ -619,7 +637,10 @@ export function catalogDiscovery(
             facts,
             el(
                 "p",
-                "Nothing is saved here. Existing values stay unchanged unless you explicitly choose to replace them. Catalog facts not supported by this form are reference only.",
+                "Nothing is saved here. Existing values stay unchanged unless you explicitly choose to replace them. " +
+                    (purpose === "bottle" && !entry.template
+                        ? "Check only the edition details you verified on the label. Distillery and GTIN are reference only."
+                        : "Catalog facts not supported by this form are reference only."),
             ),
             options.length
                 ? fields

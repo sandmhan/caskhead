@@ -12,7 +12,9 @@ CASKHEAD_CATALOG="$PWD/tests/owner/synthetic-catalog.json" \
   caskhead serve --owner --port 0 --data-dir "$cellar"
 ```
 
-Sign in locally as described in [Installation](INSTALLATION.md). Open **Add bottle → Browse local catalog**. Enter `00000000000116` or `amber 7` and press **Search catalog**. Check the source, package and batch, then **Review match → Use selected details**. Check the editable name, brand, type and 750 mL capacity. Nothing has been purchased or saved. Edit or discard the draft, or review and save it in the normal way.
+Sign in locally as described in [Installation](INSTALLATION.md). Open **Add bottle → Browse local catalog**. Enter `00000000000116` or `amber 7` and press **Search catalog**. Choose **Review match**. Check the source, package and batch against the label. Blank name, brand, type and capacity can be preselected. The suggested name may include the batch. For a non-template entry, **separately check** any verified age, ABV, batch, release year, mash bill or cask you want to copy. The example offers 8 years, 4500 basis points (45% ABV), batch 7 and release year 2024. Existing values stay unless you choose to replace them.
+
+Choose **Use selected details**. Check the editable draft, including the 750 mL capacity. Leave unknown values blank; zero age or ABV means a known zero. Nothing is saved until **Review → Save bottle**. You can edit, go back or discard instead. These fields belong to the new release. **Add another purchase** uses an existing release without changing it.
 
 In **Wishlist → Add wish by name**, search again. You can copy the name and optionally include catalog details and source credit in notes. Enter your own target price. Notes are text, not a live reference. On conversion check all purchase and edition details. Never substitute a supplier for a distillery, a vintage for a release year or a retail quote for a purchase price.
 
@@ -35,4 +37,4 @@ Rollback: stop the app, point the setting back to the prior verified regular fil
 
 ## What a match means
 
-A GTIN identifies a package candidate, not necessarily an edition. Compare all matches with the label; templates are not verified releases. Search is paginated and blank search browses. An empty result does not establish rarity. The application does not import photographs, verify claims, create barcode mappings, or automatically save rich release fields. Record other facts separately after checking the bottle. For local similarity reports and selected wish exports, see [Offline catalog discovery](CATALOG_DISCOVERY.md).
+A GTIN identifies a package candidate, not necessarily an edition. Compare all matches with the label; templates are not verified releases. Search is paginated and blank search browses. An empty result does not establish rarity. The catalog cannot verify claims. Templates do not offer the six edition fields for copying. Distillery and GTIN remain reference information: adding a bottle this way creates no distillery link, listing or barcode mapping and imports no photos. For local similarity reports and selected wish exports, see [Offline catalog discovery](CATALOG_DISCOVERY.md).

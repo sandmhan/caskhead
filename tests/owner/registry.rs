@@ -180,6 +180,98 @@ async fn search(server: &Server, auth: &str, q: &str, page: u16) -> Value {
     serde_json::from_str(body).unwrap()
 }
 
+#[tokio::test]
+async fn reviewed_edition_is_created_once_only_on_a_new_release() {
+    const POST: &str = "POST /owner/new";
+    const JSON: &str = "application/json";
+    let server = Server::start().await;
+    let cookie = server.login().await;
+    let form = server.send("GET /owner/new", &cookie, "", 200).await;
+    let csrf = csrf_value(&form);
+    let draft = form_draft(&form);
+    let release = &draft[..32];
+    let headers = format!("{}{cookie}", server.origin());
+    let entry = json!({"csrf":csrf,"confirm":true,"draft":draft,"capacity_ml":750,
+        "name":"Example Amber","brand":"Example","location":"Shelf","kind":"Rye",
+        "age_years":0,"abv_bp":4525,"batch":"007","release_year":2024,
+        "mash_bill":"Corn & rye","cask":"New oak"});
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    for (key, value, code) in [
+        ("confirm", json!(false), 422),
+        ("csrf", json!("wrong"), 403),
+        ("age_years", json!(65536), 400),
+        ("age_years", json!(-1), 400),
+        ("abv_bp", json!("4525"), 400),
+        ("batch", json!(7), 400),
+        ("abv_bp", json!(10001), 422),
+        ("release_year", json!(0), 422),
+        ("release_year", json!(10000), 422),
+        ("batch", json!("two\nlines"), 422),
+        ("cask", json!("é".repeat(257)), 422),
+        ("mash_bill", json!(" "), 422),
+        ("distillery_id", json!(release), 400),
+        ("gtin14", json!("00000000000116"), 400),
+        ("listing", json!("example"), 400),
+    ] {
+        let mut invalid = entry.clone();
+        invalid[key] = value;
+        server
+            .request(POST, &headers, JSON, invalid.to_string(), code)
+            .await;
+    }
+    assert_eq!(super::entry_counts(&pool).await, (0, 0, 0));
+    for code in [303, 409] {
+        server
+            .request(POST, &headers, JSON, entry.to_string(), code)
+            .await;
+    }
+    for key in [
+        "age_years",
+        "abv_bp",
+        "batch",
+        "release_year",
+        "mash_bill",
+        "cask",
+    ] {
+        let mut reuse = json!({"csrf":csrf,"confirm":true,"draft":"00000000000040008000000000000003",
+            "release":release,"revision":"1","capacity_ml":700,"location":"Second"});
+        reuse[key] = entry[key].clone();
+        server
+            .request(POST, &headers, JSON, reuse.to_string(), 400)
+            .await;
+    }
+    let read = format!(
+        "{cookie}X-Caskhead-Csrf: {csrf}\r\nX-Caskhead-Release: {release}\r\nX-Caskhead-Revision: 1\r\n"
+    );
+    let reply = server.send("GET /owner/release", &read, "", 200).await;
+    let saved: Value = serde_json::from_str(reply.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        saved,
+        json!({"purchases":"1","name":"Example Amber","brand":"Example","kind":"Rye",
+        "age_years":"0","abv_bp":"4525","batch":"007","release_year":"2024",
+        "mash_bill":"Corn & rye","cask":"New oak","notes":""})
+    );
+    assert_eq!(super::entry_counts(&pool).await, (1, 1, 0));
+    let unrelated: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM distillery), (SELECT count(*) FROM barcode),
+                (SELECT count(distillery_id) FROM release)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unrelated, (0, 0, 0));
+    pool.close().await;
+}
+
+fn form_draft(form: &str) -> &str {
+    form.split_once(r#"name="draft" value=""#)
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap()
+}
+
 async fn unavailable_allows_manual_entry() {
     let server = Server::start().await;
     let origin = server.origin();
@@ -194,13 +286,7 @@ async fn unavailable_allows_manual_entry() {
         reply.ends_with("\r\n\r\n"),
         "no snapshot or local path details"
     );
-    let draft = form
-        .split_once(r#"name="draft" value=""#)
-        .unwrap()
-        .1
-        .split('"')
-        .next()
-        .unwrap();
+    let draft = form_draft(&form);
     let entry = json!({"csrf":csrf,"draft":draft,"confirm":true,
         "name":"Manual Registry Fallback","brand":"","capacity_ml":700,"location":"Shelf"});
     server

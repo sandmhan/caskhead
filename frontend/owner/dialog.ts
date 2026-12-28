@@ -35,8 +35,7 @@ const reasons: Values = {
     "422": "Check values, date, currency, check digit or PNG format. Nothing saved.",
     "429": "Busy. Wait before trying again.",
 };
-const sharedKeys = [
-    "name",
+const newReleaseKeys = [
     "brand",
     "kind",
     "age_years",
@@ -45,8 +44,8 @@ const sharedKeys = [
     "release_year",
     "mash_bill",
     "cask",
-    "notes",
 ];
+const sharedKeys = ["name", ...newReleaseKeys, "notes"];
 const priceKeys = ["purchase_date", "currency", "cost_minor", "location"];
 const positive = (v: unknown) =>
     typeof v === "string" && /^[1-9]\d{0,18}$/.test(v);
@@ -610,10 +609,7 @@ export function editorActions(
                             : "Name and capacity required.");
                     if (!i) field("name");
                     field("capacity_ml");
-                    if (!i) {
-                        field("brand");
-                        field("kind");
-                    }
+                    if (!i) for (const key of newReleaseKeys) field(key);
                     prices({});
                     if (ocr && op === "new")
                         try {
@@ -1036,10 +1032,13 @@ export function editorActions(
                 );
             if (op === "metadata")
                 out.append(describe(metadata(await read(op))));
-            if (op === "release")
+            if (op === "release" || op === "new")
                 out.append(
                     describe(
-                        strings(await read(op), [...sharedKeys, "purchases"]),
+                        strings(await read("release"), [
+                            ...sharedKeys,
+                            "purchases",
+                        ]),
                     ),
                 );
             if (op === "photo" || (creating && attachment?.())) {

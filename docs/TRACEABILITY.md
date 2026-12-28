@@ -1,5 +1,9 @@
 # Requirement traceability
 
+## Reviewed edition entry (F01, F06, N03 partial)
+
+[Phase 6](development/SPIRITS_REGISTRY.md) extends the new-release owner editor. [Synthetic JS checks](../frontend/owner/catalog.test.mjs) cover selective copying, template exclusions, changed drafts, zero values and validation. [Owner HTTP regression](../tests/owner/registry.rs) checks persistence, invalid requests, reuse and replay. [Chromium flow](../tests/owner-keyboard.cjs) exercises selection, editing, confirmation and release read-back. Rust and browser execution on the final candidate are pending; this is not platform qualification.
+
 ## Default owner interface and temporary fallback
 
 `develop` merge `8a54b7cf` has the same tree as [verified head `bf0d8c42`](https://github.com/sandmhan/caskhead/actions/runs/52193204830). All ten jobs passed, including Nix offline and OCR checks on x86_64 Linux and the Docker Compose and rootless Podman matrices on native Linux amd64 and arm64. The rendered drill saved one synthetic purchase in the redesign, reloaded it and checked it again after a legacy restart. The verification workflow did not publish images. Use the [source launchers](user/CONTAINERS.md#first-start) unless you have a verified matching archive. The README tour uses the [G8 synthetic captures](https://github.com/sandmhan/caskhead/pull/323); the `frontend/owner` tree is unchanged from that review. Earlier screenshots and task evidence below are historical.

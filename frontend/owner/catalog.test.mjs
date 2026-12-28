@@ -71,18 +71,136 @@ test("browse/search decoder keeps separate matches including GTIN collisions", (
         assert.throws(() => decodeCatalogPage({ ...page, ...patch }, 1));
 });
 
-test("prefill qualifies editions but copies only fields in the existing write contract", () => {
+test("new release prefill preserves edition units and excludes relationships and mappings", () => {
     const bottle = catalogPrefill("bottle", entry, source, page.version);
     assert.deepEqual(bottle, {
         name: "Example Amber · Batch 7",
         brand: "Example",
         kind: "Bourbon",
         capacity_ml: "750",
+        age_years: "8",
+        abv_bp: "4500",
+        batch: "7",
+        release_year: "2024",
+        cask: "New oak",
     });
     assert.deepEqual(reviewValues("new", bottle), {
         ...bottle,
         capacity_ml: 750,
+        age_years: 8,
+        abv_bp: 4500,
+        release_year: 2024,
     });
+    const templateBottle = catalogPrefill(
+        "bottle",
+        { ...entry, template: true },
+        source,
+        page.version,
+    );
+    assert.deepEqual(Object.keys(templateBottle).sort(), [
+        "brand",
+        "capacity_ml",
+        "kind",
+        "name",
+    ]);
+});
+
+test("edition facts require selection and never clear unknowns or overwrite later edits", () => {
+    const proposed = catalogPrefill(
+        "bottle",
+        {
+            ...entry,
+            batch: "007",
+            age_years: 0,
+            abv_bp: 0,
+            year: null,
+            mash_bill: "Corn & rye",
+            cask: null,
+        },
+        source,
+        page.version,
+    );
+    const original = {
+        age_years: "",
+        abv_bp: "",
+        batch: "mine",
+        release_year: "2020",
+        mash_bill: "",
+        cask: "Oak",
+    };
+    const read = (key) => original[key];
+    const choices = catalogChoices(proposed, read);
+    assert.equal(
+        choices.some((c) => c.selected),
+        false,
+    );
+    assert.deepEqual(catalogChanges(choices, read), {
+        age_years: "0",
+        abv_bp: "0",
+        batch: "007",
+        mash_bill: "Corn & rye",
+    });
+    const selected = choices.filter((c) => c.key !== "batch");
+    assert.deepEqual(
+        reviewValues("new", {
+            ...original,
+            ...catalogChanges(selected, read),
+            name: "Mine",
+            capacity_ml: "700",
+        }),
+        {
+            name: "Mine",
+            capacity_ml: 700,
+            age_years: 0,
+            abv_bp: 0,
+            batch: "mine",
+            release_year: 2020,
+            mash_bill: "Corn & rye",
+            cask: "Oak",
+        },
+    );
+    original.age_years = "12";
+    assert.equal(catalogChanges(selected, read), null);
+});
+
+test("manual entry omits blank edition fields and validates before review without changing shared edit", () => {
+    const base = { name: "Mine", capacity_ml: "700" };
+    assert.deepEqual(
+        reviewValues("new", {
+            ...base,
+            age_years: "",
+            abv_bp: "",
+            batch: "",
+            release_year: "",
+            mash_bill: "",
+            cask: "",
+        }),
+        { name: "Mine", capacity_ml: 700 },
+    );
+    for (const invalid of [
+        { age_years: "65536" },
+        { age_years: "01" },
+        { abv_bp: "10001" },
+        { abv_bp: "45.2" },
+        { release_year: "0" },
+        { release_year: "10000" },
+        { batch: "a\tb" },
+        { mash_bill: " " },
+        { cask: "é".repeat(257) },
+    ])
+        assert.throws(() => reviewValues("new", { ...base, ...invalid }));
+    const shared = {
+        name: "Mine",
+        age_years: "0",
+        release_year: "1",
+        abv_bp: "10000",
+        batch: "",
+        mash_bill: "two\nlines",
+    };
+    assert.deepEqual(reviewValues("release", shared), shared);
+});
+
+test("wish keeps qualified name and optional context", () => {
     const wish = catalogPrefill(
         "wish",
         { ...entry, name: "Example Amber Batch 7" },
