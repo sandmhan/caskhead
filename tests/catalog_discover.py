@@ -229,6 +229,50 @@ class Discovery(unittest.TestCase):
         self.assertEqual(report["recommendations"], [])
         self.run_tool("--wish", "example:two:unrelated")
 
+        for group in report["families"]:
+            selected = self.run_tool("--source", group["source"], "--family", family_id)
+            self.assertEqual(selected["families"], [group])
+        self.assertEqual(self.run_tool("--source", "EXAMPLE")["families"], [])
+        self.run_tool("--source", "example", "--wish", "example:two:unrelated", invalid=True)
+
+    def test_edition_filters_keep_global_evidence_and_exclude_only_requested_unknowns(self):
+        self.catalog["entries"] += [
+            entry("target", "Amber Special", year=2025, package_ml=375),
+            entry("small", "Amber Small", year=None, package_ml=375),
+            entry("large", "Amber Large", year=2025, package_ml=750),
+        ]
+        all_rows = self.run_tool()["recommendations"]
+        for args, keys in [(("--year", "2025"), {"target", "large", "amber-8"}),
+                           (("--package-ml", "375"), {"target", "small"})]:
+            rows = self.run_tool(*args)["recommendations"]
+            self.assertEqual({r["id"] for r in rows}, {f"example:{key}" for key in keys})
+        args = ("--source", "example", "--family", "example:amber", "--year", "2025",
+                "--package-ml", "375", "--kind", "bourbon", "--query", "amber")
+        report = self.run_tool(*args)
+        target = next(row for row in all_rows if row["id"] == "example:target")
+        self.assertEqual(report["recommendations"], [target])
+        family, = report["families"]
+        self.assertEqual(family["entries"], [target])
+        self.assertEqual(family["anchor"], "barcode_backed")
+        self.assertEqual(target["reasons"]["family"], "high_rated")
+        self.run_tool(*args, "--wish", "example:target")
+        for hidden in ("example:small", "example:large"):
+            self.run_tool(*args, "--wish", "example:target", "--wish", hidden, invalid=True)
+        self.catalog["entries"].append(entry("hidden", "Amber Special", year=2024, package_ml=750))
+        self.run_tool(*args, "--wish", "example:target", invalid=True)
+
+    def test_exact_filter_bounds_and_malformed_values(self):
+        for year, package in [(1000, 1), (9999, 100000)]:
+            self.catalog["entries"][1].update(year=year, package_ml=package)
+            row, = self.run_tool("--year", str(year), "--package-ml", str(package))["recommendations"]
+            self.assertEqual(row["id"], "example:amber-8")
+        for flag, values in [("--source", ["", "a/b", "a" * 129]),
+                             ("--year", ["999", "10000", "2024.0", "2_024"]),
+                             ("--package-ml", ["0", "-1", "100001", "750ml", "1e3"])]:
+            for value in values:
+                with self.subTest(flag=flag, value=value):
+                    self.run_tool(flag, value, invalid=True)
+
     def test_barcode_collision_missing_batch_or_different_package_is_uncertain(self):
         for case in ("cross-source collision", "local collision", "missing batch", "package mismatch"):
             with self.subTest(case=case):
@@ -245,6 +289,9 @@ class Discovery(unittest.TestCase):
                 if case == "package mismatch":
                     entities["bottle"][0]["capacity_ml"] = 375
                 report = self.run_tool()
+                if case == "cross-source collision":
+                    self.assertEqual(self.run_tool("--source", "example")["families"],
+                                     [f for f in report["families"] if f["source"] == "example"])
                 self.assertTrue(all(family["anchor"] == "possible" for family in report["families"]))
                 self.assertNotIn("example:amber-7", {r["id"] for r in report["recommendations"]})
 

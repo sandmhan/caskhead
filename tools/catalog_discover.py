@@ -340,8 +340,10 @@ def discover(catalog, collection, args):
 
 
 def matches_filters(row, args):
-    if args.family is not None and row["family"] != args.family:
-        return False
+    for field in ("source", "family", "year", "package_ml"):
+        expected = getattr(args, field)
+        if expected is not None and row.get(field) != expected:
+            return False
     if args.kind is not None and norm(row.get("kind")) != norm(args.kind):
         return False
     searchable = " ".join(norm(row.get(key)) for key in ("name", "brand", "batch", "distillery", "id"))
@@ -359,6 +361,23 @@ def wish_document(names):
     return {"schema_version": 1, "exported_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "entities": entities}
 
 
+def source_id(value):
+    if not member(value, IDENTIFIER):
+        raise argparse.ArgumentTypeError("expected a registry source ID")
+    return value
+
+
+def numeric_filter(field):
+    low, high = REGISTRY_NUMBERS[field]
+
+    def parse(value):
+        if not re.fullmatch(r"[1-9][0-9]{0,5}", value) or not low <= int(value) <= high:
+            raise argparse.ArgumentTypeError(f"expected a decimal integer from {low} to {high}")
+        return int(value)
+
+    return parse
+
+
 def rating_threshold(value):
     if not re.fullmatch(r"(?:[0-9](?:\.[0-9])?|10(?:\.0)?)", value):
         raise argparse.ArgumentTypeError("expected 0 to 10 with at most one decimal place")
@@ -370,7 +389,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--catalog", required=True, metavar="FILE", help="local spirits-registry/v1 snapshot")
     parser.add_argument("--collection", required=True, metavar="FILE", help="private Caskhead JSON v1 export")
+    parser.add_argument("--source", type=source_id, metavar="ID", help="exact source ID (case-sensitive)")
     parser.add_argument("--family", help="exact, source-qualified family ID")
+    parser.add_argument("--year", type=numeric_filter("year"), help="exact release year (1000–9999)")
+    parser.add_argument("--package-ml", type=numeric_filter("package_ml"), metavar="ML",
+                        help="exact package volume in mL (1–100000)")
     parser.add_argument("--kind", help="exact spirit type (case-insensitive)")
     parser.add_argument("--query", help="search words in public names, brands, batches, distilleries or IDs")
     parser.add_argument("--sort", choices=("score", "name", "year"), default="score")
