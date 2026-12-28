@@ -11,7 +11,8 @@ declare const guardDialog: typeof import("./dialog").guardDialog,
     journalValues: typeof import("./editors").journalValues,
     saveOnce: typeof import("./editors").saveOnce,
     matchEntry: typeof import("./editors").matchEntry,
-    validateItem: typeof import("./owner").validateItem;
+    validateItem: typeof import("./owner").validateItem,
+    catalogDiscovery: typeof import("./catalog").catalogDiscovery;
 
 type Entry = { id: string; notes: string | null; date: string | null };
 type Note = Entry & {
@@ -709,9 +710,32 @@ export function journal(
                 );
             }
         }
+        const catalog =
+            action === "wish" && !linked
+                ? catalogDiscovery(
+                      "wish",
+                      csrf,
+                      life.signal,
+                      () => {
+                          close();
+                          expire();
+                      },
+                      (key) => controls.get(key)?.value,
+                      (values) => {
+                          for (const [key, value] of Object.entries(values)) {
+                              const control = controls.get(key)!;
+                              control.value = value;
+                              control.dispatchEvent(
+                                  new Event("input", { bubbles: true }),
+                              );
+                          }
+                      },
+                      () => controls.get("name")?.focus(),
+                  )
+                : undefined;
         function edit() {
             screen(title, target());
-            body.append(form);
+            body.append(...(catalog ? [catalog.view] : []), form);
             bar.append(button("Cancel", cancel), primary("Review", review));
         }
         function review() {
@@ -756,6 +780,7 @@ export function journal(
                     confirm: true,
                     draft: id,
                 });
+                catalog?.reset();
                 screen("Review · " + title, target());
                 const terms = Object.entries(p)
                     .filter(([k]) => k !== "currency")

@@ -54,7 +54,7 @@ trap cleanup EXIT
 git archive HEAD | tar -x -C "$tmp"
 test ! -e "$tmp/data"
 # Exercise the default with no override, independent of the caller's shell.
-unset CASKHEAD_UI
+unset CASKHEAD_UI CASKHEAD_CATALOG
 export CASKHEAD_UID CASKHEAD_GID
 CASKHEAD_UID=$(id -u)
 CASKHEAD_GID=$(id -g)
@@ -176,13 +176,18 @@ start_owner() {
     test "$(stat -c '%a:%u' "$tmp/data")" = "700:$CASKHEAD_UID"
     local metadata network
     metadata=$("${cli[@]}" inspect "$cid")
-    jq -e --arg user "$CASKHEAD_UID:$CASKHEAD_GID" --arg data "$tmp/data" --arg ui "${CASKHEAD_UI:-}" '
+    jq -e --arg user "$CASKHEAD_UID:$CASKHEAD_GID" --arg data "$tmp/data" --arg ui "${CASKHEAD_UI:-}" \
+        --arg catalog "${CASKHEAD_CATALOG:-}" '
         .[0] | .Config.User == $user and .Config.Cmd == ["container-serve", "--owner"] and
         ([.Config.Env[] | select(startswith("CASKHEAD_UI="))] ==
             (if $ui == "" then [] else ["CASKHEAD_UI=" + $ui] end)) and
         .HostConfig.Privileged == false and .HostConfig.ReadonlyRootfs == true and
         .NetworkSettings.Ports == {"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"8080"}]} and
-        (.Mounts | length == 1 and .[0].Type == "bind" and .[0].Source == $data and .[0].Destination == "/data")
+        ([.Config.Env[] | select(startswith("CASKHEAD_CATALOG="))] ==
+            (if $catalog == "" then [] else ["CASKHEAD_CATALOG=/catalog.json"] end)) and
+        (.Mounts | any(.Type == "bind" and .Source == $data and .Destination == "/data") and
+            (if $catalog == "" then length == 1 else length == 2 and
+                any(.Type == "bind" and .Source == $catalog and .Destination == "/catalog.json" and .RW == false) end))
     ' <<< "$metadata"
     network=$(jq -er '.[0].NetworkSettings.Networks | keys | select(length == 1) | .[0]' <<< "$metadata")
     test "$network" != bridge # must not use Docker's shared default bridge
@@ -233,7 +238,7 @@ restore_to_new() {
 if [[ $engine == docker ]]; then
     build_docker
     load_docker_archive
-    start_owner --no-build
+    CASKHEAD_CATALOG="$tmp/tests/owner/synthetic-catalog.json" start_owner --no-build
 else
     test "$("${cli[@]}" info --format '{{.Host.Security.Rootless}}')" = true
     # Launcher uses fixed names. Do not replace or clean up somebody else's instance.
@@ -257,7 +262,7 @@ else
     loaded_platform=$("${cli[@]}" image inspect --format '{{.Os}}/{{.Architecture}}' "$podman_image")
     printf 'Native runner: linux/%s; loaded OCI image: %s\n' "$host_arch" "$loaded_platform"
     test "$loaded_platform" = "linux/$expected_arch"
-    start_owner --no-build
+    CASKHEAD_CATALOG="$tmp/tests/owner/synthetic-catalog.json" start_owner --no-build
 fi
 first_cid=$cid
 first_image=$image

@@ -1,0 +1,289 @@
+# Read-only full checks for four already-open development PRs. No merge or publication.
+name: Reviewed development candidates
+on:
+  push:
+    branches: ['registry/offline-discovery', 'qa/16-backup-interruption', 'qa/20-rust-notices', 'qa/20-usage-exit']
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.pr.outputs.source }}
+      base: ${{ steps.pr.outputs.base }}
+    steps:
+      - name: Require the existing same-repository PR at this head
+        id: pr
+        run: |
+          python3 -I - <<'PY'
+          import json, os, urllib.request
+          repo = 'sandmhan/caskhead'
+          branch = os.environ['GITHUB_REF_NAME']
+          number, source = {
+              'registry/offline-discovery': (326, '8c6b2a55db316b0e07a9c472ef4015a34a7ac2d0'),
+              'qa/16-backup-interruption': (327, '9af0c612397cd478ed2d098d73dcbb7810f78c46'),
+              'qa/20-rust-notices': (328, 'd15d97d2689290e11ed60be5241d650ecc720e3f'),
+              'qa/20-usage-exit': (329, '5d0a1a64abcdc164ff85a3862905231c32d9f877'),
+          }[branch]
+          with urllib.request.urlopen(f'https://api.github.com/repos/{repo}/pulls/{number}', timeout=20) as result:
+              pr = json.load(result)
+          if not (os.environ['GITHUB_REPOSITORY'] == repo and pr['state'] == 'open'
+                  and pr['base']['repo']['full_name'] == pr['head']['repo']['full_name'] == repo
+                  and pr['base']['ref'] == 'develop' and pr['head']['ref'] == branch
+                  and pr['head']['sha'] == os.environ['GITHUB_SHA'] and pr['auto_merge'] is None):
+              raise SystemExit('Unexpected PR state')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('source=' + source, file=output)
+              print('base=' + pr['base']['sha'], file=output)
+          PY
+  inspect:
+    timeout-minutes: 10
+    needs: record
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - name: Require a recorded PR even if the previous job failed or skipped
+        env:
+          RECORD_RESULT: ${{ needs.record.result }}
+        run: test "$RECORD_RESULT" = success
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check reviewed tree, current base and specification
+        id: review
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse origin/develop)
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$base" HEAD
+          parent=$(git rev-parse HEAD^)
+          test "$(git show -s --format=%P HEAD)" = "$parent"
+          test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$parent"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$parent^{tree}")"
+          source=${{ needs.record.outputs.source }}
+          test "$base" = '${{ needs.record.outputs.base }}'
+          git merge-base --is-ancestor "$source" HEAD
+          # The application must match Git's clean merge of the pinned source
+          # with current develop. The first PR adds only this workflow on top.
+          expected=$(git merge-tree --write-tree "$base" "$source")
+          if [[ $GITHUB_REF_NAME == registry/offline-discovery ]]; then
+            test "$(git diff --no-renames --name-only "$expected" HEAD)" = .github/workflows/verify-development.yml
+          else
+            test "$(git rev-parse 'HEAD^{tree}')" = "$expected"
+          fi
+          git diff --check "$base" HEAD
+          test -s AGENTS.md
+          test -s docs/ROADMAP.md
+          for id in F{01..18} N{01..07}; do
+            grep -Fq "| $id |" docs/TRACEABILITY.md
+            grep -Fq "| $id |" docs/PRODUCT_REQUIREMENTS.md
+            test "$(grep -c "^| $id — " docs/ACCEPTANCE.md)" = 1
+          done
+          test -s Cargo.toml
+          test -s Cargo.lock
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Always require the full gate for development candidates
+        id: scope
+        run: echo 'docs_only=0' >> "$GITHUB_OUTPUT"
+  preflight:
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '2'
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - &install-nix
+        name: Install checksum-pinned Nix before checkout
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o install https://releases.nixos.org/nix/nix-2.36.0/install
+          echo '8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  install' | shasum -a 256 -c -
+          echo 'experimental-features = nix-command flakes' > nix.conf
+          sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
+          echo '/nix/var/nix/profiles/default/bin' >> "$GITHUB_PATH"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check browser scripts with locked Node.js
+        shell: &dev-shell nix develop --no-update-lock-file . --command bash -eo pipefail {0}
+        run: |
+          node --version
+          node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
+          node --test tests/*.test.cjs frontend/owner/*.test.mjs
+      - name: Locked Rust build and checks
+        shell: *dev-shell
+        run: |
+          rustc -Vv
+          cargo -V
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo test --locked --no-default-features --lib --test owner --test mobile_pair
+          cargo clippy --locked --all-targets --features container -- -D warnings
+          cargo test --locked --features container --test serve
+          cargo test --locked --features container --lib container_serve
+          cargo clippy --locked --all-targets --features ocr -- -D warnings
+          cargo test --locked --features ocr --lib --test ocr --test phone_ocr --test serve
+          cargo build --locked
+      - name: Check binary startup, CLI precedence and shutdown
+        shell: *dev-shell
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          CASKHEAD_DATA_DIR='' target/debug/caskhead serve --data-dir "$RUNNER_TEMP/caskhead" &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          response=$(curl --noproxy '*' --fail --silent --show-error --max-time 3 --retry 3 --retry-connrefused http://127.0.0.1:8080/healthz)
+          test "$response" = ok
+          kill -TERM "$server"
+          wait "$server"
+          trap - EXIT
+  nix:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CHECK: offline
+    steps: &nix-steps
+      - *install-nix
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check flake, build package and run offline Linux check
+        run: |
+          set -euo pipefail
+          uname -sm
+          nix --version
+          nix flake metadata --no-update-lock-file
+          nix flake check --no-update-lock-file --no-build
+          # Fail if new checks are introduced without a corresponding job.
+          nix eval --no-update-lock-file --json .#checks.x86_64-linux --apply \
+            'checks: let names = builtins.attrNames checks; in assert names == [ "ocr-offline" "offline" ]; names'
+          nix build --no-link --no-update-lock-file -L ".#checks.x86_64-linux.$CHECK"
+          if [[ $CHECK == offline ]]; then
+            nix run --offline --no-update-lock-file . -- serve --help
+          fi
+  nix-ocr:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CHECK: ocr-offline
+    steps: *nix-steps
+  compose:
+    name: compose (${{ matrix.arch }})
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    strategy: &linux-container-matrix
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - *install-nix
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install locked browser test tools (no elevated permissions)
+        run: &install-browser |
+          set -euo pipefail
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+      - name: Reload and test the Compose image, including rendered browser and offline checks
+        shell: *dev-shell
+        env:
+          IMAGE_ARCH: ${{ matrix.arch }}
+          CASKHEAD_BROWSER_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          docker version
+          docker compose version
+          docker buildx version
+          sqlite3 --version
+          shellcheck bootstrap-{docker,podman}.sh tests/compose-{smoke,retry,mac}.sh
+          bash tests/compose-retry.sh
+          bash tests/compose-mac.sh
+          node --check tests/browser/owner.cjs
+          bash tests/compose-smoke.sh docker "$IMAGE_ARCH"
+  podman:
+    name: podman (${{ matrix.arch }})
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    strategy: *linux-container-matrix
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install locked browser test tools (no elevated permissions)
+        run: *install-browser
+      - name: Verify the native OCI archive with rootless Podman and rendered Chromium
+        env:
+          IMAGE_ARCH: ${{ matrix.arch }}
+          CASKHEAD_BROWSER_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          podman --remote=false version
+          sqlite3 --version
+          test "$(id -u)" != 0
+          bash tests/compose-smoke.sh podman "$IMAGE_ARCH"
+  verify:
+    timeout-minutes: 5
+    # Required branch check: this queue never qualifies for the docs-only shortcut.
+    # Both container matrices must succeed on both native runners.
+    needs: [record, inspect, preflight, nix, nix-ocr, compose, podman]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a reviewed change and the expected gate results
+        env:
+          DOCS_ONLY: ${{ needs.inspect.outputs.docs_only }}
+          RECORD: ${{ needs.record.result }}
+          INSPECT: ${{ needs.inspect.result }}
+          PREFLIGHT: ${{ needs.preflight.result }}
+          NIX: ${{ needs.nix.result }}
+          OCR: ${{ needs.nix-ocr.result }}
+          COMPOSE: ${{ needs.compose.result }}
+          PODMAN: ${{ needs.podman.result }}
+        run: |
+          set -euo pipefail
+          test "$RECORD" = success
+          test "$INSPECT" = success
+          expected=success
+          test "$DOCS_ONLY" = 0
+          printf 'Expected %s: Rust=%s, Nix=%s, OCR=%s, Compose=%s, Podman=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$OCR" "$COMPOSE" "$PODMAN"
+          test "$PREFLIGHT" = "$expected"
+          test "$NIX" = "$expected"
+          test "$OCR" = "$expected"
+          test "$COMPOSE" = "$expected"
+          test "$PODMAN" = "$expected"
