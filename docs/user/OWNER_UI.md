@@ -4,7 +4,7 @@ Use a fresh checkout of this revision in a private folder and fictional bottles.
 
 ## Nix
 
-From the source folder with flakes enabled, start a browser session on a free loopback port:
+Use [a clean source folder](INSTALLATION.md#nix) with flakes enabled. Do not use the folder containing your container’s `data/` or a backup: Nix can copy the whole folder into its world-readable store. Start a browser session on a free loopback port:
 
 ```sh
 cellar=$(mktemp -d "$HOME/caskhead-practice.XXXXXXXX") &&

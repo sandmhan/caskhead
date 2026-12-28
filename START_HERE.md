@@ -21,6 +21,8 @@ After `ok`, open [Owner sign-in](http://127.0.0.1:8080/owner/login). Under **Cho
 
 ## 1. Get Nix and the source
 
+**Use a clean extraction for Nix.** If you tried a container first, leave its `data/` alone and extract a second copy elsewhere. Nix can copy a local source folder into the world-readable Nix store, even when you select a different `--data-dir`.
+
 1. If you don’t have Nix, follow the [official Nix download and installation instructions](https://nixos.org/download/#nix-install-linux). You’re installing the **Nix package manager**, not replacing your Linux distribution with NixOS. Open a new terminal after installation and run `nix --version`. Run the Caskhead commands as your normal user, not with `sudo`.
 2. [Download the Caskhead `develop` source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) and extract it into your home folder using your file manager. Keep this copy for reproducible relaunches; the development branch can move. No Git, Rust, Cargo, Python, or Docker installation is needed. If you already have a checkout, use that folder instead.
 3. In the terminal, enter the extracted folder. If you extracted it elsewhere, use that path instead. `ls` should show `flake.nix` and `flake.lock`.
@@ -95,7 +97,7 @@ nix --extra-experimental-features 'nix-command flakes' build .#ocr \
 
 ## Try the demo
 
-From the source folder, run this in a graphical Linux session:
+Use a clean source folder without container data, private files or backups, as in [step 1](#1-get-nix-and-the-source). Run this in a graphical Linux session:
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' run .#demo

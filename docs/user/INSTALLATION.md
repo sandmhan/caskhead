@@ -4,13 +4,15 @@ Choose one path. Use [Docker Compose or rootless Podman](CONTAINERS.md) for a lo
 
 ## Nix
 
+**Before any local flake command**, use a clean source folder without `data/`, backups, launch files or other private content. Nix can copy the whole extracted directory into the world-readable Nix store. `--data-dir` only controls the running app. If you have used the Docker or Podman launcher, keep that folder intact and extract a separate clean copy for Nix, or use the GitHub flake URL below.
+
 For the Linux Alpha app, use a graphical session and a recent Nix with `nix-command` and `flakes` enabled. Nix is the only app tool prerequisite: you don't need Git, Docker, Rust, Python or Tesseract to open and use the collection. The first run needs internet access. Run as your normal user. Commands using `.` or `.#` assume a Caskhead checkout; the GitHub flake URL does not. No native release installers have been published.
 
 ### Linux desktop
 
 Use a trusted graphical session. From the extracted source folder, run `nix run .#desktop` (see [try without installing](#try-without-installing) for the URL form). This opens the private WebKitGTK window directly to [Collection](OWNER_UI.md#navigate-the-owner-interface); it needs no browser, sign-in file or background service. Close the window and wait for exit before starting another instance on the same collection.
 
-**Switching from the browser preview?** Back up first and stop the old service. For a container collection, prefer a [verified full ZIP restored to a new private directory](CONTAINERS.md#back-up-verify-and-recover) rather than sharing the container bind mount. Pass that path to `nix run .#desktop -- --data-dir /absolute/private/path`. To launch the same path from the menu, set `CASKHEAD_DATA_DIR` in your graphical session. A different folder opens a different collection. Never copy a launch file. The desktop uses the [same data directory settings](CLI_REFERENCE.md#available-now); there is no desktop-specific data conversion.
+**Switching from the browser preview?** Back up first and stop the old service. For a container collection, prefer a [verified full ZIP restored to a new private directory](CONTAINERS.md#back-up-verify-and-recover) rather than sharing the container bind mount. From the **separate clean source folder**, point `nix run .#desktop -- --data-dir /absolute/private/path` at the restored directory outside both source folders. To launch the same path from the menu, set `CASKHEAD_DATA_DIR` in your graphical session. A different folder opens a different collection. Never copy a launch file. The desktop uses the [same data directory settings](CLI_REFERENCE.md#available-now); there is no desktop-specific data conversion.
 
 Windows, Docker and plain Cargo builds do not include a private window. [Native `serve --owner`](#local-browser-collection) opens a separate browser session and does not inherit desktop authorization.
 

@@ -33,6 +33,8 @@ Use **one** engine. Both launchers build the app from the same Dockerfile, start
 
 ### Private window or browser with Nix
 
+**Use a separate, clean source folder for Nix.** Never run a local flake from the folder where Docker or Podman created `data/`. Nix can copy an extracted source directory, including private files, into the world-readable Nix store. Extract the ZIP again elsewhere and keep collections and backups outside that copy.
+
 With [Nix and flakes enabled](docs/user/INSTALLATION.md), use one of these commands from the source folder. For instructions that don’t require changing your Nix configuration, follow [Start here](START_HERE.md#1-get-nix-and-the-source).
 
 | I want to… | Command | What opens |
@@ -84,7 +86,7 @@ Keep browser access local; never forward these ports. Container launchers don’
 
 ### Try the health check
 
-`nix run . -- serve` starts a loopback health endpoint at [127.0.0.1:8080/healthz](http://127.0.0.1:8080/healthz). Expect `ok`, **not** the collection. Stop with Ctrl+C. Use `serve --owner` for the browser interface. Contributors with Rust and build-time Node.js 24 can use `cargo run --locked -- serve` for the health check.
+From a [clean source folder](docs/user/INSTALLATION.md#nix), `nix run . -- serve` starts a loopback health endpoint at [127.0.0.1:8080/healthz](http://127.0.0.1:8080/healthz). Expect `ok`, **not** the collection. Stop with Ctrl+C. Use `serve --owner` for the browser interface. Contributors with Rust and build-time Node.js 24 can use `cargo run --locked -- serve` for the health check.
 
 ## Contributing
 

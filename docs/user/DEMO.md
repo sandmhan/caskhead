@@ -6,7 +6,7 @@ The demo has 14 bottles across 13 fictional releases: 7 sealed, 6 opened and 1 f
 
 ## Open a fresh demo on Linux
 
-**From the extracted source folder**, use the [one-command demo](../../START_HERE.md#try-the-demo). It builds the desktop, generates a new synthetic ZIP and opens a private temporary copy. For a copy with a directory you choose, or if you don't have the source, follow the longer procedure below.
+**From a [clean source folder](INSTALLATION.md#nix) with no private data or backups**, use the [one-command demo](../../START_HERE.md#try-the-demo). It builds the desktop, generates a new synthetic ZIP and opens a private temporary copy. For a copy with a directory you choose, or if you don't have the source, follow the longer procedure below.
 
 Use a graphical Linux session and [Nix with flakes enabled](INSTALLATION.md#linux-desktop). Nix supplies the source, CLI and Python with SQLite; you don't need Git, a system Python or a profile install. Run while online for the first setup. If you already have a demo ZIP, skip generation and [open that ZIP](#open-a-demo-zip-in-a-separate-desktop-collection).
 
