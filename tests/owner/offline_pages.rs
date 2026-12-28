@@ -10,7 +10,12 @@ async fn desktop_pages_serve_their_local_assets() {
         "GET /owner/login",
         "",
         "<h1>Sign in</h1>",
-        &["/owner/collection.css", "/owner/form.js"],
+        &[
+            "/owner/app.webmanifest",
+            "/owner/collection.css",
+            "/owner/form.js",
+            "/owner/icon-180.png",
+        ],
     )
     .await;
 
