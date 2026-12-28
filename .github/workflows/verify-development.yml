@@ -41,7 +41,7 @@ jobs:
               'registry/wish-package': (332, 'f50a285d01083b082b432259fdf83c6b6be4d73f'),
               'registry/catalog-filters': (333, '564e11f6da98ad979602c3ecd2edf5124ac4fbb4'),
               'docs/linux-native': (334, '331037067118fceec07c23e2726f7989c053c08e'),
-              'pwa/browser-install': (335, 'cbad4f339ba4d241d4edc219cbd55ccfbc030b4f'),
+              'pwa/browser-install': (335, '6de491704588aa9bb019e3bc3f3dbc10200f9f09'),
           }[branch]
           url = f'https://api.github.com/repos/{repo}/pulls/{number}'
           for attempt in range(2):
