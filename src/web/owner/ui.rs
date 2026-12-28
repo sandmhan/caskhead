@@ -1,12 +1,12 @@
 //! Candidate-only owner documents and a bounded projection of the same legacy snapshot.
-use super::{Access, Reply, Shared, authenticate, collection};
+use super::{Access, Reply, Shared, authenticate, collection, registry};
 use crate::domain::{BottleStatus, CollectionPage, CollectionQuery, CollectionSort};
 use axum::{
-    Router,
+    Extension, Router,
     extract::State,
     http::{HeaderMap, StatusCode, Uri, header},
     response::{Html, IntoResponse},
-    routing::get,
+    routing::{get, post},
 };
 use serde_json::json;
 use std::time::Instant;
@@ -24,6 +24,10 @@ pub(super) fn routes() -> Router<Shared> {
         .route("/owner/ui/assets/appearance.js", get(asset))
         .route("/owner/ui/drafts", get(drafts))
         .route("/owner/ui/bottle", get(bottle))
+        .route(
+            registry::PATH,
+            post(registry::lookup).layer(Extension(registry::Service::configured())),
+        )
         .route("/owner/ui/assets/owner.js", get(asset))
         .route("/owner/ui/assets/owner.css", get(asset))
 }

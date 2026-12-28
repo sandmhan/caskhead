@@ -156,6 +156,12 @@ enum Target {
         name: String,
         brand: String,
         kind: Option<String>,
+        age_years: Option<u16>,
+        abv_bp: Option<u16>,
+        batch: Option<String>,
+        release_year: Option<u16>,
+        mash_bill: Option<String>,
+        cask: Option<String>,
     },
     Existing {
         release: String,
@@ -224,14 +230,23 @@ async fn save_entry(
     let contents = BottleContents::new(entry.capacity_ml, entry.capacity_ml, BottleStatus::Sealed)
         .map_err(|_| INVALID)?;
     match entry.target {
-        Target::New { name, brand, kind } => {
-            // The single-line Type field disallows controls, keeping the extra
-            // text within the existing body limit even with JSON escaping.
+        Target::New {
+            name,
+            brand,
+            kind,
+            age_years,
+            abv_bp,
+            batch,
+            release_year,
+            mash_bill,
+            cask,
+        } => {
             if name.contains(['\r', '\n'])
                 || brand.contains(['\r', '\n'])
-                || kind
-                    .as_deref()
-                    .is_some_and(|s| s.chars().any(char::is_control))
+                || [&kind, &batch, &mash_bill, &cask]
+                    .into_iter()
+                    .flatten()
+                    .any(|s| s.chars().any(char::is_control))
             {
                 return Err(INVALID);
             }
@@ -242,6 +257,12 @@ async fn save_entry(
                 name,
                 brand: (!brand.is_empty()).then_some(brand),
                 kind,
+                age_years,
+                abv_bp,
+                batch,
+                release_year,
+                mash_bill,
+                cask,
                 ..Default::default()
             };
             #[cfg(feature = "ocr")]
