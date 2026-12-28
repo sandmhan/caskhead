@@ -1,0 +1,55 @@
+name: Offline catalog qualification
+on:
+  push:
+    branches: ['ci/catalog-1228']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '3'
+      RUST_TEST_THREADS: '2'
+      SOURCE: 41bb04390192a8d23da509822e1df8d612db9d81
+      TREE: f9d22cfb28a514d11fa05b2e51aab2b3a9b9ca41
+    steps:
+      - name: Fetch exact candidate
+        run: |
+          git init -q
+          git -c credential.helper= fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/sandmhan/caskhead.git "$SOURCE"
+          git checkout -q --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git write-tree)" = "$TREE"
+          git diff --exit-code --quiet
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Assets and scripts
+        run: |
+          node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
+          node --test tests/*.test.cjs frontend/owner/*.test.mjs
+      - name: Catalog behavior and authorization
+        if: ${{ !cancelled() && hashFiles('Cargo.lock') != '' }}
+        run: cargo test --locked --no-fail-fast --lib --test owner registry
+      - name: Real browser owner flow
+        if: ${{ !cancelled() && hashFiles('Cargo.lock') != '' }}
+        run: |
+          cargo build --locked
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+          NODE_PATH="$PWD/tests/browser/node_modules" node tests/owner-keyboard.cjs target/debug/caskhead
+      - name: Lints
+        if: ${{ !cancelled() && hashFiles('Cargo.lock') != '' }}
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Regression
+        run: |
+          cargo test --locked --no-fail-fast
+          cargo test --locked --no-default-features --lib --test owner
