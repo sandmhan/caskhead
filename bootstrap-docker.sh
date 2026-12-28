@@ -40,7 +40,13 @@ fi
 CASKHEAD_UID=$(id -u)
 CASKHEAD_GID=$(id -g)
 export CASKHEAD_UID CASKHEAD_GID
-docker compose -f compose.yaml up "${image[@]}" --wait --wait-timeout 60
+compose=(-f compose.yaml)
+if [[ -n ${CASKHEAD_CATALOG:-} ]]; then
+    CASKHEAD_CATALOG=$(bash ./catalog-path.sh)
+    export CASKHEAD_CATALOG
+    compose+=(-f compose.catalog.yaml)
+fi
+docker compose "${compose[@]}" up "${image[@]}" --wait --wait-timeout 60
 health=$(curl --noproxy '*' --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/healthz)
 if [[ $health != ok ]]; then
     echo 'Unexpected response from the local health service.' >&2

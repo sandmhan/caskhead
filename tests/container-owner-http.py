@@ -211,7 +211,18 @@ def check_tasting(cookie, csrf, bottle):
             and notes[0]["rating"] == "8.5", "missing saved tasting")
 
 
+def catalog(cookie, csrf, expected):
+    _, body = request('/owner/ui/catalog', expected, cookie=cookie,
+                      headers={'X-Caskhead-Csrf': csrf}, mime='application/json',
+                      body=json.dumps({'q': '00000000000116', 'page': 1}))
+    if expected == 200:
+        page = json.loads(body)
+        require(page['total'] == 1 and page['entries'][0]['id'] == 'example:amber-7',
+                'Read-only catalog lookup failed')
+
+
 def populate(work, cookie, csrf):
+    catalog(cookie, csrf, 200)
     assert_projection(cookie, csrf, [])
     require(b"No bottles on this page." in collection(cookie, ORIGINAL),
             "synthetic collection is not empty")
@@ -239,6 +250,8 @@ def populate(work, cookie, csrf):
 
 
 def reopen(work, cookie, csrf, redesign):
+    if redesign:
+        catalog(cookie, csrf, 503)  # The restore must not bundle a reference file.
     path = ORIGINAL if redesign else COLLECTION
     page = collection(cookie, path)
     require(f"<h2>{OTHER}</h2>".encode() in page, "fresh session lacks the unfiltered collection")

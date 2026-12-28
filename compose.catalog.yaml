@@ -1,0 +1,12 @@
+# Opt-in overlay; bootstrap-docker.sh validates the host path before use.
+services:
+  caskhead:
+    environment:
+      CASKHEAD_CATALOG: /catalog.json
+    volumes:
+      - type: bind
+        source: ${CASKHEAD_CATALOG:?Set a trusted absolute snapshot path}
+        target: /catalog.json
+        read_only: true
+        bind:
+          create_host_path: false

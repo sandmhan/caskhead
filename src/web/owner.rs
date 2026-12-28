@@ -31,6 +31,8 @@ mod pair;
 mod photo;
 mod print;
 mod print_layout;
+#[cfg(feature = "owner-ui")]
+mod registry;
 mod release;
 mod saved_flights;
 mod set_command;
@@ -597,6 +599,8 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     let path = req.uri().path();
     let label_request = is_label_path(path);
     let content_type = match path {
+        #[cfg(feature = "owner-ui")]
+        registry::PATH => "application/json",
         filters::PATH
         | entry::PATH
         | contents::PATH
