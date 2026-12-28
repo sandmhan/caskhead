@@ -1,0 +1,280 @@
+# Verification only for the approved application tree in #324. Keep the normal
+# reviewed-delivery checks, but never create, update or merge PRs or export images.
+name: Owner promotion verification
+on:
+  push:
+    branches: ['promotion/owner-ui']
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm the existing promotion PR and original application approval
+        shell: python
+        run: |
+          import json, os, urllib.request
+          def check(condition):
+              if not condition:
+                  raise SystemExit('Unexpected promotion or approval state')
+          def read(path):
+              with urllib.request.urlopen('https://api.github.com/repos/sandmhan/caskhead/' + path, timeout=20) as response:
+                  return json.load(response)
+          check(os.environ['GITHUB_REPOSITORY'] == 'sandmhan/caskhead')
+          check(os.environ['GITHUB_REF'] == 'refs/heads/promotion/owner-ui')
+          pr = read('pulls/324')
+          check(pr['state'] == 'open' and pr['base']['ref'] == 'develop')
+          check(pr['base']['sha'] == '97700fa9f686bdb6ea389ca5780c0b51c509f380')
+          check(pr['head']['repo']['full_name'] == 'sandmhan/caskhead')
+          check(pr['head']['ref'] == 'promotion/owner-ui' and pr['head']['sha'] == os.environ['GITHUB_SHA'])
+          check(not pr['auto_merge'])
+          comment = read('issues/comments/8133865337')
+          check(comment['issue_url'] == 'https://api.github.com/repos/sandmhan/caskhead/issues/324')
+          check(comment['user']['id'] == 89755044 and comment['user']['login'] == 'sandmhan')
+          check(comment['body'] == 'Approved' and comment['created_at'] == comment['updated_at'] == '2026-12-28T00:05:12Z')
+  inspect:
+    timeout-minutes: 10
+    needs: record
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - name: Require a recorded PR even if the previous job failed or skipped
+        env:
+          RECORD_RESULT: ${{ needs.record.result }}
+        run: test "$RECORD_RESULT" = success
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check reviewed tree, current base and specification
+        id: review
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse origin/develop)
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$base" HEAD
+          parent=$(git rev-parse HEAD^)
+          test "$(git show -s --format=%P HEAD)" = "$parent"
+          test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$parent"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$parent^{tree}")"
+          # The personal decision covers the application, not arbitrary follow-up edits.
+          approved=a091c686839a27b1ec0df5b890f058547dc9cce2
+          test "$base" = 97700fa9f686bdb6ea389ca5780c0b51c509f380
+          test "$(git rev-parse "$approved^{tree}")" = 0185610b83759425fe574523ef6fba5292d8ec70
+          git merge-base --is-ancestor "$approved" "$parent"
+          test "$(git diff --no-renames --name-only "$approved" HEAD)" = .github/workflows/verify-owner-promotion.yml
+          git diff --check "$base" HEAD
+          test -s AGENTS.md
+          test -s docs/ROADMAP.md
+          for id in F{01..18} N{01..07}; do
+            grep -Fq "| $id |" docs/TRACEABILITY.md
+            grep -Fq "| $id |" docs/PRODUCT_REQUIREMENTS.md
+            test "$(grep -c "^| $id — " docs/ACCEPTANCE.md)" = 1
+          done
+          test -s Cargo.toml
+          test -s Cargo.lock
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Always require the full gate for promotion
+        id: scope
+        run: echo 'docs_only=0' >> "$GITHUB_OUTPUT"
+  preflight:
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      RUST_TEST_THREADS: '2'
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - &install-nix
+        name: Install checksum-pinned Nix before checkout
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o install https://releases.nixos.org/nix/nix-2.36.0/install
+          echo '8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  install' | shasum -a 256 -c -
+          echo 'experimental-features = nix-command flakes' > nix.conf
+          sh install --daemon --yes --no-channel-add --daemon-user-count 8 --nix-extra-conf-file "$PWD/nix.conf"
+          echo '/nix/var/nix/profiles/default/bin' >> "$GITHUB_PATH"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check browser scripts with locked Node.js
+        shell: &dev-shell nix develop --no-update-lock-file . --command bash -eo pipefail {0}
+        run: |
+          node --version
+          node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
+          node --test tests/*.test.cjs frontend/owner/*.test.mjs
+      - name: Locked Rust build and checks
+        shell: *dev-shell
+        run: |
+          rustc -Vv
+          cargo -V
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo test --locked --no-default-features --lib --test owner --test mobile_pair
+          cargo clippy --locked --all-targets --features container -- -D warnings
+          cargo test --locked --features container --test serve
+          cargo test --locked --features container --lib container_serve
+          cargo clippy --locked --all-targets --features ocr -- -D warnings
+          cargo test --locked --features ocr --lib --test ocr --test phone_ocr --test serve
+          cargo build --locked
+      - name: Check binary startup, CLI precedence and shutdown
+        shell: *dev-shell
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          CASKHEAD_DATA_DIR='' target/debug/caskhead serve --data-dir "$RUNNER_TEMP/caskhead" &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          response=$(curl --noproxy '*' --fail --silent --show-error --max-time 3 --retry 3 --retry-connrefused http://127.0.0.1:8080/healthz)
+          test "$response" = ok
+          kill -TERM "$server"
+          wait "$server"
+          trap - EXIT
+  nix:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CHECK: offline
+    steps: &nix-steps
+      - *install-nix
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check flake, build package and run offline Linux check
+        run: |
+          set -euo pipefail
+          uname -sm
+          nix --version
+          nix flake metadata --no-update-lock-file
+          nix flake check --no-update-lock-file --no-build
+          # Fail if new checks are introduced without a corresponding job.
+          nix eval --no-update-lock-file --json .#checks.x86_64-linux --apply \
+            'checks: let names = builtins.attrNames checks; in assert names == [ "ocr-offline" "offline" ]; names'
+          nix build --no-link --no-update-lock-file -L ".#checks.x86_64-linux.$CHECK"
+          if [[ $CHECK == offline ]]; then
+            nix run --offline --no-update-lock-file . -- serve --help
+          fi
+  nix-ocr:
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CHECK: ocr-offline
+    steps: *nix-steps
+  compose:
+    name: compose (${{ matrix.arch }})
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    strategy: &linux-container-matrix
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - *install-nix
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install locked browser test tools (no elevated permissions)
+        run: &install-browser |
+          set -euo pipefail
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+      - name: Reload and test the Compose image, including rendered browser and offline checks
+        shell: *dev-shell
+        env:
+          IMAGE_ARCH: ${{ matrix.arch }}
+          CASKHEAD_BROWSER_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          docker version
+          docker compose version
+          docker buildx version
+          sqlite3 --version
+          shellcheck bootstrap-{docker,podman}.sh tests/compose-{smoke,retry,mac}.sh
+          bash tests/compose-retry.sh
+          bash tests/compose-mac.sh
+          node --check tests/browser/owner.cjs
+          bash tests/compose-smoke.sh docker "$IMAGE_ARCH"
+  podman:
+    name: podman (${{ matrix.arch }})
+    needs: inspect
+    if: needs.inspect.outputs.docs_only != '1'
+    permissions:
+      contents: read
+    strategy: *linux-container-matrix
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install locked browser test tools (no elevated permissions)
+        run: *install-browser
+      - name: Verify the native OCI archive with rootless Podman and rendered Chromium
+        env:
+          IMAGE_ARCH: ${{ matrix.arch }}
+          CASKHEAD_BROWSER_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          podman --remote=false version
+          sqlite3 --version
+          test "$(id -u)" != 0
+          bash tests/compose-smoke.sh podman "$IMAGE_ARCH"
+  verify:
+    timeout-minutes: 5
+    # Required branch check: promotion never qualifies for the docs-only shortcut.
+    # Both container matrices must succeed on both native runners.
+    needs: [record, inspect, preflight, nix, nix-ocr, compose, podman]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a reviewed change and the expected gate results
+        env:
+          DOCS_ONLY: ${{ needs.inspect.outputs.docs_only }}
+          RECORD: ${{ needs.record.result }}
+          INSPECT: ${{ needs.inspect.result }}
+          PREFLIGHT: ${{ needs.preflight.result }}
+          NIX: ${{ needs.nix.result }}
+          OCR: ${{ needs.nix-ocr.result }}
+          COMPOSE: ${{ needs.compose.result }}
+          PODMAN: ${{ needs.podman.result }}
+        run: |
+          set -euo pipefail
+          test "$RECORD" = success
+          test "$INSPECT" = success
+          expected=success
+          test "$DOCS_ONLY" = 0
+          printf 'Expected %s: Rust=%s, Nix=%s, OCR=%s, Compose=%s, Podman=%s\n' "$expected" "$PREFLIGHT" "$NIX" "$OCR" "$COMPOSE" "$PODMAN"
+          test "$PREFLIGHT" = "$expected"
+          test "$NIX" = "$expected"
+          test "$OCR" = "$expected"
+          test "$COMPOSE" = "$expected"
+          test "$PODMAN" = "$expected"
