@@ -4,7 +4,7 @@ set -euo pipefail
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export HOME="$scratch" TMPDIR="$scratch/" BASH_COMPAT=3.2
-unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION CASKHEAD_UI
+unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION CASKHEAD_UI CASKHEAD_CATALOG
 mkdir -p "$HOME/.docker/run" "$HOME/runtime #?% space/podman" "$HOME/Zip folder" \
     "$HOME/unsafe/podman" "$HOME/link" "$HOME/not-socket"
 chmod 777 "$HOME/unsafe"

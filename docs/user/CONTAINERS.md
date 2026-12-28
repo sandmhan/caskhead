@@ -7,6 +7,8 @@ Use **one** local container engine and a trusted browser on the same computer. D
 
 Native Linux CI exercises both engines on `amd64` and `arm64`. These are previews, not a versioned release. [Portable qualification](../ACCEPTANCE.md#portable-oci-qualification), including recipient Mac rootless Podman Machine and Docker Desktop, is still pending.
 
+On Linux, optionally [mount a verified local catalog](LOCAL_CATALOG.md#use-your-own-snapshot) with either launcher. Leave `CASKHEAD_CATALOG` unset on Mac and for ordinary startup without a catalog.
+
 ## MacBook quick start — Docker Desktop first
 
 1. Start current **Docker Desktop for Mac** and wait for the engine to run. [Download the ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip), extract it under Home outside iCloud and other sync folders, and keep that folder. Use a location shared privately with the VM. Use the native image architecture: Linux `arm64` on Apple silicon and `amd64` on Intel. Don't force emulation.
