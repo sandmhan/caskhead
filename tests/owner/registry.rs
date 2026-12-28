@@ -1,0 +1,221 @@
+//! Exercise the configured snapshot through the real owner HTTP listener.
+use super::{Server, csrf_value};
+use serde_json::{Value, json};
+use std::{env, fs, path::PathBuf, process::Command};
+
+const PATH: &str = "POST /owner/ui/catalog";
+const ENV: &str = "CASKHEAD_CATALOG";
+const CHILD: &str = "CASKHEAD_TEST_REGISTRY_CHILD";
+const BROWSE: &str = r#"{"q":"","page":1}"#;
+
+fn fixture() -> Value {
+    let sources = json!([
+        {"id":"gsi","title":"Fictional GSI","url":"https://example.org/gsi","license":"CC0-1.0","changes":"Synthetic"},
+        {"id":"iowa","title":"Fictional Iowa","url":"https://example.org/iowa","license":"CC0-1.0","changes":"Synthetic"}
+    ]);
+    let entries: Vec<_> = (0..12)
+        .map(|n| {
+            let source = if n < 11 { "gsi" } else { "iowa" };
+            json!({"id":format!("{source}:amber-{n:02}"), "source":source,
+                "family":format!("{source}:amber"), "name":"Amber", "brand":"Fable",
+                "kind":"Rye", "distillery":"Échantillon", "batch":"7",
+                "package_ml":if n == 11 { 700 } else { 750 },
+                "gtin14":if n == 10 || n == 11 { Some("00000000000116") } else { None },
+                "year":null, "cask":null, "mash_bill":null, "template":false,
+                "age_years":0, "abv_bp":0})
+        })
+        .collect();
+    json!({"format":"spirits-registry/v1","version":"2026.12.1","sources":sources,"entries":entries})
+}
+
+#[tokio::test]
+async fn owner_registry_search_is_private_read_only_and_optional() {
+    // Isolate env and fixture from the rest of the integration suite.
+    if env::var_os(CHILD).is_none() {
+        let path = tempfile::tempdir().unwrap();
+        let file = path.path().join("catalog.json");
+        fs::write(&file, fixture().to_string()).unwrap();
+        let result = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "registry::owner_registry_search_is_private_read_only_and_optional",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(ENV, &file)
+            .env_remove("CASKHEAD_UI")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && stdout.contains("1 passed; 0 failed"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        return;
+    }
+
+    let file = PathBuf::from(env::var_os(ENV).unwrap());
+    let server = Server::start().await;
+    let origin = server.origin();
+    let cookie = server.login().await;
+    let account = server.send("GET /owner", &cookie, "", 200).await;
+    let csrf = csrf_value(&account);
+    let auth = format!("{origin}{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let no_csrf = format!("{origin}{cookie}");
+    for (headers, status) in [
+        (origin.clone(), 401),
+        (no_csrf.clone(), 403),
+        (format!("{no_csrf}X-Caskhead-Csrf: wrong\r\n"), 403),
+        (format!("{auth}X-Caskhead-Csrf: {csrf}\r\n"), 403),
+        (
+            format!("{cookie}X-Caskhead-Csrf: {csrf}\r\nOrigin: http://evil.invalid\r\n"),
+            403,
+        ),
+        (format!("{auth}Host: evil.invalid\r\n"), 400),
+        (format!("{auth}Content-Encoding: gzip\r\n"), 415),
+    ] {
+        server
+            .request(PATH, &headers, "application/json", BROWSE, status)
+            .await;
+    }
+    server.request(PATH, &auth, "text/plain", BROWSE, 415).await;
+    server
+        .request(
+            &format!("{PATH}?q=amber"),
+            &auth,
+            "application/json",
+            BROWSE,
+            400,
+        )
+        .await;
+    for invalid in [
+        r#"["amber",1]"#,
+        r#"{"page":1}"#,
+        r#"{"q":"amber"}"#,
+        r#"{"q":null,"page":1}"#,
+        r#"{"q":"","page":0}"#,
+        r#"{"q":"","page":4001}"#,
+        r#"{"q":"","page":1.0}"#,
+        r#"{"q":"","page":"1"}"#,
+        r#"{"q":"","page":1,"extra":0}"#,
+        r#"{"q":"","page":2,"page":1}"#,
+        r#"{"q":"","page":1}{}"#,
+        &json!({"q": "é".repeat(65), "page": 1}).to_string(),
+        &" ".repeat(2048),
+    ] {
+        server
+            .request(PATH, &auth, "application/json", invalid, 400)
+            .await;
+    }
+
+    let before = fixture();
+    assert_eq!(
+        search(&server, &auth, " \t", 1).await,
+        json!({
+            "version":before["version"], "sources":before["sources"],
+            "entries":before["entries"].as_array().unwrap()[..10], "total":12, "page":1
+        })
+    );
+    assert_eq!(
+        search(&server, &auth, "ÉCHANTILLON 7 aMbEr RYE fable", 2).await,
+        json!({
+            "version":before["version"], "sources":before["sources"],
+            "entries":before["entries"].as_array().unwrap()[10..], "total":12, "page":2
+        })
+    );
+    let exact = search(&server, &auth, " 00000116 ", 1).await;
+    assert_eq!(exact["total"], 2);
+    assert_eq!(
+        exact["entries"],
+        json!(before["entries"].as_array().unwrap()[10..])
+    );
+    assert_eq!(search(&server, &auth, "00000000000116", 1).await, exact);
+    for q in ["amber unknown", "gsi", "É".repeat(64).as_str(), "00000117"] {
+        assert_eq!(search(&server, &auth, q, 1).await["total"], 0);
+    }
+    assert_eq!(search(&server, &auth, "", 4000).await["entries"], json!([]));
+
+    // A loaded snapshot is immutable for this owner router; no per-request disk access.
+    fs::remove_file(&file).unwrap();
+    assert_eq!(search(&server, &auth, "00000116", 1).await["total"], 2);
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    for statement in [
+        "select count(*) from release",
+        "select count(*) from bottle",
+    ] {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(statement)
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            0
+        );
+    }
+    server
+        .send("POST /owner/logout", &no_csrf, &format!("csrf={csrf}"), 303)
+        .await;
+    server
+        .request(PATH, &auth, "application/json", BROWSE, 401)
+        .await;
+
+    unavailable_allows_manual_entry().await; // Configured path not found.
+    fs::write(&file, "this is not a catalog").unwrap();
+    unavailable_allows_manual_entry().await; // Invalid file is not a startup failure.
+}
+
+async fn search(server: &Server, auth: &str, q: &str, page: u16) -> Value {
+    let reply = server
+        .request(
+            PATH,
+            auth,
+            "application/json",
+            json!({"q":q,"page":page}).to_string(),
+            200,
+        )
+        .await;
+    let (head, body) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(head.contains("content-type: application/json"));
+    assert!(!head.contains("access-control-allow-origin"));
+    serde_json::from_str(body).unwrap()
+}
+
+async fn unavailable_allows_manual_entry() {
+    let server = Server::start().await;
+    let origin = server.origin();
+    let cookie = server.login().await;
+    let form = server.send("GET /owner/new", &cookie, "", 200).await;
+    let csrf = csrf_value(&form);
+    let auth = format!("{origin}{cookie}X-Caskhead-Csrf: {csrf}\r\n");
+    let reply = server
+        .request(PATH, &auth, "application/json", BROWSE, 503)
+        .await;
+    assert!(
+        reply.ends_with("\r\n\r\n"),
+        "no snapshot or local path details"
+    );
+    let draft = form
+        .split_once(r#"name="draft" value=""#)
+        .unwrap()
+        .1
+        .split('"')
+        .next()
+        .unwrap();
+    let entry = json!({"csrf":csrf,"draft":draft,"confirm":true,
+        "name":"Manual Registry Fallback","brand":"","capacity_ml":700,"location":"Shelf"});
+    server
+        .request(
+            "POST /owner/new",
+            &auth,
+            "application/json",
+            entry.to_string(),
+            303,
+        )
+        .await;
+    let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
+    let name: String = sqlx::query_scalar("select name from release")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(name, "Manual Registry Fallback");
+}
