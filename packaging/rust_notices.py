@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 from itertools import islice
 from pathlib import Path, PurePosixPath
+import stat
 import tarfile
 import tomllib
 
@@ -141,11 +142,17 @@ def run(cache, output, verify):
         actual = set()
         if output.is_symlink() or not output.is_dir():
             raise ValueError('expected a notice directory')
-        for path in output.rglob('*'):
-            if path.is_symlink() or not (path.is_dir() or path.is_file()):
-                raise ValueError('unexpected link or special file')
-            if path.is_file():
-                actual.add(path.relative_to(output).as_posix())
+        # Unlike rglob, iterdir propagates failures to enumerate a subtree.
+        pending = [output]
+        while pending:
+            for path in pending.pop().iterdir():
+                mode = path.lstat().st_mode
+                if stat.S_ISDIR(mode):
+                    pending.append(path)
+                elif stat.S_ISREG(mode):
+                    actual.add(path.relative_to(output).as_posix())
+                else:
+                    raise ValueError('unexpected link or special file')
         if actual != files.keys():
             raise ValueError('missing or unexpected notice files')
         for name, content in files.items():
