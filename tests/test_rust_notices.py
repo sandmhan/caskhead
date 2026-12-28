@@ -1,6 +1,7 @@
 """Offline tests with small synthetic crate archives (no Cargo required)."""
 import hashlib
 import io
+import os
 from pathlib import Path
 import sys
 import tarfile
@@ -70,6 +71,26 @@ class NoticesTests(unittest.TestCase):
                 notices.run(self.cache, self.out, verify=True)
             license_file.unlink()
             with self.assertRaises(ValueError):
+                notices.run(self.cache, self.out, verify=True)
+
+    def test_inaccessible_subtree_cannot_hide_unexpected_files(self):
+        hidden = self.out / 'extra'
+        hidden.mkdir(parents=True)
+        (hidden / 'unexpected').write_bytes(b'unexpected')
+        (self.out / 'expected').write_bytes(b'ok')
+
+        def guard(enumerate_directory):
+            def checked(path):
+                if Path(path) == hidden:
+                    raise PermissionError('unreadable subtree')
+                return enumerate_directory(path)
+            return checked
+
+        # Cover both listdir and scandir implementations, even as root.
+        with patch.object(notices, 'assemble', return_value={'expected': b'ok'}), \
+                patch.object(os, 'scandir', guard(os.scandir)), \
+                patch.object(os, 'listdir', guard(os.listdir)):
+            with self.assertRaisesRegex(PermissionError, 'unreadable subtree'):
                 notices.run(self.cache, self.out, verify=True)
 
     def test_corrupt_or_missing_archive_fails_without_output(self):
