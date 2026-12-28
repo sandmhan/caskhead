@@ -12,6 +12,7 @@
 - The [portable distribution criteria](docs/ACCEPTANCE.md#portable-oci-qualification) now distinguish the existing container previews from the versioned prebuilt browser distribution target. The recipient’s local rootless Podman Machine on macOS is the first priority; existing release checks still apply.
 
 ### Added
+- [Search an optional local spirits catalog](docs/user/LOCAL_CATALOG.md) in Add bottle or Add wish by name. Check the edition and select the details to copy before saving. An optional [offline report](docs/user/CATALOG_DISCOVERY.md) suggests possible collection gaps from a private JSON export.
 - [Try the prebuilt Docker Compose image](docs/user/CONTAINERS.md#optional-prebuilt-image-docker-compose-on-linux-x86-64) on Linux amd64. The temporary artifact includes a checksum and does not require a local build.
 - [Try the prebuilt Podman image](docs/user/CONTAINERS.md#optional-prebuilt-image-rootless-podman-on-linux) on Linux ARM64 or amd64 while the matching CI artifact is available, without compiling the app.
 - [Run the collection in your browser](docs/user/CONTAINERS.md) without Nix using Docker Compose or rootless Podman, with preview launchers for Docker Desktop and local Podman Machine on Mac. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.
