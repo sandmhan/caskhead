@@ -6,10 +6,13 @@ Use the optional `tools/catalog_discover.py` companion on your own computer with
 caskhead export --format json --output cellar.json
 python3 tools/catalog_discover.py --catalog catalog.json --collection cellar.json
 python3 tools/catalog_discover.py --catalog catalog.json --collection cellar.json \
-  --family example:amber --kind Bourbon --query amber --sort year
+  --source example --family example:amber --year 2024 --package-ml 750 \
+  --kind Bourbon --query amber --sort year
 ```
 
-The report is JSON on stdout. It shows the snapshot version and source credits, plus evidence derived from your private collection. Keep it private. `--family` takes an exact family ID, including its source prefix; `--kind` matches the full type, ignoring case; `--query` matches words against public names, brands, batches, distilleries and IDs. Filters combine and do not change the evidence used for matching or scoring. Sort by `score` (default, high first), `name`, or `year` (newest first, unknown last); ties use normalized name and public ID.
+The report is JSON on stdout. It shows the snapshot version and source credits, plus evidence derived from your private collection. Keep it private. Use `--source` with the exact, case-sensitive source ID to distinguish sources that share a family ID. `--year` matches the release year (1000–9999) and `--package-ml` matches the package volume (1–100000 mL). Use whole numbers without leading zeros. Missing years or sizes do not match a filter on that field; otherwise they do not exclude a row.
+
+`--family` takes an exact family ID, including its source prefix; `--kind` matches the full type, ignoring case; `--query` matches words against public names, brands, batches, distilleries and IDs. Filters combine and do not change the evidence used for matching or scoring. Sort by `score` (default, high first), `name`, or `year` (newest first, unknown last); ties use normalized name and public ID.
 
 ## Read the gaps and recommendations
 
