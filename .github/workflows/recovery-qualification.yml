@@ -1,0 +1,31 @@
+name: Synthetic backup interruption
+on:
+  push:
+    branches: ['ci/recovery-1228']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Build locked CLI and interrupt only the disposable backup subprocess
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          command -v prlimit
+          sha256sum tests/backup-interruption.py
+          cargo build --locked --bin caskhead
+          python3 -I -B tests/backup-interruption.py target/debug/caskhead
