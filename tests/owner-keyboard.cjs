@@ -12,6 +12,7 @@ async function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cellar-keyboard-'));
   const env = { ...process.env };
   delete env.CASKHEAD_UI; // Exercise the shipped default even from a legacy shell.
+  env.CASKHEAD_CATALOG = path.join(__dirname, 'owner', 'synthetic-catalog.json');
   const app = spawn(process.argv[2], ['serve', '--owner', '--port', '0', '--data-dir', dir], {
     env, stdio: 'ignore',
   });
@@ -52,6 +53,17 @@ async function run() {
         await button('Add wish by name').click();
       }
       const name = page.locator('dialog [name=name]');
+      await button('Browse local catalog').click();
+      await page.getByRole('searchbox').fill(bottle ? '00000000000116' : 'amber 7');
+      const lookup = page.waitForResponse(r => r.url() === origin + '/owner/ui/catalog' &&
+        JSON.parse(r.request().postData()).q !== '');
+      await button('Search catalog').click();
+      assert.equal((await lookup).status(), 200);
+      await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
+      assert.equal(await name.inputValue(), '');
+      await button('Use selected details').click();
+      assert.match(await name.inputValue(), /Example Amber/);
+      if (bottle) assert.equal(await page.locator('dialog [name=capacity_ml]').inputValue(), '750');
       await name.fill('Synthetic draft');
       if (bottle) {
         await page.locator('dialog [name=capacity_ml]').fill('750');
