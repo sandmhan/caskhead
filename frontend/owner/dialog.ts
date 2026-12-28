@@ -15,6 +15,7 @@ declare const titles: typeof import("./editors").titles,
 declare const storedValue: typeof import("./editors").storedValue,
     validField: typeof import("./editors").validField;
 declare const validateItem: typeof import("./owner").validateItem;
+declare const catalogDiscovery: typeof import("./catalog").catalogDiscovery;
 declare function bindLabelRead(
     get: (key: string) => Element,
     read: (file: Blob, signal: AbortSignal) => Promise<unknown>,
@@ -34,8 +35,7 @@ const reasons: Values = {
     "422": "Check values, date, currency, check digit or PNG format. Nothing saved.",
     "429": "Busy. Wait before trying again.",
 };
-const sharedKeys = [
-    "name",
+const newReleaseKeys = [
     "brand",
     "kind",
     "age_years",
@@ -44,8 +44,8 @@ const sharedKeys = [
     "release_year",
     "mash_bill",
     "cask",
-    "notes",
 ];
+const sharedKeys = ["name", ...newReleaseKeys, "notes"];
 const priceKeys = ["purchase_date", "currency", "cost_minor", "location"];
 const positive = (v: unknown) =>
     typeof v === "string" && /^[1-9]\d{0,18}$/.test(v);
@@ -179,7 +179,10 @@ export function editorActions(
             else if (op === "photo") restore?.();
         };
         let modified = false;
-        modal.oninput = () => {
+        let catalog: ReturnType<typeof catalogDiscovery> | undefined;
+        modal.oninput = ({ target }) => {
+            if (target instanceof Node && catalog?.view.contains(target))
+                return;
             modified = true;
         };
         const cancel = button("Cancel", () => {
@@ -248,6 +251,25 @@ export function editorActions(
                 string,
                 HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
             >();
+        catalog =
+            op === "new"
+                ? catalogDiscovery(
+                      "bottle",
+                      csrf,
+                      life.signal,
+                      () => {
+                          life.abort();
+                          expire();
+                      },
+                      (key) => inputs.get(key)?.value,
+                      (values) => {
+                          for (const [key, value] of Object.entries(values))
+                              inputs.get(key)!.value = value;
+                          modified = true;
+                      },
+                      () => inputs.get("name")?.focus(),
+                  )
+                : undefined;
         const reviewButton = button("Review", () => void review());
         reviewButton.className = "primary";
         function explain() {
@@ -587,10 +609,7 @@ export function editorActions(
                             : "Name and capacity required.");
                     if (!i) field("name");
                     field("capacity_ml");
-                    if (!i) {
-                        field("brand");
-                        field("kind");
-                    }
+                    if (!i) for (const key of newReleaseKeys) field(key);
                     prices({});
                     if (ocr && op === "new")
                         try {
@@ -731,6 +750,7 @@ export function editorActions(
             body.replaceChildren(
                 ...(op === "photo" ? [photo] : []),
                 intro,
+                ...(catalog ? [catalog.view] : []),
                 form,
                 context,
             );
@@ -817,6 +837,7 @@ export function editorActions(
                             payload,
                         )) as Response,
                 );
+                catalog?.reset();
                 head.textContent = "Review · " + title;
                 body.replaceChildren(
                     ...(op === "photo" ? [photo] : []),
@@ -1011,10 +1032,13 @@ export function editorActions(
                 );
             if (op === "metadata")
                 out.append(describe(metadata(await read(op))));
-            if (op === "release")
+            if (op === "release" || op === "new")
                 out.append(
                     describe(
-                        strings(await read(op), [...sharedKeys, "purchases"]),
+                        strings(await read("release"), [
+                            ...sharedKeys,
+                            "purchases",
+                        ]),
                     ),
                 );
             if (op === "photo" || (creating && attachment?.())) {

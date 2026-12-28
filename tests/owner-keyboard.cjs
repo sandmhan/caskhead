@@ -12,6 +12,7 @@ async function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cellar-keyboard-'));
   const env = { ...process.env };
   delete env.CASKHEAD_UI; // Exercise the shipped default even from a legacy shell.
+  env.CASKHEAD_CATALOG = path.join(__dirname, 'owner', 'synthetic-catalog.json');
   const app = spawn(process.argv[2], ['serve', '--owner', '--port', '0', '--data-dir', dir], {
     env, stdio: 'ignore',
   });
@@ -45,6 +46,10 @@ async function run() {
     }
     await button('Wishlist').waitFor();
     const visualFailures = [];
+    let purchases = 0;
+    page.on('request', request => {
+      if (request.url() === origin + '/owner/new' && request.method() === 'POST') purchases++;
+    });
     for (const bottle of [true, false]) {
       if (bottle) await page.locator('main .primary').click();
       else {
@@ -52,6 +57,17 @@ async function run() {
         await button('Add wish by name').click();
       }
       const name = page.locator('dialog [name=name]');
+      await button('Browse local catalog').click();
+      await page.getByRole('searchbox').fill(bottle ? '00000000000116' : 'amber 7');
+      const lookup = page.waitForResponse(r => r.url() === origin + '/owner/ui/catalog' &&
+        JSON.parse(r.request().postData()).q !== '');
+      await button('Search catalog').click();
+      assert.equal((await lookup).status(), 200);
+      await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
+      assert.equal(await name.inputValue(), '');
+      await button('Use selected details').click();
+      assert.match(await name.inputValue(), /Example Amber/);
+      if (bottle) assert.equal(await page.locator('dialog [name=capacity_ml]').inputValue(), '750');
       await name.fill('Synthetic draft');
       if (bottle) {
         await page.locator('dialog [name=capacity_ml]').fill('750');
@@ -85,10 +101,72 @@ async function run() {
       await button('Discard').click();
       await page.locator('dialog').waitFor({ state: 'detached' });
     }
-    // Delay the only submission, then simulate a lost response. Neither the
-    // pending save nor the unresolved receipt should disappear on Escape.
+    // Copy a subset, protect a typed batch, edit the ABV and check server read-back.
     await page.locator('main .primary').click();
+    const field = key => page.locator(`dialog [name="${key}"]`);
+    await field('batch').fill('007');
+    await button('Browse local catalog').click();
+    await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
+    for (const key of ['batch', 'age_years', 'abv_bp', 'release_year'])
+      assert.equal(await field('catalog-fill-' + key).isChecked(), false);
+    await field('catalog-fill-age_years').check();
+    await field('catalog-fill-abv_bp').check();
+    await button('Use selected details').click();
+    assert.equal(await field('batch').inputValue(), '007');
+    assert.equal(await field('age_years').inputValue(), '8');
+    assert.equal(await field('abv_bp').inputValue(), '4500');
+    assert.equal(await field('release_year').inputValue(), '');
+    await field('abv_bp').fill('4525');
+    await field('mash_bill').fill('Corn & rye');
+    await field('cask').fill('Oak');
+    await button('Review').click();
+    assert.match(await page.locator('dialog dl').textContent(), /4525/);
+    await button('Back to edit').click();
+    assert.equal(await field('abv_bp').inputValue(), '4525');
+    await button('Review').click();
+    const write = page.waitForRequest(r => r.url() === origin + '/owner/new' && r.method() === 'POST');
+    const saved = page.waitForResponse(r => r.url() === origin + '/owner/release');
+    assert.equal(purchases, 0);
+    await button('Save bottle').click();
+    const body = (await write).postDataJSON();
+    assert.equal(body.abv_bp, 4525);
+    for (const key of ['release_year', 'distillery', 'distillery_id', 'gtin14', 'source'])
+      assert.equal(Object.hasOwn(body, key), false);
+    assert.deepEqual(await (await saved).json(), {
+      purchases: '1', name: 'Example Amber Batch 7', brand: 'Example', kind: 'Bourbon',
+      age_years: '8', abv_bp: '4525', batch: '007', release_year: '',
+      mash_bill: 'Corn & rye', cask: 'Oak', notes: '',
+    });
+    assert.equal(purchases, 1);
+    await Promise.all([
+      page.waitForEvent('domcontentloaded'),
+      button('Return to collection').click(),
+    ]);
+    await button('Wishlist').waitFor();
+    // The shelf name matches but the saved batch differs. A draft wish is independent.
+    await button('Wishlist').click();
+    await button('Add wish by name').click();
+    await field('name').fill('Example Amber Batch 7');
+    await button('Review').click();
+    await button('Save wish').click();
+    await button('Show saved entry').waitFor();
+    await button('Close').click();
+    // Delay a fresh submission, then simulate a lost response. Neither the
+    // pending save nor the unresolved receipt should disappear on Escape.
+    await page.getByRole('link', {name: 'Add bottle', exact: true}).click();
     await page.locator('dialog [name=name]').fill('Unresolved draft');
+    await button('Browse local catalog').click();
+    const row = page.locator('.catalog-result');
+    await row.waitFor();
+    assert.match(await row.textContent(), /Possible wish match/);
+    assert.match(await row.textContent(), /different batch or year/);
+    await button('Explore other names on this page').click();
+    assert.equal(await row.isVisible(), false);
+    await button('Show all on this page').click();
+    assert(await row.isVisible());
+    await button('Hide local catalog').click();
+    assert.equal(await field('name').inputValue(), 'Unresolved draft');
+    assert.equal(purchases, 1);
     await page.locator('dialog [name=capacity_ml]').fill('700');
     await button('Review').click();
     let attempts = 0;
