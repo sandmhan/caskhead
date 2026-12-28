@@ -248,6 +248,27 @@ fn incomplete_phone_opt_in_is_rejected_before_opening_storage() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn malformed_server_arguments_keep_usage_exit_when_stderr_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("private-store");
+    let sink = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_caskhead"))
+        .arg("--data-dir")
+        .arg(&live)
+        .args(["serve", "--port", "private-invalid"])
+        .stderr(sink)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(!live.exists());
+}
+
 #[test]
 fn malformed_server_arguments_do_not_disclose_values_or_open_storage() {
     let root = tempfile::tempdir().unwrap();

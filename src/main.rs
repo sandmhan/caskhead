@@ -25,7 +25,9 @@ async fn main() -> ExitCode {
                 clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
             ) && let Some(message) = private_usage_error(env::args_os().skip(1))
             {
-                eprintln!("caskhead: {message}");
+                use std::io::Write as _;
+                // A failed diagnostic must not turn a usage error into a panic.
+                let _ = writeln!(io::stderr().lock(), "caskhead: {message}");
                 return ExitCode::from(2);
             }
             error.exit();
