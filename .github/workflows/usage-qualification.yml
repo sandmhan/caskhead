@@ -1,0 +1,46 @@
+name: CLI diagnostic qualification
+on:
+  push:
+    branches: ['ci/usage-1228']
+permissions:
+  contents: read
+jobs:
+  usage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_BUILD_JOBS: '3'
+      RUST_TEST_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Reproduce panic on unchanged base before testing candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 5d0a1a64abcdc164ff85a3862905231c32d9f877
+          test "$(git rev-parse HEAD^^)" = 28dd5dc97e0722390db6094b5fb06a2b7ac94669
+          git show HEAD^^:src/main.rs >src/main.rs
+          if cargo test --locked --test serve malformed_server_arguments_keep_usage_exit_when_stderr_fails -- --exact > "$RUNNER_TEMP/red.log" 2>&1; then
+            echo 'Regression did not reproduce'; exit 1
+          fi
+          grep -F 'left: Some(101)' "$RUNNER_TEMP/red.log"
+          grep -F 'right: Some(2)' "$RUNNER_TEMP/red.log"
+          git restore src/main.rs
+          git diff --exit-code
+      - name: Test the exact application and check redaction and exit codes
+        run: |
+          cargo fmt --all -- --check
+          cargo test --locked --test serve --test cli_matrix
+          cargo test --locked --no-default-features --test serve --test cli_matrix
+          cargo test --locked --features container,ocr --test serve --test cli_matrix
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --no-fail-fast
