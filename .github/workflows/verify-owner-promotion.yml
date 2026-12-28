@@ -1,9 +1,9 @@
-# Verification only for the approved application tree in #324. Keep the normal
+# Verification only for the approved application in #324 and its reviewed docs in #325. Keep the normal
 # reviewed-delivery checks, but never create, update or merge PRs or export images.
 name: Owner promotion verification
 on:
   push:
-    branches: ['promotion/owner-ui']
+    branches: ['promotion/owner-ui', 'docs/20-owner-documentation']
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Confirm the exact documentation PR
+        if: github.ref == 'refs/heads/docs/20-owner-documentation'
+        shell: python
+        run: |
+          import json, os, urllib.request
+          with urllib.request.urlopen('https://api.github.com/repos/sandmhan/caskhead/pulls/325', timeout=20) as response:
+              pr = json.load(response)
+          if not (os.environ['GITHUB_REPOSITORY'] == 'sandmhan/caskhead'
+                  and pr['state'] == 'open' and not pr['auto_merge']
+                  and pr['base']['ref'] == 'develop'
+                  and pr['base']['sha'] == '8a54b7cfbfad2c1da3e6fcb5817f1936ebe2d3a6'
+                  and pr['head']['repo']['full_name'] == 'sandmhan/caskhead'
+                  and pr['head']['ref'] == 'docs/20-owner-documentation'
+                  and pr['head']['sha'] == os.environ['GITHUB_SHA']):
+              raise SystemExit('Unexpected documentation PR state')
       - name: Confirm the existing promotion PR and original application approval
+        if: github.ref != 'refs/heads/docs/20-owner-documentation'
         shell: python
         run: |
           import json, os, urllib.request
@@ -62,10 +78,17 @@ jobs:
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git show -s --format='%(trailers:key=Pi-Review,valueonly)' HEAD)" = "$parent"
           test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$parent^{tree}")"
-          # The personal decision covers the application, not arbitrary follow-up edits.
-          approved=a091c686839a27b1ec0df5b890f058547dc9cce2
-          test "$base" = 97700fa9f686bdb6ea389ca5780c0b51c509f380
-          test "$(git rev-parse "$approved^{tree}")" = 0185610b83759425fe574523ef6fba5292d8ec70
+          # Only this workflow may differ from the respective reviewed source.
+          if [[ $GITHUB_REF == refs/heads/docs/20-owner-documentation ]]; then
+            approved=0d4853cd0249024de8b9559b8afe2207ca19fc84
+            test "$base" = 8a54b7cfbfad2c1da3e6fcb5817f1936ebe2d3a6
+            test "$(git rev-parse "$approved^{tree}")" = 0c6453f735bdd8976cbff59b3412ffb83dad49e5
+          else
+            test "$GITHUB_REF" = refs/heads/promotion/owner-ui
+            approved=a091c686839a27b1ec0df5b890f058547dc9cce2
+            test "$base" = 97700fa9f686bdb6ea389ca5780c0b51c509f380
+            test "$(git rev-parse "$approved^{tree}")" = 0185610b83759425fe574523ef6fba5292d8ec70
+          fi
           git merge-base --is-ancestor "$approved" "$parent"
           test "$(git diff --no-renames --name-only "$approved" HEAD)" = .github/workflows/verify-owner-promotion.yml
           git diff --check "$base" HEAD
