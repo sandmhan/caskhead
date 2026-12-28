@@ -2,7 +2,7 @@
 
 ## Browser app launch (N02, N03, F05 partial)
 
-[Owner](user/INSTALLATION.md#install-the-browser-app): `/owner/app.webmanifest` launches `/owner/login` within `/owner`. [Caskhead Capture](user/USER_GUIDE.md#pair-a-phone-native-preview): `/mobile.webmanifest` launches `/mobile` on the phone listener only. Neither launch URL carries credentials. No service worker, offline collection, TLS or change to sign-in and pairing. Pending checks include listener isolation, manifest and icon responses, and browser launch behavior. Manifest availability alone does not qualify installation on any device or the native desktop app.
+[Owner](user/INSTALLATION.md#install-the-browser-app): `/owner/app.webmanifest` launches `/owner/login` within `/owner`. [Caskhead Capture](user/USER_GUIDE.md#pair-a-phone-native-preview): `/mobile.webmanifest` launches `/mobile` on the phone listener only. Neither launch URL carries credentials. No service worker, offline collection, TLS or change to sign-in and pairing. [Hosted Linux qualification](https://github.com/sandmhan/caskhead/actions/runs/52363996442) tested `e0a9399a` plus a CI-only workflow. [HTTP tests](../tests/pwa.rs) checked listener isolation, manifests and icons with both feature profiles. [Full Chromium](../tests/pwa.cjs) reported no manifest or installability errors on loopback, decoded icons and verified login, authenticated relaunch, settings, sign-out and access refusal. This does not qualify OS installation, a physical phone or the native desktop app.
 
 ## Reviewed package size on wish conversion (F09, N03 partial)
 
