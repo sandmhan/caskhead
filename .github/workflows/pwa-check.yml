@@ -1,0 +1,52 @@
+name: Installable Caskhead launch and access boundaries
+on:
+  push:
+    branches: ['ci/pwa-1228']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Check embedded assets and browser script
+        run: |
+          set -euo pipefail
+          node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
+          node --check tests/pwa.cjs
+          node --test frontend/owner/*.test.mjs
+      - name: Check owner and paired capture HTTP contracts
+        run: |
+          cargo test --locked --lib desktop_and_secondary_collection_views
+          cargo test --locked --test owner install_links
+          cargo test --locked --test pwa --test mobile_pair --test phone_png
+          cargo test --locked --no-default-features --test pwa
+          cargo test --locked --no-default-features --test owner install_links
+      - name: Verify installability with a fresh full Chromium profile on Linux
+        run: |
+          cargo build --locked
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --no-shell
+          export NODE_PATH="$PWD/tests/browser/node_modules"
+          CHROMIUM=$(node -p "require('playwright-core').chromium.executablePath()")
+          export CHROMIUM
+          test -x "$CHROMIUM"
+          node tests/pwa.cjs target/debug/caskhead
+          node tests/owner-keyboard.cjs target/debug/caskhead
+      - name: Formatting and lints
+        if: ${{ !cancelled() && hashFiles('Cargo.lock') != '' }}
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
