@@ -1,9 +1,5 @@
 # Requirement traceability
 
-## Interrupted ZIP construction on Linux
-
-[#16](https://github.com/sandmhan/caskhead/issues/16) (F16, N07): [hosted Ubuntu drill](https://github.com/sandmhan/caskhead/actions/runs/52256741300) used the unchanged `28dd5dc9` application with [this synthetic test](../tests/backup-interruption.py) (SHA-256 `cb7964e845e3bad0c4159a7ed960fdfca7de916fc823a7d4a5a230aaf7279865`). Build with `cargo build --locked --bin caskhead`, then run `python3 -I -B tests/backup-interruption.py target/debug/caskhead` as an ordinary Linux user. A child-only file-size limit terminated the backup process after 241,720 private ZIP bytes. No requested archive was published. Restore rejected the partial file. The original archive and newer committed WAL edit survived. With the source moved aside, separate restores recovered both expected revisions and their history. This is process interruption, not power loss, disk exhaustion, media recovery or cross-host qualification.
-
 ## Default owner interface and temporary fallback
 
 `develop` merge `8a54b7cf` has the same tree as [verified head `bf0d8c42`](https://github.com/sandmhan/caskhead/actions/runs/52193204830). All ten jobs passed, including Nix offline and OCR checks on x86_64 Linux and the Docker Compose and rootless Podman matrices on native Linux amd64 and arm64. The rendered drill saved one synthetic purchase in the redesign, reloaded it and checked it again after a legacy restart. The verification workflow did not publish images. Use the [source launchers](user/CONTAINERS.md#first-start) unless you have a verified matching archive. The README tour uses the [G8 synthetic captures](https://github.com/sandmhan/caskhead/pull/323); the `frontend/owner` tree is unchanged from that review. Earlier screenshots and task evidence below are historical.
@@ -117,6 +113,10 @@ Partial coverage from `7fa84cf0`, checked on `5c56c937`:
 Recorded offline checks: 1,829 Node tests (including [shelf](../tests/shelf-view.test.cjs), [drink entry](../tests/drink-entry.test.cjs) and [timeline](../tests/bottle-timeline.test.cjs)), `cargo test --locked --lib` (516) and `cargo test --locked --test owner` (116). `cargo fmt --all -- --check` also passed on this revision. Graphical desktop and human accessibility checks for these changes remain pending.
 
 The VM follow-up adds [owner endpoint coverage](../tests/owner.rs) in `entry_kind_persists_only_for_the_new_release`: a new release retains its type in SQLite, a control character is rejected without writes, and a second purchase cannot change the shared type. All 117 owner tests passed, along with the library, upgrade, and Node suites.
+
+## Interrupted ZIP construction on Linux
+
+[#16](https://github.com/sandmhan/caskhead/issues/16) (F16, N07): [hosted Ubuntu drill](https://github.com/sandmhan/caskhead/actions/runs/52256741300) used the unchanged `28dd5dc9` application with [this synthetic test](../tests/backup-interruption.py) (SHA-256 `cb7964e845e3bad0c4159a7ed960fdfca7de916fc823a7d4a5a230aaf7279865`). Build with `cargo build --locked --bin caskhead`, then run `python3 -I -B tests/backup-interruption.py target/debug/caskhead` as an ordinary Linux user. A child-only file-size limit terminated the backup process after 241,720 private ZIP bytes. No requested archive was published. Restore rejected the partial file. The original archive and newer committed WAL edit survived. With the source moved aside, separate restores recovered both expected revisions and their history. This is process interruption, not power loss, disk exhaustion, media recovery or cross-host qualification.
 
 ## Collection upgrades and native package candidates
 
