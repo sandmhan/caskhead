@@ -1,8 +1,14 @@
-# Read-only full checks for four already-open development PRs. No merge or publication.
+# Read-only full checks for pinned development PRs. No merge or publication.
 name: Reviewed development candidates
 on:
   push:
-    branches: ['registry/offline-discovery', 'qa/16-backup-interruption', 'qa/20-rust-notices', 'qa/20-usage-exit']
+    branches:
+      - registry/offline-discovery
+      - qa/16-backup-interruption
+      - qa/20-rust-notices
+      - qa/20-usage-exit
+      - docs/20-development-evidence
+      - registry/discovery-filters
 permissions:
   contents: read
 jobs:
@@ -26,6 +32,8 @@ jobs:
               'qa/16-backup-interruption': (327, '9af0c612397cd478ed2d098d73dcbb7810f78c46'),
               'qa/20-rust-notices': (328, '4faa2e503de433f371511106de47001db569e8e1'),
               'qa/20-usage-exit': (329, '5d0a1a64abcdc164ff85a3862905231c32d9f877'),
+              'docs/20-development-evidence': (330, 'a78a01bf4c13362197758fb0598c92ce5489523f'),
+              'registry/discovery-filters': (331, 'c61eabc01d2e624ec3a561a3e84b047e25ae3e29'),
           }[branch]
           url = f'https://api.github.com/repos/{repo}/pulls/{number}'
           for attempt in range(2):
@@ -84,10 +92,10 @@ jobs:
           test "$base" = '${{ needs.record.outputs.base }}'
           git merge-base --is-ancestor "$source" HEAD
           # The application must match Git's clean merge of the pinned source
-          # with current develop. Only #326 (creation) and #328 (source pin
-          # refresh after review corrections) change this workflow on top.
+          # with current develop. Only #326, #328 and #330 change this
+          # workflow on top of the separately reviewed source.
           expected=$(git merge-tree --write-tree "$base" "$source")
-          if [[ $GITHUB_REF_NAME == registry/offline-discovery || $GITHUB_REF_NAME == qa/20-rust-notices ]]; then
+          if [[ $GITHUB_REF_NAME == registry/offline-discovery || $GITHUB_REF_NAME == qa/20-rust-notices || $GITHUB_REF_NAME == docs/20-development-evidence ]]; then
             test "$(git diff --no-renames --name-only "$expected" HEAD)" = .github/workflows/verify-development.yml
           else
             test "$(git rev-parse 'HEAD^{tree}')" = "$expected"
@@ -139,6 +147,11 @@ jobs:
           node --version
           node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
           node --test tests/*.test.cjs frontend/owner/*.test.mjs
+      - name: Check offline discovery and release tooling
+        run: |
+          python3 -B tests/catalog_discover.py
+          python3 -I -B tests/test_rust_notices.py
+          python3 -I -B tests/test_rust_sbom.py
       - name: Locked Rust build and checks
         shell: *dev-shell
         run: |

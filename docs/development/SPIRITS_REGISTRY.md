@@ -16,13 +16,31 @@ Extends the design research in #302 without retargeting that draft. The intended
 
 Optional nullable entry fields: `brand`, `kind`, `distillery`, `batch`, `mash_bill`, `cask`, checksum-valid 14-digit string `gtin14`, integer `age_years` 0–255, `abv_bp` 0–10000, release `year` 1000–9999 and `package_ml` 1–100000. Optional boolean `template` defaults to false. No prices or private records. Reject unrecognized versions rather than interpreting new fields silently. Check generator and both consumers on the same golden file, rejected variants, code collisions, template and missing fields before evolving v1.
 
+## Evidence for phases 1 through 4
+
+The offline qualification used two complete public extracts. It tested the input bytes, generation and file readers, not the accuracy of individual listings or the owner application. No owner or collection data was used.
+
+- **[Iowa Liquor Products](https://data.iowa.gov/catalog/dataset/1029)** — State of Iowa, Department of Revenue, Alcohol & Tax Operations Division, Alcohol Operations Bureau. The 2026-12-01 report contained **14,124 rows**. The [official download](https://idh-be.iowa.gov/api/v1/datasets/1029/rows.json) returned a ZIP despite the URL suffix. Two downloads had different archive hashes but identical uncompressed JSON. The member digest below pins the report; the monthly URL does not.
+- **[Global Spirits Inventory v2026.10](https://github.com/the-remade-agency/global-spirits-inventory/releases/tag/v2026.10)** — Pace, E., The Remade Agency, released 2026-10-04. The [CSV](https://github.com/the-remade-agency/global-spirits-inventory/blob/daa47b79b510ad5b7bb5049379c092e95eb9fc11/data/spirits_inventory.csv) matched the [manifest](https://github.com/the-remade-agency/global-spirits-inventory/blob/daa47b79b510ad5b7bb5049379c092e95eb9fc11/data/manifest.json) at the release commit: **12,889 rows**, 21 columns in the declared order and the expected CSV digest.
+
+| Verified bytes | SHA-256 |
+|---|---|
+| Iowa uncompressed report | `215f41bb17d355cb70e4d2eeefcfa9d35ec043712ce8578777f6e2b47c1346d8` |
+| GSI manifest | `513a66e91f5e217dc897cf3298bbc785c2b198942e376d3bdc623f05b84c41a3` |
+| GSI CSV | `8711e4b3c0b4b8762ed4cf9c7afa8f02f09e8004b4412ff12c56c502f8385836` |
+| Combined v1 snapshot `2026.12.1-qa` | `2b3cb209ad928507674520fd6a91fee157996432ae3fbace171828d3cf055b94` |
+
+Two runs produced byte-identical snapshots, attribution files and checksums. The snapshot contained **27,013 entries** in **7,228,549 bytes**. Two independent readers loaded all entries and preserved the same 12 distinct IDs for one shared barcode. This confirms collision preservation, not product equivalence or packaged application behavior.
+
+Both reviewed sources identify [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This is not universal rights clearance for linked images, third-party text or trademarks. Redistribution requires separate review of the exact extracts, credits, license and disclaimer notices, and changes. No snapshot was published or bundled with the application.
+
 ## Ten delivery phases and exit checks
 
 | Phase | Deliverable and completion test | Boundary of this candidate |
 |---|---|---|
 | 1. Audit and contract | Check source software, data and image terms independently; validate sample in both apps. | Contract and synthetic sample. Rights to distribute each real extract need separate confirmation. |
 | 2. Generation | Independent offline producer writes deterministic snapshot, attribution and SHA-256; regenerate twice and compare. | External producer, not an app build dependency. |
-| 3. Inputs | Import Iowa package rows and GSI expression CSV independently. Reconcile counts, ambiguous keys and omissions against pinned originals. | No data bundled; full Iowa extract qualification remains open. |
+| 3. Inputs | Import Iowa package rows and GSI expression CSV independently. Reconcile counts, ambiguous keys and omissions against pinned originals. | Both complete pinned extracts passed the [offline checks](#evidence-for-phases-1-through-4). No data bundled. |
 | 4. Identity | Keep collisions, distinct batches, templates and missing metadata; never confuse vendor with distillery. | Validate rows, not external truth. Cross-source entity joins need explicit evidence. |
 | 5. Ingestion | Test omitted, invalid, oversized and valid files, pagination, auth, revocation and legacy fallback. | Local optional path; no catalog required on startup. |
 | 6. Entry | Find by text or retail digits, compare package and batch, choose fields, edit, discard or review normally. | Copy name, brand, type and capacity where present. For non-templates, opt into age, ABV, batch, release year, mash bill and cask individually. New releases only; no distillery link, listing or mapping. |
@@ -33,4 +51,4 @@ Optional nullable entry fields: `brand`, `kind`, `distillery`, `batch`, `mash_bi
 
 ## Review gates
 
-Run the locked Rust suite, Clippy and Chromium owner keyboard flow on hosted Linux, JS contract tests and `python3 -B tests/catalog_discover.py` on synthetic records. Confirm no external lookup, no raw uploads, unchanged manual entry and an explicit save boundary. Review mobile-width and desktop screenshots in both themes on the final UI tree and obtain fresh owner approval. Test packaged paths and screen readers separately; green source checks do not qualify distributions. Roll back the feature by unsetting the optional file and restarting; removing the entire code change requires no schema rollback. Publication, background network features, data redistribution and removal of legacy are separate decisions.
+Run the locked Rust suite, Clippy and Chromium owner keyboard flow on hosted Linux, JS contract tests and `python3 -B tests/catalog_discover.py` on synthetic records. Confirm no external lookup, no raw uploads, unchanged manual entry and an explicit save boundary. Review mobile-width and desktop screenshots in both themes on the final UI tree. Follow [development PR review](AGENT_WORKFLOW.md#development-pr-review) for independent review, owner feedback and protected checks. Test packaged paths and screen readers separately; green source checks do not qualify distributions. Roll back the feature by unsetting the optional file and restarting; removing the entire code change requires no schema rollback. Publication, background network features, data redistribution and removal of legacy are separate decisions.
