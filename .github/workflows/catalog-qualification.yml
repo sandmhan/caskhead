@@ -14,8 +14,8 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '3'
       RUST_TEST_THREADS: '2'
-      SOURCE: 41bb04390192a8d23da509822e1df8d612db9d81
-      TREE: f9d22cfb28a514d11fa05b2e51aab2b3a9b9ca41
+      SOURCE: 93ca90df881a52758112d86d55e45538215a3674
+      TREE: 119b08028bab3d12c7ef651e70efb3afce027767
     steps:
       - name: Fetch exact candidate
         run: |
@@ -34,6 +34,7 @@ jobs:
         run: |
           node frontend/owner/build.mjs --manifest | cmp - frontend/owner/manifest.json
           node --test tests/*.test.cjs frontend/owner/*.test.mjs
+          python3 -B tests/catalog_discover.py
       - name: Catalog behavior and authorization
         if: ${{ !cancelled() && hashFiles('Cargo.lock') != '' }}
         run: cargo test --locked --no-fail-fast --lib --test owner registry
