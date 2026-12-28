@@ -1,6 +1,6 @@
 # Upgrade Caskhead without losing your collection
 
-**Docker Compose or rootless Podman:** follow [Change versions](CONTAINERS.md#change-versions) instead. Keep the old extracted folder and its `data`, the verified backup, and the matching source ZIP or engine-specific archive. Test the new build on a recovered copy, not the original.
+**Docker Compose or rootless Podman:** follow [Change versions](CONTAINERS.md#change-versions) instead. Keep the old extracted folder and its `data`, the verified backup, and the matching source ZIP or engine-specific archive. Test the new build on a recovered copy, not the original. On Linux, keep the [optional catalog](CONTAINERS.md#try-a-local-catalog-on-linux) separately. To roll back, stop the new container and rebuild from the old source or reload the matching old archive before opening the untouched original. `--no-build` alone does not select the old version. Never open migrated data with an older image.
 
 ## Before updating
 

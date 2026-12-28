@@ -7,7 +7,32 @@ Use **one** local container engine and a trusted browser on the same computer. D
 
 Native Linux CI exercises both engines on `amd64` and `arm64`. These are previews, not a versioned release. [Portable qualification](../ACCEPTANCE.md#portable-oci-qualification), including recipient Mac rootless Podman Machine and Docker Desktop, is still pending.
 
-On Linux, optionally [mount a verified local catalog](LOCAL_CATALOG.md#use-your-own-snapshot) with either launcher. Leave `CASKHEAD_CATALOG` unset on Mac and for ordinary startup without a catalog.
+## Native Linux quick start
+
+Use a regular account, Bash and curl. No VM or Podman Machine is needed. **On Mac**, use the [Docker Desktop or Podman Machine setup](#macbook-quick-start--docker-desktop-first) instead. Leave `CASKHEAD_CATALOG` unset on Mac and for ordinary startup without a catalog.
+
+Check **one** local engine before building. Stop if a check fails; don't switch to `sudo` or a remote daemon.
+
+- **Docker:** `docker context inspect --format '{{.Endpoints.docker.Host}}'` should show your local `unix:///…` socket. Check `docker version` (server 28+), `docker compose version` and `docker buildx version`.
+- **Podman:** `podman --remote=false info --format '{{.Host.Security.Rootless}}'` must print `true`. Use your own account with subordinate UID/GID mappings.
+
+[Download the source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) and extract it to a private, non-synced folder under your home directory. From the folder containing `compose.yaml`, with port 8080 free, build and start with `bash bootstrap-docker.sh` or `bash bootstrap-podman.sh`. For a matching CI archive, use the engine-specific instructions above instead. `--no-build` reuses the local image without updating it.
+
+After `ok`, [sign in and save a practice bottle and tasting](#first-start) (steps 3–4). Then [stop and reopen](#stop-and-reopen) and check both are still there.
+
+### Try a local catalog on Linux
+
+With the matching catalog-capable image already built or loaded, [stop the app](#stop-and-reopen). From the same extracted folder run **one** of these instead of the ordinary reopen command:
+
+```bash
+CASKHEAD_CATALOG="$PWD/tests/owner/synthetic-catalog.json" bash bootstrap-docker.sh --no-build
+```
+
+```bash
+CASKHEAD_CATALOG="$PWD/tests/owner/synthetic-catalog.json" bash bootstrap-podman.sh --no-build
+```
+
+Sign in again. In **Add bottle → Browse local catalog**, search `00000000000116` and choose **Review match**. Check for Example Amber, 750 mL and release year 2024. No save is needed. Repeat the setting on each start to keep the read-only mount. To remove it, stop and reopen without the setting. For a different file, follow the [verified snapshot precautions](LOCAL_CATALOG.md#use-your-own-snapshot); changing the catalog does not undo saved edits.
 
 ## MacBook quick start — Docker Desktop first
 
@@ -20,7 +45,7 @@ On Linux, optionally [mount a verified local catalog](LOCAL_CATALOG.md#use-your-
    bash bootstrap-docker.sh
    ```
 
-   Repeat the context setup each time you open a new terminal, including before stop or recovery. This selects Desktop's local user socket. The first build needs internet and may take several minutes. No Nix, Homebrew utilities or GNU replacements are needed. Continue at **step 3** below.
+   Repeat the context setup each time you open a new terminal, including before stop or recovery. This selects Desktop's local user socket. The first build needs internet and may take several minutes. No Nix, Homebrew utilities or GNU replacements are needed. Continue at [First start, step 3](#first-start).
 
 [Podman Machine is an alternative](#use-a-local-rootless-podman-machine). Both Mac paths are previews, not verified on Mac hardware.
 
@@ -105,7 +130,9 @@ Start the selected machine if stopped. If the machine is configured rootful, fol
 
 ### Podman rejects `./data`
 
-Podman needs a real directory you own and can write to, with mode `700`. The launcher does not change an existing directory's permissions. On Mac, paste the following in Terminal **from the extracted folder containing `bootstrap-podman.sh`**. It reads metadata only and does not start Podman or open sign-in files:
+Podman needs a real directory you own and can write to, with mode `700`. The launcher does not change an existing directory's permissions. On **Linux**, from the extracted folder run `stat -c '%F %a %u' ./data` and `id -u`. Expect a directory, mode `700` and your numeric UID. If it is your own private writable directory and only the mode is wrong, use `chmod 700 ./data`, never recursive `chmod` or `sudo`.
+
+On **Mac**, paste the following in Terminal **from the extracted folder containing `bootstrap-podman.sh`**. It reads metadata only and does not start Podman or open sign-in files:
 
 ```sh
 /bin/bash <<'BASH'
@@ -158,7 +185,7 @@ local_run=(docker run --rm --network none --pull never --read-only --cap-drop AL
 ```
 
 ```bash
-# Rootless Podman, same machine and account used to start the app
+# Rootless Podman: same local account and, on Mac, the same machine
 client=(podman --remote=false)
 mapping=keep-id
 if [[ $(uname -s) == Darwin ]]; then
@@ -193,7 +220,7 @@ To inspect the recovered copy, extract the same source ZIP into a **new** folder
 ## Change versions
 
 1. With the old image, [verify and recover a full backup](#back-up-verify-and-recover) to a new directory. Keep the old source folder, its `data`, the verified ZIP and the old image archive if you used one.
-2. Copy the recovered data into the **new** source folder as described above, with neither server running. For a source build, run the launcher **without** `--no-build` so it builds the new image. For a prebuilt preview, load the **new matching archive** and follow that engine's `--no-build` steps. Do not tag the old image into the new project for an upgrade. Podman reuses the same local tag across versions.
+2. Copy the recovered data into the **new** source folder as described above, with neither server running. For a source build, run the launcher **without** `--no-build` so it builds the new image. For a prebuilt preview, load the **new matching archive** and follow that engine's `--no-build` steps. Do not tag the old image into the new project for an upgrade. Podman reuses the same local tag across versions. On Linux, keep any verified catalog file separately and repeat its `CASKHEAD_CATALOG` setting only with a compatible image.
 3. Sign in and check the migrated copy, including photos and tastings, before making new entries. Reopen and check again. If you need to go back, stop the new container, then rebuild from the old source or reload and select the old verified archive in the original folder. Never point an older image at migrated data. Changes made only in the new copy won't appear in the old one.
 
 ## Optional prebuilt image (rootless Podman on Linux)

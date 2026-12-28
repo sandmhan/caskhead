@@ -16,12 +16,14 @@
 
 ### Browser with Docker or Podman
 
-Use **one** engine. Both launchers build the app from the same Dockerfile, start it on `127.0.0.1:8080` and keep the database and photos in `./data` on your computer. No Nix or separate database server is needed.
+On native Linux, [check your local engine](docs/user/CONTAINERS.md#native-linux-quick-start) and keep port 8080 free. Use **one** engine. Both launchers build the app from the same Dockerfile, start it on `127.0.0.1:8080` and keep the database and photos in `./data` on your computer. No Nix or separate database server is needed.
 
 | On Linux | First start | Stop | Reopen the same image offline |
 | --- | --- | --- | --- |
 | Docker Engine 28+ with Compose and Buildx | `bash bootstrap-docker.sh` | `docker compose -f compose.yaml down` | `bash bootstrap-docker.sh --no-build` |
 | Rootless Podman, no Compose provider needed | `bash bootstrap-podman.sh` | `bash bootstrap-podman.sh --stop` | `bash bootstrap-podman.sh --no-build` |
+
+**Optional on Linux:** [try the fictional catalog](docs/user/CONTAINERS.md#try-a-local-catalog-on-linux) with either launcher after your first build. Repeat the catalog setting whenever you reopen with that file.
 
 **On a Mac**, follow the [Docker Desktop](docs/user/CONTAINERS.md#macbook-quick-start--docker-desktop-first) or [local rootless Podman Machine](docs/user/CONTAINERS.md#use-a-local-rootless-podman-machine) setup first. Use the same context or machine for every command. Both Mac paths are previews.
 
