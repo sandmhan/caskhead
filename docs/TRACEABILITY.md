@@ -4,6 +4,10 @@
 
 [Hosted Linux Chromium](https://github.com/sandmhan/caskhead/actions/runs/52326427237) exercised the [owner workflow](../tests/owner-keyboard.cjs) with a synthetic catalog and disposable collection. A draft edit required a fresh selection, discard sent no conversion, and explicit confirmation converted a second wish once with the selected size and actual purchase terms. The [component tests](../frontend/owner/catalog.test.mjs) exclude templates and missing package sizes. Separate synthetic UI checks covered named and linked wishes in both themes at 320 and 1280 px, not human accessibility or device qualification.
 
+## Local catalog search filters (F06, F09, N03 partial)
+
+[Phase 8 search filters](user/LOCAL_CATALOG.md#filter-the-local-catalog) apply before pagination, unlike the page-only comparison view. Pending checks: invalid [lookup requests](architecture/API_CONTRACTS.md#default-owner-renderer), combined year and size across pages, shared barcodes, aligned comparison and explicit review in all three forms. Prior hosted runs and offline report tests do not verify these controls. Hosted Rust and browser results are pending.
+
 ## Local catalog comparison (F06, F09, N03 partial)
 
 [Phase 8](development/SPIRITS_REGISTRY.md) adds an owner-only, page-local filter. [JS checks](../frontend/owner/catalog.test.mjs) cover evidence decoding, unavailable comparisons and exclusions. [Registry units](../src/web/owner/registry/tests.rs) and [HTTP regression](../tests/owner/registry.rs) target session checks, conflicting labels, ambiguous GTINs, draft and linked wishes, archived/fulfilled exclusions and bounded fallback. [Chromium source](../tests/owner-keyboard.cjs) checks a reviewed wish and reversible filtering without losing the draft. [Hosted checks](https://github.com/sandmhan/caskhead/actions/runs/52255917631) covered the original catalog implementation. They do not establish inventory completeness or platform qualification.

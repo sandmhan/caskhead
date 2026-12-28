@@ -185,6 +185,27 @@ export function catalogSignal(entry: CatalogEntry, evidence?: CatalogEvidence) {
     return { label, explore: !label && !entry.template };
 }
 
+type CatalogFilters = { year?: string; package_ml?: string };
+class CatalogFilterError extends Error {
+    field: keyof CatalogFilters;
+    constructor(field: keyof CatalogFilters) {
+        const [min, max] = catalogBounds[field];
+        const label = field === "year" ? "Release year" : "Package size";
+        super(
+            `${label} must be ${min} to ${max}, using digits 0–9 without leading zeros.`,
+        );
+        this.field = field;
+    }
+}
+function catalogFilter(filters: CatalogFilters, field: keyof CatalogFilters) {
+    const raw = filters[field];
+    if (!raw) return;
+    const [min, max] = catalogBounds[field];
+    if (!/^[1-9][0-9]*$/.test(raw) || !catalogInteger(Number(raw), min, max))
+        throw new CatalogFilterError(field);
+    return Number(raw);
+}
+
 export function catalogReader(csrf: string, expire: () => void) {
     let active: AbortController | undefined,
         ended = false;
@@ -193,11 +214,18 @@ export function catalogReader(csrf: string, expire: () => void) {
         active = undefined;
         pending?.abort();
     }
-    async function load(origin: string, q: string, page: number) {
+    async function load(
+        origin: string,
+        q: string,
+        page: number,
+        filters: CatalogFilters = {},
+    ) {
         cancel();
         if (ended) return;
         if (catalogEncoder.encode(q).length > 128)
             throw Error("Keep the catalog search to 128 bytes or fewer.");
+        const year = catalogFilter(filters, "year");
+        const package_ml = catalogFilter(filters, "package_ml");
         const current = (active = new AbortController());
         const timer = setTimeout(() => current.abort(), 12000);
         const unavailable =
@@ -205,7 +233,7 @@ export function catalogReader(csrf: string, expire: () => void) {
         try {
             const response = await fetch("/owner/ui/catalog", {
                 method: "POST",
-                body: JSON.stringify({ q, page }),
+                body: JSON.stringify({ q, page, year, package_ml }),
                 credentials: "same-origin",
                 mode: "same-origin",
                 cache: "no-store",
@@ -403,6 +431,10 @@ export function catalogDiscovery(
         searchForm = el("form", "", "catalog-search"),
         label = el("label", "Catalog search"),
         query = el("input"),
+        filters = el("details"),
+        controls = el("div", "", "catalog-filters"),
+        year = el("input"),
+        size = el("input"),
         searchButton = el("button", "Search catalog"),
         status = el("p"),
         copied = el("p"),
@@ -435,10 +467,28 @@ export function catalogDiscovery(
         "Search by name, type, brand, batch or distillery, or enter UPC/EAN digits with leading zeros. Leave blank to browse. No online lookup.",
     );
     help.id = `catalog-help-${purpose}`;
+    status.id = `catalog-status-${purpose}`;
     status.setAttribute("role", "status");
     copied.setAttribute("role", "status");
     label.append(query);
-    searchForm.append(label, help, searchButton);
+    for (const [text, input] of [
+        ["Release year", year],
+        ["Package size (mL)", size],
+    ] as const) {
+        const field = el("label", text);
+        input.inputMode = "numeric";
+        input.autocomplete = "off";
+        field.append(input);
+        controls.append(field);
+    }
+    controls.append(
+        button("Clear filters", () => {
+            year.value = size.value = "";
+            void search(query.value.trim(), 1);
+        }),
+    );
+    filters.append(el("summary", "Catalog filters"), controls);
+    searchForm.append(label, help, filters, searchButton);
     panel.append(
         button("Enter manually", () => {
             reset();
@@ -466,6 +516,10 @@ export function catalogDiscovery(
     function clear() {
         pending = undefined;
         reader.cancel();
+        for (const input of [year, size]) {
+            input.removeAttribute("aria-invalid");
+            input.removeAttribute("aria-describedby");
+        }
         results.replaceChildren();
         review.replaceChildren();
         results.hidden = searchForm.hidden = false;
@@ -477,21 +531,35 @@ export function catalogDiscovery(
         toggle.textContent = "Browse local catalog";
         toggle.setAttribute("aria-expanded", "false");
         status.textContent = copied.textContent = query.value = "";
+        filters.open = false;
+        year.value = size.value = "";
     }
-    query.oninput = () => {
+    searchForm.oninput = () => {
         clear();
         status.textContent = "Run search to see matches.";
     };
     searchForm.onsubmit = (e) => {
         e.preventDefault();
-        void search(query.value.trim(), 1);
+        void search(query.value.trim(), 1, {
+            year: year.value,
+            package_ml: size.value,
+        });
     };
 
-    async function search(q: string, page: number) {
+    async function search(
+        q: string,
+        page: number,
+        applied: CatalogFilters = {},
+    ) {
         if (life.aborted || !view.isConnected || panel.hidden) return;
         clear();
         status.textContent = "Reading local catalog…";
-        const request = (pending = reader.load(location.origin, q, page));
+        const request = (pending = reader.load(
+            location.origin,
+            q,
+            page,
+            applied,
+        ));
         const current = () =>
             pending === request &&
             !life.aborted &&
@@ -505,6 +573,17 @@ export function catalogDiscovery(
             status.textContent = entries.length
                 ? `${total} ${total === 1 ? "match" : "matches"} · Page ${page} of ${maxPage}. ${total > 1 ? "Compare entries before choosing. " : ""}No entry is selected automatically.`
                 : "No matches on this page. Try another search or enter details manually.";
+            const active = [
+                applied.year && `Release year: ${applied.year}`,
+                applied.package_ml && `Package size: ${applied.package_ml} mL`,
+            ].filter(Boolean);
+            if (active.length)
+                results.append(
+                    el(
+                        "p",
+                        `${active.join(" · ")}. Filtered matches are not proof of identity.`,
+                    ),
+                );
             const list = el("ul", "", "catalog-results");
             const excluded: HTMLElement[] = [];
             for (const [index, entry] of entries.entries()) {
@@ -591,7 +670,7 @@ export function catalogDiscovery(
             const pages = el("div", "", "views");
             function go(next: number) {
                 query.focus();
-                void search(q, next);
+                void search(q, next, applied);
             }
             if (page > 1)
                 pages.append(
@@ -601,11 +680,18 @@ export function catalogDiscovery(
                 pages.append(button("Next catalog page", () => go(page + 1)));
             if (pages.childElementCount) results.append(pages);
         } catch (error) {
-            if (current())
-                status.textContent =
-                    error instanceof Error
-                        ? error.message
-                        : "Catalog unavailable. Enter details manually.";
+            if (!current()) return;
+            status.textContent =
+                error instanceof Error
+                    ? error.message
+                    : "Catalog unavailable. Enter details manually.";
+            if (error instanceof CatalogFilterError) {
+                filters.open = true;
+                const input = error.field === "year" ? year : size;
+                input.setAttribute("aria-invalid", "true");
+                input.setAttribute("aria-describedby", status.id);
+                input.focus();
+            }
         } finally {
             if (pending === request) pending = undefined;
         }

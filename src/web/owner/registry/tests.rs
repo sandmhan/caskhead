@@ -232,6 +232,8 @@ fn limits_the_number_of_records_and_preserves_the_last_page() {
     let page = snapshot.search(&Query {
         q: String::new(),
         page: 4000,
+        year: None,
+        package_ml: None,
     });
     assert_eq!(page.total, 40_000);
     assert_eq!(page.entries.len(), 10);
@@ -277,8 +279,49 @@ fn exact_code_handles_ambiguous_formats_without_choosing_a_registry_row() {
         let page = snapshot.search(&Query {
             q: q.into(),
             page: 1,
+            year: None,
+            package_ml: None,
         });
         assert_eq!(page.total, total, "{q}");
+    }
+}
+
+#[test]
+fn filters_intersect_text_and_barcode_without_matching_missing_metadata() {
+    let mut v = fixture();
+    let base = v["entries"][0].clone();
+    for (id, year, size) in [
+        ("example:second", Some(2024), Some(750)),
+        ("example:unknown-year", None, Some(750)),
+        ("example:unknown-size", Some(2024), None),
+        ("example:other", Some(2023), Some(700)),
+    ] {
+        let mut row = base.clone();
+        row["id"] = json!(id);
+        row["year"] = json!(year);
+        row["package_ml"] = json!(size);
+        v["entries"].as_array_mut().unwrap().push(row);
+    }
+    let snapshot = parse(&v).unwrap();
+    for q in ["", "AMBER bourbon", "000000000116"] {
+        let mut query = Query {
+            q: q.into(),
+            page: 1,
+            year: None,
+            package_ml: None,
+        };
+        assert_eq!(snapshot.search(&query).total, 5);
+        query.year = Some(2024);
+        assert_eq!(snapshot.search(&query).total, 3);
+        query.package_ml = Some(750);
+        let page = snapshot.search(&query);
+        assert_eq!(page.total, 2);
+        assert_eq!(page.entries[0].id, "example:amber-7");
+        assert_eq!(page.entries[1].id, "example:second");
+        query.year = None;
+        assert_eq!(snapshot.search(&query).total, 3);
+        query.year = Some(2023);
+        assert_eq!(snapshot.search(&query).total, 0);
     }
 }
 

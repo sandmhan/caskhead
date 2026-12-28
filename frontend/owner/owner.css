@@ -206,6 +206,16 @@ dialog dd {
     cursor: not-allowed;
     text-decoration: none;
 }
+.catalog-search details[open] {
+    order: 0;
+}
+.catalog-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    align-items: end;
+    gap: 0.75rem;
+    margin-block: 0.75rem 0.25rem;
+}
 .catalog-search button {
     justify-self: start;
 }
