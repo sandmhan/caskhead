@@ -1,0 +1,38 @@
+name: Catalog label parity
+on:
+  push:
+    branches: ['ci/catalog-label-1228']
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Reproduce missed editor label with old matcher
+        run: |
+          set -euo pipefail
+          git show HEAD^^:src/web/owner/registry.rs >src/web/owner/registry.rs
+          if cargo test --locked --lib comparison_recognizes_punctuated_editor_prefills_without_guessing_batches > "$RUNNER_TEMP/red.log" 2>&1; then exit 1; fi
+          grep 'comparison_recognizes_punctuated_editor_prefills_without_guessing_batches .*FAILED' "$RUNNER_TEMP/red.log"
+          git restore src/web/owner/registry.rs
+          git diff --exit-code
+      - name: Check updated matcher
+        run: |
+          node --test frontend/owner/*.test.mjs
+          python3 -B tests/catalog_discover.py
+          cargo test --locked --lib --test owner registry
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo fmt --all -- --check
