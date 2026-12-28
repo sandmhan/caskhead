@@ -1,5 +1,5 @@
 # Release
-Create release branch, freeze features, bump Cargo version/changelog, verify lockfiles and docs. Run full CI, manual platform/mobile tests, offline and restore drill, audit licenses/security. Obtain owner approval for the PR to main and merge.
+Create release branch, freeze features, bump Cargo version/changelog, verify lockfiles and docs. Run full CI, manual platform/mobile tests, offline and restore drill, audit licenses/security. The owner must authorize the release and integration into `main` separately from [development PR review](AGENT_WORKFLOW.md#development-pr-review). Merge through a PR with all required checks.
 
 [Assemble and verify Rust notices offline](LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline).
 Check the covered source, license texts and recipient instructions in every actual

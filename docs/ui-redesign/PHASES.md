@@ -1,8 +1,8 @@
 # Delivery sequence · reversible until retirement
 
-**Historical redesign delivery plan.** This sequence is not an execution queue or current status report. See [the default owner UI](../user/OWNER_UI.md) for the promoted interface. Each milestone has its own review gate. Use the [acceptance ledger](REQUIREMENTS.md) for AC IDs and [review request](REVIEW.md) for each visual decision. Phases are redesign milestones, not changes to the [product roadmap](../ROADMAP.md). The plan itself does not award acceptance.
+**Historical redesign delivery plan.** This sequence is not an execution queue or current status report. See [the default owner UI](../user/OWNER_UI.md) for the promoted interface. The G0–G8 personal approval rules below describe the original plan, not current or future development PRs. See [current review policy](../development/AGENT_WORKFLOW.md#development-pr-review), the [acceptance ledger](REQUIREMENTS.md) for AC IDs and the [historical review request](REVIEW.md). Phases are redesign milestones, not changes to the [product roadmap](../ROADMAP.md). The plan itself does not award acceptance.
 
-Each phase follows the preceding one. Require personal exact-head approval of each linked visual set before dependent work or merge. For subsequent phases use G1–G9 respectively. Keep incremental `ui/*` redesign PRs on `ui/redesign` or an unmerged PR branch in a stack rooted there, never `develop` or `main`. No `review-push`, feature/bugfix autopush or auto-integration. A new head requires renewed review. Separate owner authorization is required to start implementation, retire the old UI and finally promote; none follows automatically from a gate.
+The original sequence called for personal review of each linked visual set on the exact PR head before dependent work or merge, from G0 through the proposed G9. It did not authorize legacy retirement or promotion. Those decisions remain with the owner. For current `ui/*` branch and delivery rules see [UI redesign execution](../development/AGENT_WORKFLOW.md#ui-redesign-execution).
 
 ## 0 · Decide the visual direction on this PR
 

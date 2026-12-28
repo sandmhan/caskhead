@@ -1,5 +1,7 @@
 # Visual review · decision procedure
 
+> **Historical G0–G8 procedure.** The request template and verification steps below record how the original redesign was reviewed. Do not use them to require a personal owner decision on a development PR. Follow [current development PR review](../development/AGENT_WORKFLOW.md#development-pr-review), including independent review and visual QA. Legacy retirement and promotion still require separate owner decisions.
+
 **One personal decision per gate and head.** G0 covers the [five plates](README.md), not subsequent prototypes. Do not merge a text-only placeholder or start dependent work while waiting. The following is a request format, not an approval.
 
 ## Reusable PR request

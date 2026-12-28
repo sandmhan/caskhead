@@ -1,12 +1,14 @@
 # Autonomous delivery
 
+## Development PR review
+
+Current and future development PRs, including UI changes, do not require a personal owner approval or PR comment. Do not pause authorized work to request one. Use one writer per worktree and independent read-only review of the exact candidate. Resolve owner feedback and blocking findings, retest and renew review after changes, and satisfy required CI and branch protections before merge. Never self-approve, post as the owner or bypass a protected check.
+
+For visible changes, verify the affected flows on the final revision. Record the SHA, platform, viewport, synthetic captures, keyboard and focus results, and any gaps. CI alone does not establish visual quality. The [G0–G8 review procedure](../ui-redesign/REVIEW.md) documents earlier decisions, not an additional gate.
+
 ## UI redesign execution
 
-This exception applies only to the UI redesign. Use [redesign branches and PR bases](GIT_WORKFLOW.md#ui-redesign-branches), not the develop queue, `review-push`, or reviewed-delivery automation. The [G0 dossier](../ui-redesign/README.md) and five proposal mockups go in a docs-and-visuals-only draft PR. Independent read-only review checks the design and evidence; it is not owner approval.
-
-- The owner (`@sandmhan`) personally reviews all five visuals on the PR and identifies any requested changes there. For each visual gate, accept a normal GitHub Approve by the owner on that exact head or a personal PR conversation comment such as “approved” clearly responding to the complete set on the current head. No prescribed wording. Verify the head and set at decision time against the [review procedure](../ui-redesign/REVIEW.md). GitHub does not allow authors to formally approve their own PRs; use the owner comment in that case. The comment records the visual decision and does not bypass GitHub review or branch protections.
-- Verify the approval author, scope and exact current head before using it. Every new head invalidates prior G0 approval, including docs-only commits. Outstanding requested changes block the gate even if an approval exists. Never post, generate via automation, or submit an approval on the owner's behalf. A machine review, proxy decision or successful CI run cannot pass G0.
-- Keep implementation and G0 merge blocked until the gate passes. The owner alone moves the draft to ready and merges, subject to applicable checks. Use separate owner authorization for any promotion outside `ui/redesign`.
+For the separate `ui/*` lane, keep the [redesign branches and PR bases](GIT_WORKFLOW.md#ui-redesign-branches). Do not use the develop queue, `review-push` or reviewed-delivery automation for that lane. The review policy above does not authorize promotion outside the lane, legacy UI retirement, release or publication. Each still needs a separate owner decision.
 
 ## Queue
 
