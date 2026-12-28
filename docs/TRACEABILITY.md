@@ -6,7 +6,7 @@
 
 ## Local catalog search filters (F06, F09, N03 partial)
 
-[Phase 8 search filters](user/LOCAL_CATALOG.md#filter-the-local-catalog) apply before pagination, unlike the page-only comparison view. Pending checks: invalid [lookup requests](architecture/API_CONTRACTS.md#default-owner-renderer), combined year and size across pages, shared barcodes, aligned comparison and explicit review in all three forms. Prior hosted runs and offline report tests do not verify these controls. Hosted Rust and browser results are pending.
+[Phase 8 search filters](user/LOCAL_CATALOG.md#filter-the-local-catalog) apply before pagination, unlike the page-only comparison view. [Hosted Linux qualification](https://github.com/sandmhan/caskhead/actions/runs/52332402914) tested `175ae314` with a CI-only workflow. [Rust tests](../tests/owner/registry.rs) covered invalid [lookup requests](architecture/API_CONTRACTS.md#default-owner-renderer), filtered pagination, collisions and comparison alignment. [Chromium](../tests/owner-keyboard.cjs) exercised explicit search, clearing and review against a disposable collection. Its multi-page navigation case intercepted two responses to simulate a larger collision set. These checks do not establish product identity or physical-device usability.
 
 ## Local catalog comparison (F06, F09, N03 partial)
 
