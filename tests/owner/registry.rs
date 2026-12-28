@@ -18,10 +18,11 @@ fn fixture() -> Value {
             let source = if n < 11 { "gsi" } else { "iowa" };
             json!({"id":format!("{source}:amber-{n:02}"), "source":source,
                 "family":format!("{source}:amber"), "name":"Amber", "brand":"Fable",
-                "kind":"Rye", "distillery":"Échantillon", "batch":"7",
+                "kind":"Rye", "distillery":"Échantillon", "batch":if n < 10 { "17" } else { "7" },
                 "package_ml":if n == 11 { 700 } else { 750 },
                 "gtin14":if n == 10 || n == 11 { Some("00000000000116") } else { None },
-                "year":null, "cask":null, "mash_bill":null, "template":false,
+                "year":if n == 0 { None } else { Some(2024) },
+                "cask":null, "mash_bill":null, "template":false,
                 "age_years":0, "abv_bp":0})
         })
         .collect();
@@ -100,6 +101,20 @@ async fn owner_registry_search_is_private_read_only_and_optional() {
         r#"{"q":"","page":"1"}"#,
         r#"{"q":"","page":1,"extra":0}"#,
         r#"{"q":"","page":2,"page":1}"#,
+        r#"{"q":"","page":1,"year":999}"#,
+        r#"{"q":"","page":1,"year":10000}"#,
+        r#"{"q":"","page":1,"year":"2024"}"#,
+        r#"{"q":"","page":1,"year":2024.0}"#,
+        r#"{"q":"","page":1,"year":false}"#,
+        r#"{"q":"","page":1,"year":null,"year":2024}"#,
+        r#"{"q":"","page":1,"package_ml":0}"#,
+        r#"{"q":"","page":1,"package_ml":100001}"#,
+        r#"{"q":"","page":1,"package_ml":-1}"#,
+        r#"{"q":"","page":1,"package_ml":"750"}"#,
+        r#"{"q":"","page":1,"package_ml":750.0}"#,
+        r#"{"q":"","page":1,"package_ml":true}"#,
+        r#"{"q":"","page":1,"package_ml":750,"package_ml":750}"#,
+        r#"{"q":"","page":1,"vintage":2024}"#,
         r#"{"q":"","page":1}{}"#,
         &json!({"q": "é".repeat(65), "page": 1}).to_string(),
         &" ".repeat(2048),
@@ -131,6 +146,7 @@ async fn owner_registry_search_is_private_read_only_and_optional() {
         json!(before["entries"].as_array().unwrap()[10..])
     );
     assert_eq!(search(&server, &auth, "00000000000116", 1).await, exact);
+    check_catalog_filters(&server, &auth, &exact).await;
     for q in ["amber unknown", "gsi", "É".repeat(64).as_str(), "00000117"] {
         assert_eq!(search(&server, &auth, q, 1).await["total"], 0);
     }
@@ -179,6 +195,32 @@ async fn owner_registry_search_is_private_read_only_and_optional() {
     unavailable_allows_manual_entry().await; // Invalid file is not a startup failure.
 }
 
+async fn check_catalog_filters(server: &Server, auth: &str, exact: &Value) {
+    let nulls = json!({"q":"00000116","page":1,"year":null,"package_ml":null});
+    assert_eq!(&search_request(server, auth, nulls).await, exact);
+    for (year, size) in [(1000, 1), (9999, 100_000)] {
+        let bounds = json!({"q":"","page":1,"year":year,"package_ml":size});
+        assert_eq!(search_request(server, auth, bounds).await["total"], 0);
+    }
+    // Excluding the first row shifts the page boundary without changing order.
+    let browse = json!({"q":"","page":2,"year":2024});
+    let second = search_request(server, auth, browse).await;
+    assert_eq!(second["total"], 11);
+    assert_eq!(second["page"], 2);
+    assert_eq!(second["entries"], json!([exact["entries"][1]]));
+    let text = json!({"q":"amber","page":1,"year":2024,"package_ml":750});
+    let first = search_request(server, auth, text).await;
+    assert_eq!(first["total"], 10);
+    assert_eq!(first["entries"][0]["id"], "gsi:amber-01");
+    assert_eq!(first["entries"][9]["id"], "gsi:amber-10");
+    let code = json!({"q":"00000116","page":1,"year":2024});
+    assert_eq!(&search_request(server, auth, code).await, exact);
+    for q in ["unknown", "00000117"] {
+        let miss = json!({"q":q,"page":1,"year":2024,"package_ml":700});
+        assert_eq!(search_request(server, auth, miss).await["total"], 0);
+    }
+}
+
 async fn compare_private_labels(
     server: &Server,
     pool: &sqlx::SqlitePool,
@@ -194,6 +236,14 @@ async fn compare_private_labels(
     let both = json!({"shelf":true,"wish":true,"conflict":false});
     expected["comparison"] = json!([both, both]);
     assert_eq!(search(server, headers, "00000116", 1).await, expected);
+    // The 700 mL result is compared against all labels, including the 750 mL purchase.
+    for q in ["", "00000116"] {
+        let body = json!({"q":q,"page":1,"year":2024,"package_ml":700});
+        let filtered = search_request(server, headers, body).await;
+        assert_eq!(filtered["entries"], json!([plain["entries"][1]]));
+        assert_eq!(filtered["total"], 1);
+        assert_eq!(filtered["comparison"], json!([both]));
+    }
     sqlx::raw_sql(
         "UPDATE release SET batch='007', revision=revision+1;
         INSERT INTO wishlist_conversion(wish_id,bottle_id) VALUES(zeroblob(16),zeroblob(16));",
@@ -226,14 +276,12 @@ async fn compare_private_labels(
 }
 
 async fn search(server: &Server, auth: &str, q: &str, page: u16) -> Value {
+    search_request(server, auth, json!({"q":q,"page":page})).await
+}
+
+async fn search_request(server: &Server, auth: &str, request: Value) -> Value {
     let reply = server
-        .request(
-            PATH,
-            auth,
-            "application/json",
-            json!({"q":q,"page":page}).to_string(),
-            200,
-        )
+        .request(PATH, auth, "application/json", request.to_string(), 200)
         .await;
     let (head, body) = reply.split_once("\r\n\r\n").unwrap();
     assert!(head.contains("content-type: application/json"));

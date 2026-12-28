@@ -424,6 +424,72 @@ test("reads POST only local private JSON, preserve leading zeros, discard old re
     }
 });
 
+test("catalog filters reject malformed decimals before POST and keep exact filters across pages", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    const reader = catalogReader("test-token", () => assert.fail("expired"));
+    const load = (filters, n = 1) =>
+        reader.load("http://127.0.0.1:4312", entry.gtin14, n, filters);
+    globalThis.fetch = async (url, options) => {
+        assert.equal(url, "/owner/ui/catalog");
+        const body = JSON.parse(options.body);
+        calls.push(body);
+        const entries = Array.from(
+            { length: body.page === 1 ? 10 : 1 },
+            (_, i) => ({
+                ...entry,
+                id: `example:collision-${body.page}-${i}`,
+            }),
+        );
+        return json({ ...page, total: 11, page: body.page, entries });
+    };
+    try {
+        for (const year of [
+            "999",
+            "10000",
+            "02024",
+            "+2024",
+            "2024 ",
+            "２０２４",
+            "2e3",
+        ]) {
+            await assert.rejects(load({ year }), /Release year/);
+        }
+        for (const package_ml of [
+            "0",
+            "100001",
+            "0750",
+            "-1",
+            " 750",
+            "7.5",
+            "7e2",
+            "７５０",
+        ]) {
+            await assert.rejects(load({ package_ml }), /Package size/);
+        }
+        assert.equal(calls.length, 0);
+        const filters = { year: "2024", package_ml: "750" };
+        assert.equal((await load(filters)).entries.length, 10);
+        assert.equal((await load(filters, 2)).entries.length, 1);
+        await load({ year: "", package_ml: "" });
+        await load({ year: "1000" });
+        await load({ package_ml: "100000" });
+        await load({ year: "9999", package_ml: "1" });
+        const q = entry.gtin14;
+        assert.deepEqual(calls, [
+            { q, page: 1, year: 2024, package_ml: 750 },
+            { q, page: 2, year: 2024, package_ml: 750 },
+            { q, page: 1 },
+            { q, page: 1, year: 1000 },
+            { q, page: 1, package_ml: 100000 },
+            { q, page: 1, year: 9999, package_ml: 1 },
+        ]);
+    } finally {
+        reader.cancel();
+        globalThis.fetch = originalFetch;
+    }
+});
+
 test("cancelling a lookup also discards a response already being decoded", async () => {
     const originalFetch = globalThis.fetch;
     const reader = catalogReader("test-token", () =>

@@ -58,11 +58,59 @@ async function run() {
       }
       const name = page.locator('dialog [name=name]');
       await button('Browse local catalog').click();
-      await page.getByRole('searchbox').fill(bottle ? '00000000000116' : 'amber 7');
-      const lookup = page.waitForResponse(r => r.url() === origin + '/owner/ui/catalog' &&
-        JSON.parse(r.request().postData()).q !== '');
+      const q = bottle ? '00000000000116' : 'amber 7';
+      const filters = page.locator('.catalog-search details');
+      const year = filters.getByLabel('Release year');
+      const size = filters.getByLabel('Package size (mL)');
+      const rows = page.locator('.catalog-result');
+      await rows.first().waitFor();
+      await page.getByRole('searchbox').fill(q);
+      assert.equal(await rows.count(), 0);
+      assert.equal(await year.isVisible(), false);
+      await filters.locator('summary').press('Enter');
+      await year.fill('2024');
+      await size.fill('0750');
       await button('Search catalog').click();
-      assert.equal((await lookup).status(), 200);
+      await page.getByText(/^Package size must/).waitFor();
+      assert(await size.evaluate(el => el === document.activeElement));
+      const lookup = async (action, expected, number = 1) => {
+        const pending = page.waitForResponse(origin + '/owner/ui/catalog');
+        await button(action).click();
+        const response = await pending;
+        assert.equal(response.status(), 200);
+        assert.deepEqual(response.request().postDataJSON(), {q, page: number, ...expected});
+        return response.json();
+      };
+      await size.fill('700');
+      await lookup('Search catalog', {year: 2024, package_ml: 700});
+      await page.getByText(/^No matches on this page/).waitFor();
+      await lookup('Clear filters', {});
+      await rows.first().waitFor();
+      assert.equal(await year.inputValue(), '');
+      assert.equal(await size.inputValue(), '');
+      await year.fill('2024');
+      assert.equal(await rows.count(), 0);
+      await size.fill('750');
+      const applied = {year: 2024, package_ml: 750};
+      const match = await lookup('Search catalog', applied);
+      await rows.first().waitFor();
+      await page.getByText(/^Release year: 2024 · Package size: 750 mL.*not proof of identity/).waitFor();
+      if (bottle) {
+        // Expand the synthetic collision set for two requests only.
+        await page.route(origin + '/owner/ui/catalog', route => {
+          const number = route.request().postDataJSON().page;
+          const entries = Array.from({length: number === 1 ? 10 : 1}, (_, i) => ({
+            ...match.entries[0], id: `example:collision-${number}-${i}`,
+          }));
+          const {version, sources} = match;
+          return route.fulfill({json: {version, sources, total: 11, page: number, entries}});
+        }, {times: 2});
+        await lookup('Search catalog', applied);
+        await lookup('Next catalog page', applied, 2);
+        await button('Previous catalog page').waitFor();
+        assert.equal(await rows.count(), 1);
+        await lookup('Previous catalog page', applied);
+      }
       await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
       assert.equal(await name.inputValue(), '');
       await button('Use selected details').click();
@@ -164,6 +212,10 @@ async function run() {
     await field('price').fill('12.34');
     await field('purchase_date').fill('2026-01-02');
     await button('Browse local catalog').click();
+    await page.locator('.catalog-search summary').press('Enter');
+    const packageFilter = page.locator('.catalog-search').getByLabel('Package size (mL)');
+    await packageFilter.fill('750');
+    await packageFilter.press('Enter');
     await page.getByRole('button', {name: /^Review match: Example Amber/}).click();
     const capacityChoice = field('catalog-fill-capacity_ml');
     assert.equal(await page.locator('.catalog-fields input').count(), 1);
@@ -193,6 +245,8 @@ async function run() {
     assert((await page.locator('dialog').textContent()).includes('Wish ' + wishId));
     await button('Back to edit').click();
     await button('Browse local catalog').click();
+    assert.equal(await packageFilter.inputValue(), '');
+    assert.equal(await packageFilter.isVisible(), false);
     await button('Enter manually').click();
     await focused('dialog [name=capacity_ml]');
     assert.equal(await field('capacity_ml').inputValue(), '750');

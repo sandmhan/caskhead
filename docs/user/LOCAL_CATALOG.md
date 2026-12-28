@@ -22,11 +22,19 @@ In **Wishlist → Convert to bottle**, the catalog can supply **only the capacit
 
 The wish name or linked release stays the same. Enter your actual purchase terms, check the wish and capacity under **Review**, then choose **Confirm conversion** to record the bottle. Copying the size alone does not convert the wish.
 
+## Filter the local catalog
+
+In any of the three forms, open **Catalog filters**. Enter **Release year** (1000–9999, not the vintage), **Package size (mL)** (1–100000), or both. Use digits `0`–`9` only, without signs or leading zeros. Leave either field blank to ignore it. For the sample, try `2024` and `750`.
+
+Choose **Search catalog** to apply the filters to the whole catalog, even with a blank search or an exact barcode. Each result must match the search and every year or size you entered. A missing year or size rules out an entry only when you filter on that field. Even a single result is not proof of identity. Check the label and use **Review match** or enter the details manually.
+
+Pages show the applied filters. After editing, search again. **Clear filters** removes both filters and searches from page 1 using the current text. Reopening the catalog starts an unfiltered browse. Filtering by source is available only in the [offline report](CATALOG_DISCOVERY.md).
+
 ## Explore other names
 
 In any catalog search, **Possible shelf match** means a similar name on a nonarchived bottle, including finished bottles. **Possible wish match** checks unconverted wishes, including wishes by name. A similar name with a different recorded batch or release year gets a separate warning. Multiple results can be flagged. These hints are not identity checks: spelling, punctuation, missing fields and repeated names can all mislead. Compare the actual label before saving.
 
-**Explore other names on this page** temporarily hides those three kinds of flags and templates. **Show all on this page**, a new search or a page change restores the normal list. Neither view establishes that you lack an edition. Search again after changing your collection; the comparison is not live.
+**Explore other names on this page** temporarily hides those three kinds of flags and templates. **Show all on this page**, a new search or a page change restores the page of results for the applied search and filters. Neither view establishes that you lack an edition. Search again after changing your collection; the comparison is not live.
 
 If the comparison is unavailable, ordinary search and manual entry still work. The comparison checks up to 500 bottle and wish records combined, counting archived and fulfilled records toward the limit. Above the limit or on a read failure the app skips the comparison rather than guessing from a sample. It does not inspect private notes, tasting scores or history.
 

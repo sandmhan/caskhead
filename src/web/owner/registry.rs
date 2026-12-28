@@ -94,7 +94,10 @@ pub(super) async fn lookup(
     authorize_read(&state, headers)?;
     let Object(query) =
         serde_json::from_slice::<Object<Query>>(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
-    if query.q.len() > QUERY_BYTES || !(1..=MAX_ENTRIES / PAGE_SIZE).contains(&query.page) {
+    if query.q.len() > QUERY_BYTES
+        || !(1..=MAX_ENTRIES / PAGE_SIZE).contains(&query.page)
+        || !valid_facets(query.year, query.package_ml)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let compare = headers.contains_key("x-caskhead-compare");
@@ -151,6 +154,13 @@ pub(super) async fn lookup(
 struct Query {
     q: String,
     page: usize,
+    year: Option<u16>,
+    package_ml: Option<u32>,
+}
+
+fn valid_facets(year: Option<u16>, package_ml: Option<u32>) -> bool {
+    year.is_none_or(|year| (1000..=9999).contains(&year))
+        && package_ml.is_none_or(|ml| (1..=100_000).contains(&ml))
 }
 
 #[derive(Serialize)]
@@ -307,16 +317,22 @@ impl Snapshot {
         // The snapshot's curated order is preserved. No deduplication by
         // family, source, product name or barcode.
         for entry in &self.entries {
+            let row = &entry.record;
+            if query.year.is_some_and(|y| row.year != Some(y))
+                || query.package_ml.is_some_and(|m| row.package_ml != Some(m))
+            {
+                continue;
+            }
             let matches = if exact {
                 keys.iter()
                     .flatten()
-                    .any(|key| entry.record.gtin14.as_deref() == Some(key.as_str()))
+                    .any(|key| row.gtin14.as_deref() == Some(key.as_str()))
             } else {
                 tokens.clone().all(|token| entry.text.contains(token))
             };
             if matches {
                 if total >= start && entries.len() < PAGE_SIZE {
-                    entries.push(&entry.record);
+                    entries.push(row);
                 }
                 total += 1;
             }
@@ -455,8 +471,7 @@ impl Entry {
                 .flatten()
                 .all(|s| text(s, 512))
             && self.abv_bp.is_none_or(|abv| abv <= 10_000)
-            && self.year.is_none_or(|year| (1000..=9999).contains(&year))
-            && self.package_ml.is_none_or(|ml| (1..=100_000).contains(&ml))
+            && valid_facets(self.year, self.package_ml)
             && self.gtin14.as_deref().is_none_or(valid_gtin14)
     }
 }
