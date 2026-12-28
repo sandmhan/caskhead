@@ -14,8 +14,8 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '3'
       RUST_TEST_THREADS: '2'
-      SOURCE: af696f9867efecac9626b001138406d07b5cf072
-      TREE: f71a8adc4560f117f68fec8835d7651246f4b185
+      SOURCE: 8c6b2a55db316b0e07a9c472ef4015a34a7ac2d0
+      TREE: c3fe3e8b563246fc03808969dac0c471183fb803
     steps:
       - &source
         name: Fetch exact candidate
@@ -108,6 +108,7 @@ jobs:
           cargo test --locked --no-default-features --lib --test owner
           cargo test --locked --features ocr --test owner --test ocr
   containers:
+    needs: catalog
     strategy:
       fail-fast: false
       matrix:
