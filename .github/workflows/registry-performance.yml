@@ -1,0 +1,33 @@
+name: Synthetic owner and catalog browser measurements
+on:
+  push:
+    branches: ['ci/registry-perf-1228']
+permissions:
+  contents: read
+jobs:
+  perf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.20.0'
+          package-manager-cache: false
+          token: ''
+      - name: Check synthetic fixtures and install test-only Chromium
+        run: |
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+          node --check tests/browser/catalog-perf.cjs
+          node tests/browser/catalog-perf.cjs --seed-only
+          sha256sum tests/browser/catalog-perf.cjs
+      - name: Measure local Chromium against an optimized locked build
+        run: |
+          cargo build --locked --release --bin caskhead
+          node tests/browser/catalog-perf.cjs target/release/caskhead
