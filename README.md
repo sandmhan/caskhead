@@ -33,6 +33,8 @@ On native Linux, [check your local engine](docs/user/CONTAINERS.md#native-linux-
 
 **Keep the folder.** Reopen from that same folder. `--no-build` reuses an existing image; it does not upgrade an old one. See [container setup and recovery](docs/user/CONTAINERS.md) for prerequisites, verified matching CI archives when available, backups and upgrades. There is no versioned public image to pull yet.
 
+Prefer a separate browser window? On supported browsers, [install Caskhead from the browser menu](docs/user/INSTALLATION.md#install-the-browser-app). The icon opens the local owner site; it does not start the server or replace sign-in.
+
 ### Private window or browser with Nix
 
 **Use a separate, clean source folder for Nix.** Never run a local flake from the folder where Docker or Podman created `data/`. Nix can copy an extracted source directory, including private files, into the world-readable Nix store. Extract the ZIP again elsewhere and keep collections and backups outside that copy.

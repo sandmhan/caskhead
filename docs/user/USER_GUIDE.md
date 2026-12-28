@@ -73,6 +73,8 @@ The separate `serve --owner` browser preview opens the same redesigned workspace
 3. Sign-in opens **Collection**. If the reply is uncertain, reload the sign-in page to check: a still-active session goes straight to **Collection** without another code. A fresh session shows up to 25 unarchived bottles per page in release-name order. **Next page**, **Previous** and **First page** appear when available. A new collection has no bottles. If a read fails, try **Reload page one** when offered. Keep your data directory intact.
 4. From redesigned **Collection**, open **Owner settings** (in the original collection, **Cellar menu** → **Owner session**). **View collection** and **Sign out** appear before the cellar tools, phone pairing (when enabled) and full backup. Choose **Sign out** before leaving the computer. Close all collection tabs. Going Back to a saved page may prompt a fresh request, but signing out cannot erase already visible tabs or screenshots. Your session also ends on server restart, after 30 idle minutes or after eight hours. If you see **Sign-in required** after signing out or after your session expires, restart with `--owner` for a fresh code and open the newly printed URL. Old codes cannot be reused, even if a file remains after a crash.
 
+If you [install the browser app](INSTALLATION.md#install-the-browser-app), the same sign-in and session limits apply. Closing the app is not signing out.
+
 ## Set up a blind flight
 
 1. Open **Collector tools** → **Set up a flight**. This opens the shared blind-flight form. In the original collection, use **Cellar menu** → **Blind flights**, or choose **Set up a blind flight** under **Cellar tools** on the settings page. Pick 2–24 glasses. The optional filters apply together, independently of your collection view. Only opened, nonarchived bottles with liquid left qualify. Two bottles of the same release can both qualify.
@@ -154,6 +156,8 @@ The numeric tables give the exact values also shown by the category and flavor b
 With the keyboard, Tab to **Skip to content** and press Enter to jump to the report. If **Overview unavailable** appears, choose **Try again**. On the original dashboard, the error is **Dashboard unavailable**, with **Try the dashboard again**. No records were changed by the read.
 
 ## Pair a phone (native preview)
+
+**Caskhead Capture** is the phone entry page, not the owner app. Its launch address is `/mobile`, without a PIN or token. The printed private-IP HTTP address is **not a secure context**. This preview does not provide HTTPS; do not count on browser installation. Use the printed link in a tab. A home-screen shortcut, if offered, still needs the running server at the same address and port and a valid pairing. Reopening Capture in a new page needs a fresh PIN because the pairing secret is held in page memory. Removing the shortcut does not revoke access.
 
 **Pair only a phone you trust.** A paired phone can add bottles and look up active release names, brands, and package sizes by barcode. The [entry API](../architecture/API_CONTRACTS.md) also returns release identifiers and revisions, but not notes or purchase details.
 

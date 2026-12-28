@@ -4,6 +4,8 @@ use serde_json::json;
 
 const COLLECTION: &str = "GET /owner/collection";
 const BASE: &[&str] = &[
+    "/owner/app.webmanifest",
+    "/owner/icon-180.png",
     "/owner/bottle-id.js",
     "/owner/christmas.css",
     "/owner/christmas.js",

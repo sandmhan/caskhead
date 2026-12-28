@@ -1,4 +1,4 @@
-//! Direct script and stylesheet declarations in the native owner templates.
+//! Direct script, stylesheet and installation links in the native owner templates.
 //! Browser observations cover runtime requests separately.
 use super::Server;
 
@@ -12,6 +12,15 @@ fn local_asset(url: &str, suffix: &str) -> bool {
 
 // Match the templates' double-quoted attributes, not arbitrary HTML.
 fn asset_reference(tag: &str) -> Option<(&str, &str)> {
+    match tag {
+        r#"link rel="manifest" href="/owner/app.webmanifest""# => {
+            return Some(("/owner/app.webmanifest", "application/manifest+json"));
+        }
+        r#"link rel="apple-touch-icon" href="/owner/icon-180.png""# => {
+            return Some(("/owner/icon-180.png", "image/png"));
+        }
+        _ => {}
+    }
     let mut fields = tag.split_ascii_whitespace();
     let (attribute, suffix, mime) = match fields.next() {
         Some("script") => ("src=\"", ".js", "text/javascript"),
@@ -42,13 +51,22 @@ pub(super) async fn check(server: &Server, page: &str) -> Vec<String> {
         let Some((path, mime)) = asset_reference(tag) else {
             continue;
         };
-        let response = server.send(&format!("GET {path}"), "", "", 200).await;
+        // The loopback helper decodes UTF-8. tests/pwa.rs verifies binary GET bodies.
+        let method = if mime == "image/png" { "HEAD" } else { "GET" };
+        let response = server.send(&format!("{method} {path}"), "", "", 200).await;
         let (headers, body) = response.split_once("\r\n\r\n").unwrap();
         assert!(headers.lines().any(|line| {
             line.strip_prefix("content-type: ")
                 .is_some_and(|value| value.split(';').next() == Some(mime))
         }));
-        assert!(!body.trim().is_empty());
+        if method == "HEAD" {
+            assert!(body.is_empty());
+            let size = include_bytes!("../../src/web/pwa/icon-180.png").len();
+            let expected = format!("content-length: {size}");
+            assert!(headers.lines().any(|h| h == expected));
+        } else {
+            assert!(!body.trim().is_empty());
+        }
         assets.push(path.to_owned());
     }
     assets.sort_unstable();
@@ -71,6 +89,12 @@ fn identifies_template_script_and_stylesheet_dependencies() {
 #[should_panic(expected = "expected a stylesheet link")]
 fn non_stylesheet_link_is_not_a_stylesheet_dependency() {
     asset_reference(r#"link rel="canonical" href="/owner/collection.css""#);
+}
+
+#[test]
+#[should_panic(expected = "expected a stylesheet link")]
+fn rejects_remote_installation_metadata() {
+    asset_reference(r#"link rel="manifest" href="https://example.invalid/app.webmanifest""#);
 }
 
 #[test]
