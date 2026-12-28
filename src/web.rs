@@ -15,6 +15,7 @@ mod phone;
 mod phone_entry;
 mod phone_headers;
 mod phone_response;
+mod pwa;
 pub use listener::serve;
 pub use owner::{owner_router, owner_router_with_pairing};
 #[cfg(feature = "ocr")]

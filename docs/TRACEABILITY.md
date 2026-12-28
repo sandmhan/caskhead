@@ -1,5 +1,9 @@
 # Requirement traceability
 
+## Browser app launch (N02, N03, F05 partial)
+
+[Owner](user/INSTALLATION.md#install-the-browser-app): `/owner/app.webmanifest` launches `/owner/login` within `/owner/`. [Caskhead Capture](user/USER_GUIDE.md#pair-a-phone-native-preview): `/mobile.webmanifest` launches `/mobile` on the phone listener only. Neither launch URL carries credentials. No service worker, offline collection, TLS or change to sign-in and pairing. Pending checks include listener isolation, manifest and icon responses, and browser launch behavior. Manifest availability alone does not qualify installation on any device or the native desktop app.
+
 ## Reviewed package size on wish conversion (F09, N03 partial)
 
 [Hosted Linux Chromium](https://github.com/sandmhan/caskhead/actions/runs/52326427237) exercised the [owner workflow](../tests/owner-keyboard.cjs) with a synthetic catalog and disposable collection. A draft edit required a fresh selection, discard sent no conversion, and explicit confirmation converted a second wish once with the selected size and actual purchase terms. The [component tests](../frontend/owner/catalog.test.mjs) exclude templates and missing package sizes. Separate synthetic UI checks covered named and linked wishes in both themes at 320 and 1280 px, not human accessibility or device qualification.

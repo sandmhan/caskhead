@@ -5,7 +5,7 @@ use axum::{
     Extension, Router,
     extract::State,
     http::{HeaderMap, StatusCode, Uri, header},
-    response::{Html, IntoResponse},
+    response::IntoResponse,
     routing::{get, post},
 };
 use serde_json::json;
@@ -137,7 +137,7 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
     };
     let mode = super::draft_links_mode(desktop);
     let strip = super::CHRISTMAS_STRIP;
-    Ok(Html(format!(r##"<!doctype html><html lang="en"{mode}><head>
+    let html = format!(r##"<!doctype html><html lang="en"{mode}><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Collection · Caskhead</title><script src="/owner/history.js"></script>
 <link rel="stylesheet" href="/owner/ui/assets/owner.css">
@@ -149,7 +149,8 @@ async fn shell(State(state): State<Shared>, headers: HeaderMap, uri: Uri) -> Rep
 <input type="hidden" name="csrf" value="{csrf}">
 <section data-page="{page}"><p>Loading page {page}… If it doesn’t load, open the original collection below.</p></section>
 <template id="label-template">{label}</template>
-<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a></footer></main></body></html>"##)).into_response())
+<footer><a href="/owner/ui/legacy/{page}">Open original collection</a> · <a href="/owner/new">Original entry form</a></footer></main></body></html>"##);
+    Ok(super::collection_html(html, desktop, uri.path()).into_response())
 }
 
 fn status(value: BottleStatus) -> &'static str {
