@@ -1,0 +1,50 @@
+name: Rust source notice qualification
+on:
+  push:
+    branches: ['ci/notices-1228']
+permissions:
+  contents: read
+jobs:
+  notices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Recompute pinned Cargo dependency union and verify two offline assemblies
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, re, subprocess, tempfile
+          from pathlib import Path
+          def run(*args):
+              subprocess.run(args, check=True)
+          run('python3','-I','-B','tests/test_rust_notices.py')
+          with tempfile.TemporaryDirectory() as scratch:
+              root = Path(scratch)
+              os.environ['CARGO_HOME'] = str(root / 'cargo')
+              run('cargo','fetch','--locked')
+              cache, = (root / 'cargo/registry/cache').glob('index.crates.io-*')
+              graph = set()
+              for platform in ('unknown-linux-gnu', 'apple-darwin'):
+                  for arch in ('aarch64','x86_64'):
+                      target = arch + '-' + platform
+                      for features in (['--no-default-features'],[],['--features=container'],['--features=ocr'],['--features=container,ocr']):
+                          text = subprocess.check_output(['cargo','tree','--offline','--locked','--target',target,'--edges','normal,build','--prefix','none','--no-dedupe','--format','{p}',*features],text=True)
+                          packages = set()
+                          for line in text.splitlines():
+                              if not line.strip(): continue
+                              name, version, *_ = line.split()
+                              assert version.startswith('v')
+                              if name != 'caskhead': packages.add(name+'-'+version[1:])
+                          print(target,features,len(packages))
+                          graph.update(packages)
+              for bundle in (root/'one',root/'two'):
+                  for action in ('assemble','verify'):
+                      run('python3','-I','-B','packaging/rust_notices.py',action,bundle,'--cache',cache)
+                  manifest = (bundle/'manifest.json').read_bytes()
+                  declared = set(json.loads(manifest)['crates'])
+                  assert graph == declared, (graph-declared,declared-graph)
+                  print('Graph and notice assembly agree:',len(graph),hashlib.sha256(manifest).hexdigest())
+              run('diff','-rq',root/'one',root/'two')
+          run('git','diff','--exit-code','--','Cargo.lock','Cargo.toml')
