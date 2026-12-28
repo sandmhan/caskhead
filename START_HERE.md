@@ -12,10 +12,12 @@ Use a trusted computer and a private, non-synced folder. Mac paths are [syntheti
 
 ## Open in your browser with Docker or Podman
 
-[Download the source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) and extract it under Home. In a terminal, enter the folder containing `compose.yaml`. Use your own account. Keep port 8080 free. The first build needs internet access. On a Mac, follow the [Docker Desktop or Podman Machine setup](docs/user/CONTAINERS.md#macbook-quick-start--docker-desktop-first) instead of the Linux commands.
+[Download the source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) and extract it under Home. In a terminal, enter the folder containing `compose.yaml`. Use your own account. Keep port 8080 free. The first build needs internet access. On native Linux, [check your local engine](docs/user/CONTAINERS.md#native-linux-quick-start) and use one command below. On a Mac, follow the [Docker Desktop or Podman Machine setup](docs/user/CONTAINERS.md#macbook-quick-start--docker-desktop-first) instead of the Linux commands.
 
 - **Linux with Docker Engine 28+, Compose and Buildx:** run `bash bootstrap-docker.sh`.
 - **Linux with rootless Podman:** run `bash bootstrap-podman.sh`. You don’t need Docker or a Compose provider.
+
+These commands build from source. Use `--no-build` only to reuse a matching local image, including a [verified CI archive](docs/user/CONTAINERS.md) loaded for your engine. You can [try a fictional local catalog on Linux](docs/user/CONTAINERS.md#try-a-local-catalog-on-linux) when reopening; manual entry needs no catalog.
 
 After `ok`, open [Owner sign-in](http://127.0.0.1:8080/owner/login). Under **Choose your sign-in file**, select the newest `owner-8080-*.txt` in the extracted folder’s `data` directory, then **Sign in** within five minutes. Never share that file. Keep `data` even after you stop the container: it holds the collection. Go to [step 3](#3-add-find-and-update-a-bottle).
 
