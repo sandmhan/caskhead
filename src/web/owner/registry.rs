@@ -353,16 +353,24 @@ fn qualified(full: &str, base: &str, batch: Option<&str>) -> bool {
     let Some(suffix) = full.strip_prefix(base) else {
         return false;
     };
-    batch.is_some()
-        && suffix
-            .strip_prefix(" · batch ")
-            .or_else(|| suffix.strip_prefix(" batch "))
-            == batch
+    let Some(batch) = batch else {
+        return false;
+    };
+    // catalogEdition omits the extra "Batch " for /^batch\b/i. Only accept
+    // that spelling with the editor's separator and the entire literal batch.
+    if suffix.strip_prefix(" · ") == Some(batch) {
+        return batch.strip_prefix("batch").is_some_and(|tail| {
+            !tail.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        });
+    }
+    suffix
+        .strip_prefix(" · batch ")
+        .or_else(|| suffix.strip_prefix(" batch "))
+        == Some(batch_key(batch))
 }
 
-fn batch_key(value: &str) -> String {
-    let key = normalized(value);
-    key.strip_prefix("batch ").map(str::to_owned).unwrap_or(key)
+fn batch_key(value: &str) -> &str {
+    value.strip_prefix("batch ").unwrap_or(value)
 }
 
 fn compare_page(
@@ -371,13 +379,13 @@ fn compare_page(
 ) -> Vec<Evidence> {
     for label in &mut labels {
         label.name = normalized(&label.name);
-        label.batch = label.batch.as_deref().map(batch_key);
+        label.batch = label.batch.as_deref().map(normalized);
     }
     entries
         .iter()
         .map(|entry| {
             let name = normalized(&entry.name);
-            let batch = entry.batch.as_deref().map(batch_key);
+            let batch = entry.batch.as_deref().map(normalized);
             let mut evidence = Evidence::default();
             for label in &labels {
                 if label.name != name
@@ -389,7 +397,7 @@ fn compare_page(
                 if batch
                     .as_ref()
                     .zip(label.batch.as_ref())
-                    .is_some_and(|(a, b)| a != b)
+                    .is_some_and(|(a, b)| batch_key(a) != batch_key(b))
                     || entry.year.zip(label.year).is_some_and(|(a, b)| a != b)
                 {
                     evidence.conflict = true;
