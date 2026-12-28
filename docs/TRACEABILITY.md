@@ -122,6 +122,10 @@ Recorded offline checks: 1,829 Node tests (including [shelf](../tests/shelf-view
 
 The VM follow-up adds [owner endpoint coverage](../tests/owner.rs) in `entry_kind_persists_only_for_the_new_release`: a new release retains its type in SQLite, a control character is rejected without writes, and a second purchase cannot change the shared type. All 117 owner tests passed, along with the library, upgrade, and Node suites.
 
+## Interrupted ZIP construction on Linux
+
+[#16](https://github.com/sandmhan/caskhead/issues/16) (F16, N07): [hosted Ubuntu drill](https://github.com/sandmhan/caskhead/actions/runs/52256741300) used the unchanged `28dd5dc9` application with [this synthetic test](../tests/backup-interruption.py) (SHA-256 `cb7964e845e3bad0c4159a7ed960fdfca7de916fc823a7d4a5a230aaf7279865`). Build with `cargo build --locked --bin caskhead`, then run `python3 -I -B tests/backup-interruption.py target/debug/caskhead` as an ordinary Linux user. A child-only file-size limit terminated the backup process after 241,720 private ZIP bytes. No requested archive was published. Restore rejected the partial file. The original archive and newer committed WAL edit survived. With the source moved aside, separate restores recovered both expected revisions and their history. This is process interruption, not power loss, disk exhaustion, media recovery or cross-host qualification.
+
 ## Collection upgrades and native package candidates
 
 Partial coverage on `5c56c937`:
