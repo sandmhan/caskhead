@@ -8,16 +8,17 @@ jobs:
   catalog:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    env:
+    env: &catalog_env
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '3'
       RUST_TEST_THREADS: '2'
-      SOURCE: c8ddd2495b968eaf83071ef9f38b251ce2c9f1f5
-      TREE: f51e42333f1566878599361324e2f82357be4de1
+      SOURCE: af696f9867efecac9626b001138406d07b5cf072
+      TREE: f71a8adc4560f117f68fec8835d7651246f4b185
     steps:
-      - name: Fetch exact candidate
+      - &source
+        name: Fetch exact candidate
         run: |
           git init -q
           git -c credential.helper= fetch --no-tags --no-recurse-submodules --depth=1 https://github.com/sandmhan/caskhead.git "$SOURCE"
@@ -25,7 +26,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE"
           test "$(git write-tree)" = "$TREE"
           git diff --exit-code --quiet
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24.20.0'
           package-manager-cache: false
@@ -104,3 +106,37 @@ jobs:
         run: |
           cargo test --locked --no-fail-fast
           cargo test --locked --no-default-features --lib --test owner
+          cargo test --locked --features ocr --test owner --test ocr
+  containers:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+        target: [amd64, arm64]
+        include:
+          - target: amd64
+            runner: ubuntu-24.04
+          - target: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env: *catalog_env
+    timeout-minutes: 40
+    steps:
+      - *source
+      - *node
+      - name: Launcher safety and browser tooling
+        run: |
+          shellcheck bootstrap-{docker,podman}.sh catalog-path.sh tests/catalog-launchers.sh tests/compose-{smoke,retry,mac}.sh
+          bash tests/compose-retry.sh
+          bash tests/compose-mac.sh
+          npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
+          tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
+      - name: Native local image, read-only catalog, offline recovery and browser smoke
+        env:
+          ENGINE: ${{ matrix.engine }}
+          ARCH: ${{ matrix.target }}
+          CASKHEAD_BROWSER_SMOKE: '1'
+        run: |
+          test "$(id -u)" != 0
+          sqlite3 --version
+          bash tests/compose-smoke.sh "$ENGINE" "$ARCH"
