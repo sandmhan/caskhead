@@ -1,6 +1,6 @@
 # Search a local spirits catalog
 
-This optional feature adds **Browse local catalog** to the redesigned owner's **Add bottle** and **Wishlist → Add wish by name** forms. Search does not contact a provider, even for an unknown barcode. Manual entry needs no file, Python, account or additional server. The paired phone and legacy renderer are unchanged.
+This optional feature adds **Browse local catalog** to the redesigned owner's **Add bottle**, **Wishlist → Add wish by name** and **Wishlist → Convert to bottle** forms. Search does not contact a provider, even for an unknown barcode. Manual entry needs no file, Python, account or additional server. The paired phone and legacy renderer are unchanged.
 
 ## Try the sample
 
@@ -16,11 +16,15 @@ Sign in locally as described in [Installation](INSTALLATION.md). Open **Add bott
 
 Choose **Use selected details**. Check the editable draft, including the 750 mL capacity. Leave unknown values blank; zero age or ABV means a known zero. Nothing is saved until **Review → Save bottle**. You can edit, go back or discard instead. These fields belong to the new release. **Add another purchase** uses an existing release without changing it.
 
-In **Wishlist → Add wish by name**, search again. You can copy the name and optionally include catalog details and source credit in notes. Enter your own target price. Notes are text, not a live reference. On conversion check all purchase and edition details. Never substitute a supplier for a distillery, a vintage for a release year or a retail quote for a purchase price.
+In **Wishlist → Add wish by name**, search again. You can copy the name and optionally include catalog details and source credit in notes. Enter your own target price. Notes are text, not a live reference. Never substitute a supplier for a distillery, a vintage for a release year or a retail quote for a purchase price.
+
+In **Wishlist → Convert to bottle**, the catalog can supply **only the capacity**. Choose **Browse local catalog**, search for the package and choose **Review match**. Check the size against your bottle. Select the capacity checkbox yourself, then **Use selected details**. Templates and results without a package size cannot supply one. If you change the draft capacity while comparing, review it again before replacing it. You can always enter the size manually.
+
+The wish name or linked release stays the same. Enter your actual purchase terms, check the wish and capacity under **Review**, then choose **Confirm conversion** to record the bottle. Copying the size alone does not convert the wish.
 
 ## Explore other names
 
-In either catalog search, **Possible shelf match** means a similar name on a nonarchived bottle, including finished bottles. **Possible wish match** checks unconverted wishes, including wishes by name. A similar name with a different recorded batch or release year gets a separate warning. Multiple results can be flagged. These hints are not identity checks: spelling, punctuation, missing fields and repeated names can all mislead. Compare the actual label before saving.
+In any catalog search, **Possible shelf match** means a similar name on a nonarchived bottle, including finished bottles. **Possible wish match** checks unconverted wishes, including wishes by name. A similar name with a different recorded batch or release year gets a separate warning. Multiple results can be flagged. These hints are not identity checks: spelling, punctuation, missing fields and repeated names can all mislead. Compare the actual label before saving.
 
 **Explore other names on this page** temporarily hides those three kinds of flags and templates. **Show all on this page**, a new search or a page change restores the normal list. Neither view establishes that you lack an edition. Search again after changing your collection; the comparison is not live.
 

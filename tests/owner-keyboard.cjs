@@ -168,7 +168,10 @@ async function run() {
     const capacityChoice = field('catalog-fill-capacity_ml');
     assert.equal(await page.locator('.catalog-fields input').count(), 1);
     assert.equal(await capacityChoice.isChecked(), false);
-    assert(await button('Use selected details').isDisabled());
+    const applySize = button('Use selected details');
+    assert(await applySize.isDisabled());
+    const border = () => applySize.evaluate(el => getComputedStyle(el).borderTopStyle);
+    assert.equal(await border(), 'dashed');
     assert.match(await page.locator('.catalog-discovery').textContent(), /reference only/i);
     await field('capacity_ml').fill('375');
     await capacityChoice.check();
@@ -178,7 +181,8 @@ async function run() {
     assert.equal(await capacityChoice.isChecked(), false);
     await capacityChoice.focus();
     await press('Space');
-    await button('Use selected details').click();
+    assert.equal(await border(), 'solid');
+    await applySize.click();
     await focused('dialog [name=capacity_ml]');
     assert.equal(await field('capacity_ml').inputValue(), '750');
     assert.equal(await field('location').inputValue(), 'Upper shelf');

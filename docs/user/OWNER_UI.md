@@ -2,7 +2,7 @@
 
 Use a fresh checkout of this revision in a private folder and fictional bottles. Pick **one** launch path. The collection, overview, tools and transfers use the new interface by default. Some actions still open a separate form. The owner sign-in and loopback restrictions have not changed. Do not start two writers on the same collection.
 
-For optional offline search and reviewed autofill in Add bottle and Add wish by name, see [Search a local spirits catalog](LOCAL_CATALOG.md).
+For optional offline search in Add bottle and Add wish by name, or to copy a verified package size in Convert to bottle, see [Search a local spirits catalog](LOCAL_CATALOG.md).
 
 ## Nix
 
