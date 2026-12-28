@@ -66,6 +66,14 @@ For collection routes below, **native owner** means the application's owner rout
 | POST /owner/logout | Current owner cookie and one `csrf` field (64 lowercase hex digits); invalidate session, clear cookie, and return 303 to `/owner/login` in service mode or `/owner/disconnected` in desktop mode. |
 | GET /healthz | Implemented loopback liveness probe; no session or data required. HTTP 200, `text/plain`, `ok` plus newline, `Cache-Control: no-store`. One Host header matching `127.0.0.1:<port>` or `localhost:<port>` with the actual listening port required (the default HTTP port 80 may be omitted). Not a storage readiness check. |
 
+### Browser installation metadata
+
+The owner browser listener serves `GET /owner/app.webmanifest` and `/owner/icon-{180,192,512}.png`. The phone listener serves `GET /mobile.webmanifest` and `/mobile-icon-{180,192,512}.png` instead. The files are public static metadata on their respective listeners, not session or collection endpoints. They require the same valid Host and query-free URL as the corresponding landing page. No credentials are embedded. No service worker or offline copy of private responses is provided.
+
+The owner app launches `/owner/login` in scope `/owner/`; the normal session check still applies. Capture launches `/mobile` in scope `/mobile`; it cannot navigate to an owner session through the phone listener. A manifest does not make a private-IP HTTP origin secure or change phone pairing requirements. See [installation](../user/INSTALLATION.md#install-the-browser-app).
+
+The original [icon artwork](../../src/web/pwa/icon.svg) is the source for the checked-in PNGs. To regenerate one from the repository root, use `rsvg-convert -w 192 -h 192 -o src/web/pwa/icon-192.png src/web/pwa/icon.svg` (librsvg 2.62.3), substituting 180 and 512 for the other sizes. Rendering tools are not build or runtime dependencies.
+
 ### Default owner renderer
 
 The [embedded owner UI](../../frontend/README.md#embedded-owner-ui) keeps the same sign-in redirect and first native navigation to `/owner/collection`. That URL and its paged variant return an authenticated HTML shell, not the results in the legacy table entry above. The shell loads authenticated `/owner/ui/assets/{owner.js,owner.css,appearance.js}` and reads the actual results separately. These are internal owner routes, not a public API:

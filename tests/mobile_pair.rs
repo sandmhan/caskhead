@@ -51,6 +51,10 @@ async fn get(addr: SocketAddr, path: &str, host: &str, status: u16) -> String {
             assert!(head.contains("content-type: text/html"));
             assert!(head.contains("script-src 'self'"));
             assert!(head.contains("connect-src 'self'"));
+            assert!(head.contains("manifest-src 'self'"));
+            assert!(head.contains("img-src 'self'"));
+            assert!(body.contains(r#"rel="manifest" href="/mobile.webmanifest""#));
+            assert!(body.contains(r#"rel="apple-touch-icon" href="/mobile-icon-180.png""#));
             assert_eq!(
                 head.contains("style-src 'self'"),
                 body.contains("mobile-entry.css")

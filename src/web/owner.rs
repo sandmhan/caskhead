@@ -43,6 +43,7 @@ mod tasting_history;
 mod ui;
 mod wish;
 mod wishlist;
+use super::pwa;
 use crate::{application::phone_credentials::PhoneSessions, desktop::DesktopAccess};
 use std::{
     io::{self, Write},
@@ -303,7 +304,15 @@ fn build_owner_routes(
                 post(barcode::check).layer(DefaultBodyLimit::max(1024)),
             )
     } else {
-        Router::new().route("/owner/login", get(login_page).post(login))
+        Router::new()
+            .route("/owner/login", get(login_page).post(login))
+            .route(
+                "/owner/app.webmanifest",
+                get(|| async { pwa::manifest(include_str!("pwa/owner.webmanifest")) }),
+            )
+            .route("/owner/icon-180.png", get(|| async { pwa::icon(pwa::SMALL) }))
+            .route("/owner/icon-192.png", get(|| async { pwa::icon(pwa::MEDIUM) }))
+            .route("/owner/icon-512.png", get(|| async { pwa::icon(pwa::LARGE) }))
     };
     let collection_routes = || {
         Router::new()
@@ -597,6 +606,9 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let path = req.uri().path();
+    let install_page = is_get
+        && policy.desktop.is_none()
+        && matches!(path, "/owner/login" | "/owner/collection");
     let label_request = is_label_path(path);
     let content_type = match path {
         #[cfg(feature = "owner-ui")]
@@ -675,6 +687,11 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         };
         response = (StatusCode::UNAUTHORIZED, Html(page)).into_response();
     }
+    let csp = if install_page && response.status() == StatusCode::OK {
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+    } else {
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+    };
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -685,7 +702,7 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(csp));
     response
 }
 
@@ -852,6 +869,20 @@ async fn christmas_script() -> impl IntoResponse {
     )
 }
 
+fn collection_html(mut html: String, desktop: bool, path: &str) -> Html<String> {
+    if !desktop
+        && path == "/owner/collection"
+        && let Some(end) = html.find("</head>")
+    {
+        html.insert_str(
+            end,
+            r#"<link rel="manifest" href="/owner/app.webmanifest">
+<link rel="apple-touch-icon" href="/owner/icon-180.png">"#,
+        );
+    }
+    Html(html)
+}
+
 // Presentation only. The viewer still enforces its own file policy; these
 // attributes neither grant access nor cause the client to renew a session.
 fn draft_links_mode(desktop: bool) -> &'static str {
@@ -891,6 +922,18 @@ mod desktop_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_and_secondary_collection_views_do_not_request_install_assets() {
+        let page = "<html><head></head><body></body></html>";
+        for (desktop, path) in [
+            (true, "/owner/collection"),
+            (false, "/owner/collection/2"),
+            (false, "/owner/ui/legacy/1"),
+        ] {
+            assert_eq!(collection_html(page.to_owned(), desktop, path).0, page);
+        }
+    }
 
     #[tokio::test]
     async fn backup_download_keeps_admission_on_disconnect_and_rechecks_logout() {

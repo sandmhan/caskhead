@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Caskhead — barrel and bottle</title>
+  <rect width="512" height="512" fill="#263b32"/>
+  <circle cx="256" cy="256" r="194" fill="none" stroke="#daa35d" stroke-width="12"/>
+  <circle cx="256" cy="256" r="167" fill="#e9b56b"/>
+  <path d="M162 118v276m188-276v276M256 89v334" stroke="#ad6a34" stroke-width="9"/>
+  <path d="M214 125h84v31h-6v46c0 19 48 26 48 66v91q0 26-26 26H198q-26 0-26-26v-91c0-40 48-47 48-66v-46h-6z" fill="#263b32" stroke="#e9b56b" stroke-width="12" stroke-linejoin="round"/>
+  <path fill="#fff4d9" d="M232 137h48v12h-48z"/>
+  <path d="M284 279a45 45 0 1 0 0 68" fill="none" stroke="#fff4d9" stroke-width="24" stroke-linecap="round"/>
+</svg>

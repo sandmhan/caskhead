@@ -311,6 +311,22 @@ async fn rejects_cross_origin_rebinding_replay_and_oversize() {
 }
 
 #[tokio::test]
+async fn install_links_are_on_login_and_authenticated_collection_only() {
+    let server = Server::start().await;
+    let blocked = server.send("GET /owner/collection", "", "", 401).await;
+    assert!(!blocked.contains("manifest-src"));
+    let login = server.send("GET /owner/login", "", "", 200).await;
+    let cookie = server.login().await;
+    let collection = server.send("GET /owner/collection", &cookie, "", 200).await;
+    for page in [login, collection] {
+        assert!(page.contains(r#"rel="manifest" href="/owner/app.webmanifest""#));
+        assert!(page.contains(r#"rel="apple-touch-icon" href="/owner/icon-180.png""#));
+        assert!(page.contains("manifest-src 'self'"));
+        assert!(page.contains("img-src 'self'"));
+    }
+}
+
+#[tokio::test]
 async fn owner_pair_controls_are_absent_by_default() {
     use axum::{body::Body, http::Request};
     use hyper::service::Service;

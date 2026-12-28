@@ -160,6 +160,17 @@ Use an unused out-link name if `result-ocr` already exists. The separate `result
 
 Replace the example address with your computer's own private IPv4 address. Provide trusted absolute paths to the executable itself (not a wrapper) and to a directory containing `eng.traineddata`. This explicitly enables a separate plaintext HTTP listener: use only trusted private Wi-Fi and never forward the port to the internet. See the [CLI reference](CLI_REFERENCE.md#enable-the-optional-paired-ocr-api) for opt-in and failure behavior and the [label reader guide](USER_GUIDE.md#read-a-label-optional) for review. Use the same private data directory on every launch; add `--data-dir /absolute/private/path` if overriding the default.
 
+## Install the browser app
+
+This optional web app opens the owner site in its own window where supported. It is not the native desktop app. Browser and OS support varies. Chromium-based browsers can treat HTTP on `127.0.0.1` as a secure context. That exception does not extend to a [phone on private Wi-Fi](USER_GUIDE.md#pair-a-phone-native-preview).
+
+1. Start **one** owner server on a fixed port. The [container launchers](CONTAINERS.md) use 8080. For the [Nix example](#local-browser-collection), replace `--port 0` with `--port 8080` if free, or another fixed port. Keep the same data directory and origin (scheme, host and port) each time. A different port leaves the icon pointing at the old address.
+2. Open the printed `http://127.0.0.1:PORT/owner/login` on that computer. From sign-in or the default Collection page, use the address-bar install icon. On Linux, Chrome also offers **Cast, save, and share → Install page as app**; in Edge, look under **Apps**. On macOS you can use a supported Chromium browser or Safari’s **File → Add to Dock** where offered. Menu names vary. If unavailable, use the normal tab. Never disable browser security to install.
+3. **Reopen:** start the server first, then select the icon. It opens sign-in; a valid session goes straight to Collection. After a restart use the new sign-in file. No service worker or offline copy of the collection is installed.
+4. **Stop:** sign out, close the window and stop the server with Ctrl+C or the [container stop command](CONTAINERS.md#stop-and-reopen). Closing the window alone does neither.
+5. **Update:** back up first. Stop the old server, update the executable or [change container versions](CONTAINERS.md#change-versions), then restart at the same origin and reopen. The browser icon does not update the server.
+6. **Uninstall:** sign out and remove Caskhead from the browser’s app menu or OS app settings. Removing the icon does not stop the server or delete the collection directory.
+
 ## Development
 
 From the checkout with Git and Nix installed, enter `nix develop --no-update-lock-file`. The locked shell supplies Rust, Cargo, a C compiler, rustfmt, Clippy, SQLite CLI, curl, nixfmt, Bash, Git, jq, Node.js 24 (build-time UI verification), Python, ShellCheck and the Docker client with Compose and Buildx. Linux also gets the namespace and network tools for the isolated smoke tests. The shell does not install a Docker daemon or grant access to one. Graphical testing still needs a desktop session; use the [desktop package](#linux-desktop) for the native window, not a plain Cargo build.

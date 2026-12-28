@@ -96,16 +96,18 @@ pub(super) async fn page(
     match result {
         #[cfg(feature = "owner-ui")]
         Ok(items) if projection => super::ui::project(&query, filter_version, items),
-        Ok(items) => Ok(Html(render(
-            &query,
-            filter_version,
-            &csrf,
-            items,
-            &entry::draft::<16>()?,
-            desktop,
-            desktop && cfg!(target_os = "macos"),
-        )?)
-        .into_response()),
+        Ok(items) => {
+            let html = render(
+                &query,
+                filter_version,
+                &csrf,
+                items,
+                &entry::draft::<16>()?,
+                desktop,
+                desktop && cfg!(target_os = "macos"),
+            )?;
+            Ok(super::collection_html(html, desktop, uri.path()).into_response())
+        }
         Err(_) => Ok(failure(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Collection unavailable",

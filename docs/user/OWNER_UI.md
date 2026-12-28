@@ -30,6 +30,10 @@ bash bootstrap-podman.sh
 
 Follow the [engine-specific prerequisites, stop and reopen instructions](CONTAINERS.md). On Mac, select the Desktop context for Docker or the local rootless machine for Podman as documented there. Open [owner sign-in](http://127.0.0.1:8080/owner/login), choose the newest `data/owner-8080-*.txt` and choose **Sign in** within five minutes. Never share that file. Keep `./data` private. This is a source preview, not a prebuilt release or certification of a Mac installation.
 
+## Open from an app icon
+
+For [browser installation](INSTALLATION.md#install-the-browser-app), use a fixed port instead of `--port 0`. Start the same server before opening **Caskhead**. Its launch address is `/owner/login`, never a one-time code. If another service has taken that port, do not give it your sign-in file. The private desktop window uses a separate launch path.
+
 ## Navigate the owner interface
 
 | To… | In the redesigned interface |

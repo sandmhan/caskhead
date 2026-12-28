@@ -3,6 +3,7 @@ use super::{
     lan_address::LanAddress,
     phone_entry,
     phone_response::{pairing_response, protect, refusal},
+    pwa,
 };
 use crate::{
     application::phone_credentials::PhoneSessions,
@@ -167,6 +168,10 @@ fn pairing_routes(page: Page) -> Router<Phone> {
     let assets = get(move |state, request| asset(state, request, page));
     let router = Router::new()
         .route("/mobile", assets.clone())
+        .route("/mobile.webmanifest", assets.clone())
+        .route("/mobile-icon-180.png", assets.clone())
+        .route("/mobile-icon-192.png", assets.clone())
+        .route("/mobile-icon-512.png", assets.clone())
         .route("/mobile-pair.js", assets.clone())
         .route("/pair/redeem", post(redeem));
     if matches!(page, Page::Entry { .. }) {
@@ -224,12 +229,12 @@ fn mobile_page(page: Page) -> Response {
             .replace("<!--entry-form-->", &form);
         (
             html,
-            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
         )
     } else {
         (
             template.to_owned(),
-            "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
         )
     };
     let mut page = protect(Html(html).into_response());
@@ -255,6 +260,10 @@ async fn asset(State(phone): State<Phone>, request: Request, page: Page) -> Resp
     }
     match uri.path() {
         "/mobile" => mobile_page(page),
+        "/mobile.webmanifest" => protect(pwa::manifest(include_str!("pwa/mobile.webmanifest"))),
+        "/mobile-icon-180.png" => protect(pwa::icon(pwa::SMALL)),
+        "/mobile-icon-192.png" => protect(pwa::icon(pwa::MEDIUM)),
+        "/mobile-icon-512.png" => protect(pwa::icon(pwa::LARGE)),
         "/mobile-pair.js" => script(include_str!("mobile-pair.js")),
         "/mobile-entry.js" if entry => script(concat!(
             include_str!("price.js"),
