@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Updated the [visual tour](README.md#visual-tour) and [first-run walkthrough](START_HERE.md) for the redesigned collection. Compare Docker Compose, rootless Podman and Nix, then follow the same practice purchase through sign-in, restart and backup.
 - The [redesigned collection](docs/user/OWNER_UI.md) opens by default in new Nix, Docker, Podman and Cargo builds. Restart with `CASKHEAD_UI=legacy` for the temporary fallback. Building the UI from source needs Node.js 24, supplied by Nix and the container builders.
 - Recorded a [network-isolated Linux owner browser regression](docs/TRACEABILITY.md#isolated-owner-browser-offline-regression) for CSV, photos, printing and restart, and an [audit of locked dependencies and fixtures](docs/development/LICENSE_AUDIT.md). Final artifact checks remain open.
 - Added a [browser regression check](docs/TRACEABILITY.md#tasting-chip-rename-filtered-return-and-dashboard) that saving a renamed tasting flavor keeps the collection’s bottle-tag filter and shows the saved flavor in tasting history and Dashboard.

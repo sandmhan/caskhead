@@ -1,16 +1,20 @@
 # Installation (development build)
 
+Choose one path. Use [Docker Compose or rootless Podman](CONTAINERS.md) for a local browser cellar, [Nix desktop](#linux-desktop) for a private Linux window, or [Nix `serve --owner`](#local-browser-collection) for a separate local browser service without containers. [Try the synthetic demo](#try-the-synthetic-demo) instead if you just want to look around. Use a different private folder for each practice collection and stop the old app before reopening its data elsewhere.
+
 ## Nix
+
+**Before any local flake command**, use a clean source folder without `data/`, backups, launch files or other private content. Nix can copy the whole extracted directory into the world-readable Nix store. `--data-dir` only controls the running app. If you have used the Docker or Podman launcher, keep that folder intact and extract a separate clean copy for Nix, or use the GitHub flake URL below.
 
 For the Linux Alpha app, use a graphical session and a recent Nix with `nix-command` and `flakes` enabled. Nix is the only app tool prerequisite: you don't need Git, Docker, Rust, Python or Tesseract to open and use the collection. The first run needs internet access. Run as your normal user. Commands using `.` or `.#` assume a Caskhead checkout; the GitHub flake URL does not. No native release installers have been published.
 
 ### Linux desktop
 
-Use a trusted graphical session. The desktop package includes a private WebKitGTK viewer; you don’t need a running service or a separate browser.
+Use a trusted graphical session. From the extracted source folder, run `nix run .#desktop` (see [try without installing](#try-without-installing) for the URL form). This opens the private WebKitGTK window directly to [Collection](OWNER_UI.md#navigate-the-owner-interface); it needs no browser, sign-in file or background service. Close the window and wait for exit before starting another instance on the same collection.
 
-**Switching from the browser preview?** Back up first and stop the old service. The app uses the [same data directory settings](CLI_REFERENCE.md). If you previously passed `--data-dir`, set `CASKHEAD_DATA_DIR` to that absolute path in your graphical session before launching from the menu, or use `nix run .#desktop -- --data-dir /absolute/private/path`. A different folder opens a different collection. Never copy a launch file. There is no desktop-specific data conversion.
+**Switching from the browser preview?** Back up first and stop the old service. For a container collection, prefer a [verified full ZIP restored to a new private directory](CONTAINERS.md#back-up-verify-and-recover) rather than sharing the container bind mount. From the **separate clean source folder**, point `nix run .#desktop -- --data-dir /absolute/private/path` at the restored directory outside both source folders. To launch the same path from the menu, set `CASKHEAD_DATA_DIR` in your graphical session. A different folder opens a different collection. Never copy a launch file. The desktop uses the [same data directory settings](CLI_REFERENCE.md#available-now); there is no desktop-specific data conversion.
 
-Windows, Docker and plain Cargo builds do not include a private window. A native CLI with `serve --owner` can start the [separate browser preview](USER_GUIDE.md#desktop-sign-in-native-only); it does not inherit a desktop session. [Compose and rootless Podman](CONTAINERS.md) offer the browser collection with a separate private sign-in.
+Windows, Docker and plain Cargo builds do not include a private window. [Native `serve --owner`](#local-browser-collection) opens a separate browser session and does not inherit desktop authorization.
 
 ### Optional local label reading
 
@@ -64,6 +68,10 @@ nix run github:sandmhan/caskhead/develop#desktop
 
 This runs the development branch. From a checkout, use `nix run .#desktop` for that revision. Neither changes your profile or system configuration. Nix may cache the build, and Caskhead saves your local collection. For reliable offline use, keep an installed profile entry or run `nix build .#desktop` from a checkout while online and keep its `result` link. Launch `./result/bin/caskhead-desktop` from that checkout later. An uninstalled, unrooted build can disappear from the store.
 
+### Try the synthetic demo
+
+From the source folder in a graphical Linux session, run `nix run .#demo` with no arguments. Each launch opens a fresh fictional collection and prints **Synthetic demo directory**. To keep edits, close the window and run `nix run .#desktop -- --data-dir '/path/to/printed-demo-directory/collection'` with the actual path. This is a Linux-only demo; it never opens your regular collection. See the [demo guide](DEMO.md) for what to try.
+
 ### Optional: imperative user profile installation
 
 If you installed Nix just for Caskhead or don’t maintain a Nix configuration, you can keep the app available offline this way. **This command persistently changes your user profile** outside your declarative configuration:
@@ -80,7 +88,7 @@ The [Debian/Ubuntu](DEBIAN.md) and [Arch Linux](ARCH.md) recipes are for develop
 
 ### macOS desktop preview
 
-**Retry after `test_listener` aborts in `caskhead-window` (#293).** The practice folder was created before the build failed. From a checkout containing the fix, use the original terminal or set `CELLAR_HOME` to the absolute private practice folder printed earlier. Don’t create a second folder or disable checks. For synthetic data only:
+**Use synthetic data only on macOS 14 or newer.** The `test_listener` and interrupted owner request fixes (#293 and #303) are in this source, but package and graphical launch qualification remains pending. If an earlier build failed in `caskhead-window`, keep the original practice folder. From the source folder, set `CELLAR_HOME` to the absolute private practice folder printed earlier, or use the terminal where it is already set. Don't disable checks:
 
 ```sh
 test -d "${CELLAR_HOME:?Set CELLAR_HOME to the existing practice folder}" &&
@@ -97,26 +105,27 @@ test -d "${CELLAR_HOME:?Set CELLAR_HOME to the existing practice folder}" &&
     serve --owner --data-dir "$CELLAR_HOME/collection"
 ```
 
-Follow [browser sign-in](USER_GUIDE.md#desktop-sign-in-native-only) using only the printed `127.0.0.1` URL. Keep the code private. Press Ctrl-C to stop the server before retrying the desktop.
+Follow [browser sign-in](#local-browser-collection) using only the printed `127.0.0.1` URL. Keep the code private. Press Ctrl+C to stop the server before retrying the desktop.
 
-**Temporary browser workaround reported for [#303](https://github.com/sandmhan/caskhead/issues/303):** If `nix build --no-update-lock-file .#desktop` fails in `tests/owner.rs` on macOS, the following was reported to start the separate browser preview from the locked Nix development shell. This is a source build, not a fix for the desktop package or independent macOS validation. Close the desktop and stop any existing Caskhead server first. From the checkout, use a fresh private folder under your local Home (not synced or shared) and synthetic data only:
+Before the #303 fix, starting a separate browser via locked Cargo with `LIBSQLITE3_SYS_USE_PKG_CONFIG` unset was reported to work while the desktop build failed. That workaround did not validate the native package. Try the separate Nix CLI above first; report the exact revision and sanitized diagnostic if the current desktop build fails. Do not bypass checks.
+
+To check Finder launch in a separate synthetic-data test account, run `nix build .#desktop` from the source folder and open **Caskhead** under `result/Applications`. The Finder launch uses that account's default data path unless `CASKHEAD_DATA_DIR` is set in the graphical environment. Keep the build link for offline use. The default Mac CLI package does not include the viewer.
+
+The preview targets direct access to the local collection without a browser, launch file or code. If the private window cannot establish its isolated connection, stop there. Do not change system proxy settings or try to visit the private window's address. The preview does not support picking files or saving downloads. Use the [CLI](CLI_REFERENCE.md#create-a-backup) for backups after closing the window. See the [desktop checks](../../desktop/README.md) before testing.
+
+### Local browser collection
+
+Use a trusted local browser profile and a private folder outside the source tree. From the extracted source folder, start with a fresh fictional collection:
 
 ```sh
-(
-  umask 077
-  CELLAR_HOME=$(mktemp -d "$HOME/caskhead-practice.XXXXXXXX") &&
-    printf 'Private practice folder: %s\n' "$CELLAR_HOME" >&2 &&
-    nix --extra-experimental-features 'nix-command flakes' develop --no-update-lock-file . --command \
-      env -u LIBSQLITE3_SYS_USE_PKG_CONFIG \
-      cargo run --locked -- serve --owner --data-dir "$CELLAR_HOME/collection"
-)
+cellar=$(mktemp -d "$HOME/caskhead-practice.XXXXXXXX") &&
+  printf 'Private practice folder: %s\n' "$cellar" &&
+  nix run . -- serve --owner --port 0 --data-dir "$cellar"
 ```
 
-The SQLite environment override applies only to this Cargo invocation. Follow the same loopback-only browser sign-in and Ctrl-C shutdown steps above. This does not use or move your existing collection.
+Open the printed `http://127.0.0.1:PORT/owner/login`, not `localhost` or `/healthz`. Use **Choose your sign-in file** to select the newest `owner-PORT-*.txt` from the printed folder, then **Sign in** within five minutes. Keep the one-time file private. Stop with Ctrl+C. To reopen, run just `nix run . -- serve --owner --port 0 --data-dir "$cellar"` with the same folder path and sign in with the new file. `--port 0` chooses a free local port; it can change on restart. Don't run another service against the same data or use phone/LAN flags for this path.
 
-For qualification on macOS 14 or newer, use a separate test account and synthetic data only. The Mac build and graphical launch have not been verified. From the checkout, run `nix build .#desktop`. In Finder, open **Caskhead** under `result/Applications`. Keep the build link in place for offline use. The default Mac CLI package does not include the viewer.
-
-The preview targets direct access to the local collection without a browser, launch file or code. If the private window cannot establish its isolated connection, stop there. Do not change system proxy settings or try to visit the local address. The preview does not support picking files or saving downloads. Use the [CLI](CLI_REFERENCE.md) for backups after closing the window. See the [desktop checks](../../desktop/README.md) before testing.
+For an offline relaunch, build while online with `nix build . --out-link result-cli`, keep the link, and use `./result-cli/bin/caskhead serve --owner --port 0 --data-dir "$cellar"` in place of `nix run`. Keep and record the absolute data path separately from the build link.
 
 ### Local health service
 
@@ -164,6 +173,8 @@ docker compose -f compose.yaml config
 
 The first Cargo build needs access to the locked crates. The last command checks the Compose configuration without starting a container. See [CI checks](../development/CI_CD.md) and the [Cargo alternative](../../README.md#try-the-health-check).
 
-## Docker Compose
+<a id="docker-compose"></a>
 
-Follow the [MacBook or Linux instructions](CONTAINERS.md) for Docker Desktop, Docker Compose, rootless Podman or the default local rootless Podman Machine. Both launch the authenticated browser collection, not the native window or phone listener. Nix and Git are not required. Docker Desktop on macOS and Windows still needs qualification.
+## Docker Compose and rootless Podman
+
+Follow the [container guide](CONTAINERS.md) for local Docker Compose or rootless Podman, including a named or default local Podman Machine on Mac. Both launch the authenticated browser collection, not the native window or phone listener. Use the source ZIP to build, or pair a matching source ZIP with the separate Docker or Podman Linux CI image archive to skip the build. Nix and Git are not required. Recipient macOS, Docker Desktop and Windows qualification remain pending.

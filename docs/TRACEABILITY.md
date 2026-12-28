@@ -2,6 +2,8 @@
 
 ## Default owner interface and temporary fallback
 
+`develop` merge `8a54b7cf` has the same tree as [verified head `bf0d8c42`](https://github.com/sandmhan/caskhead/actions/runs/52193204830). All ten jobs passed, including Nix offline and OCR checks on x86_64 Linux and the Docker Compose and rootless Podman matrices on native Linux amd64 and arm64. The rendered drill saved one synthetic purchase in the redesign, reloaded it and checked it again after a legacy restart. The verification workflow did not publish images. Use the [source launchers](user/CONTAINERS.md#first-start) unless you have a verified matching archive. The README tour uses the [G8 synthetic captures](https://github.com/sandmhan/caskhead/pull/323); the `frontend/owner` tree is unchanged from that review. Earlier screenshots and task evidence below are historical.
+
 F02, N01–N04: [PR #324](https://github.com/sandmhan/caskhead/pull/324) promotes the [reviewed stack](ui-redesign/g8/README.md). [HTTP selection](../tests/owner/ui_selection.rs) checks default and legacy routes, including anonymous denial and the Rust-only build. [Container checks](../tests/compose-smoke.sh) exercise the image, authenticated reads, fallback, backup and recovery. [Rendered checks](../tests/browser/owner.cjs) exercise the collection on disposable data. See [launch and rollback](user/OWNER_UI.md). G2–G8 opt-in commands describe historical builds. The HTML scale timing fixture measures legacy responses, not new-interface render time. Human accessibility and cross-host acceptance remain separate.
 
 ## Container browser delivery

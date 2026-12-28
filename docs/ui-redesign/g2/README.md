@@ -1,5 +1,7 @@
 # G2 · Embedded owner read
 
+**Historical G2 review record.** The opt-in commands, targets and rollback below describe that milestone only. Current builds enable the redesign by default; follow the [current launch and fallback instructions](../../user/OWNER_UI.md).
+
 **Decision requested from @sandmhan on the exact PR head targeting `ui/redesign`:** Is the preview clearly read-only? Can you tell what page and first result you are seeing, distinguish an empty page from a failed load, and find the original collection even if the script never arrives? Review the complete inline set together under the [personal decision procedure](../REVIEW.md). No approval is recorded here. This is not the G3 collection layout, a paired phone interface or a replacement for an editor.
 
 Compare [G1](../g1/README.md): paper and night tokens and the title hierarchy carry over. No demo store, photos, layout controls, search or write affordances are mounted. The server selects **Window settings** in the private desktop versus **Owner settings** in a service browser. Each capture must be freshly generated at the SHA named in the PR. Lead with the native window, then group the following with captions:

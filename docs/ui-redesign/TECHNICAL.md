@@ -1,6 +1,8 @@
 # Technical proposal · one Rust application, local UI assets
 
-Design decision for review, **not** an ADR accepting implementation. Baseline: [Axum owner router](../../src/web/owner.rs), [phone router](../../src/web/phone.rs), [interface contracts](../architecture/API_CONTRACTS.md), [network model](../architecture/NETWORK_SECURITY.md), [portability](../architecture/DATA_PORTABILITY.md). Paths below are existing unless marked proposed. Preserve the launchers, application services, domain validation, SQLite transactions, writer leases, photos, CLI and formats. No migration, public API, second server, remote fonts, telemetry, sync or offline write queue.
+Historical G0 proposal, **not** the current implementation or an ADR. The descriptions of opt-in activation, React/Vite and proposed routes below record the original design. For the default renderer, see [embedded assets](../../frontend/README.md#embedded-owner-ui), [current routes](../architecture/API_CONTRACTS.md#default-owner-renderer) and [launch and fallback](../user/OWNER_UI.md).
+
+Baseline at G0: [Axum owner router](../../src/web/owner.rs), [phone router](../../src/web/phone.rs), [interface contracts](../architecture/API_CONTRACTS.md), [network model](../architecture/NETWORK_SECURITY.md), [portability](../architecture/DATA_PORTABILITY.md). Paths below are existing unless marked proposed. Preserve the launchers, application services, domain validation, SQLite transactions, writer leases, photos, CLI and formats. No migration, public API, second server, remote fonts, telemetry, sync or offline write queue.
 
 ## Why this stack, where it stops
 

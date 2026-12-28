@@ -1,6 +1,6 @@
 # Project charter
 
-This charter defines the v1 target and governance, not the Alpha support matrix. See the [current implementation](user/CASKHEAD.md) and [qualification status](ACCEPTANCE.md).
+This charter defines the v1 target and governance, not the Alpha support matrix. See the [current implementation](user/CASKHEAD.md), [launch modes](user/OWNER_UI.md) and [qualification status](ACCEPTANCE.md). The [normative packaging requirement](PRODUCT_REQUIREMENTS.md) and [portable-first roadmap](ROADMAP.md#current-delivery-priority) govern delivery priorities.
 
 ## Purpose
 Deliver a gift-quality, offline-capable, single-owner whiskey cellar manager that the recipient can run on demand, own, fork and maintain independently. No ongoing infrastructure or support commitment from the gift giver.

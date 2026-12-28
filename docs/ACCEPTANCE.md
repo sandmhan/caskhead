@@ -2,6 +2,8 @@
 
 ## Overview
 
+**Default interface on `develop` (`8a54b7cf`).** [PR #324](https://github.com/sandmhan/caskhead/pull/324) made the redesigned owner UI the default. [Current launch and rollback steps](user/OWNER_UI.md) cover Nix, Docker Compose and rootless Podman. [Promotion evidence](TRACEABILITY.md#default-owner-interface-and-temporary-fallback) includes rendered saves, image recreation and recovery on Linux; it does not qualify a prebuilt release, recipient Mac or human accessibility. Older snapshots below describe the versions actually tested, not today's screen labels.
+
 **#20 reconciliation (develop `91b45df7`).** The [reviewed delivery run](https://github.com/sandmhan/caskhead/actions/runs/51996592621) tested the same tree as this develop snapshot, including locked Linux checks and rendered container recovery on both Linux architectures. It does not qualify a release candidate. The older evidence below remains scoped to its original revision and environment; no requirement or phase is signed off here.
 
 **Linux Alpha update (base `5468796e`):** [First-run evidence and remaining gates](TRACEABILITY.md#christmas-alpha-first-run) supplement the historical snapshot below. Issues #7, #204, #280 and #283 have partial evidence, not acceptance. The [installer gate](development/RELEASE_PROCESS.md#before-tagging) (#277) is separate from running a Nix build. No phase or release sign-off.

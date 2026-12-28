@@ -1,10 +1,10 @@
 # Caskhead on Debian and Ubuntu
 
-This is development-candidate packaging. Use a disposable test account and synthetic data until the [native installer checks](../development/RELEASE_PROCESS.md#before-tagging) pass. The `.deb` targets Debian 13 or Ubuntu 26.04 on `amd64` or `arm64`; graphical qualification is still pending. Build and test separately on each target system. Do not use a package from a newer distribution on an older one.
+This is a development candidate, not a published `.deb`. For try-out paths, see [installation](INSTALLATION.md). Use a disposable test account and synthetic data until the [native installer checks](../development/RELEASE_PROCESS.md#before-tagging) pass. The `.deb` targets Debian 13 or Ubuntu 26.04 on `amd64` or `arm64`; graphical qualification is still pending. Build and test separately on each target system. Do not use a package from a newer distribution on an older one.
 
 ## Install and open
 
-Open the trusted `.deb` in your graphical package installer and choose **Install**. Dependency installation may need internet access. Once installed, find **Caskhead** in the applications menu and open it as your normal user. It uses a private WebKitGTK window, not a separate browser. No Nix, development tools, terminal or background service are needed to use it. If your desktop has no graphical installer for local `.deb` files, the administrative alternative is `sudo apt install ./caskhead_VERSION_ARCH.deb` (replace the example filename with the actual one).
+Open the trusted `.deb` in your graphical package installer and choose **Install**. Dependency installation may need internet access. Once installed, find **Caskhead** in the applications menu and open it as your normal user. It opens [Collection](OWNER_UI.md#navigate-the-owner-interface) in a private WebKitGTK window without browser sign-in. No Nix, development tools, terminal or background service are needed to use it. If your desktop has no graphical installer for local `.deb` files, the administrative alternative is `sudo apt install ./caskhead_VERSION_ARCH.deb` (replace the example filename with the actual one).
 
 Installing does not create a collection. On first launch, Caskhead uses `$XDG_DATA_HOME/caskhead`, or `~/.local/share/caskhead` if `XDG_DATA_HOME` is unset. To continue using a collection from another install, close that copy first. The app uses [the same data-directory settings](CLI_REFERENCE.md#available-now): set `CASKHEAD_DATA_DIR` to the absolute path in your graphical session for a menu launch, or run `caskhead-desktop --data-dir /absolute/private/path` as your normal user. Choosing a different directory opens a different collection.
 
@@ -12,7 +12,7 @@ Caskhead works offline after the app and its dependencies are installed. Label O
 
 ## Upgrade or remove
 
-[Back up and verify your collection](BACKUP_RESTORE.md) in a separate private location before upgrading. Close Caskhead, install the newer `.deb` over the old one, then launch Caskhead normally. The package operation replaces application files only. If a schema upgrade is needed, the app performs it on launch, not during package installation. For rollback, use the previous package with a verified pre-upgrade backup; do not assume an older app can open a newer schema.
+[Back up and verify your collection](BACKUP_RESTORE.md) in a separate private location before upgrading. The candidate includes the `caskhead` CLI for `restore FILE --preview` and [recovery to a new directory](CLI_REFERENCE.md#recover-to-a-new-directory). Close Caskhead, install the newer `.deb` over the old one, then launch with the same data path. The package replaces application files only; schema upgrades happen on app launch. Check your bottles and photos after reopening. For rollback, use the previous package with a separate recovered copy of the verified pre-upgrade ZIP, never the migrated directory.
 
 Removing or purging the `caskhead` package removes its application files and menu entry. It does not remove or migrate your database, photos, or backups, including a collection kept at a custom location. Keep collection data outside system package paths.
 

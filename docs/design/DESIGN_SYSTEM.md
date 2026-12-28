@@ -1,5 +1,7 @@
 # Design system
 
+The [redesigned owner UI](../user/OWNER_UI.md) uses the [Paper/Night design direction](../ui-redesign/SYSTEM.md) and the [embedded owner stylesheet](../../frontend/owner/owner.css). Check its actual controls and contrast rather than treating the G0 mockups as implementation. The styles and collection controls described below are the legacy baseline; specialist pages and the separate phone entry use their own local styles.
+
 ## Private cellar ledger
 
 The owner interface should feel like a considered private ledger, not a retail storefront. Use warm ivory and ink in light mode and charcoal with amber in dark mode. Burnished copper is reserved for links, focus and actions. A small barrel-head mark is drawn with CSS beside the Caskhead wordmark; it is decorative and never conveys status. Do not use wood texture, external fonts or network assets for interface decoration. Saved bottle photos are private collection content, not UI assets.

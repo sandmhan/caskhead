@@ -1,6 +1,6 @@
 # Visual system · paper and charcoal
 
-Proposed replacement tokens for the new surface only; the [existing ledger](../design/DESIGN_SYSTEM.md) stays intact during comparison. Names below denote semantic roles, not Tailwind palette numbers. Map once to CSS custom properties and theme utilities, including shadcn foreground/background, primary, ring and destructive pairs. Never inherit a component's demo colors or its default density.
+Historical proposal for the new surface only; the [legacy ledger](../design/DESIGN_SYSTEM.md) stayed intact during comparison. Use the [embedded CSS](../../frontend/owner/owner.css) for implemented values. Names below denote semantic roles, not Tailwind palette numbers. Map once to CSS custom properties and theme utilities, including shadcn foreground/background, primary, ring and destructive pairs. Never inherit a component's demo colors or its default density.
 
 | Role | Paper | Night | Use |
 | --- | --- | --- | --- |
