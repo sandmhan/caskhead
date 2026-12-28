@@ -9,6 +9,7 @@ const { chromium } = require('playwright-core');
 const origin = 'http://127.0.0.1:8080';
 const name = 'Synthetic Browser Rye';
 const decoy = 'Synthetic Browser Malt';
+const added = 'Synthetic Redesign Malt';
 const shelf = 'Browser cabinet';
 const restoredShelf = 'Restored browser cabinet';
 const note = 'Synthetic orchard note';
@@ -77,11 +78,50 @@ async function openPhoto(page, card) {
   return page.getByRole('dialog', { name: 'Bottle photo', exact: true });
 }
 
-async function verifyPhoto(dialog) {
-  const image = dialog.getByRole('img', { name: 'Current saved bottle photo', exact: true });
+async function verifyPixel(image) {
   await image.waitFor();
   const pixel = await image.evaluate(canvas => [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data]);
   assert.deepEqual(pixel, [32, 128, 192, 255]);
+}
+
+async function verifyPhoto(dialog) {
+  await verifyPixel(dialog.getByRole('img', { name: 'Current saved bottle photo', exact: true }));
+}
+
+// Exercise the actual default, not a direct visit to an opt-in UI route.
+async function checkRedesign(page) {
+  stage = 'render the default redesigned collection';
+  await page.getByRole('link', { name: 'Overview', exact: true }).waitFor();
+  const result = bottle => page.getByRole('button', { name: new RegExp(`^${bottle} ·`) });
+  await result(decoy).waitFor();
+  stage = 'save once through the default collection and read back after reload';
+  await page.locator('main .primary').click();
+  await page.locator('dialog [name=name]').fill(added);
+  await page.locator('dialog [name=capacity_ml]').fill('750');
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('Review').click();
+  await button('Save bottle').click();
+  await button('Return to collection').waitFor();
+  assert.match(await page.locator('dialog [role=status]').textContent(), /^Save accepted\. Filters are unchanged/);
+  await button('Return to collection').click();
+  await result(added).waitFor();
+  await page.reload();
+  await result(added).waitFor();
+  assert.equal(await result(added).count(), 1);
+  stage = 'apply redesigned search and open the restored purchase';
+  await page.getByLabel('Search name or brand', { exact: true }).fill('Browser Rye');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await result(decoy).waitFor({ state: 'detached' });
+  await result(name).click();
+  await page.getByText(`Location: ${restoredShelf}`, { exact: true }).waitFor();
+  stage = 'read restored photo and tasting in the redesigned owner';
+  await page.waitForFunction(() => document.querySelector('.panel canvas')?.width === 1);
+  await verifyPixel(page.locator('.panel canvas'));
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const history = page.getByRole('dialog', { name: 'Tasting history', exact: true });
+  await history.getByText(note, { exact: true }).waitFor();
+  await history.getByRole('heading', { name: '8.5 / 10', exact: true }).waitFor();
+  await history.getByText(flavor, { exact: true }).waitFor();
 }
 
 async function editLocation(page, card, location) {
@@ -216,18 +256,20 @@ async function downloadBackup(page, archive) {
 
 async function main() {
   const [phase, data, archive] = process.argv.slice(2);
-  assert(['populate', 'reopened', 'restored', 'restored-reopened'].includes(phase) && data);
+  assert(['populate', 'reopened', 'restored', 'restored-reopened', 'default-redesign', 'fallback'].includes(phase) && data);
   assert.equal(Boolean(archive), phase === 'reopened');
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     let external = false;
     let tastingPosts = 0;
+    let bottlePosts = 0;
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === origin) {
         if (url.pathname === '/owner/tastings' && request.method() === 'POST') tastingPosts++;
+        if (url.pathname === '/owner/new' && request.method() === 'POST') bottlePosts++;
         return route.continue();
       }
       external = true;
@@ -237,33 +279,16 @@ async function main() {
     page.setDefaultTimeout(10000);
     stage = 'private rendered sign-in';
     await signIn(page, data);
-    if (phase === 'populate') {
-      stage = 'add two rendered bottles';
-      await page.getByText('No bottles on this page.', { exact: true }).waitFor();
-      await addBottle(page, name);
-      await addBottle(page, decoy);
-    }
-    stage = 'filter rendered collection';
-    const card = await search(page);
-    if (phase === 'populate') {
-      await populate(page, card);
-    } else if (phase === 'restored-reopened') {
-      stage = 'read restored edit after recreation';
-      await card.getByText(`Location: ${restoredShelf}`, { exact: true }).waitFor();
+    if (phase === 'default-redesign') {
+      await checkRedesign(page);
+      assert.equal(bottlePosts, 1);
+    } else if (phase === 'fallback') {
+      stage = 'verify the redesigned save survived a legacy restart';
+      assert.equal(await page.locator('script[src="/owner/ui/assets/owner.js"]').count(), 0);
+      await page.getByRole('heading', { name: added, exact: true }).waitFor();
+      assert.equal(bottlePosts, 0);
     } else {
-      stage = 'read saved purchase and photo';
-      await card.getByText(`Location: ${shelf}`, { exact: true }).waitFor();
-      const dialog = await openPhoto(page, card);
-      await verifyPhoto(dialog);
-      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-    }
-    if (phase !== 'restored-reopened') await checkTasting(page, card);
-    if (phase === 'populate') await checkOverview(page);
-    if (phase === 'reopened') await downloadBackup(page, archive);
-    if (phase === 'restored') {
-      stage = 'edit restored purchase';
-      await returnToCollection(page);
-      await editLocation(page, card, restoredShelf);
+      await legacyJourney(page, phase, archive);
     }
     stage = 'verify tasting write count and no external page requests';
     assert.equal(tastingPosts, phase === 'populate' ? 1 : 0);
@@ -271,6 +296,39 @@ async function main() {
     console.log(`Rendered Chromium ${browser.version()} ${phase} passed`);
   } finally {
     await browser.close();
+  }
+}
+
+async function legacyJourney(page, phase, archive) {
+  stage = 'verify explicit legacy renderer';
+  assert.equal(await page.locator('script[src="/owner/ui/assets/owner.js"]').count(), 0);
+  if (phase === 'populate') {
+    stage = 'add two rendered bottles';
+    await page.getByText('No bottles on this page.', { exact: true }).waitFor();
+    await addBottle(page, name);
+    await addBottle(page, decoy);
+  }
+  stage = 'filter rendered collection';
+  const card = await search(page);
+  if (phase === 'populate') {
+    await populate(page, card);
+  } else if (phase === 'restored-reopened') {
+    stage = 'read restored edit after recreation';
+    await card.getByText(`Location: ${restoredShelf}`, { exact: true }).waitFor();
+  } else {
+    stage = 'read saved purchase and photo';
+    await card.getByText(`Location: ${shelf}`, { exact: true }).waitFor();
+    const dialog = await openPhoto(page, card);
+    await verifyPhoto(dialog);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+  if (phase !== 'restored-reopened') await checkTasting(page, card);
+  if (phase === 'populate') await checkOverview(page);
+  if (phase === 'reopened') await downloadBackup(page, archive);
+  if (phase === 'restored') {
+    stage = 'edit restored purchase';
+    await returnToCollection(page);
+    await editLocation(page, card, restoredShelf);
   }
 }
 

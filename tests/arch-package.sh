@@ -11,6 +11,8 @@ mkdir -p "$srcdir/target/release" "$HOME/.local/share/caskhead/photos"
 printf 'fictional' > "$HOME/.local/share/caskhead/photos/example.png"
 cp -a "$HOME" "$tmp/before"
 source "$startdir/PKGBUILD"
+[[ " ${makedepends[*]} " == *' nodejs-lts-krypton '* ]] || { echo 'Expected build-only Node.js 24' >&2; exit 1; }
+[[ " ${depends[*]} " != *' nodejs'* ]] || { echo 'Unexpected Node.js runtime dependency' >&2; exit 1; }
 for revision in old new; do
     printf '%s' "$revision" > "$srcdir/target/release/caskhead"
     package

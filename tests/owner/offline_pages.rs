@@ -3,6 +3,7 @@ use super::{Server, offline_assets};
 
 #[tokio::test]
 async fn desktop_pages_serve_their_local_assets() {
+    super::legacy_ui!(desktop_pages_serve_their_local_assets);
     let server = Server::start().await;
     assert_page_assets(
         &server,

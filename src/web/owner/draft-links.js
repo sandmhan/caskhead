@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const paths = ['/owner/collection', '/owner'];
+  const paths = ['/owner/collection', '/owner', '/owner/ui/tools', '/owner/ui/transfers'];
   // Both new-release and existing-release entry forms submit to /owner/new.
   const bottleEditors = ['/owner/acquisition', '/owner/contents', '/owner/metadata'];
   const bottleWritePaths = ['/owner/new', ...bottleEditors];

@@ -1,5 +1,9 @@
 //! One owner per process, through native loopback or isolated loopback-only publication.
 mod acquisition;
+#[cfg(feature = "owner-ui")]
+mod destinations;
+
+const APPEARANCE: &str = r#"<script src="/owner/ui/assets/appearance.js"></script>"#;
 mod archive;
 mod barcode;
 mod bottle_id;
@@ -33,6 +37,8 @@ mod set_command;
 mod sets;
 mod tasting;
 mod tasting_history;
+#[cfg(feature = "owner-ui")]
+mod ui;
 mod wish;
 mod wishlist;
 use crate::{application::phone_credentials::PhoneSessions, desktop::DesktopAccess};
@@ -297,13 +303,25 @@ fn build_owner_routes(
     } else {
         Router::new().route("/owner/login", get(login_page).post(login))
     };
+    let collection_routes = || {
+        Router::new()
+            .route("/owner/collection", get(collection::page))
+            .route("/owner/collection/{page}", get(collection::page))
+    };
+    #[cfg(feature = "owner-ui")]
+    let collection_routes = || {
+        if super::candidate() {
+            ui::routes()
+        } else {
+            collection_routes()
+        }
+    };
     let owner = owner
+        .merge(collection_routes())
         .route(
             "/owner",
             get(move |state, headers| account(state, headers, pairing, desktop)),
         )
-        .route("/owner/collection", get(collection::page))
-        .route("/owner/collection/{page}", get(collection::page))
         .route("/owner/dashboard", get(dashboard::page))
         .route("/owner/import", get(import::page))
         .route("/owner/import.js", get(import::script))
@@ -621,13 +639,26 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     } else if let Err(status) = policy.admit(headers) {
         status.into_response()
     } else {
-        let collection_get =
-            is_get && (path == "/owner/collection" || path.starts_with("/owner/collection/"));
+        #[cfg(feature = "owner-ui")]
+        let overview_get = is_get && path == "/owner/ui/overview";
+        let collection_get = is_get
+            && (path == "/owner/collection"
+                || path.starts_with("/owner/collection/")
+                || path.starts_with("/owner/ui/legacy/")
+                || path.starts_with("/owner/ui/actions/"));
         // Leave time for the bounded local engine and stay below the socket deadline.
         let budget = if label_request { 14 } else { 5 };
         match tokio::time::timeout(Duration::from_secs(budget), next.run(req)).await {
             Ok(response) => response,
             Err(_) if collection_get => collection::timed_out(policy.desktop.is_some()),
+            #[cfg(feature = "owner-ui")]
+            Err(_) if overview_get => {
+                let html = entry::editor_links(
+                    dashboard::overview_document(None),
+                    policy.desktop.is_some(),
+                );
+                (StatusCode::REQUEST_TIMEOUT, Html(html)).into_response()
+            }
             Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
         }
     };
@@ -737,6 +768,20 @@ async fn account(
     } else {
         include_str!("account.html")
     };
+    let mut template = template.to_owned();
+    if super::candidate() {
+        let settings = format!(
+            r#"<section aria-label="Appearance"><h2>Appearance</h2>
+<label for="appearance-mode">Owner workspace · this tab</label>
+<select id="appearance-mode"><option value="system">System</option><option value="paper">Paper</option><option value="night">Night</option></select>
+<p role="status" id="appearance-status"></p>
+<p>Christmas decorations are separate, here and in Collection.</p>{CHRISTMAS_STRIP}</section>"#
+        );
+        template = template.replace("</head>", &format!(r#"{APPEARANCE}<link rel="stylesheet" href="/owner/christmas.css"><script defer src="/owner/christmas.js"></script></head>"#))
+            .replace("</h1>", &format!("</h1>{settings}"))
+            .replace("<h2>Full backup</h2>", r#"<h2 id="full-backup" tabindex="-1">Full backup</h2>"#)
+            .replace("/owner/dashboard\">View dashboard", "/owner/ui/overview\">Overview");
+    }
     Ok(Html(
         template
             .replace("{draft_links_mode}", draft_links_mode(desktop))
@@ -901,6 +946,7 @@ mod tests {
 
     #[tokio::test]
     async fn sign_in_lands_on_collection_and_reuses_only_a_current_owner_session() {
+        crate::ui_process::legacy_ui!(native sign_in_lands_on_collection_and_reuses_only_a_current_owner_session);
         use axum::{
             body::{Body, to_bytes},
             extract::ConnectInfo,

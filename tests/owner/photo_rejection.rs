@@ -9,6 +9,7 @@ use caskhead::{
 
 #[tokio::test]
 async fn rejected_photo_replacements_preserve_saved_photo_and_revision() {
+    super::legacy_ui!(rejected_photo_replacements_preserve_saved_photo_and_revision);
     const POST: &str = "POST /owner/photo";
     const PNG: &str = "image/png";
     const ID: BottleId = BottleId([0; 16]);

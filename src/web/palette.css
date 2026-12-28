@@ -1,0 +1,29 @@
+/* Shared values only; no URLs, personal preferences or owner selectors on phone. */
+@media screen {
+  :root, :root[data-appearance="paper"] {
+    color-scheme: light;
+    --background: #f8f6f1; --surface: #fffefa; --text: #252722;
+    --muted: #606259; --accent: #914720; --button-text: white;
+    --wash: #efe6db; --line: #dedad1; --border: #797970;
+    --ink: var(--text); --paper: var(--background); --rule: var(--border);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --background: #20221f; --surface: #2a2d29; --text: #f5f2ea;
+      --muted: #bec1b6; --accent: #f2b686; --button-text: #252722;
+      --wash: #39362e; --line: #434740; --border: #999e93;
+    }
+  }
+  :root[data-appearance="night"] {
+    color-scheme: dark;
+    --background: #20221f; --surface: #2a2d29; --text: #f5f2ea;
+    --muted: #bec1b6; --accent: #f2b686; --button-text: #252722;
+    --wash: #39362e; --line: #434740; --border: #999e93;
+  }
+  h1 { font: normal clamp(2rem, 4vw, 2.5rem)/1.2 Georgia, serif; letter-spacing: -.02em; }
+  h2 { font: normal 1.55rem/1.25 Georgia, serif; }
+  button, input, select, textarea { border-radius: .4rem; accent-color: var(--accent); }
+  :is(button, input:not([type=radio],[type=checkbox]), select, summary) { min-block-size: 44px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+}

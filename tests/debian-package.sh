@@ -12,8 +12,14 @@ done
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
-# Replace only Cargo; dpkg and its dependency resolver run normally on Debian/Ubuntu.
+# Replace the build toolchain; dpkg and its resolver run normally on Debian/Ubuntu.
 mkdir "$tmp/bin"
+cat >"$tmp/bin/node" <<'SH'
+#!/bin/sh
+set -eu
+test "$*" = --version
+printf '%s\n' "${TEST_NODE_VERSION:-v24.0.0}"
+SH
 cat >"$tmp/bin/cargo" <<'SH'
 #!/bin/sh
 set -eu
@@ -23,7 +29,15 @@ test "$1 $2 $3 $4 $5 $6 $7 $8" = 'build --locked --release --features ocr --bin 
 mkdir -p "$CARGO_TARGET_DIR/$9/release"
 cp /usr/bin/true "$CARGO_TARGET_DIR/$9/release/caskhead"
 SH
-chmod +x "$tmp/bin/cargo"
+chmod +x "$tmp/bin/node" "$tmp/bin/cargo"
+
+if PATH="$tmp/bin:$PATH" TEST_NODE_VERSION=v22.0.0 \
+    bash "$repo/packaging/debian/build.sh" "$tmp/out" >"$tmp/old-node.log" 2>&1; then
+    echo 'Builder accepted an unsupported Node.js version' >&2
+    exit 1
+fi
+grep -Fq 'Build requires Node.js 24' "$tmp/old-node.log"
+test ! -e "$tmp/out"
 
 arch=$(dpkg --print-architecture)
 export HOME="$tmp/root/home/test" XDG_DATA_HOME="$tmp/root/home/test/xdg"
@@ -44,12 +58,14 @@ version=$(python3 -I -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffe
 version=${version%%+*}
 version=${version/-/\~}
 for revision in 1 2; do
-    PATH="$tmp/bin:$PATH" bash "$repo/packaging/debian/build.sh" "$tmp/out" "$revision"
+    PATH="$tmp/bin:$PATH" TEST_NODE_VERSION=v24.0.0 \
+        bash "$repo/packaging/debian/build.sh" "$tmp/out" "$revision"
     deb="$tmp/out/caskhead_${version}-${revision}_${arch}.deb"
     test "$(dpkg-deb -f "$deb" Package)" = caskhead
     test "$(dpkg-deb -f "$deb" Version)" = "$version-$revision"
     test "$(dpkg-deb -f "$deb" Architecture)" = "$arch"
     depends=$(dpkg-deb -f "$deb" Depends)
+    [[ $depends != *nodejs* ]]
     for dependency in libc6 python3 python3-gi gir1.2-glib-2.0 gir1.2-gtk-3.0 gir1.2-soup-3.0 gir1.2-webkit2-4.1 gsettings-desktop-schemas bubblewrap xdg-dbus-proxy; do
         [[ ", $depends, " == *", $dependency,"* || ", $depends, " == *", $dependency ("* ]]
     done

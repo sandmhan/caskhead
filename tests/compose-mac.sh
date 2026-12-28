@@ -4,7 +4,7 @@ set -euo pipefail
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export HOME="$scratch" TMPDIR="$scratch/" BASH_COMPAT=3.2
-unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION
+unset DOCKER_HOST DOCKER_CONTEXT CONTAINER_HOST CONTAINER_CONNECTION CASKHEAD_UI
 mkdir -p "$HOME/.docker/run" "$HOME/runtime #?% space/podman" "$HOME/Zip folder" \
     "$HOME/unsafe/podman" "$HOME/link" "$HOME/not-socket"
 chmod 777 "$HOME/unsafe"
@@ -85,7 +85,9 @@ podman() {
         build) echo build >> "$HOME/events" ;;
         network) if [[ $2 == inspect ]]; then echo bridge:owner; fi ;;
         run)
-            [[ $* == *'--publish 127.0.0.1:8080:8080 --pull never'* && $* == *'--userns keep-id:uid=501,gid=20 --user 501:20'* && $* == *"--volume $PWD/data:/data localhost/caskhead-owner:local container-serve --owner" ]] || return 95
+            local renderer=''
+            if [[ ${expect_legacy:-} == 1 ]]; then renderer=' --env CASKHEAD_UI=legacy'; fi
+            [[ $* == *'--publish 127.0.0.1:8080:8080 --pull never'* && $* == *'--userns keep-id:uid=501,gid=20 --user 501:20'* && $* == *"--volume $PWD/data:/data$renderer localhost/caskhead-owner:local container-serve --owner" ]] || return 95
             echo run >> "$HOME/events" ;;
         stop) [[ $2 == caskhead-owner ]] && echo stop >> "$HOME/events" ;;
         *) return 97 ;;
@@ -105,7 +107,7 @@ for bad in unix:///tmp/other.sock ssh://remote.invalid; do
     if endpoint_mock=$bad run_docker --no-build; then exit 1; fi
 done
 [[ $(bash bootstrap-podman.sh --machine-url) == "unix://$HOME/runtime%20%23%3F%25%20space/podman/podman-machine-default-api.sock" ]]
-test_machine=cellar-test bash bootstrap-podman.sh --machine cellar-test --no-build
+CASKHEAD_UI=legacy expect_legacy=1 test_machine=cellar-test bash bootstrap-podman.sh --machine cellar-test --no-build
 test_machine=cellar-test bash bootstrap-podman.sh --machine cellar-test --stop
 [[ $(test_machine=cellar-test bash bootstrap-podman.sh --machine cellar-test --machine-url) == "unix://$HOME/runtime%20%23%3F%25%20space/podman/cellar-test-api.sock" ]]
 reject() {

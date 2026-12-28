@@ -10,6 +10,7 @@ const COLLECTION: &str = "GET /owner/collection";
 
 #[tokio::test]
 async fn filtered_download_skip_and_photo_survive_restart_without_the_session() {
+    super::legacy_ui!(filtered_download_skip_and_photo_survive_restart_without_the_session);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

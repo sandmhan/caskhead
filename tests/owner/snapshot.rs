@@ -16,6 +16,7 @@ async fn download(server: &Server, cookie: &str, committed: bool) -> (String, Ve
 
 #[tokio::test]
 async fn owner_downloads_observe_only_committed_photo_and_location_changes() {
+    super::legacy_ui!(owner_downloads_observe_only_committed_photo_and_location_changes);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

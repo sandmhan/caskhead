@@ -31,6 +31,7 @@ const WITH_ACTIVE_BOTTLES: &[&str] = &[
 
 #[tokio::test]
 async fn collection_scripts_and_styles_are_local_and_conditional() {
+    super::legacy_ui!(collection_scripts_and_styles_are_local_and_conditional);
     let server = Server::start().await;
     let cookie = server.login().await;
 

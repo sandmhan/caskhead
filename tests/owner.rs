@@ -96,6 +96,13 @@ mod snapshot_csv;
 mod snapshot_photos;
 #[path = "owner/snapshot_writer.rs"]
 mod snapshot_writer;
+#[cfg(feature = "owner-ui")]
+#[path = "owner/ui.rs"]
+mod ui;
+#[path = "owner/ui_process.rs"]
+mod ui_process;
+#[path = "owner/ui_selection.rs"]
+mod ui_selection;
 #[path = "owner/wish.rs"]
 mod wish;
 #[cfg(unix)]
@@ -106,6 +113,8 @@ mod zip_failed_staging;
 #[cfg(unix)]
 #[path = "owner/zip_reopen.rs"]
 mod zip_reopen;
+
+use ui_process::{legacy_ui, ui_subprocess};
 
 struct Server {
     addr: SocketAddr,
@@ -377,6 +386,7 @@ async fn phone_rejections_deliver_status_without_resetting_in_flight_bodies() {
 
 #[tokio::test]
 async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending_pin() {
+    legacy_ui!(owner_pair_controls_require_authority_and_revoke_both_phone_and_pending_pin);
     use caskhead::web::{self, lan_address::LanAddress};
     let dir = tempfile::tempdir().unwrap();
     let pool = caskhead::storage::open(dir.path()).await.unwrap();
@@ -529,6 +539,7 @@ async fn owner_pair_controls_require_authority_and_revoke_both_phone_and_pending
 
 #[tokio::test]
 async fn paired_phone_cannot_use_desktop_owner_authority() {
+    legacy_ui!(paired_phone_cannot_use_desktop_owner_authority);
     use caskhead::application::phone_credentials::{PhoneAccess, PhoneSessions};
     use std::fmt::Write;
 
@@ -685,6 +696,7 @@ async fn paired_phone_cannot_use_desktop_owner_authority() {
 
 #[tokio::test]
 async fn collection_is_private_escaped_and_paged() {
+    legacy_ui!(collection_is_private_escaped_and_paged);
     let server = Server::start().await;
     server.send("GET /owner/collection", "", "", 401).await;
     let cookie = server.login().await;
@@ -781,6 +793,7 @@ async fn collection_is_private_escaped_and_paged() {
 
 #[tokio::test]
 async fn collection_card_identity_preserves_literal_whitespace_and_label_targets() {
+    legacy_ui!(collection_card_identity_preserves_literal_whitespace_and_label_targets);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     for (id, name, brand, location) in [
@@ -862,6 +875,7 @@ async fn collection_card_identity_preserves_literal_whitespace_and_label_targets
 
 #[tokio::test]
 async fn collection_card_release_ids_distinguish_identical_labels() {
+    legacy_ui!(collection_card_release_ids_distinguish_identical_labels);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -926,6 +940,7 @@ fn assert_distinct_release_card_actions(page: &str) {
 
 #[tokio::test]
 async fn private_filters_combine_persist_across_pages_and_clear() {
+    legacy_ui!(private_filters_combine_persist_across_pages_and_clear);
     let server = Server::start().await;
     let cookie = server.login().await;
     let headers = format!("{}{cookie}", server.origin());
@@ -1076,6 +1091,7 @@ fn rendered_filter<'a>(page: &'a str, name: &str) -> &'a str {
 
 #[tokio::test]
 async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_invalid_drafts() {
+    legacy_ui!(multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_invalid_drafts);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -1194,6 +1210,7 @@ async fn multiline_filters_roundtrip_match_current_fields_and_preserve_csv_on_in
 
 #[tokio::test]
 async fn multiline_tag_filter_matches_current_exact_tag_and_retains_selection() {
+    legacy_ui!(multiline_tag_filter_matches_current_exact_tag_and_retains_selection);
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(
@@ -1290,6 +1307,7 @@ Rye</li>"#
 
 #[tokio::test]
 async fn collection_errors_offer_safe_recovery() {
+    legacy_ui!(collection_errors_offer_safe_recovery);
     let server = Server::start().await;
     let cookie = server.login().await;
     server.send("GET /owner/collection/00", "", "", 401).await;
@@ -1590,6 +1608,7 @@ fn csv_body<'a>(reply: &'a str, filename: &str) -> &'a str {
 
 #[tokio::test]
 async fn csv_download_rejects_stale_raw_after_filters_return_to_original() {
+    legacy_ui!(csv_download_rejects_stale_raw_after_filters_return_to_original);
     const GET: &str = "GET /owner/export.csv";
     const RAW: &str = "X-Caskhead-Csv: raw-confirmed\r\n";
     const FIRST: &str = "00000000-0000-0000-0000-000000000001";
@@ -1673,6 +1692,7 @@ async fn csv_download_rejects_stale_raw_after_filters_return_to_original() {
 
 #[tokio::test]
 async fn csv_download_matches_applied_filters_across_pages() {
+    legacy_ui!(csv_download_matches_applied_filters_across_pages);
     const GET: &str = "GET /owner/export.csv";
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
@@ -1856,6 +1876,7 @@ async fn csv_download_rechecks_access_and_filters_after_snapshot() {
 
 #[tokio::test]
 async fn collection_timeout_offers_safe_recovery() {
+    legacy_ui!(collection_timeout_offers_safe_recovery);
     let (server, _, resume) = paused_collection().await;
     let cookie = server.login().await;
     let reply = server
@@ -1873,6 +1894,7 @@ async fn collection_timeout_offers_safe_recovery() {
 
 #[tokio::test]
 async fn logout_during_collection_read_withholds_results() {
+    legacy_ui!(logout_during_collection_read_withholds_results);
     let (server, started, resume) = paused_collection().await;
     let cookie = server.login().await;
     let page = server.send("GET /owner", &cookie, "", 200).await;
@@ -1909,6 +1931,7 @@ fn assert_entry_currency_choices(page: &str) {
 
 #[tokio::test]
 async fn browser_navigation_keeps_the_owner_session_link() {
+    legacy_ui!(browser_navigation_keeps_the_owner_session_link);
     let server = Server::start().await;
     let cookie = server.login().await;
     for path in [
@@ -1933,6 +1956,7 @@ async fn browser_navigation_keeps_the_owner_session_link() {
 
 #[tokio::test]
 async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
+    legacy_ui!(add_sealed_bottle_requires_confirmation_and_saves_once);
     const GET: &str = "GET /owner/new";
     const POST: &str = "POST /owner/new";
     const JSON: &str = "application/json";
@@ -2014,6 +2038,7 @@ async fn add_sealed_bottle_requires_confirmation_and_saves_once() {
 
 #[tokio::test]
 async fn another_bottle_uses_only_the_reviewed_release_once() {
+    legacy_ui!(another_bottle_uses_only_the_reviewed_release_once);
     const POST: &str = "POST /owner/new";
     const JSON: &str = "application/json";
     const ID: &str = "4216a803f80e46b18b70f45356a22103";
@@ -2186,6 +2211,7 @@ async fn entry_kind_persists_only_for_the_new_release() {
 
 #[tokio::test]
 async fn entry_purchase_details_persist_without_replay_or_exposure() {
+    legacy_ui!(entry_purchase_details_persist_without_replay_or_exposure);
     use serde_json::{Value, json};
     const POST: &str = "POST /owner/new";
     const JSON: &str = "application/json";
@@ -2401,6 +2427,7 @@ async fn entry_purchase_details_reject_invalid_and_malformed_without_writes() {
 
 #[tokio::test]
 async fn entry_text_rejects_nul_without_writes_and_roundtrips_at_byte_limit() {
+    legacy_ui!(entry_text_rejects_nul_without_writes_and_roundtrips_at_byte_limit);
     use serde_json::json;
     const POST: &str = "POST /owner/new";
     const JSON: &str = "application/json";
@@ -2468,6 +2495,7 @@ async fn entry_text_rejects_nul_without_writes_and_roundtrips_at_byte_limit() {
 
 #[tokio::test]
 async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
+    legacy_ui!(archive_and_restore_one_purchase_require_a_current_confirmation);
     const POST: &str = "POST /owner/archive";
     const JSON: &str = "application/json";
     let server = Server::start().await;
@@ -2556,6 +2584,7 @@ async fn archive_and_restore_one_purchase_require_a_current_confirmation() {
 
 #[tokio::test]
 async fn tasting_uses_reviewed_bottle_and_draft_once() {
+    legacy_ui!(tasting_uses_reviewed_bottle_and_draft_once);
     use serde_json::{Value, json};
 
     const POST: &str = "POST /owner/tastings";
@@ -2701,6 +2730,7 @@ async fn tasting_uses_reviewed_bottle_and_draft_once() {
 
 #[tokio::test]
 async fn wishlist_entry_saves_only_the_confirmed_draft_at_the_reviewed_release_revision() {
+    legacy_ui!(wishlist_entry_saves_only_the_confirmed_draft_at_the_reviewed_release_revision);
     use caskhead::{
         application::wish,
         domain::{Price, ReleaseId, WishId, WishPriority, WishTarget},
@@ -2846,6 +2876,7 @@ async fn wishlist_entry_saves_only_the_confirmed_draft_at_the_reviewed_release_r
 
 #[tokio::test]
 async fn tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase() {
+    legacy_ui!(tasting_history_is_private_bounded_and_scoped_to_the_selected_purchase);
     use caskhead::{
         application::add_tasting,
         domain::{BottleId, Rating, TastingDraft, TastingId},
@@ -3013,6 +3044,7 @@ async fn tasting_history_rechecks_logout_after_database_wait() {
 
 #[tokio::test]
 async fn wishlist_read_is_private_and_pages_wishes_with_current_state() {
+    legacy_ui!(wishlist_read_is_private_and_pages_wishes_with_current_state);
     use caskhead::{
         application::add_wish,
         domain::{Price, ReleaseId, WishId, WishPriority, WishTarget, WishlistDraft},
@@ -3185,6 +3217,7 @@ async fn wishlist_read_rechecks_logout_after_database_wait() {
 
 #[tokio::test]
 async fn metadata_controls_only_target_active_bottles() {
+    legacy_ui!(metadata_controls_only_target_active_bottles);
     let server = Server::start().await;
     let cookie = server.login().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
@@ -3275,6 +3308,7 @@ async fn metadata_rechecks_logout_after_database_wait() {
 
 #[tokio::test]
 async fn metadata_round_trips_one_active_purchase_without_type_coercion() {
+    legacy_ui!(metadata_round_trips_one_active_purchase_without_type_coercion);
     use serde_json::json;
     const GET: &str = "GET /owner/metadata";
     const POST: &str = "POST /owner/metadata";
@@ -3449,6 +3483,7 @@ async fn retirement_rechecks_logout_after_database_wait() {
 
 #[tokio::test]
 async fn retirement_needs_current_impact_and_never_archives_bottles() {
+    legacy_ui!(retirement_needs_current_impact_and_never_archives_bottles);
     use serde_json::json;
     const GET: &str = "GET /owner/retirement";
     const POST: &str = "POST /owner/retirement";
@@ -3611,6 +3646,7 @@ async fn retirement_needs_current_impact_and_never_archives_bottles() {
 
 #[tokio::test]
 async fn owner_barcode_save_is_confirmed_revision_checked_and_persistent() {
+    legacy_ui!(owner_barcode_save_is_confirmed_revision_checked_and_persistent);
     use serde_json::json;
     const POST: &str = "POST /owner/barcode";
     const JSON: &str = "application/json";
@@ -3777,6 +3813,7 @@ async fn owner_barcode_save_is_confirmed_revision_checked_and_persistent() {
 
 #[tokio::test]
 async fn shared_release_requires_reviewed_revision_and_purchase_count() {
+    legacy_ui!(shared_release_requires_reviewed_revision_and_purchase_count);
     use serde_json::json;
     const GET: &str = "GET /owner/release";
     const POST: &str = "POST /owner/release";
@@ -3945,6 +3982,7 @@ async fn shared_release_requires_reviewed_revision_and_purchase_count() {
 
 #[tokio::test]
 async fn acquisition_is_private_lossless_and_revision_checked() {
+    legacy_ui!(acquisition_is_private_lossless_and_revision_checked);
     use serde_json::json;
     const GET: &str = "GET /owner/acquisition";
     const POST: &str = "POST /owner/acquisition";
@@ -4084,6 +4122,7 @@ async fn acquisition_is_private_lossless_and_revision_checked() {
 
 #[tokio::test]
 async fn contents_correction_is_private_confirmed_and_revision_checked() {
+    legacy_ui!(contents_correction_is_private_confirmed_and_revision_checked);
     const POST: &str = "POST /owner/contents";
     const JSON: &str = "application/json";
     let dir = tempfile::tempdir().unwrap();
@@ -4193,6 +4232,7 @@ async fn contents_correction_is_private_confirmed_and_revision_checked() {
 
 #[tokio::test]
 async fn draft_link_guard_is_served_on_bottle_entry_and_collection() {
+    legacy_ui!(draft_link_guard_is_served_on_bottle_entry_and_collection);
     const ASSET: &str = r#"<script defer src="/owner/draft-links.js"></script>"#;
     const TEMPLATE: &str = include_str!("../src/web/owner/draft-links.html");
     let server = Server::start().await;
@@ -4218,6 +4258,7 @@ async fn draft_link_guard_is_served_on_bottle_entry_and_collection() {
 
 #[tokio::test]
 async fn photo_controls_distinguish_purchases_without_public_image_urls() {
+    legacy_ui!(photo_controls_distinguish_purchases_without_public_image_urls);
     let server = Server::start().await;
     let cookie = server.login().await;
     let empty = server.send("GET /owner/collection", &cookie, "", 200).await;
@@ -4529,6 +4570,7 @@ async fn logout_during_owner_read(route: &str, extra: &str) -> String {
 
 #[tokio::test]
 async fn photo_upload_checks_access_replay_and_restart() {
+    legacy_ui!(photo_upload_checks_access_replay_and_restart);
     use caskhead::{
         application::{bottle, bottle_photo, bottle_revision},
         domain::BottleId,

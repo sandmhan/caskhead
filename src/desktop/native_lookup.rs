@@ -38,6 +38,7 @@ async fn csrf(service: &TowerToHyperService<axum::Router>, cookie: &str) -> Stri
 
 #[tokio::test]
 async fn native_mapping_check_is_private_read_only_and_survives_restart() {
+    legacy_ui!(native native_mapping_check_is_private_read_only_and_survives_restart);
     let dir = tempfile::tempdir().unwrap();
     let pool = crate::storage::open(dir.path()).await.unwrap();
     sqlx::raw_sql(

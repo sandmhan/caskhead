@@ -12,6 +12,8 @@
 
 ## Quickstart
 
+**The redesigned owner UI is now the default in source builds.** [Try the new collection or temporarily switch back](docs/user/OWNER_UI.md) with Nix, Docker Compose or rootless Podman. Earlier images and some screenshots below still show the previous interface. Use the source from the revision you want to test.
+
 **Portable browser distribution is the priority, not yet qualified.** The target is a versioned prebuilt OCI image for `linux/arm64` and `linux/amd64`, with Docker Compose as standard and rootless Podman first-class. For a no-build trial on Linux, follow the [prebuilt Podman instructions](docs/user/CONTAINERS.md#optional-prebuilt-image-rootless-podman-on-linux) for amd64 or arm64, or the [prebuilt Docker Compose instructions](docs/user/CONTAINERS.md#optional-prebuilt-image-docker-compose-on-linux-x86-64) for amd64. Verify the matching CI artifact, load it and sign in. These are short-lived previews, not a versioned release or Mac qualification. See [what still needs verification](docs/ACCEPTANCE.md#portable-oci-qualification).
 
 **MacBook or Linux, source-build preview without Nix:** extract the [source ZIP](https://github.com/sandmhan/caskhead/archive/refs/heads/develop.zip) into a private folder under Home. On Mac start Docker Desktop and open Terminal in the extracted folder. Run `DOCKER_CONTEXT=desktop-linux bash bootstrap-docker.sh`. On Linux use `bash bootstrap-docker.sh` (Docker Engine 28+ with Compose and Buildx). Or run `bash bootstrap-podman.sh` with [rootless Podman or a local Podman Machine](docs/user/CONTAINERS.md). Mac engine qualification is pending. After startup open [Owner sign-in](http://127.0.0.1:8080/owner/login) and choose the newest `data/owner-8080-*.txt` within five minutes. Never share this file. **Keep the folder:** `data` holds your collection. See [stop, reopen, back up and upgrade](docs/user/CONTAINERS.md).
@@ -79,7 +81,7 @@ The separate [browser owner preview](docs/user/USER_GUIDE.md#desktop-sign-in-nat
 
 ### Try the health check
 
-From the source folder, run `nix --extra-experimental-features 'nix-command flakes' run . -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. The [container launchers](docs/user/CONTAINERS.md) start the authenticated browser UI instead. For contributors with a Rust toolchain, `cargo run --locked -- serve` is the CLI-only alternative; it does not provide the private desktop window.
+From the source folder, run `nix --extra-experimental-features 'nix-command flakes' run . -- serve`. Open [the loopback health endpoint](http://127.0.0.1:8080/healthz) and expect `ok`, not the owner UI. Stop with Ctrl+C. The [container launchers](docs/user/CONTAINERS.md) start the authenticated browser UI instead. For contributors with Rust and build-time Node.js 24, `cargo run --locked -- serve` is the CLI-only alternative; it does not provide the private desktop window.
 
 ## Contributing
 

@@ -101,6 +101,7 @@ async fn counts(pool: &sqlx::SqlitePool) -> (i64, i64) {
 
 #[tokio::test]
 async fn private_page_and_static_script_keep_credentials_out_of_asset() {
+    super::legacy_ui!(private_page_and_static_script_keep_credentials_out_of_asset);
     let server = Server::start().await;
     let denied = server.send("GET /owner/import", "", "", 401).await;
     assert!(!denied.contains("id=\"csv-import\""));

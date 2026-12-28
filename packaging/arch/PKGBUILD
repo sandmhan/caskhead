@@ -7,7 +7,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/sandmhan/caskhead'
 license=('MIT')
 depends=('glibc' 'gcc-libs' 'python' 'python-gobject' 'gtk3' 'webkit2gtk-4.1' 'libsoup3' 'gsettings-desktop-schemas' 'bubblewrap' 'xdg-dbus-proxy')
-makedepends=('cargo')
+makedepends=('cargo' 'nodejs-lts-krypton')
 
 build() {
     cd "$startdir/../.." || return 1

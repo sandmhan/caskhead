@@ -66,6 +66,7 @@ pub(super) async fn seeded() -> super::Server {
 
 #[tokio::test]
 async fn scale_fixture_exposes_the_expected_active_collection() {
+    super::legacy_ui!(scale_fixture_exposes_the_expected_active_collection);
     let server = seeded().await;
     let pool = storage::open_current_read_only(server.dir.path())
         .await

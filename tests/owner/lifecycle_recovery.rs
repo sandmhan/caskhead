@@ -29,6 +29,7 @@ async fn change_archive(server: &Server, cookie: &str, id: &str, revision: &str,
 
 #[tokio::test]
 async fn archived_finished_purchase_can_be_reactivated_after_independent_recovery() {
+    super::legacy_ui!(archived_finished_purchase_can_be_reactivated_after_independent_recovery);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

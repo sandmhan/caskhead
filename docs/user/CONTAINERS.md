@@ -1,5 +1,7 @@
 # Start a browser cellar from the ZIP
 
+Both launchers build the redesigned UI by default from this source. [Switch to the temporary legacy view](OWNER_UI.md#temporary-fallback) by stopping and recreating the container with `CASKHEAD_UI=legacy`; do not replace the data directory. Older prebuilt images may lack the redesign.
+
 Use **one** local container engine and a trusted browser on the same computer. This Alpha uses the collection in your browser, not a desktop window. Try fictional records first. No Nix, Git, Rust, phone, account or cloud service is required. Docker Desktop and non-Linux hosts are not qualified.
 
 ## MacBook quick start — Docker Desktop first

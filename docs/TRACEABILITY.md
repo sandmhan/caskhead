@@ -1,5 +1,9 @@
 # Requirement traceability
 
+## Default owner interface and temporary fallback
+
+F02, N01–N04: [PR #324](https://github.com/sandmhan/caskhead/pull/324) promotes the [reviewed stack](ui-redesign/g8/README.md). [HTTP selection](../tests/owner/ui_selection.rs) checks default and legacy routes, including anonymous denial and the Rust-only build. [Container checks](../tests/compose-smoke.sh) exercise the image, authenticated reads, fallback, backup and recovery. [Rendered checks](../tests/browser/owner.cjs) exercise the collection on disposable data. See [launch and rollback](user/OWNER_UI.md). G2–G8 opt-in commands describe historical builds. The HTML scale timing fixture measures legacy responses, not new-interface render time. Human accessibility and cross-host acceptance remain separate.
+
 ## Container browser delivery
 
 See [portable OCI qualification](ACCEPTANCE.md#portable-oci-qualification) for the separate versioned prebuilt target and pending engine/host evidence. The checks below retain their original scope.

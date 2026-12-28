@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 #[tokio::test]
 async fn owner_metadata_survives_independent_cli_json_transfer() {
+    super::legacy_ui!(owner_metadata_survives_independent_cli_json_transfer);
     let dir = tempfile::tempdir().unwrap();
     let pool = storage::open(dir.path()).await.unwrap();
     let server = Server::with_pool(dir, pool.clone()).await;

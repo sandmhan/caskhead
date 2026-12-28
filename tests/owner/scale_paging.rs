@@ -11,6 +11,7 @@ const MATCH_STEP: u32 = 20;
 
 #[tokio::test]
 async fn owner_collection_pages_and_filters_ten_thousand_bottles() {
+    super::legacy_ui!(owner_collection_pages_and_filters_ten_thousand_bottles);
     let server = seeded().await;
     let cookie = server.login().await;
     let first = collection(&server, &cookie, 1).await;

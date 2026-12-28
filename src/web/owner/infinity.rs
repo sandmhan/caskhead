@@ -250,9 +250,14 @@ fn editor(
     if volume == 0 && choices.is_empty() {
         return;
     }
+    let preview = if crate::web::candidate() {
+        " data-preview-volume"
+    } else {
+        ""
+    };
     let _ = write!(
         body,
-        r#"<form method="post" action="/owner/infinity" hidden id="blend" data-csrf="{csrf}" data-infinity="{key}" data-revision="{revision}" data-volume="{volume}" data-space="{space}">
+        r#"<form method="post" action="/owner/infinity" hidden id="blend"{preview} data-csrf="{csrf}" data-infinity="{key}" data-revision="{revision}" data-volume="{volume}" data-space="{space}">
 <fieldset><legend>Review a measured pour</legend>"#
     );
     if can_add && !choices.is_empty() {

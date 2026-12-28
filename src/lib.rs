@@ -13,6 +13,20 @@ pub mod config;
 pub mod desktop;
 pub mod web;
 
+#[cfg(test)]
+#[path = "../tests/owner/ui_process.rs"]
+mod ui_process;
+
+#[cfg(test)]
+async fn native_ui_subprocess(module: &str, test: &str, mode: Option<&str>) -> bool {
+    if ui_process::in_mode(mode) {
+        return false;
+    }
+    #[cfg(unix)]
+    let _guard = PROCESS_FIXTURE_LOCK.lock().await;
+    ui_process::ui_subprocess(module, test, mode)
+}
+
 // In this test binary, a concurrent spawn can inherit an open script writer
 // until exec, making another fixture's freshly written helper fail with ETXTBSY.
 // Hold this across executable creation and spawn, including unrelated spawns.

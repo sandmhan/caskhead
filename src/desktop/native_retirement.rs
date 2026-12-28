@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 #[tokio::test]
 async fn native_retirement_and_restore_lost_replies_survive_restart() {
+    legacy_ui!(native native_retirement_and_restore_lost_replies_survive_restart);
     const RELEASE: &str = "00000000000000000000000000000000";
     const PEER: &str = "11111111111111111111111111111111";
     const PATH: &str = "/owner/retirement";

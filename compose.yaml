@@ -3,6 +3,8 @@ services:
     build: .
     user: "${CASKHEAD_UID:-1000}:${CASKHEAD_GID:-1000}"
     command: ["container-serve", "--owner"]
+    environment:
+      - CASKHEAD_UI
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

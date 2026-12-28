@@ -39,6 +39,7 @@ fn named_purchase(page: &str) -> Value {
 
 #[tokio::test]
 async fn conversion_uses_owner_admission_and_bounded_json_even_on_an_empty_collection() {
+    super::legacy_ui!(conversion_uses_owner_admission_and_bounded_json_even_on_an_empty_collection);
     let server = Server::start().await;
     let signed_out = server.send("GET /owner/collection", "", "", 401).await;
     assert!(!signed_out.contains("convert-editor"));
@@ -98,6 +99,9 @@ async fn conversion_uses_owner_admission_and_bounded_json_even_on_an_empty_colle
 
 #[tokio::test]
 async fn conversion_links_one_sealed_bottle_without_copying_wish_details_or_retargeting() {
+    super::legacy_ui!(
+        conversion_links_one_sealed_bottle_without_copying_wish_details_or_retargeting
+    );
     let server = Server::start().await;
     let pool = caskhead::storage::open(server.dir.path()).await.unwrap();
     sqlx::raw_sql(

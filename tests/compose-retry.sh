@@ -13,7 +13,8 @@ docker() {
     fi
     if [[ $* == "compose -f compose.yaml up ${docker_image_args:-} --wait --wait-timeout 60" ]]; then
         [[ $(stat -c %a data) == 700 && $CASKHEAD_UID == "$(id -u)" && $CASKHEAD_GID == "$(id -g)" ]] || return 98
-        echo docker-up >> "$scratch/launches"
+        [[ ${CASKHEAD_UI:-default} == "${test_ui:-default}" ]] || return 98
+        echo "docker-up:${CASKHEAD_UI:-default}" >> "$scratch/launches"
         return 0
     fi
     case ${6:-} in
@@ -74,21 +75,23 @@ podman() {
                 --network caskhead-owner --publish 127.0.0.1:8080:8080 --pull never
                 --userns keep-id --user "$(id -u):$(id -g)"
                 --read-only --read-only-tmpfs=false --cap-drop ALL --security-opt no-new-privileges
-                --volume "$PWD/data:/data:Z" localhost/caskhead-owner:local container-serve --owner)
+                --volume "$PWD/data:/data:Z")
+            if [[ ${test_ui:-default} == legacy ]]; then expected+=(--env CASKHEAD_UI=legacy); fi
+            expected+=(localhost/caskhead-owner:local container-serve --owner)
             (( $# == ${#expected[@]} )) || return 99
             local arg
             for arg in "${expected[@]}"; do
                 [[ $1 == "$arg" ]] || return 99
                 shift
             done
-            echo podman-run >> "$scratch/launches" ;;
+            echo "podman-run:${test_ui:-default}" >> "$scratch/launches" ;;
     esac
 }
 curl() {
     [[ $* == "--noproxy * --fail --silent"*' http://127.0.0.1:8080/healthz' ]] || return 99
     printf '%s\n' "$test_health"
 }
-unset DOCKER_HOST
+unset DOCKER_HOST CASKHEAD_UI
 export -f docker podman curl
 export test_health=ok test_rootless=true test_build_status=0 docker_image_args=--build
 
@@ -97,8 +100,9 @@ if DOCKER_HOST=tcp://remote.invalid bash "$launch/bootstrap-docker.sh" > "$scrat
 [[ $(bash "$launch/bootstrap-docker.sh") == ok ]]
 export docker_image_args='--no-build --pull never'
 [[ $(bash "$launch/bootstrap-docker.sh" --no-build) == ok ]]
+[[ $(CASKHEAD_UI=legacy test_ui=legacy bash "$launch/bootstrap-docker.sh" --no-build) == ok ]]
 if test_health=wrong bash "$launch/bootstrap-docker.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
-[[ $(< "$scratch/launches") == $'docker-up\ndocker-up\ndocker-up' ]]
+[[ $(< "$scratch/launches") == $'docker-up:default\ndocker-up:default\ndocker-up:legacy\ndocker-up:default' ]]
 
 : > "$scratch/launches"
 for option in --machine --machine-url; do
@@ -110,11 +114,12 @@ for option in --machine --machine-url; do
 done
 [[ $(bash "$launch/bootstrap-podman.sh") == ok ]]
 [[ $(bash "$launch/bootstrap-podman.sh" --no-build) == ok ]]
+[[ $(CASKHEAD_UI=legacy test_ui=legacy bash "$launch/bootstrap-podman.sh" --no-build) == ok ]]
 status=0
 test_build_status=47 bash "$launch/bootstrap-podman.sh" > "$scratch/log" 2>&1 || status=$?
 [[ $status == 47 ]]
 if test_rootless=false bash "$launch/bootstrap-podman.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
-[[ $(< "$scratch/launches") == $'podman-build\npodman-network\npodman-run\npodman-network\npodman-run\npodman-build' ]]
+[[ $(< "$scratch/launches") == $'podman-build\npodman-network\npodman-run:default\npodman-network\npodman-run:default\npodman-network\npodman-run:legacy\npodman-build' ]]
 
 if test_network=bridge:other bash "$launch/bootstrap-podman.sh" --no-build > "$scratch/log" 2>&1; then exit 1; fi
 grep -Fq 'dedicated Caskhead bridge' "$scratch/log"

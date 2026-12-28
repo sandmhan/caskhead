@@ -101,12 +101,22 @@
       const labelEnabled = doc.getElementById('mobile-entry')?.hasAttribute('data-label-reader');
       const controller = new AbortController();
       entryRequest = controller;
+      // A confirmed denial ends this entry session. Never tear down a new
+      // pairing for a late response, or treat an uncertain save as denied.
+      function checkAccess(response) {
+        if (entryRequest !== controller || ![401, 403].includes(response.status)) return;
+        if (!doc.getElementById('phone-entry-choice')?.hasAttribute('data-explicit-choice')) return;
+        clearSession();
+        showRetryAdvice('Phone access was denied. Unsaved details cleared. Ask the owner for a fresh PIN to pair again.');
+        if (doc.visibilityState === 'visible' && doc.hasFocus()) pin.focus();
+      }
       async function postJson(path, payload) {
         if (controller.signal.aborted || !csrf) return;
         try {
           const response = await post(path, {
             'Content-Type': 'application/json', 'X-Caskhead-Csrf': csrf,
           }, JSON.stringify(payload), controller.signal);
+          checkAccess(response);
           if (!controller.signal.aborted) return response;
         } catch (error) {
           if (!controller.signal.aborted) throw error;
@@ -120,6 +130,7 @@
           const response = await post(path, {
             'Content-Type': 'image/png', 'X-Caskhead-Csrf': csrf,
           }, file, signal);
+          checkAccess(response);
           if (inactive()) return {status: 403};
           if (response.status !== 200) return {status: response.status};
           const result = await response.json();
@@ -258,7 +269,7 @@
       }
     });
 
-    view.addEventListener('pagehide', () => {
+    function clearSession() {
       const needsFreshPin = pending || csrf;
       pending?.abort();
       pending = undefined;
@@ -275,7 +286,8 @@
       setPaired(false);
       status.className = '';
       status.textContent = needsFreshPin ? 'Ask the owner for a fresh PIN to pair this page again.' : '';
-    });
+    }
+    view.addEventListener('pagehide', clearSession);
 
     // The form is inert until its submit handler has been installed.
     template.replaceWith(form);

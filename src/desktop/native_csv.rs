@@ -3,6 +3,7 @@ use super::*;
 
 #[tokio::test]
 async fn native_csv_scope_isolated_across_windows_and_disconnect() {
+    legacy_ui!(native native_csv_scope_isolated_across_windows_and_disconnect);
     const FIRST: &str = "00000000-0000-0000-0000-000000000001";
     const PEER: &str = "00000000-0000-0000-0000-000000000002";
     const FRESH: &str = "00000000-0000-0000-0000-000000000003";

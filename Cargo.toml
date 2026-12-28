@@ -6,6 +6,8 @@ license = "MIT"
 publish = false
 
 [features]
+default = ["owner-ui"]
+owner-ui = []
 # Only the Compose image needs an explicit bridge listener.
 container = []
 # Optional local OCR adapter and native phone route; no engine or model is bundled.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the browser's local HTTP contract without a browser/driver download."""
 
+import hashlib
 import http.client
 import json
 import os
@@ -16,6 +17,8 @@ import zlib
 
 ORIGIN = "http://127.0.0.1:8080"
 COLLECTION = "/owner/collection"
+ORIGINAL = "/owner/ui/legacy/1"
+PROJECTION = "/owner/ui/collection/1"
 LOGIN = "/owner/login"
 FORM = "application/x-www-form-urlencoded"
 NAME = "Synthetic Gift Rye"
@@ -108,11 +111,43 @@ def sign_in(data):
     return cookie.split(";", 1)[0], token
 
 
-def collection(cookie):
-    return request(COLLECTION, 200, cookie=cookie)[1]
+def collection(cookie, path):
+    return request(path, 200, cookie=cookie)[1]
 
 
-def create(cookie, name):
+def assert_renderer(work, cookie, page, redesign):
+    manifest = json.loads((work / "frontend/owner/manifest.json").read_text(encoding="utf-8"))
+    for asset in manifest:
+        path = asset["path"]
+        require((path.encode() in page) == redesign, "unexpected owner renderer")
+        request(path, 401 if redesign else 404)
+        if redesign:
+            headers, body = request(path, 200, cookie=cookie)
+            require(headers.get("Content-Type", "").split(";")[0] == asset["mime"]
+                    and len(body) == asset["bytes"]
+                    and hashlib.sha256(body).hexdigest() == asset["sha256"],
+                    "served redesign assets differ from the locked manifest")
+        else:
+            request(path, 404, cookie=cookie)
+    if redesign:
+        request(PROJECTION, 401)
+        request(PROJECTION, 403, cookie=cookie, headers={"X-Caskhead-Csrf": "0" * 64})
+    else:
+        request(PROJECTION, 404, cookie=cookie)
+        require(b'href="/owner/new">Add bottle</a>' in page,
+                "original collection has no add action")
+
+
+def assert_projection(cookie, csrf, expected):
+    headers, body = request(PROJECTION, 200, cookie=cookie, headers={"X-Caskhead-Csrf": csrf})
+    require(headers.get("Content-Type", "").split(";")[0] == "application/json",
+            "redesign collection did not return JSON")
+    items = json.loads(body)["items"]
+    require([(i["name"], i["bottle"], i["revision"], i["location"], i["has_photo"])
+             for i in items] == expected, "redesign collection differs from saved purchases")
+
+
+def create(cookie, name, path):
     _, form = request("/owner/new", 200, cookie=cookie)
     require(b'action="/owner/new"' in form, "missing add-bottle form")
     if name == NAME:
@@ -125,16 +160,16 @@ def create(cookie, name):
         write_json("/owner/new", None, fields, 401)
         write_json("/owner/new", cookie, fields, 403, origin="http://untrusted.invalid")
         write_json("/owner/new", cookie, dict(fields, csrf="0" * 64), 403)
-        require(b"No bottles on this page." in collection(cookie),
+        require(b"No bottles on this page." in collection(cookie, path),
                 "a rejected write appeared in the collection")
     write_json("/owner/new", cookie, fields)
     return draft[32:]
 
 
-def search(cookie, csrf):
+def search(cookie, csrf, path):
     write_json("/owner/filters", cookie, dict(csrf=csrf, search="Gift Rye", kind="",
                location="", tag="", status="", sort="name", archived=False))
-    page = collection(cookie)
+    page = collection(cookie, path)
     require(f"<h2>{NAME}</h2>".encode() in page and f"<h2>{OTHER}</h2>".encode() not in page,
             "search did not isolate the gift purchase")
     return page
@@ -177,34 +212,40 @@ def check_tasting(cookie, csrf, bottle):
 
 
 def populate(work, cookie, csrf):
-    require(b"No bottles on this page." in collection(cookie), "synthetic collection is not empty")
-    bottle = create(cookie, NAME)
-    create(cookie, OTHER)
-    require(f"<h2>{OTHER}</h2>".encode() in collection(cookie), "decoy purchase is missing")
-    assert_purchase(search(cookie, csrf), bottle, "1", LOCATION)
+    assert_projection(cookie, csrf, [])
+    require(b"No bottles on this page." in collection(cookie, ORIGINAL),
+            "synthetic collection is not empty")
+    bottle = create(cookie, NAME, ORIGINAL)
+    create(cookie, OTHER, ORIGINAL)
+    require(f"<h2>{OTHER}</h2>".encode() in collection(cookie, ORIGINAL), "decoy purchase is missing")
+    assert_purchase(search(cookie, csrf, ORIGINAL), bottle, "1", LOCATION)
     write_json("/owner/acquisition", cookie, dict(csrf=csrf, confirm=True, bottle=bottle,
                revision="1", purchase_date="", cost_minor="", currency="", location=EDITED))
-    assert_purchase(search(cookie, csrf), bottle, "2", EDITED)
+    assert_purchase(search(cookie, csrf, ORIGINAL), bottle, "2", EDITED)
     target = dict(photo_headers(csrf, bottle), **{"X-Caskhead-Revision": "2"})
     headers, _ = request("/owner/photo", 303, body=png_fixture(), cookie=cookie,
                          mime="image/png", headers=target)
     redirect(headers)
     (work / "expected.png").write_bytes(read_photo(cookie, csrf, bottle))
     draft = re.search(rb'data-tasting="' + bottle.encode() +
-                      rb'" data-revision="3" data-draft="([0-9a-f]{32})"', collection(cookie))
+                      rb'" data-revision="3" data-draft="([0-9a-f]{32})"', collection(cookie, ORIGINAL))
     require(draft, "missing tasting draft")
     write_json("/owner/tastings", cookie, dict(csrf=csrf, confirm=True, bottle=bottle,
                draft=draft[1].decode(), revision="3", date="2025-01-01", tags=[],
                rating="8.5", notes="Orange peel"))
     check_tasting(cookie, csrf, bottle)
+    assert_projection(cookie, csrf, [(NAME, bottle, "3", EDITED, True)])
     (work / "bottle").write_text(bottle, encoding="ascii")
 
 
-def reopen(work, cookie, csrf):
-    page = collection(cookie)
+def reopen(work, cookie, csrf, redesign):
+    path = ORIGINAL if redesign else COLLECTION
+    page = collection(cookie, path)
     require(f"<h2>{OTHER}</h2>".encode() in page, "fresh session lacks the unfiltered collection")
     bottle = (work / "bottle").read_text(encoding="ascii")
-    assert_purchase(search(cookie, csrf), bottle, "3", EDITED)
+    assert_purchase(search(cookie, csrf, path), bottle, "3", EDITED)
+    if redesign:
+        assert_projection(cookie, csrf, [(NAME, bottle, "3", EDITED, True)])
     check_tasting(cookie, csrf, bottle)
     require(read_photo(cookie, csrf, bottle) == (work / "expected.png").read_bytes(),
             "photo changed after reopening")
@@ -229,11 +270,14 @@ def main(phase, work, engine, container):
     cookie, token = sign_in(work / "data")
     if old_cookie:
         request(COLLECTION, 401, cookie=old_cookie)
-    csrf = hidden(collection(cookie), b"csrf")
+    redesign = phase != "recreated"
+    page = collection(cookie, COLLECTION)
+    assert_renderer(work, cookie, page, redesign)
+    csrf = hidden(page, b"csrf")
     if phase == "populate":
         populate(work, cookie, csrf)
     else:
-        reopen(work, cookie, csrf)
+        reopen(work, cookie, csrf, redesign)
         if phase == "recreated":
             download(work, cookie, csrf)
     (work / "previous-cookie").write_text(cookie, encoding="ascii")
@@ -243,7 +287,7 @@ def main(phase, work, engine, container):
     require(not any(secret.encode() in logs.stdout + logs.stderr
                     for secret in (token, cookie.split("=", 1)[1], csrf)),
             "container logs expose an owner credential")
-    print(f"Owner HTTP {phase} passed")
+    print(f"Owner HTTP {phase} ({'default redesign' if redesign else 'explicit legacy'}) passed")
 
 
 if __name__ == "__main__":
