@@ -8,7 +8,8 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # Allow one public REST quota window without retrying the entire workflow.
+    timeout-minutes: 65
     outputs:
       source: ${{ steps.pr.outputs.source }}
       base: ${{ steps.pr.outputs.base }}
@@ -17,7 +18,7 @@ jobs:
         id: pr
         run: |
           python3 -I - <<'PY'
-          import json, os, urllib.request
+          import json, os, time, urllib.error, urllib.request
           repo = 'sandmhan/caskhead'
           branch = os.environ['GITHUB_REF_NAME']
           number, source = {
@@ -26,8 +27,21 @@ jobs:
               'qa/20-rust-notices': (328, '4faa2e503de433f371511106de47001db569e8e1'),
               'qa/20-usage-exit': (329, '5d0a1a64abcdc164ff85a3862905231c32d9f877'),
           }[branch]
-          with urllib.request.urlopen(f'https://api.github.com/repos/{repo}/pulls/{number}', timeout=20) as result:
-              pr = json.load(result)
+          url = f'https://api.github.com/repos/{repo}/pulls/{number}'
+          for attempt in range(2):
+              try:
+                  with urllib.request.urlopen(url, timeout=20) as result:
+                      pr = json.load(result)
+                  break
+              except urllib.error.HTTPError as error:
+                  if (attempt or error.code not in (403, 429)
+                          or error.headers.get('X-RateLimit-Remaining') != '0'):
+                      raise
+                  delay = int(error.headers['X-RateLimit-Reset']) - int(time.time()) + 5
+                  if not 0 < delay <= 3610:
+                      raise
+                  print(f'Public API quota exhausted; waiting {delay}s for reset', flush=True)
+                  time.sleep(delay)
           if not (os.environ['GITHUB_REPOSITORY'] == repo and pr['state'] == 'open'
                   and pr['base']['repo']['full_name'] == pr['head']['repo']['full_name'] == repo
                   and pr['base']['ref'] == 'develop' and pr['head']['ref'] == branch
