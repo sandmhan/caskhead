@@ -16,6 +16,7 @@
 - [Try the prebuilt Docker Compose image](docs/user/CONTAINERS.md#optional-prebuilt-image-docker-compose-on-linux-x86-64) on Linux amd64. The temporary artifact includes a checksum and does not require a local build.
 - [Try the prebuilt Podman image](docs/user/CONTAINERS.md#optional-prebuilt-image-rootless-podman-on-linux) on Linux ARM64 or amd64 while the matching CI artifact is available, without compiling the app.
 - [Run the collection in your browser](docs/user/CONTAINERS.md) without Nix using Docker Compose or rootless Podman, with preview launchers for Docker Desktop and local Podman Machine on Mac. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.
+- Maintainers can [assemble and verify Rust notices offline](docs/development/LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline) and export a CycloneDX source inventory. The notices include the exact unmodified `option-ext` source. Final package checks remain open.
 - [Start a private practice cellar](START_HERE.md) or open a fresh illustrated Linux demo with `nix run .#demo`. The [searchable manual](docs/user/CASKHEAD.md) covers desktop, phone and command-line controls.
 - Switch to the [photo-first shelf](docs/user/SHELF.md) without losing your filters, page, or bottle actions.
 - [Add wine, beer, or other drinks](docs/user/DRINKS.md) on desktop using editable Type suggestions, your own type, or no type at all.
