@@ -267,8 +267,8 @@ class Discovery(unittest.TestCase):
             row, = self.run_tool("--year", str(year), "--package-ml", str(package))["recommendations"]
             self.assertEqual(row["id"], "example:amber-8")
         for flag, values in [("--source", ["", "a/b", "a" * 129]),
-                             ("--year", ["999", "10000", "2024.0", "2_024"]),
-                             ("--package-ml", ["0", "-1", "100001", "750ml", "1e3"])]:
+                             ("--year", ["999", "10000", "02024", "2024.0", "2_024"]),
+                             ("--package-ml", ["0", "-1", "0750", "100001", "750ml", "1e3"])]:
             for value in values:
                 with self.subTest(flag=flag, value=value):
                     self.run_tool(flag, value, invalid=True)
