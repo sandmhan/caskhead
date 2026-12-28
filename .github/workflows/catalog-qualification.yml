@@ -14,8 +14,8 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '3'
       RUST_TEST_THREADS: '2'
-      SOURCE: 93ca90df881a52758112d86d55e45538215a3674
-      TREE: 119b08028bab3d12c7ef651e70efb3afce027767
+      SOURCE: c8ddd2495b968eaf83071ef9f38b251ce2c9f1f5
+      TREE: f51e42333f1566878599361324e2f82357be4de1
     steps:
       - name: Fetch exact candidate
         run: |
