@@ -15,6 +15,7 @@ declare const titles: typeof import("./editors").titles,
 declare const storedValue: typeof import("./editors").storedValue,
     validField: typeof import("./editors").validField;
 declare const validateItem: typeof import("./owner").validateItem;
+declare const catalogDiscovery: typeof import("./catalog").catalogDiscovery;
 declare function bindLabelRead(
     get: (key: string) => Element,
     read: (file: Blob, signal: AbortSignal) => Promise<unknown>,
@@ -179,7 +180,10 @@ export function editorActions(
             else if (op === "photo") restore?.();
         };
         let modified = false;
-        modal.oninput = () => {
+        let catalog: ReturnType<typeof catalogDiscovery> | undefined;
+        modal.oninput = ({ target }) => {
+            if (target instanceof Node && catalog?.view.contains(target))
+                return;
             modified = true;
         };
         const cancel = button("Cancel", () => {
@@ -248,6 +252,25 @@ export function editorActions(
                 string,
                 HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
             >();
+        catalog =
+            op === "new"
+                ? catalogDiscovery(
+                      "bottle",
+                      csrf,
+                      life.signal,
+                      () => {
+                          life.abort();
+                          expire();
+                      },
+                      (key) => inputs.get(key)?.value,
+                      (values) => {
+                          for (const [key, value] of Object.entries(values))
+                              inputs.get(key)!.value = value;
+                          modified = true;
+                      },
+                      () => inputs.get("name")?.focus(),
+                  )
+                : undefined;
         const reviewButton = button("Review", () => void review());
         reviewButton.className = "primary";
         function explain() {
@@ -731,6 +754,7 @@ export function editorActions(
             body.replaceChildren(
                 ...(op === "photo" ? [photo] : []),
                 intro,
+                ...(catalog ? [catalog.view] : []),
                 form,
                 context,
             );
@@ -817,6 +841,7 @@ export function editorActions(
                             payload,
                         )) as Response,
                 );
+                catalog?.reset();
                 head.textContent = "Review · " + title;
                 body.replaceChildren(
                     ...(op === "photo" ? [photo] : []),
