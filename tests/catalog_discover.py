@@ -100,6 +100,12 @@ class Discovery(unittest.TestCase):
         self.assertFalse(result.stderr)
         return json.loads(result.stdout)
 
+    def test_rejects_unsafe_source_authorities_without_output(self):
+        for host in ('user@example.org', 'example.org:', 'éxample.org', 'example.org:99999'):
+            with self.subTest(host=host):
+                self.catalog['sources'][0]['url'] = f'https://{host}/catalog'
+                self.run_tool(invalid=True)
+
     def test_gaps_recommendations_and_filters_use_real_export_fields(self):
         report = self.run_tool()
         self.assertEqual(report["catalog_version"], self.catalog["version"])

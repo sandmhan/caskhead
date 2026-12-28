@@ -84,6 +84,10 @@ fn malformed_records_never_yield_a_partial_snapshot() {
         ("changes", json!("a".repeat(2049))),
         ("url", json!("http://example.org/catalog")),
         ("url", json!("https:///catalog")),
+        ("url", json!("https://user@example.org/catalog")),
+        ("url", json!("https://example.org:/catalog")),
+        ("url", json!("https://éxample.org/catalog")),
+        ("url", json!("https://example.org:99999/catalog")),
         ("url", json!("https://example.org:no-port/catalog")),
         ("url", json!("https://example.org/has spaces")),
         (

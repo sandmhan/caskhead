@@ -315,9 +315,10 @@ impl Source {
                     && uri.authority().is_some_and(|authority| {
                         // An HTTP authority can parse with a malformed port.
                         let full = authority.as_str();
-                        let host_port = full.rsplit_once('@').map_or(full, |(_, after)| after);
-                        !authority.host().is_empty()
-                            && (host_port == authority.host() || authority.port_u16().is_some())
+                        full.is_ascii()
+                            && !full.contains('@')
+                            && !authority.host().is_empty()
+                            && (full == authority.host() || authority.port_u16().is_some())
                     })
             })
     }

@@ -125,7 +125,9 @@ def load_catalog(path):
         url = source["url"]
         require("\\" not in url and not any(c.isspace() for c in url))
         parsed = urlsplit(url)
-        require(parsed.scheme == "https" and parsed.hostname and (parsed.port is None or parsed.port >= 0))
+        require(parsed.scheme == "https" and parsed.hostname and parsed.netloc.isascii()
+                and "@" not in parsed.netloc and not parsed.netloc.endswith(":")
+                and (parsed.port is None or parsed.port >= 0))
         source_ids.add(key)
     ids = set()
     required = {"id", "source", "family", "name"}
