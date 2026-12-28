@@ -409,6 +409,10 @@ That WebKit observation did not establish cache provenance. See the separate Chr
 
 Other browsers and packages, the private graphical viewer, physical phones and final-candidate platform qualification are not established by this run. The [production dependency and fixture audit](development/LICENSE_AUDIT.md) records the source inventory and outstanding artifact notices.
 
+## Offline Rust notice staging
+
+N02 and N05 (partial), [#18](https://github.com/sandmhan/caskhead/issues/18) and [#20](https://github.com/sandmhan/caskhead/issues/20). On the `28dd5dc9` Cargo inputs, [offline assembly and verification](development/LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline) reproduced 309 identical files across two runs. An independent comparison against the earlier four-target normal/build inventory and locally unpacked sources matched all 165 crate identities, declared expressions and 297 recorded text hashes, plus five additional standalone notices and four pinned source excerpts. The included `option-ext` source unpacked identically to the cached crate excluding Cargo's `.cargo-ok` marker. `python3 -I -B tests/test_rust_notices.py` passed five tests including corruption, overwrite, unsafe member and missing notice checks. No new target graph, binary build or installer was tested. Artifact inspection, runtime components, approval and release remain open.
+
 ## Desktop collectible sets
 
 [PR #140](https://github.com/sandmhan/caskhead/pull/140), reviewed `a77b6cef2be5c3cacb15dc0f22c438a4579cd40a` ([seven CI jobs passed](https://github.com/sandmhan/caskhead/actions/runs/49521290898)).

@@ -12,6 +12,7 @@
 - The [portable distribution criteria](docs/ACCEPTANCE.md#portable-oci-qualification) now distinguish the existing container previews from the versioned prebuilt browser distribution target. The recipient’s local rootless Podman Machine on macOS is the first priority; existing release checks still apply.
 
 ### Added
+- Maintainers can [assemble and verify Rust notices offline](docs/development/LICENSE_AUDIT.md#assemble-and-verify-rust-notices-offline), including the exact unmodified `option-ext` source. Final package checks remain open.
 - [Try the prebuilt Docker Compose image](docs/user/CONTAINERS.md#optional-prebuilt-image-docker-compose-on-linux-x86-64) on Linux amd64. The temporary artifact includes a checksum and does not require a local build.
 - [Try the prebuilt Podman image](docs/user/CONTAINERS.md#optional-prebuilt-image-rootless-podman-on-linux) on Linux ARM64 or amd64 while the matching CI artifact is available, without compiling the app.
 - [Run the collection in your browser](docs/user/CONTAINERS.md) without Nix using Docker Compose or rootless Podman, with preview launchers for Docker Desktop and local Podman Machine on Mac. Compose now serves owner sign-in as well as health. Keep `data` private and make a full backup before updating.

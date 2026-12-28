@@ -37,8 +37,82 @@ Specific findings:
 - `libsqlite3-sys` 0.40.0 is MIT for the Rust wrapper. The selected `sqlite-bundled` feature builds the separate SQLite 3.54.1 amalgamation, whose source header dedicates it to the public domain. It does not select the bundled SQLCipher feature.
 - `rxing` is the dev-only decoder probe. Playwright Core 1.66.1 (Apache-2.0) and its Chromium install are test inputs, not served frontend assets or bundled browser binaries. The production browser serves repository-authored JS and CSS; no external app request was seen in the [offline run](../TRACEABILITY.md#isolated-owner-browser-offline-regression). The optional Tesseract adapter does not ship an engine or model.
 
+## Assemble and verify Rust notices offline
+
+This stages **only** the reviewed normal/build input union for unmodified root
+Cargo builds on the four targets above. It does not build software, resolve new
+dependencies, choose license alternatives, inspect binary linkage or approve a
+release. Keep Caskhead's own [MIT license](../../LICENSE) separately. Stop if
+the build uses patched sources, source replacement, another dependency set or
+other targets. Never substitute an older bundle when a check fails.
+
+From the checkout use Python 3.11+ with the standard library, a trusted local
+Cargo cache of original crates.io `.crate` archives and a new output directory
+outside the checkout. `CACHE` must name the **one** registry cache directory
+containing the archives (not the unpacked `registry/src` directory). Use a
+private staging parent and one writer. For example:
+
+```sh
+CACHE="${CARGO_HOME:-$HOME/.cargo}/registry/cache/index.crates.io-1949cf8c6b5b557f"
+STAGE=$(mktemp -d)
+python3 -I -B tests/test_rust_notices.py
+python3 -I -B packaging/rust_notices.py assemble "$STAGE/rust-notices" --cache "$CACHE"
+python3 -I -B packaging/rust_notices.py verify "$STAGE/rust-notices" --cache "$CACHE"
+```
+
+Expect 309 files. `assemble` checks inputs before creating the directory and
+never merges or overwrites. If interrupted or out of space, discard the incomplete
+staging directory and use a fresh one. `verify` independently regenerates the
+expected bytes from the cache; it does not trust a shipped manifest. It rejects
+missing, extra or changed files, symlinks and special files. Repeat `verify` on
+the **actual notice directory extracted from each final artifact** with the
+same audited checkout and trusted cache. Verify recipient permissions as well.
+Do not commit this generated directory.
+
+- [The tool](../../packaging/rust_notices.py) pins `Cargo.toml`, `Cargo.lock`
+  and the sorted union of 165 distinct `name-version` keys (UTF-8, one per
+  line, LF including final LF). `OUTSIDE` excludes only names outside the
+  recorded graph in this exact lockfile; it is not a reusable license policy.
+  For updates repeat the locked tree audit above on a qualified builder,
+  including all actual shipped feature combinations. Compare the union with
+  `manifest.json` → `crates` and recheck each exclusion, included source and
+  embedded line range before changing any pins. Do not merely refresh hashes.
+- Archives are checked against Cargo's SHA-256 before parsing. `manifest.json`
+  records versions, declared expressions, archive digests and copied-file
+  digests. `crates/` preserves upstream license alternatives, copyright and
+  notice files, including nested files. Pinned excerpts retain the SQLite
+  amalgamation header, the futures-channel queue conditions and disclaimer,
+  the axum WebSocket attribution and the Tower Finagle attribution. Inclusion
+  is conservative, not evidence that a feature is linked or that all embedded
+  obligations have been identified. Review other source headers and bundled
+  native code for the actual build.
+
+### Give recipients the covered source
+
+Keep the **whole directory** accessible alongside the executable. Point users
+from the installer or release instructions to its actual installed location
+and `README.txt`. The unmodified `option-ext` 0.2.0 archive is included at
+`source/option-ext-0.2.0.crate`, SHA-256
+`04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d`.
+The covered source is under MPL 2.0, included at
+`crates/option-ext-0.2.0/LICENSE.txt`. From a writable copy of the notice
+directory, create an empty folder and unpack the gzip-compressed tar:
+
+```sh
+mkdir covered-source
+tar -xzf source/option-ext-0.2.0.crate -C covered-source
+```
+
+Check `covered-source/option-ext-0.2.0/src/` and the license before delivery.
+Under MPL §§3.1–3.4, preserve notices and inform recipients how to get the
+covered source by reasonable means in a timely manner, at no more than the
+cost of distribution. Do not restrict their MPL rights. If covered files
+change, this archive alone is insufficient: supply the exact corresponding
+source including modifications under MPL, update instructions and repeat review.
+A cache path, upstream homepage or digest alone is not source delivery.
+
 ## Fixtures and remaining artifact checks
 
 See the [fixture origin inventory](../../fixtures/README.md), including the demo illustrations and their source generator. No third-party photo, font, OCR model or product database was identified in the checked-in fixture set.
 
-**Third-party notices for generated artifacts: outstanding.** The [OCI recipe](../../Dockerfile) installs only the Caskhead MIT license with the application. The [Debian](../../packaging/debian/build.sh) and [Arch](../../packaging/arch/PKGBUILD) recipes likewise install the project license, not a complete set of notices for the executable. This audit does not change packaging or qualify those outputs for release. Before publication, derive the notice set from the actual distributed components, include the applicable upstream texts and attributions and MPL source-access instructions, then inspect them in each final artifact. Include the pinned OCI base's packages and license/source terms and any runtime libraries actually distributed by the native packaging; an OS-provided library or separately installed OCR engine/model is not necessarily shipped. A source dependency graph cannot verify that artifact-level work.
+**Installation and verification of third-party notices in generated artifacts: outstanding.** The [OCI recipe](../../Dockerfile) installs only the Caskhead MIT license with the application. The [Debian](../../packaging/debian/build.sh) and [Arch](../../packaging/arch/PKGBUILD) recipes likewise install the project license, not a complete set of notices for the executable. This audit does not change packaging or qualify those outputs for release. Before publication, derive the notice set from the actual distributed components, include the applicable upstream texts and attributions and MPL source-access instructions, then inspect them in each final artifact. Include the pinned OCI base's packages and license/source terms and any runtime libraries actually distributed by the native packaging; an OS-provided library or separately installed OCR engine/model is not necessarily shipped. A source dependency graph cannot verify that artifact-level work.
