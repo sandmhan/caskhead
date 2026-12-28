@@ -1,8 +1,12 @@
 # Requirement traceability
 
+## Reviewed package size on wish conversion (F09, N03 partial)
+
+[Hosted Linux Chromium](https://github.com/sandmhan/caskhead/actions/runs/52326427237) exercised the [owner workflow](../tests/owner-keyboard.cjs) with a synthetic catalog and disposable collection. A draft edit required a fresh selection, discard sent no conversion, and explicit confirmation converted a second wish once with the selected size and actual purchase terms. The [component tests](../frontend/owner/catalog.test.mjs) exclude templates and missing package sizes. Separate synthetic UI checks covered named and linked wishes in both themes at 320 and 1280 px, not human accessibility or device qualification.
+
 ## Local catalog comparison (F06, F09, N03 partial)
 
-[Phase 8](development/SPIRITS_REGISTRY.md) adds an owner-only, page-local filter. [JS checks](../frontend/owner/catalog.test.mjs) cover evidence decoding, unavailable comparisons and exclusions. [Registry units](../src/web/owner/registry/tests.rs) and [HTTP regression](../tests/owner/registry.rs) target session checks, conflicting labels, ambiguous GTINs, draft and linked wishes, archived/fulfilled exclusions and bounded fallback. [Chromium source](../tests/owner-keyboard.cjs) checks a reviewed wish and reversible filtering without losing the draft. Rust and browser execution pending; not a claim of inventory completeness or platform qualification.
+[Phase 8](development/SPIRITS_REGISTRY.md) adds an owner-only, page-local filter. [JS checks](../frontend/owner/catalog.test.mjs) cover evidence decoding, unavailable comparisons and exclusions. [Registry units](../src/web/owner/registry/tests.rs) and [HTTP regression](../tests/owner/registry.rs) target session checks, conflicting labels, ambiguous GTINs, draft and linked wishes, archived/fulfilled exclusions and bounded fallback. [Chromium source](../tests/owner-keyboard.cjs) checks a reviewed wish and reversible filtering without losing the draft. [Hosted checks](https://github.com/sandmhan/caskhead/actions/runs/52255917631) covered the original catalog implementation. They do not establish inventory completeness or platform qualification.
 
 [Offline discovery tests](../tests/catalog_discover.py) check that source, year and package filters preserve full-catalog evidence and cannot export a hidden result as a wish. [Batch comparison tests](../src/web/owner/registry/tests.rs) cover the editor’s punctuated batch names without removing punctuation or leading zeros. These are possible matches, not identity assertions.
 

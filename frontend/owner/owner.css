@@ -199,6 +199,13 @@ dialog dd {
 .catalog-panel {
     margin-block-start: 0.65rem;
 }
+.catalog-discovery button.primary:disabled {
+    background: var(--paper);
+    color: var(--muted);
+    border: 1px dashed var(--edge);
+    cursor: not-allowed;
+    text-decoration: none;
+}
 .catalog-search button {
     justify-self: start;
 }

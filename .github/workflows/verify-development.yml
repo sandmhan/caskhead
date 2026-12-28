@@ -9,6 +9,7 @@ on:
       - qa/20-usage-exit
       - docs/20-development-evidence
       - registry/discovery-filters
+      - registry/wish-package
 permissions:
   contents: read
 jobs:
@@ -34,6 +35,7 @@ jobs:
               'qa/20-usage-exit': (329, '5d0a1a64abcdc164ff85a3862905231c32d9f877'),
               'docs/20-development-evidence': (330, 'a78a01bf4c13362197758fb0598c92ce5489523f'),
               'registry/discovery-filters': (331, 'c61eabc01d2e624ec3a561a3e84b047e25ae3e29'),
+              'registry/wish-package': (332, 'f50a285d01083b082b432259fdf83c6b6be4d73f'),
           }[branch]
           url = f'https://api.github.com/repos/{repo}/pulls/{number}'
           for attempt in range(2):
@@ -92,10 +94,13 @@ jobs:
           test "$base" = '${{ needs.record.outputs.base }}'
           git merge-base --is-ancestor "$source" HEAD
           # The application must match Git's clean merge of the pinned source
-          # with current develop. Only #326, #328 and #330 change this
+          # with current develop. Only #326, #328, #330 and #332 change this
           # workflow on top of the separately reviewed source.
           expected=$(git merge-tree --write-tree "$base" "$source")
-          if [[ $GITHUB_REF_NAME == registry/offline-discovery || $GITHUB_REF_NAME == qa/20-rust-notices || $GITHUB_REF_NAME == docs/20-development-evidence ]]; then
+          if [[ $GITHUB_REF_NAME == registry/offline-discovery ||
+                $GITHUB_REF_NAME == qa/20-rust-notices ||
+                $GITHUB_REF_NAME == docs/20-development-evidence ||
+                $GITHUB_REF_NAME == registry/wish-package ]]; then
             test "$(git diff --no-renames --name-only "$expected" HEAD)" = .github/workflows/verify-development.yml
           else
             test "$(git rev-parse 'HEAD^{tree}')" = "$expected"

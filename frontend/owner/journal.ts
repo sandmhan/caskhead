@@ -711,16 +711,19 @@ export function journal(
             }
         }
         const catalog =
-            action === "wish" && !linked
+            convert || (action === "wish" && !linked)
                 ? catalogDiscovery(
-                      "wish",
+                      convert ? "convert" : "wish",
                       csrf,
                       life.signal,
                       () => {
                           close();
                           expire();
                       },
-                      (key) => controls.get(key)?.value,
+                      (key) =>
+                          convert && key !== "capacity_ml"
+                              ? undefined
+                              : controls.get(key)?.value,
                       (values) => {
                           for (const [key, value] of Object.entries(values)) {
                               const control = controls.get(key)!;
@@ -730,7 +733,10 @@ export function journal(
                               );
                           }
                       },
-                      () => controls.get("name")?.focus(),
+                      () =>
+                          controls
+                              .get(convert ? "capacity_ml" : "name")
+                              ?.focus(),
                   )
                 : undefined;
         function edit() {

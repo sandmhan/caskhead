@@ -104,6 +104,60 @@ test("page exploration excludes both possible matches, conflicts and templates; 
     assert.throws(() => decodeCatalogPage({ ...page, extra: [] }, 1));
 });
 
+test("wish conversion offers only an explicitly selected non-template package", () => {
+    const suggest = (row) =>
+        catalogPrefill("convert", row, source, page.version);
+    for (const patch of [
+        { template: true },
+        { package_ml: null },
+        { package_ml: undefined },
+    ])
+        assert.deepEqual(suggest({ ...entry, ...patch }), {});
+    const [first, second] = decodeCatalogPage(page, 1).entries;
+    assert.deepEqual(suggest(first), { capacity_ml: "750" });
+    assert.deepEqual(suggest(second), { capacity_ml: "700" });
+    const draft = {
+        capacity_ml: "",
+        location: "Shelf",
+        purchase_date: "2026-01-02",
+        price: "12.34",
+        currency: "USD",
+    };
+    const read = (key) => draft[key];
+    const options = () => catalogChoices(suggest(second), read, "convert");
+    const blank = options();
+    assert.deepEqual(blank, [
+        { key: "capacity_ml", before: "", after: "700", selected: false },
+    ]);
+    assert.deepEqual(
+        catalogChanges(
+            blank.filter((c) => c.selected),
+            read,
+        ),
+        {},
+    );
+    draft.capacity_ml = "375";
+    assert.equal(catalogChanges(blank, read), null);
+    assert.equal(options()[0].selected, false);
+    const copied = { ...draft, ...catalogChanges(options(), read) };
+    assert.equal(draft.capacity_ml, "375");
+    assert.deepEqual(journalValues("convert", copied, []), {
+        capacity_ml: 700,
+        location: "Shelf",
+        purchase_date: "2026-01-02",
+        cost_minor: "1234",
+        currency: "USD",
+    });
+    assert.deepEqual(
+        catalogChoices(suggest(second), (key) => copied[key], "convert"),
+        [],
+    );
+    assert.equal(
+        catalogChoices(suggest(first), () => "", "bottle")[0].selected,
+        true,
+    );
+});
+
 test("new release prefill preserves edition units and excludes relationships and mappings", () => {
     const bottle = catalogPrefill("bottle", entry, source, page.version);
     assert.deepEqual(bottle, {
@@ -162,7 +216,7 @@ test("edition facts require selection and never clear unknowns or overwrite late
         cask: "Oak",
     };
     const read = (key) => original[key];
-    const choices = catalogChoices(proposed, read);
+    const choices = catalogChoices(proposed, read, "bottle");
     assert.equal(
         choices.some((c) => c.selected),
         false,
@@ -286,6 +340,7 @@ test("catalog review leaves populated fields untouched by default and optionally
             kind: "not supported",
         },
         read,
+        "wish",
     );
     const defaults = choices.filter((c) => c.selected);
     assert.deepEqual(catalogChanges(defaults, read), { brand: "New brand" });
@@ -295,13 +350,13 @@ test("catalog review leaves populated fields untouched by default and optionally
         notes: "My private notes\n\nContext",
     });
     assert.deepEqual(catalogChanges([], read), {});
-    assert.deepEqual(catalogChoices({ name: "My name" }, read), []);
+    assert.deepEqual(catalogChoices({ name: "My name" }, read, "wish"), []);
     assert.equal(
-        catalogChoices({ notes: "Context" }, () => "")[0].selected,
+        catalogChoices({ notes: "Context" }, () => "", "wish")[0].selected,
         false,
     );
     assert.deepEqual(
-        catalogChoices({ notes: "Context" }, () => "x".repeat(16384)),
+        catalogChoices({ notes: "Context" }, () => "x".repeat(16384), "wish"),
         [],
     );
     fields.name = "Edited after review";
