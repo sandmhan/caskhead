@@ -30,10 +30,10 @@ jobs:
       - name: Check owner and paired capture HTTP contracts
         run: |
           cargo test --locked --lib desktop_and_secondary_collection_views
-          cargo test --locked --test owner install_links
+          cargo test --locked --test owner
           cargo test --locked --test pwa --test mobile_pair --test phone_png
           cargo test --locked --no-default-features --test pwa
-          cargo test --locked --no-default-features --test owner install_links
+          cargo test --locked --no-default-features --test owner offline_
       - name: Verify installability with a fresh full Chromium profile on Linux
         run: |
           cargo build --locked
