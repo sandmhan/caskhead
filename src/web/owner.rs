@@ -310,9 +310,18 @@ fn build_owner_routes(
                 "/owner/app.webmanifest",
                 get(|| async { pwa::manifest(include_str!("pwa/owner.webmanifest")) }),
             )
-            .route("/owner/icon-180.png", get(|| async { pwa::icon(pwa::SMALL) }))
-            .route("/owner/icon-192.png", get(|| async { pwa::icon(pwa::MEDIUM) }))
-            .route("/owner/icon-512.png", get(|| async { pwa::icon(pwa::LARGE) }))
+            .route(
+                "/owner/icon-180.png",
+                get(|| async { pwa::icon(pwa::SMALL) }),
+            )
+            .route(
+                "/owner/icon-192.png",
+                get(|| async { pwa::icon(pwa::MEDIUM) }),
+            )
+            .route(
+                "/owner/icon-512.png",
+                get(|| async { pwa::icon(pwa::LARGE) }),
+            )
     };
     let collection_routes = || {
         Router::new()
@@ -606,9 +615,8 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
     let is_get = req.method() == Method::GET;
     let headers = req.headers();
     let path = req.uri().path();
-    let install_page = is_get
-        && policy.desktop.is_none()
-        && matches!(path, "/owner/login" | "/owner/collection");
+    let install_page =
+        is_get && policy.desktop.is_none() && matches!(path, "/owner/login" | "/owner/collection");
     let label_request = is_label_path(path);
     let content_type = match path {
         #[cfg(feature = "owner-ui")]
@@ -702,7 +710,10 @@ async fn guard(State(policy): State<OwnerGuard>, req: Request, next: Next) -> Re
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(csp));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(csp),
+    );
     response
 }
 

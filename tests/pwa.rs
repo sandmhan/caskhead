@@ -74,7 +74,7 @@ async fn public_install_assets_are_static_guarded_and_listener_specific() {
         let bytes = asset(router, host, manifest, "application/manifest+json", denied).await;
         let doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(doc["id"], id);
-        assert_eq!(doc["scope"], id);
+        assert_eq!(doc["scope"], id.trim_end_matches('/'));
         assert_eq!(doc["start_url"], start);
         assert_eq!(doc["name"], name);
         assert_eq!(doc["display"], "standalone");

@@ -157,7 +157,7 @@ With the keyboard, Tab to **Skip to content** and press Enter to jump to the rep
 
 ## Pair a phone (native preview)
 
-**Caskhead Capture** is the phone entry page, not the owner app. Its launch address is `/mobile`, without a PIN or token. The printed private-IP HTTP address is **not a secure context**. This preview does not provide HTTPS; do not count on browser installation. Use the printed link in a tab. A home-screen shortcut, if offered, still needs the running server at the same address and port and a valid pairing. Removing the shortcut does not revoke access.
+**Caskhead Capture** is the phone entry page, not the owner app. Its launch address is `/mobile`, without a PIN or token. The printed private-IP HTTP address is **not a secure context**. This preview does not provide HTTPS; do not count on browser installation. Use the printed link in a tab. A home-screen shortcut, if offered, still needs the running server at the same address and port and a valid pairing. Reopening Capture in a new page needs a fresh PIN because the pairing secret is held in page memory. Removing the shortcut does not revoke access.
 
 **Pair only a phone you trust.** A paired phone can add bottles and look up active release names, brands, and package sizes by barcode. The [entry API](../architecture/API_CONTRACTS.md) also returns release identifiers and revisions, but not notes or purchase details.
 

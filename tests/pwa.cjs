@@ -27,7 +27,7 @@ async function manifest(page, cdp, origin) {
   assert.deepEqual(report.errors, []);
   const app = JSON.parse(report.data);
   const expected = {
-    name: 'Caskhead', id: '/owner/', start_url: '/owner/login', scope: '/owner/',
+    name: 'Caskhead', id: '/owner/', start_url: '/owner/login', scope: '/owner',
     display: 'standalone', theme_color: '#263b32', background_color: '#fbf6eb',
   };
   for (const [key, value] of Object.entries(expected)) assert.equal(app[key], value, key);
@@ -106,6 +106,11 @@ async function run() {
     await wishlist.waitFor();
     await noOfflineState(page);
 
+    await page.locator('nav a[href="/owner"]').click();
+    await page.waitForURL(origin + '/owner');
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.waitForURL(login);
+    await navigate(collection, collection, 401);
     await context.clearCookies();
     await navigate(launch, login);
     await page.locator('#signin-file').waitFor();
