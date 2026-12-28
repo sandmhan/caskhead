@@ -135,6 +135,80 @@ class Discovery(unittest.TestCase):
         self.assertEqual(rows["example:another-batch"]["ownership"], "not_matched")
         self.assertNotIn("family", report["recommendations"][0]["reasons"])
 
+    def test_owner_prefill_names_match_purchase_linked_wish_and_draft(self):
+        # The owner UI copies the qualified name for both purposes but not the batch
+        # or year into the release. Use both forms of the UI's batch suffix here.
+        self.catalog["entries"] += [
+            entry("prefill-owned", "Sample Amber", batch="007", year=2024),
+            entry("prefill-linked", "Sample Amber", batch="Batch 008"),
+            entry("prefill-draft", "Sample Amber", batch="009"),
+        ]
+        owned, linked = self.entities["release"]
+        owned.update(name="Sample Amber · Batch 007", batch=None, release_year=None)
+        linked.update(name="sample amber  ·  batch 008", batch=None)
+        self.entities["wishlist"][0]["draft_name"] = " Sample Amber · Batch 009 "
+        report = self.run_tool()
+        rows = {row["id"]: row for row in report["families"][0]["entries"]}
+        purchase = rows["example:prefill-owned"]
+        self.assertEqual(purchase["ownership"], "possible")
+        self.assertEqual(purchase["ownership_evidence"], ["prefill name"])
+        for key, evidence in (("prefill-linked", "prefill name"), ("prefill-draft", "prefill draft name")):
+            self.assertEqual(rows[f"example:{key}"]["wish"], "possible")
+            self.assertEqual(rows[f"example:{key}"]["wish_evidence"], [evidence])
+        for key in ("prefill-owned", "prefill-linked", "prefill-draft"):
+            with self.subTest(key=key):
+                self.assertNotIn(f"example:{key}", {row["id"] for row in report["recommendations"]})
+                self.run_tool("--wish", f"example:{key}", invalid=True)
+
+    def test_qualified_match_requires_the_ui_label_and_no_known_edition_conflict(self):
+        self.catalog["entries"].append(entry("candidate", "Sample Amber", batch="007", year=2024))
+        owned = self.entities["release"][0]
+        for name, batch, year in [
+            ("Sample Amber · Batch 007", "7", 2024),
+            ("Sample Amber · Batch 007", "007", 2025),
+            ("Sample Amber - Batch 007", None, None),
+            ("Sample Amber · Batch 7", None, None),
+        ]:
+            with self.subTest(name=name, batch=batch, year=year):
+                owned.update(name=name, batch=batch, release_year=year)
+                candidate, = self.run_tool("--query", "candidate")["recommendations"]
+                self.assertEqual(candidate["ownership"], "not_matched")
+        candidate = self.catalog["entries"][-1]
+        candidate.update(name="Sample Amber Batch 007")
+        owned.update(name="Sample Amber Batch 007 · Batch 007", batch=None, release_year=None)
+        self.assertTrue(self.run_tool("--query", "candidate")["recommendations"])
+
+        candidate.update(name="Sample Amber", gtin14=gtin(12))
+        self.entities["barcode"][0]["gtin14"] = gtin(12)
+        owned.update(name="Sample Amber · Batch 007", batch="007", release_year=2024)
+        family, = self.run_tool("--query", "candidate")["families"]
+        row, = family["entries"]
+        self.assertEqual(row["ownership"], "possible")
+        self.assertIn("prefill name", row["ownership_evidence"])
+
+    def test_family_anchors_grouping_and_scores_do_not_cross_source_boundaries(self):
+        family_id = "example:two:amber"
+        self.catalog["entries"][0]["family"] = family_id
+        self.catalog["sources"].append(dict(self.catalog["sources"][0], id="example:two"))
+        self.catalog["entries"].append(dict(id="example:two:unrelated", source="example:two",
+                                            family=family_id, name="Unrelated"))
+        report = self.run_tool("--family", family_id)
+        family, = report["families"]
+        self.assertEqual(family["id"], family_id)
+        self.assertEqual([row["id"] for row in family["entries"]], ["example:amber-7"])
+        self.assertEqual(report["recommendations"], [])
+        self.run_tool("--wish", "example:two:unrelated", invalid=True)
+
+        # A separate possible anchor may expose that source's gap, but must not
+        # inherit the first source's stronger anchor or recommendation points.
+        self.catalog["entries"].append(dict(id="example:two:possible", source="example:two",
+                                            family=family_id, name="Example Amber Batch 7", batch="7"))
+        report = self.run_tool("--family", family_id)
+        self.assertEqual([(f["source"], f["id"], f["anchor"]) for f in report["families"]],
+                         [("example", family_id, "barcode_backed"), ("example:two", family_id, "possible")])
+        self.assertEqual(report["recommendations"], [])
+        self.run_tool("--wish", "example:two:unrelated")
+
     def test_barcode_collision_missing_batch_or_different_package_is_uncertain(self):
         for case in ("cross-source collision", "local collision", "missing batch", "package mismatch"):
             with self.subTest(case=case):
@@ -210,6 +284,23 @@ class Discovery(unittest.TestCase):
         self.run_tool("--family", "example:other", "--wish", "example:amber-8", invalid=True)
         self.catalog["entries"].append(entry("duplicate-label", "example amber batch 8"))
         self.run_tool("--wish", "example:amber-8", invalid=True)
+
+    def test_wish_rejects_ambiguous_raw_and_prefill_labels_even_outside_filters(self):
+        candidate = entry("candidate", "Sample Amber", batch="007")
+        self.catalog["entries"].append(candidate)
+        selected = ("--query", "candidate", "--wish", "example:candidate")
+        wish, = self.run_tool(*selected)["entities"]["wishlist"]
+        self.assertEqual(wish["draft_name"], "Sample Amber")
+        for batch, other in [
+            ("007", entry("other-raw", " sample amber ·  batch 007 ")),
+            ("007 · Batch 008", entry("other-prefill", "Sample Amber · Batch 007", batch="008")),
+        ]:
+            with self.subTest(entry=other["id"]):
+                candidate["batch"] = batch
+                self.catalog["entries"].append(other)
+                self.run_tool(*selected, invalid=True)
+                self.catalog["entries"].pop()
+        self.run_tool("--wish", "example:candidate", "--wish", "example:candidate", invalid=True)
 
     def test_rejects_malformed_files_and_bad_relationships_without_echoing_values(self):
         for obj, key, value in [

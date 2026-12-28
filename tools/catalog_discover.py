@@ -85,6 +85,29 @@ def norm(value):
     return " ".join(unicodedata.normalize("NFC", value or "").casefold().split())
 
 
+def prefill_name(entry):
+    """Mirror the edition label in frontend/owner/catalog.ts (catalogEdition)."""
+    name, batch = entry["name"], entry.get("batch")
+    if not batch:
+        return name
+    prefix = "" if re.match(r"^batch\b", batch, re.IGNORECASE | re.ASCII) else "Batch "
+    qualified = f"{name} · {prefix}{batch}"
+    if len(qualified.encode("utf-8")) > 512:
+        return name
+
+    def tokens(value):
+        return " ".join("".join(c if unicodedata.category(c)[0] in "LN" else " "
+                                for c in value.lower()).split())
+
+    batch_token = tokens(batch).removeprefix("batch ")
+    name_tokens = f" {tokens(name)} "
+    if ((batch_token and f" batch {batch_token} " in name_tokens)
+            or (re.search(r"[0-9]", batch_token) and re.search(r"[^0-9]", batch_token)
+                and f" {batch_token} " in name_tokens)):
+        return name
+    return qualified
+
+
 def load_catalog(path):
     doc = read_json(path, 32)
     require(isinstance(doc, dict) and doc.keys() == {"format", "version", "sources", "entries"})
@@ -199,22 +222,26 @@ def conflicts(left, right):
     return any(a not in ("", None) and b not in ("", None) and a != b for a, b in zip(left, right))
 
 
-def backings(entry, releases, names, barcode_links, hits, owned, wished, drafts):
+def backings(entry, labels, releases, names, barcode_links, hits, owned, wished, drafts):
     """Return ownership and wish evidence; never promote name/batch alone."""
-    name, code = norm(entry["name"]), entry.get("gtin14")
+    name, prefill = labels
+    code = entry.get("gtin14")
     owner, wish = set(), set()
     backed = None
     edition_key = edition(entry)
-    for key in names.get(name, ()):
-        local_edition = edition(releases[key])
-        if not conflicts(edition_key, local_edition):
-            reason = "name/batch" if edition_key[0] and edition_key[0] == local_edition[0] else "name"
+    for label in {name, prefill}:
+        for key in names.get(label, ()):
+            local_edition = edition(releases[key])
+            if conflicts(edition_key, local_edition):
+                continue
+            reason = "prefill name" if label != name else (
+                "name/batch" if edition_key[0] and edition_key[0] == local_edition[0] else "name")
             if key in owned:
                 owner.add(reason)
             if key in wished:
                 wish.add(reason)
-    if name in drafts:
-        wish.add("draft name")
+        if label in drafts:
+            wish.add("draft name" if label == name else "prefill draft name")
     links = barcode_links.get(code, ())
     for key, package in links:
         row = releases[key]
@@ -255,14 +282,15 @@ def discover(catalog, collection, args):
 
     hits = Counter(e["gtin14"] for e in catalog["entries"] if e.get("gtin14"))
     anchors = defaultdict(int)
-    rows = []
+    rows, labels = [], {}
     for entry in catalog["entries"]:
         if entry.get("template"):
             continue
+        entry_labels = labels[entry["id"]] = (norm(entry["name"]), norm(prefill_name(entry)))
         ownership, evidence, wish, wish_evidence, backed = backings(
-            entry, releases, names, barcodes, hits, owned, wished, drafts
+            entry, entry_labels, releases, names, barcodes, hits, owned, wished, drafts
         )
-        family = entry["family"]
+        family = entry["source"], entry["family"]
         if backed:
             anchors[family] = 2
             seeds["family", family] = max(strengths[backed], seeds["family", family])
@@ -274,7 +302,7 @@ def discover(catalog, collection, args):
     visible = [row for row in rows if matches_filters(row, args)]
     families, recommendations, eligible = defaultdict(list), [], {}
     for row in visible:
-        family = row["family"]
+        family = row["source"], row["family"]
         row["score"], row["reasons"] = 0, {}
         if row["ownership"] == row["wish"] == "not_matched":
             for field, weight in WEIGHTS.items():
@@ -291,10 +319,10 @@ def discover(catalog, collection, args):
             families[family].append(row)
 
     if args.wish:
-        duplicate_labels = Counter(norm(row["name"]) for row in rows)
-        labels = [norm(eligible[key]["name"]) for key in args.wish if key in eligible]
-        if (len(labels) != len(args.wish) or len(set(labels)) != len(labels)
-                or any(duplicate_labels[label] != 1 or label in names or label in drafts for label in labels)):
+        label_counts = Counter(label for variants in labels.values() for label in set(variants))
+        if (len(set(args.wish)) != len(args.wish) or any(key not in eligible for key in args.wish)
+                or any(label_counts[label] != 1 or label in names or label in drafts
+                       for key in args.wish for label in labels[key])):
             raise Invalid("wish selections must be distinct visible suggestions with unambiguous draft names")
         return wish_document(eligible[key]["name"] for key in args.wish)
 
@@ -303,7 +331,8 @@ def discover(catalog, collection, args):
         return lead[args.sort] + (norm(row["name"]), row["id"])
 
     return {"catalog_version": catalog["version"], "sources": catalog["sources"],
-            "families": [{"id": key, "anchor": "barcode_backed" if anchors[key] == 2 else "possible",
+            "families": [{"source": key[0], "id": key[1],
+                          "anchor": "barcode_backed" if anchors[key] == 2 else "possible",
                           "entries": sorted(families[key], key=sort_key)} for key in sorted(families)],
             "recommendations": sorted(recommendations, key=sort_key)}
 
