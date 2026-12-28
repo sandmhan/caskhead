@@ -2,7 +2,7 @@
 
 **Historical G0 planning dossier.** The redesign became the default in [PR #324](https://github.com/sandmhan/caskhead/pull/324). See the [current owner UI and fallback](../user/OWNER_UI.md) for launch instructions. The [G1 prototype](g1/README.md), [G2 embedded read](g2/README.md) and [G8 qualification record](g8/README.md) describe their respective review builds, not the current support matrix.
 
-The original baseline was `ui/redesign` = `origin/develop` at `ddc6ee545b44ea40949e2ecd0c033bd2eceb4d40`. This dossier records the proposal, not an approval or new authority to start work.
+The original baseline was `ui/redesign` = `origin/develop` at `ddc6ee545b44ea40949e2ecd0c033bd2eceb4d40`. The requests, decisions and pending statuses in the G0–G8 records apply to those milestones only. For current work follow [development PR review](../development/AGENT_WORKFLOW.md#development-pr-review).
 
 Find a bottle by sight, distinguish two purchases of the same release, and record an impression before it fades. Collection opens first. The photograph and the name get the most space; software controls step back until needed. Overview is for reflection, not the price of entry. The quiet rail and barrel mark belong to the owner window, not to a paired phone.
 
@@ -20,9 +20,7 @@ Review all five static design mockups **on this draft PR's exact head**, not a w
 
 The desktop plates are 2160 × 1530 pixels (1440 × 1020 composition); the narrow plate is 828 × 1816 (414 × 908). They use [fictional demo records](../../fixtures/demo/generate.py) and [original local bottle illustrations](../../fixtures/demo/artwork/README.md), clipped to stage the portraits on soft backgrounds in the artwork only. The barrel and rail line art are decorative. No real bottle photos, external assets, credentials, or font files are included. The colors and system-font stand-ins illustrate direction; production layout, contrast, and interaction still require qualification. See [plate-to-product boundaries](EXPERIENCE.md#plate-to-product-boundaries).
 
-**Hard stop before dependent work or merge.** Personal approval by @sandmhan of every linked visual set is required. For an owner-authored PR use an explicit conversation comment posted personally by @sandmhan on the current head in response to the full visual request. Plain “approved” is sufficient. Where permitted, a formal owner approval on that SHA covering the set is also valid. No proxy, agent self-approval, inferred consent or CI substitute. Any change invalidates approval; refresh the set and request a new decision. Missing files, unclear coverage or outstanding requested changes keep G0 pending. See [review procedure and reusable request](REVIEW.md).
-
-All incremental `ui/*` redesign PRs target `ui/redesign` or an unmerged PR in a stack rooted there, **never `develop` or `main`**. No `feature/**` or `bugfix/**` autopush, `review-push` or auto-integration. The owner controls draft-to-ready and merge. Even approved visuals do not authorize production changes. Final promotion needs separate owner authorization. See the [redesign execution procedure](../development/AGENT_WORKFLOW.md#ui-redesign-execution).
+**Original G0 gate.** This milestone required the owner to review the complete visual set on the exact draft head before dependent work or merge. The [historical procedure](REVIEW.md) preserves the request format and decision criteria. For current branch routing and promotion boundaries see [UI redesign execution](../development/AGENT_WORKFLOW.md#ui-redesign-execution).
 
 ## Reading order
 
