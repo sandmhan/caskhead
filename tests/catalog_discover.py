@@ -166,6 +166,20 @@ class Discovery(unittest.TestCase):
                 self.assertNotIn(f"example:{key}", {row["id"] for row in report["recommendations"]})
                 self.run_tool("--wish", f"example:{key}", invalid=True)
 
+    def test_punctuated_batch_prefill_excludes_owned_and_wished_but_keeps_leading_zeros(self):
+        self.catalog["entries"] += [
+            entry("punct-owned", "Sample Amber", batch="Batch-7"),
+            entry("punct-wished", "Sample Amber", batch="Batch#008"),
+            entry("punct-other", "Sample Amber", batch="Batch-007"),
+        ]
+        self.entities["release"][0].update(name="Sample Amber · Batch-7", batch=None)
+        self.entities["wishlist"][0]["draft_name"] = "Sample Amber · Batch#008"
+        report = self.run_tool("--query", "punct")
+        rows = {row["id"]: row for row in report["families"][0]["entries"]}
+        self.assertEqual(rows["example:punct-owned"]["ownership"], "possible")
+        self.assertEqual(rows["example:punct-wished"]["wish"], "possible")
+        self.assertEqual([row["id"] for row in report["recommendations"]], ["example:punct-other"])
+
     def test_qualified_match_requires_the_ui_label_and_no_known_edition_conflict(self):
         self.catalog["entries"].append(entry("candidate", "Sample Amber", batch="007", year=2024))
         owned = self.entities["release"][0]

@@ -46,6 +46,40 @@ fn comparison_keeps_batch_digits_and_marks_contradictory_years() {
 }
 
 #[test]
+fn comparison_recognizes_punctuated_editor_prefills_without_guessing_batches() {
+    let mut value = fixture();
+    value["entries"][0]["name"] = json!("Example Amber");
+    for (batch, suffix, matched) in [
+        ("Batch-7", "Batch-7", true),
+        ("BATCH#007", "Batch#007", true),
+        ("Batch: 7", "Batch: 7", true),
+        ("Batch–7", "Batch–7", true),
+        ("Batch-007", "Batch-7", false),
+        ("Batch Batch-7", "Batch-7", false),
+        ("Batch Batch-7", "Batch Batch-7", true),
+        ("Batch-7", "Batch 7", false),
+        ("7", "Batch-7", false),
+        ("Batch_7", "Batch_7", false),
+        ("Batch7", "Batch7", false),
+        ("Batch_7", "Batch Batch_7", true),
+    ] {
+        value["entries"][0]["batch"] = json!(batch);
+        let snapshot = parse(&value).unwrap();
+        let entry = &snapshot.entries[0].record;
+        let label = |wish, year| crate::storage::catalog::ComparisonLabel {
+            name: format!("Example Amber · {suffix}"),
+            batch: None,
+            year,
+            wish,
+        };
+        let evidence = compare_page(&[entry], vec![label(false, None), label(true, None)]);
+        assert_eq!((evidence[0].shelf, evidence[0].wish), (matched, matched));
+        let conflict = compare_page(&[entry], vec![label(false, Some(2023))]);
+        assert_eq!((conflict[0].shelf, conflict[0].conflict), (false, matched));
+    }
+}
+
+#[test]
 fn accepts_missing_optionals_and_bounds() {
     let mut v = fixture();
     v["entries"][0] =
