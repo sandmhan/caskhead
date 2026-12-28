@@ -1,0 +1,35 @@
+name: Disposable two-revision OCI recovery
+on:
+  push:
+    branches: ['ci/oci-pair-1228']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 38
+    env:
+      OLD: 28dd5dc97e0722390db6094b5fb06a2b7ac94669
+      NEW: 0eff768018f26cedd62adfa686b79290c6980a79
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check exact revisions and runner
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$OLD" "$NEW"
+          test "$(git rev-parse "$OLD^{tree}")" = 8018fe1dd32779e48297a7e2cf3e05cb8f0c2e87
+          test "$(git rev-parse "$NEW^{tree}")" = 26993298c84cfe77d765686f61f915ee528d8a5c
+          docker version
+          docker compose version
+          docker buildx version
+          sqlite3 --version
+          uname -m
+      - name: Run disposable upgrade and restore
+        run: bash tests/oci-pair.sh
