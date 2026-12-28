@@ -45,6 +45,56 @@ jobs:
           npm --prefix tests/browser ci --ignore-scripts --no-audit --no-fund
           tests/browser/node_modules/.bin/playwright-core install chromium --only-shell
           NODE_PATH="$PWD/tests/browser/node_modules" node tests/owner-keyboard.cjs target/debug/caskhead
+      - name: Native logical exchange and empty-only recovery (synthetic)
+        shell: python
+        run: |
+          import json, signal, subprocess, tempfile, time
+          from pathlib import Path
+          from datetime import datetime, timezone
+          def exercise(root):
+              data = root / 'db'
+              cli = ['target/debug/caskhead', '--data-dir', str(data)]
+              app = subprocess.Popen([*cli, 'serve', '--owner', '--port', '0'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              try:
+                  for _ in range(150):
+                      if any(data.glob('owner-*.txt')):
+                          break
+                      assert app.poll() is None
+                      time.sleep(.1)
+                  else:
+                      raise RuntimeError('No synthetic collection')
+              finally:
+                  app.send_signal(signal.SIGINT)
+                  assert app.wait(timeout=10) == 0
+              def export(name):
+                  dst = root / name
+                  subprocess.run([*cli, 'export', '--format', 'json', '--output', dst], check=True)
+                  return json.loads(dst.read_bytes())['entities']
+              tables = 'distillery release barcode bottle bottle_history bottle_metadata bottle_tag bottle_field tasting tasting_tag wishlist wishlist_link wishlist_conversion flight flight_item infinity infinity_entry collectible_set slot'
+              entities = {k: [] for k in tables.split()}
+              assert export('empty.json') == entities
+              stamp = '2026-12-05 13:05:09'
+              meta = dict(revision='1', created_at=stamp, updated_at=stamp)
+              release = '0b859e4f-4dca-58ef-8173-73f336861fc3'
+              entities['release'].append(dict(**meta, id=release, name='Amber Example', type='Rye', age_years=None, release_year=None, distillery_id=None, brand=None, batch=None, cask=None, notes=None, mash_bill=None, archive_at=None, abv_bp=4350))
+              entities['bottle'].append(dict(**meta, id='22222222-2222-4222-8222-222222222222', release_id=release, cost_minor='1234', currency='USD', remaining_ml=350, capacity_ml=750, status='opened', purchase_date='2025-02-28', location=None, archive_at=None))
+              entities['wishlist'].append(dict(**meta, id='11111111-1111-4111-8111-111111111111', target_minor='0', currency='USD', release_id=None, draft_name='Draft Example', priority='high', rarity='Rare', date='2027-01-01', notes=None))
+              document = dict(schema_version=1, exported_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), entities=entities)
+              source = root / 'selection.json'
+              args = [*cli, 'import', source, '--format', 'json', '--yes']
+              entities['bottle'][0]['remaining_ml'] = 900
+              source.write_text(json.dumps(document))
+              assert subprocess.run(args).returncode == 2
+              assert not any(export('refused.json').values())
+              entities['bottle'][0]['remaining_ml'] = 350
+              source.write_text(json.dumps(document))
+              subprocess.run(args, check=True)
+              assert export('accepted.json') == entities
+              assert subprocess.run(args).returncode == 2
+              assert export('unchanged.json') == entities
+              print('Native exchange: invalid rejected, field equality and nonempty refusal passed')
+          with tempfile.TemporaryDirectory() as tmp:
+              exercise(Path(tmp))
       - name: Lints
         if: ${{ !cancelled() && hashFiles('Cargo.lock') != '' }}
         run: |
